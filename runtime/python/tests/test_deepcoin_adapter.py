@@ -452,15 +452,214 @@ def test_list_endpoints_use_expected_paths_and_query_order():
 
     client = _client(handler)
     assert isinstance(client.list_pending("BTC-USDT-SWAP"), ReadResult)
-    assert isinstance(client.list_fills("BTC-USDT-SWAP", ord_id="55", begin_ms=1000), ReadResult)
+    assert isinstance(
+        client.list_fills(
+            "BTC-USDT-SWAP", ord_id="55", begin_ms=1000, end_ms=2000
+        ),
+        ReadResult,
+    )
     assert isinstance(client.list_history("BTC-USDT-SWAP"), ReadResult)
     assert seen[0] == "/deepcoin/trade/v2/orders-pending?index=1&instId=BTC-USDT-SWAP&limit=100"
     assert seen[1] == (
-        "/deepcoin/trade/fills?begin=1000&instId=BTC-USDT-SWAP&instType=SWAP&limit=100&ordId=55"
+        "/deepcoin/trade/fills?begin=1000&end=2000&instId=BTC-USDT-SWAP"
+        "&instType=SWAP&limit=100&ordId=55"
     )
     assert seen[2] == (
         "/deepcoin/trade/orders-history?instId=BTC-USDT-SWAP&instType=SWAP&limit=100"
     )
+
+
+def test_get_balances_and_positions_paths_and_signature():
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(
+            (
+                request.method,
+                request.url.raw_path.decode("ascii"),
+                request.headers.get("DC-ACCESS-KEY"),
+                request.headers.get("DC-ACCESS-SIGN"),
+            )
+        )
+        return httpx.Response(200, json={"code": "0", "msg": "", "data": []})
+
+    client = _client(handler)
+    assert isinstance(client.get_balances(), ReadResult)
+    assert isinstance(client.get_positions(), ReadResult)
+    assert isinstance(client.get_positions("BTC-USDT-SWAP"), ReadResult)
+    assert seen[0][0] == "GET"
+    assert seen[0][1] == "/deepcoin/account/balances?ccy=USDT&instType=SWAP"
+    assert seen[1][1] == "/deepcoin/account/positions?instType=SWAP"
+    assert seen[2][1] == (
+        "/deepcoin/account/positions?instId=BTC-USDT-SWAP&instType=SWAP"
+    )
+    for _, _, key, sign in seen:
+        assert key == "r20-test-key"
+        assert sign
+
+
+def test_list_pending_paginates_until_short_page():
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        index = int(request.url.params["index"])
+        limit = int(request.url.params["limit"])
+        hi = 101 if index == 1 else 0
+        start = (index - 1) * limit
+        rows = [{"ordId": str(i), "clOrdId": f"C{i}"} for i in range(start, hi)][:limit]
+        if index == 2:
+            rows = [{"ordId": "101", "clOrdId": "C101"}]
+        seen.append((index, limit))
+        return httpx.Response(200, json={"code": "0", "msg": "", "data": rows})
+
+    outcome = _client(handler).list_pending("BTC-USDT-SWAP")
+    assert isinstance(outcome, ReadResult)
+    assert len(outcome.data) == 101
+    assert outcome.data[-1]["ordId"] == "101"
+    assert seen == [(1, 100), (2, 100)]
+
+
+def test_list_pending_stops_on_empty_page_after_full_page():
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        index = int(request.url.params["index"])
+        seen.append(index)
+        if index == 1:
+            rows = [{"ordId": str(i)} for i in range(100)]
+        else:
+            rows = []
+        return httpx.Response(200, json={"code": "0", "msg": "", "data": rows})
+
+    outcome = _client(handler).list_pending("BTC-USDT-SWAP")
+    assert isinstance(outcome, ReadResult)
+    assert len(outcome.data) == 100
+    assert seen == [1, 2]
+
+
+def test_list_pending_fail_closed_when_max_pages_exhausted(monkeypatch):
+    monkeypatch.setattr(deepcoin, "MAX_PENDING_PAGES", 2)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        rows = [{"ordId": str(i)} for i in range(100)]
+        return httpx.Response(200, json={"code": "0", "msg": "", "data": rows})
+
+    outcome = _client(handler).list_pending("BTC-USDT-SWAP")
+    assert isinstance(outcome, ReadFailed)
+    assert outcome.reason == "PAGINATION_INCOMPLETE"
+
+
+def test_list_fills_time_window_split_finds_target_after_first_100():
+    all_fills = [
+        {
+            "tradeId": str(i),
+            "ordId": "55",
+            "fillPx": "100000",
+            "fillSz": "1",
+            "ts": 1000 + i,
+        }
+        for i in range(1, 151)
+    ]
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        begin = int(request.url.params["begin"])
+        end = int(request.url.params["end"])
+        limit = int(request.url.params["limit"])
+        seen.append((begin, end, limit))
+        rows = [
+            row
+            for row in all_fills
+            if begin <= int(row["ts"]) <= end
+        ]
+        rows.sort(key=lambda row: int(row["ts"]))
+        return httpx.Response(200, json={"code": "0", "msg": "", "data": rows[:limit]})
+
+    outcome = _client(handler).list_fills(
+        "BTC-USDT-SWAP", begin_ms=1, end_ms=2000
+    )
+    assert isinstance(outcome, ReadResult)
+    assert len(outcome.data) == 150
+    assert {row["tradeId"] for row in outcome.data} == {str(i) for i in range(1, 151)}
+    assert "150" in {row["tradeId"] for row in outcome.data}
+    assert len(seen) >= 3  # 首次页满后进行时间窗二分
+    assert all(limit == 100 for _, _, limit in seen)
+
+
+def test_list_fills_rejects_row_ts_outside_window():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "code": "0",
+                "msg": "",
+                "data": [{"tradeId": "t1", "ts": 500}],
+            },
+        )
+
+    outcome = _client(handler).list_fills(
+        "BTC-USDT-SWAP", begin_ms=1000, end_ms=2000
+    )
+    assert isinstance(outcome, ReadFailed)
+    assert outcome.reason == "FILL_TS_OUT_OF_WINDOW"
+
+
+def test_list_fills_fail_closed_when_window_cannot_split_and_full():
+    rows = [{"tradeId": str(i), "ts": 1000} for i in range(100)]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"code": "0", "msg": "", "data": rows})
+
+    outcome = _client(handler).list_fills(
+        "BTC-USDT-SWAP", begin_ms=1000, end_ms=1000
+    )
+    assert isinstance(outcome, ReadFailed)
+    assert outcome.reason == "PAGINATION_INCOMPLETE"
+
+
+def test_list_history_uses_after_cursor_and_dedupes():
+    orders = [
+        {
+            "ordId": str(i),
+            "clOrdId": f"C{i}",
+            "state": "filled",
+            "instId": "BTC-USDT-SWAP",
+        }
+        for i in range(1, 251)
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        after = request.url.params.get("after")
+        limit = int(request.url.params["limit"])
+        rows = [
+            row
+            for row in orders
+            if after is None or int(row["ordId"]) < int(after)
+        ]
+        rows.sort(key=lambda row: int(row["ordId"]), reverse=True)
+        return httpx.Response(200, json={"code": "0", "msg": "", "data": rows[:limit]})
+
+    client = _client(handler)
+    outcome = client.list_history("BTC-USDT-SWAP")
+    assert isinstance(outcome, ReadResult)
+    assert len(outcome.data) == 250
+    ids = [row["ordId"] for row in outcome.data]
+    assert len(set(ids)) == 250
+    assert set(ids) == {str(i) for i in range(1, 251)}
+
+
+def test_list_history_fail_closed_when_cursor_returns_no_new_ord_id():
+    rows = [
+        {"ordId": str(i), "clOrdId": f"C{i}", "state": "filled"}
+        for i in range(100, 0, -1)
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"code": "0", "msg": "", "data": rows})
+
+    outcome = _client(handler).list_history("BTC-USDT-SWAP")
+    assert isinstance(outcome, ReadFailed)
+    assert outcome.reason == "PAGINATION_INCOMPLETE"
 
 
 def test_cancel_order_classification_and_payload():

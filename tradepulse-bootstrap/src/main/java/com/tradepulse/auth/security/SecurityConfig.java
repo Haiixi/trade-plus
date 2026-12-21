@@ -101,7 +101,9 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers("/internal/v1/risk/evaluate")
                         .permitAll()
-                        .requestMatchers("/internal/v1/execution/admission")
+                        .requestMatchers(
+                                "/internal/v1/execution/admission",
+                                "/internal/v1/execution/admission/consume")
                         .permitAll()
                         .requestMatchers("/internal/v1/zones/**")
                         .permitAll()

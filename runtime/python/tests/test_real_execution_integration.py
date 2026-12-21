@@ -12,18 +12,28 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import os
+import threading
+import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
+from urllib.parse import quote, urlsplit, urlunsplit
 
 import httpx
+import psycopg
 import pytest
+from psycopg import sql
+from psycopg.rows import dict_row
 
 from support import load_fake_deepcoin
 from support.fakes import FakeAdmissionServer, DEFAULT_TOKEN
 from tradepulse_runtime.execution_engine import (
+    admission_api,
     db,
     deepcoin,
     engine,
@@ -78,13 +88,16 @@ def stack(monkeypatch):
     _skip_no_dsn()
     fake_mod = load_fake_deepcoin()
     fake = fake_mod.FakeDeepcoinServer().start()
-    admission = FakeAdmissionServer(token=ADMISSION_TOKEN).start()
+    admission = FakeAdmissionServer(
+        token=ADMISSION_TOKEN, consume_handler=_consume_via_pg
+    ).start()
     monkeypatch.setenv("TRADEPULSE_DEEPCOIN_BASE_URL", fake.base_url)
     monkeypatch.setenv("TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED", "true")
     monkeypatch.delenv("TRADEPULSE_ALLOW_MAINNET", raising=False)
     monkeypatch.setenv("TRADEPULSE_RISK_API_BASE_URL", admission.base_url)
     monkeypatch.setenv("TRADEPULSE_INTERNAL_TOKEN", ADMISSION_TOKEN)
-    monkeypatch.setenv("TRADEPULSE_RISK_API_TIMEOUT_SEC", "2")
+    # 必须大于假 consume 的 3s lock_timeout，锁冲突才会以 BUSY 而不是 HTTP 超时暴露。
+    monkeypatch.setenv("TRADEPULSE_RISK_API_TIMEOUT_SEC", "5")
     monkeypatch.setenv("TRADEPULSE_SECRETS_AES_KEY", AES_KEY)
     monkeypatch.setattr(deepcoin, "MIN_INTERVAL_SEC", 0.0)
     monkeypatch.setattr(real_execution, "HTTP_TIMEOUT_SEC", 2.0)
@@ -105,6 +118,7 @@ class _Fixture:
         self.connection_id: int | None = None
         self.trade_task_id: int | None = None
         self.conn = None
+        self.stack: _Stack | None = None
 
     def seed(self, conn) -> None:
         with conn.cursor() as cur:
@@ -151,10 +165,10 @@ class _Fixture:
                 """
                 INSERT INTO exchange_connections (
                     public_id, user_id, venue, network, label, permissions,
-                    status, account_id
+                    status, account_id, last_verified_at
                 ) VALUES (
                     %s::uuid, %s, 'DEEPCOIN', 'MAINNET', 'r20-test', 'TRADE',
-                    'ACTIVE', %s
+                    'ACTIVE', %s, NOW()
                 )
                 RETURNING id
                 """,
@@ -175,6 +189,20 @@ class _Fixture:
                 ),
             )
             self.trade_task_id = self._insert_trade_task(cur)
+            # 发单前门禁复核需要最新行情（1h、与假交易所默认价一致）。
+            cur.execute(
+                """
+                INSERT INTO candles (
+                    instrument_id, venue, interval, open_time,
+                    open, high, low, close, volume, source, as_of
+                ) VALUES (
+                    %s, 'BINANCE', '1h', NOW() - INTERVAL '60 seconds',
+                    100000, 100000, 100000, 100000, 0, 'TEST', NOW()
+                )
+                ON CONFLICT (instrument_id, venue, interval, open_time) DO NOTHING
+                """,
+                (MARKET_INSTRUMENT,),
+            )
         conn.commit()
 
     def _insert_trade_task(self, cur) -> int:
@@ -360,6 +388,77 @@ class _Fixture:
                 ),
             )
             intent_id = int(cur.fetchone()["id"])
+        # 签发与 Java RealExecutionPermitService 同形的短期授权与 gate 快照。
+        issued_at = datetime.now(timezone.utc)
+        expires_at = issued_at + timedelta(seconds=30)
+        token = uuid.uuid4().hex.upper()
+        est_margin = D(contracts) * D(contract_value) * D("100000") / D("5")
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE order_submit_intents
+                SET admission_token = %s,
+                    admission_issued_at = %s,
+                    admission_expires_at = %s,
+                    est_margin = %s,
+                    ref_price = 100000
+                WHERE id = %s
+                """,
+                (token, issued_at, expires_at, est_margin, intent_id),
+            )
+        exchange_snapshot = {
+            "equity": "100000",
+            "available": "100000",
+            "positions": [],
+            "pendingOrders": [],
+        }
+        if self.stack is not None:
+            fake = self.stack.fake
+            with fake._lock:
+                balances = [dict(row) for row in fake.balances]
+                positions = [dict(row) for row in fake.positions]
+                pending = [
+                    fake._public_order(order)
+                    for order in fake.orders.values()
+                    if order["state"] in ("live", "partially_filled")
+                ]
+            usdt = next(
+                (
+                    row
+                    for row in balances
+                    if str(row.get("ccy") or "").upper() == "USDT"
+                ),
+                None,
+            )
+            if usdt is not None:
+                exchange_snapshot = {
+                    "equity": usdt.get("equity", "0"),
+                    "available": usdt.get("availBal", "0"),
+                    "positions": positions,
+                    "pendingOrders": pending,
+                }
+        # Python 仅使用 gate.exchange 做交易所快照容差比对；其余门禁由 Java
+        # consume 在数据库内按 gate v2 快照完成。
+        gate = {"version": 2, "exchange": exchange_snapshot}
+        if self.stack is not None:
+            self.stack.admission.set_response(
+                order_id,
+                {
+                    "allowed": True,
+                    "checks": [{"code": "REAL_SUBMIT_ARMED", "passed": True}],
+                    "snapshot": {
+                        "instId": DEEPCOIN_INST,
+                        "ctVal": contract_value,
+                        "contracts": contracts,
+                        "leverage": 5,
+                    },
+                    "authorization": {
+                        "token": token,
+                        "expiresAt": expires_at.isoformat().replace("+00:00", "Z"),
+                        "gate": gate,
+                    },
+                },
+            )
         conn.commit()
         return order_id, intent_id, cl_id
 
@@ -409,6 +508,7 @@ def fx(stack):
     _skip_no_dsn()
     suffix = uuid.uuid4().hex[:10].upper()
     fixture = _Fixture(suffix)
+    fixture.stack = stack
     seed_conn = db.connect()
     engine._reset_margin_schema_cache()
     db._reset_position_trade_task_schema_cache()
@@ -492,6 +592,240 @@ def _count_requests(fake, method: str, path: str) -> int:
         for item in fake.requests_seen
         if item["method"] == method and item["path"] == path
     )
+
+
+def _pg_connect():
+    assert PG_DSN
+    return psycopg.connect(PG_DSN, row_factory=dict_row)
+
+
+def _consume_via_pg(order_id: int, token: str) -> dict[str, Any]:
+    """集成假准入 consume：模拟 Java 的 FOR SHARE 锁序并在同一事务内 CAS。"""
+    conn = _pg_connect()
+    try:
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT id, account_id, market_instrument_id
+                    FROM order_submit_intents
+                    WHERE order_id = %s
+                    """,
+                    (int(order_id),),
+                )
+                row = cur.fetchone()
+                if row is None:
+                    conn.rollback()
+                    return {
+                        "allowed": False,
+                        "code": "ADMISSION_PERMIT_INVALID",
+                        "messageZh": "submit intent missing",
+                    }
+                intent_id = int(row["id"])
+                # 与 Java consume 一致：先拿门禁读锁，再 CAS 意图。若 Python 在
+                # claim 事务内仍持有 accounts/positions 行锁，这里会等到锁超时。
+                cur.execute("SET LOCAL lock_timeout = '3s'")
+                cur.execute(
+                    "SELECT id FROM accounts WHERE id = %s FOR SHARE",
+                    (int(row["account_id"]),),
+                )
+                cur.execute(
+                    """
+                    SELECT id FROM positions
+                    WHERE account_id = %s
+                      AND instrument_id = %s
+                      AND quantity > 0
+                    FOR SHARE
+                    """,
+                    (int(row["account_id"]), str(row["market_instrument_id"])),
+                )
+                cur.execute(
+                    """
+                    UPDATE order_submit_intents
+                    SET state = 'SENDING',
+                        send_attempts = send_attempts + 1,
+                        last_submitted_at = NOW(),
+                        admission_consumed_at = NOW(),
+                        updated_at = NOW()
+                    WHERE id = %s
+                      AND state = 'PENDING'
+                      AND admission_token = %s
+                      AND admission_consumed_at IS NULL
+                      AND admission_revoked_at IS NULL
+                    """,
+                    (intent_id, str(token)),
+                )
+                if cur.rowcount == 1:
+                    conn.commit()
+                    return {"allowed": True}
+                cur.execute(
+                    """
+                    SELECT state, admission_token, admission_consumed_at,
+                           admission_revoked_at
+                    FROM order_submit_intents
+                    WHERE id = %s
+                    """,
+                    (intent_id,),
+                )
+                info = dict(cur.fetchone() or {})
+            conn.commit()
+            if info.get("admission_revoked_at") is not None:
+                code = "ADMISSION_PERMIT_REVOKED"
+            elif info.get("admission_consumed_at") is not None:
+                code = "ADMISSION_PERMIT_CONSUMED"
+            else:
+                code = "ADMISSION_PERMIT_INVALID"
+            return {"allowed": False, "code": code, "messageZh": "consume CAS rowcount=0"}
+        except (psycopg.errors.LockNotAvailable, psycopg.errors.DeadlockDetected):
+            conn.rollback()
+            return {
+                "allowed": False,
+                "code": "ADMISSION_CONSUME_BUSY",
+                "messageZh": "consume lock wait timeout or deadlock; retry",
+            }
+    finally:
+        if not conn.closed:
+            conn.close()
+
+
+def _backend_pid(conn) -> int:
+    with conn.cursor() as cur:
+        cur.execute("SELECT pg_backend_pid() AS pid")
+        return int(cur.fetchone()["pid"])
+
+
+def _wait_for_pg_lock_wait(
+    observer_conn,
+    *,
+    pid: int | None = None,
+    query_like: str | None = None,
+    timeout: float = 5.0,
+) -> dict[str, Any]:
+    """轮询 pg_stat_activity 直到目标后端处于 Lock 等待（不依赖长 sleep）。"""
+    clauses = ["wait_event_type = 'Lock'"]
+    params: list[Any] = []
+    if pid is not None:
+        clauses.append("pid = %s")
+        params.append(int(pid))
+    if query_like is not None:
+        clauses.append("query ILIKE %s")
+        params.append(query_like)
+    query = (
+        "SELECT pid, state, wait_event_type, wait_event, query "
+        "FROM pg_stat_activity WHERE " + " AND ".join(clauses)
+    )
+    deadline = time.monotonic() + timeout
+    last: dict[str, Any] | None = None
+    while time.monotonic() < deadline:
+        with observer_conn.cursor() as cur:
+            cur.execute(query, params)
+            row = cur.fetchone()
+        observer_conn.commit()
+        last = dict(row) if row is not None else None
+        if last is not None and last.get("wait_event_type") == "Lock":
+            return last
+        time.sleep(0.02)
+    raise AssertionError(
+        f"no backend entered Lock wait within {timeout}s "
+        f"(pid={pid}, query_like={query_like!r}, last={last})"
+    )
+
+
+def _runtime_role_statements(script: str, password: str) -> list[str]:
+    """把 psql 角色脚本转换为可逐语句执行的 SQL（psql 元命令按语义跳过）。"""
+    escaped = password.replace("'", "''")
+    text = script.replace(":'executor_password'", f"'{escaped}'")
+    text = text.replace("\\gexec", ";")
+    kept: list[str] = []
+    for line in text.splitlines():
+        stripped = line.lstrip()
+        if stripped.startswith("\\") or stripped.startswith("--"):
+            continue
+        kept.append(line)
+    text = "\n".join(kept)
+    statements: list[str] = []
+    buf: list[str] = []
+    in_quote = False
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if ch == "'":
+            if in_quote and i + 1 < len(text) and text[i + 1] == "'":
+                buf.append("''")
+                i += 2
+                continue
+            in_quote = not in_quote
+            buf.append(ch)
+        elif ch == ";" and not in_quote:
+            stmt = "".join(buf).strip()
+            if stmt:
+                statements.append(stmt)
+            buf = []
+        else:
+            buf.append(ch)
+        i += 1
+    tail = "".join(buf).strip()
+    if tail:
+        statements.append(tail)
+    return statements
+
+
+def _install_runtime_executor_role(password: str) -> None:
+    script_path = (
+        Path(__file__).resolve().parents[3]
+        / "tradepulse-bootstrap"
+        / "scripts"
+        / "create_runtime_executor_role.sql"
+    )
+    statements = _runtime_role_statements(
+        script_path.read_text(encoding="utf-8"), password
+    )
+    conn = psycopg.connect(PG_DSN, autocommit=True)
+    try:
+        with conn.cursor() as cur:
+            for stmt in statements:
+                try:
+                    cur.execute(stmt)
+                    if cur.description is not None:
+                        rows = cur.fetchall()
+                        for row in rows:
+                            dynamic = row[0] if row else None
+                            if isinstance(dynamic, str) and dynamic.strip():
+                                try:
+                                    cur.execute(dynamic)
+                                except psycopg.Error:
+                                    pass
+                except psycopg.Error:
+                    # 脚本写死 GRANT CONNECT ON DATABASE tradepulse；隔离库下逐语句容错。
+                    continue
+            cur.execute("SELECT current_database() AS db")
+            dbname = str(cur.fetchone()[0])
+            cur.execute(
+                sql.SQL("GRANT CONNECT ON DATABASE {} TO runtime_executor").format(
+                    sql.Identifier(dbname)
+                )
+            )
+            cur.execute(
+                sql.SQL("ALTER ROLE runtime_executor WITH LOGIN PASSWORD {}").format(
+                    sql.Literal(password)
+                )
+            )
+            cur.execute(
+                "SELECT rolcanlogin FROM pg_roles WHERE rolname = 'runtime_executor'"
+            )
+            row = cur.fetchone()
+            assert row is not None and row[0] is True
+    finally:
+        conn.close()
+
+
+def _runtime_executor_dsn(password: str) -> str:
+    assert PG_DSN
+    parts = urlsplit(PG_DSN)
+    host = parts.hostname or "127.0.0.1"
+    port = parts.port or 5432
+    netloc = f"runtime_executor:{quote(password, safe='')}@{host}:{port}"
+    return urlunsplit(("postgresql", netloc, parts.path, "", ""))
 
 
 # ---------------------------------------------------------------------------
@@ -646,6 +980,53 @@ def test_open_then_partial_close_and_full_close_accounting(fx: _Fixture, stack: 
     assert len(_fills(conn, close2_order)) == 1
 
 
+def test_close_order_send_sending_to_open_with_one_post(fx: _Fixture, stack: _Stack):
+    """平仓单发单全链路：consume 行锁无冲突，SENDING→OPEN，恰好 1 次 POST。"""
+    conn = fx.conn
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO positions (
+                account_id, instrument_id, allocation_id, quantity, avg_price,
+                strategy_id, direction, leverage, margin, trade_task_id
+            ) VALUES (
+                %s, %s, (SELECT allocation_id FROM trade_tasks WHERE id = %s),
+                0.003, 100000, NULL, 'LONG', 5, 60, %s
+            )
+            """,
+            (fx.account_id, MARKET_INSTRUMENT, fx.trade_task_id, fx.trade_task_id),
+        )
+    conn.commit()
+    order_id, intent_id, cl_id = fx.insert_order_intent(
+        conn,
+        direction="LONG",
+        position_effect="CLOSE",
+        contracts="1",
+        planned_base_qty="0.001",
+    )
+    _claim_and_process(conn, order_id)
+
+    intent = _fetch_intent(conn, intent_id)
+    assert intent["state"] == "OPEN"
+    assert intent["send_attempts"] == 1
+    assert intent["admission_consumed_at"] is not None
+    assert intent["admission_revoked_at"] is None
+    order = _fetch_order(conn, order_id)
+    assert order["status"] == "SUBMITTED"
+    assert order["reject_reason"] is None
+    assert _count_requests(stack.fake, "POST", "/deepcoin/trade/order") == 1
+    sent = next(iter(stack.fake.orders.values()))
+    assert sent["clOrdId"] == cl_id
+    assert sent["side"] == "sell"
+    assert sent["posSide"] == "long"
+    consume_seen = [
+        item
+        for item in stack.admission.consume_requests_seen
+        if item["orderId"] == order_id
+    ]
+    assert len(consume_seen) == 1
+
+
 def test_limit_order_submits_rounded_px_and_rests_open(fx: _Fixture, stack: _Stack):
     conn = fx.conn
     order_id, intent_id, cl_id = fx.insert_order_intent(
@@ -742,22 +1123,49 @@ def test_disconnect_unknown_stays_unknown_without_resend(
     assert intent["send_attempts"] == 1
     assert stack.fake.orders == {}
     assert _count_requests(stack.fake, "POST", "/deepcoin/trade/order") == 1
+    assert _count_requests(stack.fake, "GET", "/deepcoin/trade/v2/orders-pending") == 1
 
-    # 三个查询接口各查一次都找不到：保持 UNKNOWN，不伪造终态，不重发
-    for _ in range(3):
-        real_execution.reconcile_real_intents(conn)
+    # 第 1 轮 reconcile：三阶段查询各一次都找不到 -> 保持 UNKNOWN 并安排退避
+    real_execution.reconcile_real_intents(conn)
     intent = _fetch_intent(conn, intent_id)
     assert intent["state"] == "UNKNOWN"
     assert intent["venue_order_id"] is None
-    assert intent["raw_last_response"]["unknown_search_attempted"] == [
+    raw = intent["raw_last_response"]
+    assert raw["unknown_search_attempted"] == [
         "list_pending",
         "list_fills",
         "list_history",
     ]
+    assert raw["unknown_attempts"] == 1
+    next_retry = datetime.fromisoformat(
+        str(raw["unknown_next_retry_at"]).replace("Z", "+00:00")
+    )
+    assert next_retry > datetime.now(timezone.utc)
     assert _count_requests(stack.fake, "POST", "/deepcoin/trade/order") == 1
-    assert _count_requests(stack.fake, "GET", "/deepcoin/trade/v2/orders-pending") == 1
+    assert _count_requests(stack.fake, "GET", "/deepcoin/trade/v2/orders-pending") == 2
     assert _count_requests(stack.fake, "GET", "/deepcoin/trade/fills") == 1
     assert _count_requests(stack.fake, "GET", "/deepcoin/trade/orders-history") == 1
+
+    # 未到退避时间：紧接着再 reconcile 两次都不查询、不改状态
+    real_execution.reconcile_real_intents(conn)
+    real_execution.reconcile_real_intents(conn)
+    assert _fetch_intent(conn, intent_id)["state"] == "UNKNOWN"
+    assert _count_requests(stack.fake, "POST", "/deepcoin/trade/order") == 1
+    assert _count_requests(stack.fake, "GET", "/deepcoin/trade/v2/orders-pending") == 2
+    assert _count_requests(stack.fake, "GET", "/deepcoin/trade/fills") == 1
+    assert _count_requests(stack.fake, "GET", "/deepcoin/trade/orders-history") == 1
+
+    # 5 秒退避到期后再次三阶段查询：仍找不到 -> attempts=2，继续有界退避，永不重发
+    real_execution.reconcile_real_intents(
+        conn, now=datetime.now(timezone.utc) + timedelta(seconds=6)
+    )
+    intent = _fetch_intent(conn, intent_id)
+    assert intent["state"] == "UNKNOWN"
+    assert intent["raw_last_response"]["unknown_attempts"] == 2
+    assert _count_requests(stack.fake, "POST", "/deepcoin/trade/order") == 1
+    assert _count_requests(stack.fake, "GET", "/deepcoin/trade/v2/orders-pending") == 3
+    assert _count_requests(stack.fake, "GET", "/deepcoin/trade/fills") == 2
+    assert _count_requests(stack.fake, "GET", "/deepcoin/trade/orders-history") == 2
     assert _fetch_order(conn, order_id)["status"] == "SUBMITTED"
 
 
@@ -1142,6 +1550,11 @@ def test_liquidation_scan_excludes_real_trade_task_position(fx: _Fixture):
             "UPDATE accounts SET mode = 'PAPER' WHERE id = %s",
             (fx.account_id,),
         )
+        # 先移除 fixture 为发单门禁种下的 1h 最新 K 线，避免强平扫描取到它。
+        cur.execute(
+            "DELETE FROM candles WHERE instrument_id = %s",
+            (MARKET_INSTRUMENT,),
+        )
         liq = liquidation_price(D("100"), "LONG", 2)
         cur.execute(
             """
@@ -1198,3 +1611,404 @@ def test_liquidation_scan_excludes_real_trade_task_position(fx: _Fixture):
     assert len(orders) == 1
     assert orders[0]["order_source"] == "LIQUIDATION"
     assert orders[0]["trade_task_id"] is None
+
+
+# ---------------------------------------------------------------------------
+# 9. 真实 PostgreSQL 确定性并发 / 持久化（R21 F-22 / F-25 证明）
+# ---------------------------------------------------------------------------
+
+
+def test_consume_waits_for_intent_row_lock_then_rejects_revoked_intent(
+    fx: _Fixture, stack: _Stack
+):
+    """连接 B 持意图行锁并撤销+CANCELED 未提交；A 的 consume CAS 阻塞后拒绝。"""
+    conn = fx.conn
+    order_id, intent_id, _cl_id = fx.insert_order_intent(conn)
+    conn_b = _pg_connect()
+    pool = ThreadPoolExecutor(max_workers=1)
+    future_a = None
+    try:
+        with conn_b.cursor() as cur:
+            cur.execute(
+                "SELECT id FROM order_submit_intents WHERE id = %s FOR UPDATE",
+                (intent_id,),
+            )
+            assert cur.fetchone() is not None
+            cur.execute(
+                """
+                UPDATE order_submit_intents
+                SET admission_revoked_at = NOW(),
+                    admission_revoked_reason = 'TASK_DISABLED',
+                    state = 'CANCELED',
+                    updated_at = NOW()
+                WHERE id = %s AND state = 'PENDING'
+                """,
+                (intent_id,),
+            )
+            assert cur.rowcount == 1
+
+        a_ready = threading.Event()
+
+        def run_a() -> None:
+            conn_a = _pg_connect()
+            try:
+                a_ready.set()
+                _claim_and_process(conn_a, order_id)
+            finally:
+                if not conn_a.closed:
+                    try:
+                        conn_a.rollback()
+                    except Exception:  # noqa: BLE001
+                        pass
+                    conn_a.close()
+
+        future_a = pool.submit(run_a)
+        assert a_ready.wait(timeout=5.0)
+        _wait_for_pg_lock_wait(
+            conn,
+            query_like="%UPDATE order_submit_intents%",
+            timeout=5.0,
+        )
+        with pytest.raises(FutureTimeoutError):
+            future_a.result(timeout=1.0)
+
+        conn_b.commit()
+        future_a.result(timeout=10.0)
+    finally:
+        if not conn_b.closed:
+            try:
+                conn_b.rollback()
+            except Exception:  # noqa: BLE001
+                pass
+            conn_b.close()
+        pool.shutdown(wait=True)
+
+    intent = _fetch_intent(conn, intent_id)
+    assert intent["state"] == "CANCELED"
+    assert intent["send_attempts"] == 0
+    assert intent["admission_consumed_at"] is None
+    order = _fetch_order(conn, order_id)
+    assert order["status"] == "REJECTED"
+    assert order["status"] != "SUBMITTED"
+    assert _count_requests(stack.fake, "POST", "/deepcoin/trade/order") == 0
+    assert stack.fake.orders == {}
+
+
+def test_consume_cas_sending_prevents_java_disable_cas(fx: _Fixture, stack: _Stack):
+    """线程 A 先完成 consume CAS（SENDING）；B 的停用 CAS 只能影响 0 行。"""
+    conn = fx.conn
+    order_id, intent_id, _cl_id = fx.insert_order_intent(conn)
+    token = str(_fetch_intent(conn, intent_id)["admission_token"])
+    pool = ThreadPoolExecutor(max_workers=2)
+    try:
+        future_a = pool.submit(admission_api.consume_order, order_id, token)
+        result_a = future_a.result(timeout=10.0)
+        assert result_a.allowed is True
+
+        def run_b() -> int:
+            conn_b = _pg_connect()
+            try:
+                with conn_b.cursor() as cur:
+                    cur.execute(
+                        """
+                        UPDATE order_submit_intents
+                        SET state = 'CANCELED',
+                            admission_revoked_at = NOW(),
+                            admission_revoked_reason = 'TASK_DISABLED',
+                            updated_at = NOW()
+                        WHERE id = %s AND state = 'PENDING'
+                        """,
+                        (intent_id,),
+                    )
+                    affected = cur.rowcount
+                conn_b.commit()
+                return int(affected)
+            finally:
+                if not conn_b.closed:
+                    try:
+                        conn_b.rollback()
+                    except Exception:  # noqa: BLE001
+                        pass
+                    conn_b.close()
+
+        future_b = pool.submit(run_b)
+        assert future_b.result(timeout=10.0) == 0
+    finally:
+        pool.shutdown(wait=True)
+
+    current = _fetch_intent(conn, intent_id)
+    assert current["state"] == "SENDING"
+    assert current["send_attempts"] == 1
+    assert current["admission_consumed_at"] is not None
+    assert current["admission_revoked_at"] is None
+    assert _count_requests(stack.fake, "POST", "/deepcoin/trade/order") == 0
+
+
+def test_runtime_executor_role_can_claim_process_and_reconcile(
+    fx: _Fixture, stack: _Stack, caplog
+):
+    """回归护栏：runtime_executor 最小权限角色必须能完成发单与对账。"""
+    caplog.set_level(logging.INFO)
+    password = uuid.uuid4().hex
+    _install_runtime_executor_role(password)
+    executor_conn = psycopg.connect(
+        _runtime_executor_dsn(password), row_factory=dict_row
+    )
+    try:
+        with executor_conn.cursor() as cur:
+            cur.execute("SELECT current_user AS role")
+            assert cur.fetchone()["role"] == "runtime_executor"
+        executor_conn.commit()
+
+        order_id, intent_id, cl_id = fx.insert_order_intent(fx.conn)
+        _claim_and_process(executor_conn, order_id)
+        intent = _fetch_intent(fx.conn, intent_id)
+        assert intent["state"] == "OPEN"
+        assert intent["send_attempts"] == 1
+        assert _fetch_order(fx.conn, order_id)["status"] == "SUBMITTED"
+        assert _count_requests(stack.fake, "POST", "/deepcoin/trade/order") == 1
+
+        real_execution.reconcile_real_intents(executor_conn)
+        assert _fetch_intent(fx.conn, intent_id)["state"] == "OPEN"
+
+        stack.fake.fill_order(cl_id, 3, "100000", "0.09")
+        real_execution.reconcile_real_intents(executor_conn)
+        final = _fetch_intent(fx.conn, intent_id)
+        assert final["state"] == "FILLED"
+        assert D(str(final["filled_contracts"])) == D("3")
+        assert len(_fills(fx.conn, order_id)) == 1
+        positions = _positions(fx.conn, fx.account_id)
+        assert len(positions) == 1
+        assert positions[0]["quantity"] == D("0.003")
+
+        # 平仓单也由最小权限角色完成完整发送与成交入账，且无行锁冲突。
+        close_order_id, close_intent_id, close_cl_id = fx.insert_order_intent(
+            fx.conn,
+            direction="LONG",
+            position_effect="CLOSE",
+            contracts="1",
+            planned_base_qty="0.001",
+        )
+        _claim_and_process(executor_conn, close_order_id)
+        close_intent = _fetch_intent(fx.conn, close_intent_id)
+        assert close_intent["state"] == "OPEN"
+        assert close_intent["send_attempts"] == 1
+        assert close_intent["admission_consumed_at"] is not None
+        assert _fetch_order(fx.conn, close_order_id)["status"] == "SUBMITTED"
+        assert _count_requests(stack.fake, "POST", "/deepcoin/trade/order") == 2
+
+        stack.fake.fill_order(close_cl_id, 1, "110000", "0.033")
+        real_execution.reconcile_real_intents(executor_conn)
+        closed = _fetch_intent(fx.conn, close_intent_id)
+        assert closed["state"] == "FILLED"
+        assert D(str(closed["realized_pnl"])) == D("10")
+        assert len(_fills(fx.conn, close_order_id)) == 1
+        positions = _positions(fx.conn, fx.account_id)
+        assert len(positions) == 1
+        assert positions[0]["quantity"] == D("0.002")
+        assert "permission denied" not in caplog.text.lower()
+    finally:
+        if not executor_conn.closed:
+            try:
+                executor_conn.rollback()
+            except Exception:  # noqa: BLE001
+                pass
+            executor_conn.close()
+
+
+def test_terminal_intent_late_fill_booked_once_pg(fx: _Fixture, stack: _Stack):
+    """FILLED 终态意图收到新 tradeId 迟到成交：只入账一次，重复轮询/推送不重复。"""
+    conn = fx.conn
+    venue_order_id = f"ord-late-{fx.suffix}"
+    order_id, intent_id, cl_id = fx.insert_order_intent(
+        conn,
+        contracts="3",
+        planned_base_qty="0.003",
+        state="FILLED",
+        order_status="FILLED",
+        venue_order_id=venue_order_id,
+    )
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE order_submit_intents
+            SET created_at = NOW() - INTERVAL '10 seconds',
+                updated_at = NOW() - INTERVAL '5 seconds'
+            WHERE id = %s
+            """,
+            (intent_id,),
+        )
+    conn.commit()
+    raw_fill = {
+        "instType": "SWAP",
+        "instId": DEEPCOIN_INST,
+        "tradeId": f"late-{fx.suffix}",
+        "ordId": venue_order_id,
+        "clOrdId": cl_id,
+        "billId": f"B-late-{fx.suffix}",
+        "tag": "",
+        "fillPx": "100000",
+        "fillSz": "3",
+        "side": "buy",
+        "posSide": "long",
+        "execType": "T",
+        "feeCcy": "USDT",
+        "fee": "0.09",
+        "ts": int(time.time() * 1000),
+    }
+    with stack.fake._lock:
+        stack.fake.fills.append(dict(raw_fill))
+
+    real_execution.reconcile_real_intents(conn)
+    intent = _fetch_intent(conn, intent_id)
+    assert intent["state"] == "FILLED"
+    assert D(str(intent["filled_contracts"])) == D("3")
+    assert len(_fills(conn, order_id)) == 1
+    positions_after = _positions(conn, fx.account_id)
+    assert len(positions_after) == 1
+    assert positions_after[0]["quantity"] == D("0.003")
+    assert positions_after[0]["margin"] == D("60")
+    cash_after = _cash(conn, fx.account_id)
+    assert cash_after == D("939.91")
+
+    # 再次对账：同一 tradeId 重复拉取 -> 不重复入账
+    real_execution.reconcile_real_intents(conn)
+    assert len(_fills(conn, order_id)) == 1
+    assert _positions(conn, fx.account_id) == positions_after
+    assert _cash(conn, fx.account_id) == cash_after
+    assert _fetch_intent(conn, intent_id)["state"] == "FILLED"
+
+    # 直接重复推送同一成交回执：唯一索引/去重拦截
+    assert db.apply_perp_fill(conn, intent_id, raw_fill) == "DUPLICATE"
+    assert len(_fills(conn, order_id)) == 1
+    assert _positions(conn, fx.account_id) == positions_after
+    assert _cash(conn, fx.account_id) == cash_after
+
+
+def test_unknown_recovers_with_over_100_fills_pg(
+    fx: _Fixture, stack: _Stack, monkeypatch
+):
+    """UNKNOWN 恢复遇到 >100 成交；目标 ordId 只在第一页之后出现，仍需完整分页。"""
+    conn = fx.conn
+    cl_id = _client_order_id()
+    order_id, intent_id, _ = fx.insert_order_intent(
+        conn,
+        contracts="101",
+        planned_base_qty="0.101",
+        state="UNKNOWN",
+        order_status="SUBMITTED",
+        client_order_id=cl_id,
+    )
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE order_submit_intents
+            SET created_at = NOW() - INTERVAL '10 seconds',
+                updated_at = NOW() - INTERVAL '10 seconds',
+                raw_last_response = %s::jsonb
+            WHERE id = %s
+            """,
+            (
+                json.dumps(
+                    {
+                        "unknown_reason": "DISCONNECT",
+                        "unknown_search_attempted": [],
+                        "unknown_attempts": 0,
+                    }
+                ),
+                intent_id,
+            ),
+        )
+        cur.execute(
+            "UPDATE accounts SET cash = 100000 WHERE id = %s",
+            (fx.account_id,),
+        )
+    conn.commit()
+
+    target_ord_id = f"ord-{fx.suffix}-target"
+    base_ts = int(time.time() * 1000) - 8000
+    injected: list[dict[str, Any]] = []
+    # 前 100 笔是其它订单的成交（ts 最早），占满假服务第一页。
+    for i in range(100):
+        injected.append(
+            {
+                "instType": "SWAP",
+                "instId": DEEPCOIN_INST,
+                "tradeId": f"{fx.suffix}-other-{i}",
+                "ordId": f"other-{fx.suffix}-{i}",
+                "clOrdId": f"TPOTHER{i:018d}"[:20],
+                "billId": f"B-other-{i}",
+                "tag": "",
+                "fillPx": "100000",
+                "fillSz": "1",
+                "side": "buy",
+                "posSide": "long",
+                "execType": "T",
+                "feeCcy": "USDT",
+                "fee": "0.03",
+                "ts": base_ts + i * 10,
+            }
+        )
+    # 目标订单 101 笔成交，ts 晚于前 100 笔，因此 ordId 不出现在第一页。
+    for i in range(101):
+        injected.append(
+            {
+                "instType": "SWAP",
+                "instId": DEEPCOIN_INST,
+                "tradeId": f"{fx.suffix}-target-{i}",
+                "ordId": target_ord_id,
+                "clOrdId": cl_id,
+                "billId": f"B-target-{i}",
+                "tag": "",
+                "fillPx": "100000",
+                "fillSz": "1",
+                "side": "buy",
+                "posSide": "long",
+                "execType": "T",
+                "feeCcy": "USDT",
+                "fee": "0.03",
+                "ts": base_ts + 1000 + i * 10,
+            }
+        )
+    with stack.fake._lock:
+        stack.fake.fills.extend(injected)
+
+    # 证明 101 笔成交逐笔入账期间意图始终保持 UNKNOWN，全部入账后才收敛终态。
+    original_apply = db.apply_perp_fill
+    observed_states: list[str] = []
+
+    def spy_apply(conn_, intent_id_, fill_):
+        result = original_apply(conn_, intent_id_, fill_)
+        if result == "APPLIED":
+            with conn_.cursor() as cur:
+                cur.execute(
+                    "SELECT state FROM order_submit_intents WHERE id = %s",
+                    (intent_id_,),
+                )
+                observed_states.append(str(cur.fetchone()["state"]))
+            conn_.commit()
+        return result
+
+    monkeypatch.setattr(real_execution.db, "apply_perp_fill", spy_apply)
+    real_execution.reconcile_real_intents(conn)
+    assert len(observed_states) == 101
+    assert set(observed_states) == {"UNKNOWN"}
+    intent = _fetch_intent(conn, intent_id)
+    assert intent["state"] == "FILLED"
+    assert intent["venue_order_id"] == target_ord_id
+    assert D(str(intent["filled_contracts"])) == D("101")
+    assert D(str(intent["contracts"])) == D("101")
+    fills = _fills(conn, order_id)
+    assert len(fills) == 101
+    assert {row["venue_trade_id"] for row in fills} == {
+        f"{fx.suffix}-target-{i}" for i in range(101)
+    }
+    assert all(row["contracts"] == D("1") for row in fills)
+    positions = _positions(conn, fx.account_id)
+    assert len(positions) == 1
+    assert positions[0]["quantity"] == D("0.101")
+    assert positions[0]["margin"] == D("2020")
+    assert _cash(conn, fx.account_id) == D("97976.97")
+    assert _fetch_order(conn, order_id)["status"] == "FILLED"
+    # 真实发生了跨页/递归窗口拉取，而不是一次 100 行截断。
+    assert _count_requests(stack.fake, "GET", "/deepcoin/trade/fills") >= 2

@@ -67,6 +67,13 @@ def _now_ms() -> int:
     return int(time.time() * 1000)
 
 
+def _ord_sort_key(value: Any) -> tuple[int, Any]:
+    text = str(value or "")
+    if text.isdigit():
+        return (0, int(text))
+    return (1, text)
+
+
 def _iso_now() -> str:
     moment = datetime.now(timezone.utc)
     millis = moment.microsecond // 1000
@@ -544,23 +551,54 @@ class FakeDeepcoinServer:
             with self._lock:
                 inst_id = q("instId")
                 ord_id = q("ordId")
+                index_raw = q("index")
+                limit_raw = q("limit")
+                try:
+                    index = max(1, int(index_raw)) if index_raw else 1
+                except ValueError:
+                    index = 1
+                try:
+                    limit = int(limit_raw) if limit_raw else 100
+                except ValueError:
+                    limit = 100
+                limit = max(1, min(limit, 100))
+                seen_ord_ids: set[str] = set()
+                matching = []
+                for order in self.orders.values():
+                    if order["state"] not in ("live", "partially_filled"):
+                        continue
+                    if inst_id and order["instId"] != inst_id:
+                        continue
+                    if ord_id and order["ordId"] != ord_id:
+                        continue
+                    if order["ordId"] in seen_ord_ids:
+                        continue
+                    seen_ord_ids.add(order["ordId"])
+                    matching.append(order)
+                matching.sort(key=lambda item: _ord_sort_key(item["ordId"]))
+                start = (index - 1) * limit
                 data = [
                     self._public_order(order)
-                    for order in self.orders.values()
-                    if order["state"] in ("live", "partially_filled")
-                    and (not inst_id or order["instId"] == inst_id)
-                    and (not ord_id or order["ordId"] == ord_id)
+                    for order in matching[start : start + limit]
                 ]
             return self._ok(data)
         if method == "GET" and path == "/deepcoin/trade/fills":
             inst_id = q("instId")
             ord_id = q("ordId")
             begin = q("begin")
+            end = q("end")
             before = q("before")
             begin_ms = int(begin) if begin and begin.isdigit() else None
+            end_ms = int(end) if end and end.isdigit() else None
             before_ms = int(before) if before and before.isdigit() else None
+            limit_raw = q("limit")
+            try:
+                limit = int(limit_raw) if limit_raw else 100
+            except ValueError:
+                limit = 100
+            limit = max(1, min(limit, 100))
             with self._lock:
-                data = []
+                matched = []
                 for fill in self.fills:
                     if inst_id and fill["instId"] != inst_id:
                         continue
@@ -569,14 +607,30 @@ class FakeDeepcoinServer:
                     ts = int(fill["ts"])
                     if begin_ms is not None and ts < begin_ms:
                         continue
+                    if end_ms is not None and ts > end_ms:
+                        continue
                     if before_ms is not None and ts > before_ms:
                         continue
-                    data.append(dict(fill))
+                    matched.append(fill)
+                matched.sort(
+                    key=lambda item: (
+                        int(item["ts"]),
+                        _ord_sort_key(item.get("tradeId")),
+                    )
+                )
+                data = [dict(fill) for fill in matched[:limit]]
             return self._ok(data)
         if method == "GET" and path == "/deepcoin/trade/orders-history":
             inst_id = q("instId")
             ord_id = q("ordId")
             state = q("state")
+            after = q("after")
+            limit_raw = q("limit")
+            try:
+                limit = int(limit_raw) if limit_raw else 100
+            except ValueError:
+                limit = 100
+            limit = max(1, min(limit, 100))
             with self._lock:
                 data = []
                 for order in self.orders.values():
@@ -589,7 +643,15 @@ class FakeDeepcoinServer:
                         continue
                     if ord_id and order["ordId"] != ord_id:
                         continue
+                    if after:
+                        if _ord_sort_key(order["ordId"]) >= _ord_sort_key(after):
+                            continue
                     data.append(self._public_order(order))
+                data.sort(
+                    key=lambda item: _ord_sort_key(str(item.get("ordId") or "")),
+                    reverse=True,
+                )
+                data = data[:limit]
             return self._ok(data)
         if path == "/deepcoin/trade/cancel-order":
             if method != "POST":

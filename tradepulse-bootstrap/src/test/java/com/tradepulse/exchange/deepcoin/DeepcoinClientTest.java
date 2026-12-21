@@ -124,6 +124,46 @@ class DeepcoinClientTest {
     }
 
     @Test
+    void listPendingOrdersPaginatesByIndexUntilShortPage() {
+        dispatcher.enqueue(ok(pendingPage(100)));
+        dispatcher.enqueue(ok(pendingPage(1)));
+
+        JsonNode data = client.listPendingOrders(credentials, "BTC-USDT-SWAP");
+
+        assertThat(data.isArray()).isTrue();
+        assertThat(data.size()).isEqualTo(101);
+        List<Seen> seen = dispatcher.seen();
+        assertThat(seen).hasSize(2);
+        assertThat(seen.get(0).path())
+                .isEqualTo("/deepcoin/trade/v2/orders-pending?index=1&instId=BTC-USDT-SWAP&limit=100");
+        assertThat(seen.get(1).path())
+                .isEqualTo("/deepcoin/trade/v2/orders-pending?index=2&instId=BTC-USDT-SWAP&limit=100");
+    }
+
+    @Test
+    void listPendingOrdersOmitsOptionalInstId() {
+        dispatcher.enqueue(ok("[]"));
+
+        client.listPendingOrders(credentials, null);
+
+        assertThat(dispatcher.seen()).hasSize(1);
+        assertThat(dispatcher.seen().get(0).path())
+                .isEqualTo("/deepcoin/trade/v2/orders-pending?index=1&limit=100");
+    }
+
+    @Test
+    void listPendingOrdersFailsAfterMaxPagesStillFull() {
+        for (int i = 0; i < DeepcoinClient.PENDING_MAX_PAGES; i++) {
+            dispatcher.enqueue(ok(pendingPage(100)));
+        }
+
+        assertThatThrownBy(() -> client.listPendingOrders(credentials, null))
+                .isInstanceOf(DeepcoinUnavailableException.class)
+                .hasMessageContaining("max pages");
+        assertThat(dispatcher.seen()).hasSize(DeepcoinClient.PENDING_MAX_PAGES);
+    }
+
+    @Test
     void getLeverageInfoSendsAllRequiredParamsSorted() {
         dispatcher.enqueue(ok("{\"instId\":\"BTC-USDT-SWAP\",\"lever\":\"5\","
                 + "\"mgnMode\":\"cross\",\"mrgPosition\":\"merge\"}"));
@@ -301,6 +341,19 @@ class DeepcoinClientTest {
                 .setResponseCode(200)
                 .setHeader("Content-Type", "application/json")
                 .setBody("{\"code\":\"0\",\"msg\":\"\",\"data\":" + dataJson + "}");
+    }
+
+    private static String pendingPage(int count) {
+        StringBuilder sb = new StringBuilder("[");
+        for (int i = 0; i < count; i++) {
+            if (i > 0) {
+                sb.append(',');
+            }
+            sb.append("{\"instId\":\"BTC-USDT-SWAP\",\"clOrdId\":\"TPPAGE")
+                    .append(i)
+                    .append("\"}");
+        }
+        return sb.append(']').toString();
     }
 
     /** 只记录头是否存在，不保存签名值、密钥或 Passphrase。 */

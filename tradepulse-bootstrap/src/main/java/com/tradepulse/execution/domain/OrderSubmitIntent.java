@@ -153,6 +153,30 @@ public class OrderSubmitIntent {
     @Column(name = "raw_last_response", columnDefinition = "jsonb")
     private String rawLastResponse;
 
+    /** 短期授权令牌（32 位大写 hex）；Python 发单前原子复核并消费。 */
+    @Column(name = "admission_token", length = 64)
+    private String admissionToken;
+
+    @Column(name = "admission_issued_at")
+    private Instant admissionIssuedAt;
+
+    @Column(name = "admission_expires_at")
+    private Instant admissionExpiresAt;
+
+    @Column(name = "admission_consumed_at")
+    private Instant admissionConsumedAt;
+
+    @Column(name = "admission_revoked_at")
+    private Instant admissionRevokedAt;
+
+    @Column(name = "admission_revoked_reason", length = 64)
+    private String admissionRevokedReason;
+
+    /** 签发短期授权时的 gate 快照 JSON。 */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "admission_snapshot", columnDefinition = "jsonb")
+    private String admissionSnapshot;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 

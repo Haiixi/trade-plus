@@ -3,6 +3,7 @@ package com.tradepulse.exchange;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -183,6 +184,51 @@ class DeepcoinConnectionVerifyApiTest {
         assertThat(reloaded.getLastError()).isNotBlank();
         assertThat(reloaded.getLastVerifiedAt()).isNull();
         assertThat(reloaded.getLastError()).doesNotContain(KEY, SECRET, PASSPHRASE, "DC-ACCESS");
+    }
+
+    /** F-28：GET 读回 verified 与校验口径一致；网络不可达为 false，恢复后为 true。 */
+    @Test
+    void verify_networkUnreachable_readBackVerifiedFalse_thenRecoveryReadBackTrue() throws Exception {
+        String token = registerAndLogin();
+        String publicId = createConnection(token, "MAINNET", KEY, SECRET, PASSPHRASE);
+
+        SCENARIO.set("NO_RESPONSE");
+        mockMvc.perform(post("/api/v1/exchange/connections/" + publicId + "/verify")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.statusReason").value("NETWORK_UNREACHABLE"))
+                .andExpect(jsonPath("$.verified").value(false));
+
+        mockMvc.perform(get("/api/v1/exchange/connections/" + publicId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.statusReason").value("NETWORK_UNREACHABLE"))
+                .andExpect(jsonPath("$.verified").value(false))
+                .andExpect(jsonPath("$.lastVerifiedAt").value(nullValue()));
+
+        SCENARIO.set("OK");
+        mockMvc.perform(post("/api/v1/exchange/connections/" + publicId + "/verify")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.statusReason").value(nullValue()))
+                .andExpect(jsonPath("$.verified").value(true))
+                .andExpect(jsonPath("$.lastVerifiedAt").isNotEmpty());
+
+        mockMvc.perform(get("/api/v1/exchange/connections/" + publicId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.statusReason").value(nullValue()))
+                .andExpect(jsonPath("$.verified").value(true))
+                .andExpect(jsonPath("$.lastVerifiedAt").isNotEmpty())
+                .andExpect(jsonPath("$.lastError").value(nullValue()));
+
+        mockMvc.perform(delete("/api/v1/exchange/connections/" + publicId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNoContent());
     }
 
     @Test

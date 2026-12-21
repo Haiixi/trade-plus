@@ -460,8 +460,15 @@ def load_margin_position(
     allocation_id: int | None,
     direction: str,
     trade_task_id: int | None = None,
+    *,
+    for_update: bool = True,
 ) -> tuple[Decimal, matching.PositionState]:
-    """Lock account and matching-direction position; return (cash, position).
+    """Load account and matching-direction position; return (cash, position).
+
+    Locks both rows with ``FOR UPDATE`` by default. Read-only preflight callers
+    (e.g. real-execution local guards before Java consume) pass
+    ``for_update=False`` so the claim transaction holds no account/position row
+    locks while Java's consume transaction takes its own ``FOR SHARE`` locks.
 
     The position key is (account, instrument, bucket-or-NULL, direction,
     trade_task_id) once V66 exists; pre-V66 keeps the legacy 4-key form.
@@ -473,9 +480,10 @@ def load_margin_position(
         trade_scoped = _require_trade_scope_schema(conn)
     else:
         trade_scoped = position_trade_task_schema_ready(conn)
+    lock_sql = " FOR UPDATE" if for_update else ""
     with conn.cursor() as cur:
         cur.execute(
-            "SELECT cash FROM accounts WHERE id = %s FOR UPDATE",
+            "SELECT cash FROM accounts WHERE id = %s" + lock_sql,
             (account_id,),
         )
         acct = cur.fetchone()
@@ -493,8 +501,7 @@ def load_margin_position(
             WHERE account_id = %s
               AND instrument_id = %s
               AND allocation_id IS NOT DISTINCT FROM %s::bigint
-              AND direction = %s{scope_sql}
-            FOR UPDATE
+              AND direction = %s{scope_sql}{lock_sql}
             """,
             params,
         )
@@ -1530,6 +1537,8 @@ _SUBMIT_INTENT_COLUMNS = """
     contract_value,
     planned_base_qty,
     limit_price,
+    ref_price,
+    est_margin,
     spec_json,
     state,
     venue_order_id,
@@ -1545,6 +1554,13 @@ _SUBMIT_INTENT_COLUMNS = """
     last_reason,
     last_detail,
     raw_last_response,
+    admission_token,
+    admission_issued_at,
+    admission_expires_at,
+    admission_consumed_at,
+    admission_revoked_at,
+    admission_revoked_reason,
+    admission_snapshot,
     created_at,
     updated_at
 """
@@ -1624,7 +1640,7 @@ def load_submit_intent_by_id(
 def list_reconcile_intents(
     conn: psycopg.Connection, limit: int = 50
 ) -> list[dict[str, Any]]:
-    """非终态意图 + 近 10 分钟进入终态（可能仍有未入账成交）的意图。"""
+    """非终态意图 + 近 24 小时进入终态（可能仍有未入账成交）的意图。"""
     if not submit_intent_table_exists(conn):
         return []
     capped = max(1, min(int(limit), 200))
@@ -1636,7 +1652,7 @@ def list_reconcile_intents(
             WHERE state IN ('SENDING', 'UNKNOWN', 'OPEN', 'PARTIAL',
                             'CANCEL_PENDING', 'CANCEL_SENDING', 'BOOKING_HELD')
                OR (state IN ('FILLED', 'CANCELED')
-                   AND updated_at >= NOW() - INTERVAL '10 minutes')
+                   AND updated_at >= NOW() - INTERVAL '24 hours')
             ORDER BY id
             LIMIT %s
             """,
@@ -1687,23 +1703,6 @@ def update_submit_intent(
             WHERE {' AND '.join(where)}
             """,
             params,
-        )
-        return cur.rowcount == 1
-
-
-def claim_submit_intent_sending(conn: psycopg.Connection, intent_id: int) -> bool:
-    """PENDING -> SENDING 的 CAS：影响 1 行才允许发唯一一次外部下单。"""
-    with conn.cursor() as cur:
-        cur.execute(
-            """
-            UPDATE order_submit_intents
-            SET state = 'SENDING',
-                send_attempts = send_attempts + 1,
-                last_submitted_at = NOW(),
-                updated_at = NOW()
-            WHERE id = %s AND state = 'PENDING'
-            """,
-            (intent_id,),
         )
         return cur.rowcount == 1
 
@@ -1832,15 +1831,29 @@ def _mark_intent_booking_held(
     code: str,
     detail: str,
     raw_fill: Any,
+    *,
+    current_state: str = "",
 ) -> None:
-    update_submit_intent(
-        conn,
-        intent_id,
-        state="BOOKING_HELD",
-        last_reason=code[:64],
-        last_detail=(detail or code)[:4000],
-        raw_last_response=raw_fill,
-    )
+    terminal = str(current_state or "").upper() in ("FILLED", "CANCELED", "REJECTED")
+    if terminal:
+        # 终态不可被迟到成交入账异常降级；保留告警原因与原始回执。
+        update_submit_intent(
+            conn,
+            intent_id,
+            last_reason=code[:64],
+            last_detail=(detail or code)[:4000],
+            raw_last_response=raw_fill,
+            expected_state=str(current_state),
+        )
+    else:
+        update_submit_intent(
+            conn,
+            intent_id,
+            state="BOOKING_HELD",
+            last_reason=code[:64],
+            last_detail=(detail or code)[:4000],
+            raw_last_response=raw_fill,
+        )
     conn.commit()
 
 
@@ -1950,7 +1963,14 @@ def apply_perp_fill(
                 )
             except perp_ledger.BookingError as ex:
                 conn.rollback()
-                _mark_intent_booking_held(conn, intent_id, ex.code, ex.detail, fill)
+                _mark_intent_booking_held(
+                    conn,
+                    intent_id,
+                    ex.code,
+                    ex.detail,
+                    fill,
+                    current_state=str(intent.get("state") or ""),
+                )
                 return "HELD"
 
             data = result.fill

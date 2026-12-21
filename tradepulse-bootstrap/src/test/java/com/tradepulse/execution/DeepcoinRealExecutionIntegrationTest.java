@@ -2,6 +2,7 @@ package com.tradepulse.execution;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -13,6 +14,13 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
+import jakarta.persistence.EntityManager;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,10 +31,12 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.tradepulse.execution.api.ExecutionEligibilityResponse;
 import com.tradepulse.execution.domain.OrderSubmitIntent;
@@ -34,6 +44,9 @@ import com.tradepulse.execution.repo.OrderSubmitIntentRepository;
 import com.tradepulse.execution.support.DeepcoinTestServer;
 import com.tradepulse.execution.support.RealExecutionFixtureService;
 import com.tradepulse.execution.support.RealExecutionFixtureService.Fixture;
+import com.tradepulse.marketdata.domain.Candle;
+import com.tradepulse.marketdata.repo.CandleRepository;
+import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.domain.Order;
 import com.tradepulse.paper.domain.Position;
 import com.tradepulse.paper.dto.request.CreateOrderRequest;
@@ -45,11 +58,14 @@ import com.tradepulse.position.domain.ExecutionTaskCursor;
 import com.tradepulse.position.domain.PositionPlan;
 import com.tradepulse.position.domain.ShadowOrder;
 import com.tradepulse.position.domain.Side;
+import com.tradepulse.position.domain.StrategyAllocation;
 import com.tradepulse.position.dto.response.PlanViews;
 import com.tradepulse.position.repo.ExecutionTaskCursorRepository;
 import com.tradepulse.position.repo.PositionPlanRepository;
 import com.tradepulse.position.repo.ShadowOrderRepository;
+import com.tradepulse.position.repo.StrategyAllocationRepository;
 import com.tradepulse.position.service.PositionPlanService;
+import com.tradepulse.position.service.RiskStateService;
 import com.tradepulse.position.service.SignalPlanPoller;
 import com.tradepulse.strategy.domain.Signal;
 import com.tradepulse.strategy.repo.SignalRepository;
@@ -59,6 +75,7 @@ import com.tradepulse.trade.dto.request.EnableTradeTaskRequest;
 import com.tradepulse.trade.dto.response.EnableTradeTaskResponse;
 import com.tradepulse.trade.dto.response.TradeTaskView;
 import com.tradepulse.trade.repo.TradeTaskLogRepository;
+import com.tradepulse.trade.service.TradeTaskLock;
 import com.tradepulse.trade.service.TradeTaskService;
 import com.tradepulse.web.ApiException;
 
@@ -124,6 +141,22 @@ class DeepcoinRealExecutionIntegrationTest {
     private MockMvc mockMvc;
     @Autowired
     private JsonMapper jsonMapper;
+    @Autowired
+    private StrategyAllocationRepository allocationRepository;
+    @Autowired
+    private RiskStateService riskStateService;
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+    @Autowired
+    private RealExecutionPermitService permitService;
+    @Autowired
+    private CandleRepository candleRepository;
+    @Autowired
+    private TradeTaskLock tradeTaskLock;
+    @Autowired
+    private EntityManager entityManager;
 
     @BeforeEach
     void resetServer() {
@@ -169,6 +202,102 @@ class DeepcoinRealExecutionIntegrationTest {
 
     private TradeTask reloadTask(Fixture f) {
         return taskRepository.findById(f.task().getId()).orElseThrow();
+    }
+
+    private OrderSubmitIntent seedPermit(OrderSubmitIntent intent) {
+        intent.setAdmissionToken("0123456789ABCDEF0123456789ABCDEF");
+        intent.setAdmissionIssuedAt(Instant.now());
+        intent.setAdmissionExpiresAt(Instant.now().plusSeconds(30));
+        return intentRepository.saveAndFlush(intent);
+    }
+
+    private OrderSubmitIntent pendingOpenIntent(Fixture f) {
+        return fixtures.seedOrderAndIntent(
+                f, "PENDING", "LONG", "OPEN", "MARKET", new BigDecimal("0.01"),
+                new BigDecimal("100000"), new BigDecimal("200"));
+    }
+
+    private OrderSubmitIntent seedCloseScenario(Fixture f) {
+        fixtures.seedPosition(f, "LONG", "0.01", "100000", 5, "200");
+        DEEPCOIN.setPositionsJson(
+                "[{\"instId\":\"BTC-USDT-SWAP\",\"pos\":\"10\",\"posSide\":\"long\"}]");
+        return fixtures.seedOrderAndIntent(
+                f, "PENDING", "LONG", "CLOSE", "MARKET", new BigDecimal("0.01"),
+                new BigDecimal("100000"), new BigDecimal("200"));
+    }
+
+    private void assertConsumeAllowedWithoutExchangeWrite(
+            OrderSubmitIntent intent, String token) throws Exception {
+        int requestsBefore = DEEPCOIN.seenPaths().size();
+        JsonNode result = consumeViaEndpoint(intent.getOrderId(), token);
+        assertThat(result.get("allowed").asBoolean()).isTrue();
+        assertThat(result.has("code")).isFalse();
+        OrderSubmitIntent after = intentRepository.findById(intent.getId()).orElseThrow();
+        assertThat(after.getState()).isEqualTo(OrderSubmitIntent.STATE_SENDING);
+        assertThat(after.getSendAttempts()).isEqualTo(1);
+        assertThat(after.getLastSubmittedAt()).isNotNull();
+        assertThat(after.getAdmissionConsumedAt()).isNotNull();
+        assertThat(orderRepository.findById(intent.getOrderId()).orElseThrow().getStatus())
+                .isEqualTo("NEW");
+        assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+        assertThat(DEEPCOIN.seenPaths().size())
+                .as("consume 成功路径不发起交易所 HTTP 请求")
+                .isEqualTo(requestsBefore);
+    }
+
+    private String issuePermit(OrderSubmitIntent intent) throws Exception {
+        MvcResult result = mockMvc.perform(post("/internal/v1/execution/admission")
+                        .header("X-Internal-Token", INTERNAL_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"orderId\":" + intent.getOrderId() + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.allowed").value(true))
+                .andExpect(jsonPath("$.authorization.token").isNotEmpty())
+                .andReturn();
+        String token = jsonMapper.readTree(result.getResponse().getContentAsString())
+                .get("authorization").get("token").asString();
+        assertThat(token).matches("^[0-9A-F]{32}$");
+        return token;
+    }
+
+    private JsonNode consumeViaEndpoint(long orderId, String token) throws Exception {
+        MvcResult result = mockMvc.perform(post("/internal/v1/execution/admission/consume")
+                        .header("X-Internal-Token", INTERNAL_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(
+                                Map.of("orderId", orderId, "token", token))))
+                .andExpect(status().isOk())
+                .andReturn();
+        return jsonMapper.readTree(result.getResponse().getContentAsString());
+    }
+
+    private void assertConsumeRejected(
+            OrderSubmitIntent intent, String token, String expectedCode) throws Exception {
+        int requestsBefore = DEEPCOIN.seenPaths().size();
+        JsonNode result = consumeViaEndpoint(intent.getOrderId(), token);
+        assertThat(result.get("allowed").asBoolean()).isFalse();
+        assertThat(result.get("code").asString()).isEqualTo(expectedCode);
+        assertThat(result.get("messageZh").asString()).isNotBlank();
+        OrderSubmitIntent after = intentRepository.findById(intent.getId()).orElseThrow();
+        assertThat(after.getState()).isEqualTo("PENDING");
+        assertThat(after.getAdmissionConsumedAt()).isNull();
+        assertThat(after.getSendAttempts()).isZero();
+        assertThat(after.getLastSubmittedAt()).isNull();
+        assertThat(orderRepository.findById(intent.getOrderId()).orElseThrow().getStatus())
+                .isEqualTo("NEW");
+        assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+        assertThat(DEEPCOIN.seenPaths().size())
+                .as("consume 拒绝路径不发起交易所 HTTP 请求")
+                .isEqualTo(requestsBefore);
+    }
+
+    private void assertGateMutationRejected(
+            String expectedCode, java.util.function.Consumer<Fixture> mutation) throws Exception {
+        Fixture f = fresh();
+        OrderSubmitIntent intent = pendingOpenIntent(f);
+        String token = issuePermit(intent);
+        mutation.accept(f);
+        assertConsumeRejected(intent, token, expectedCode);
     }
 
     @Autowired
@@ -259,6 +388,9 @@ class DeepcoinRealExecutionIntegrationTest {
                 request(f, "LONG", "CLOSE", "MARKET", 5, "0.01", null));
         assertThat(close.allowed()).isTrue();
         assertThat(close.checks()).noneMatch(c -> c.code().equals("RISK_KILL_SWITCH"));
+        assertThat(close.riskSnapshot()).as("平仓成功结果也携带交易所快照供短期授权 gate 使用")
+                .isNotNull();
+        assertThat(close.riskSnapshot().equity()).isEqualByComparingTo("100000");
         assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
     }
 
@@ -485,7 +617,7 @@ class DeepcoinRealExecutionIntegrationTest {
         fixtures.updateCredentials(
                 f.connection(), "wrong-key", DeepcoinTestServer.SECRET, DeepcoinTestServer.PASSPHRASE);
         assertBlocked(request(f, "LONG", "OPEN", "MARKET", 5, "0.01", null), "VENUE_READ_FAILED");
-        assertThat(DEEPCOIN.seenPaths()).anyMatch(p -> p.startsWith("/deepcoin/account/leverage-info"));
+        assertThat(DEEPCOIN.seenPaths()).anyMatch(p -> p.startsWith("/deepcoin/account/balances"));
     }
 
     @Test
@@ -566,7 +698,50 @@ class DeepcoinRealExecutionIntegrationTest {
     void marginInsufficient_blocked() {
         Fixture f = fresh();
         DEEPCOIN.setAvailBal("1");
-        assertBlocked(request(f, "LONG", "OPEN", "MARKET", 5, "0.01", null), "MARGIN_INSUFFICIENT");
+        AdmissionResult result = assertBlocked(
+                request(f, "LONG", "OPEN", "MARKET", 5, "0.01", null), "MARGIN_INSUFFICIENT");
+        assertThat(result.riskSnapshot()).isNotNull();
+        assertThat(result.riskSnapshot().equity()).isEqualByComparingTo("100000");
+        assertThat(result.riskSnapshot().available()).isEqualByComparingTo("1");
+    }
+
+    // ------------------------------------------------------------------
+    // 5b. F-23 真实风控基准（只使用交易所只读数据）
+
+    @Test
+    void riskBasis_ignoresLocalCashAllocationAndReset_usesExchangeEquity() {
+        Fixture f = fresh();
+        Account account = accountRepository.findById(f.account().getId()).orElseThrow();
+        account.setCash(new BigDecimal("1"));
+        accountRepository.saveAndFlush(account);
+        StrategyAllocation allocation =
+                allocationRepository.findById(f.allocation().getId()).orElseThrow();
+        // 10000：桶预算仍覆盖本次初始保证金 2000；若风控误用静态分配额作权益则会被仓位上限拦截
+        allocation.setAllocatedAmount(new BigDecimal("10000"));
+        allocationRepository.saveAndFlush(allocation);
+        riskStateService.reset(account.getId(), new BigDecimal("100000"));
+
+        AdmissionResult localChanged = admissionService.evaluate(
+                request(f, "LONG", "OPEN", "MARKET", 5, "0.1", null));
+        assertThat(localChanged.allowed()).isTrue();
+        assertThat(localChanged.riskSnapshot()).isNotNull();
+        assertThat(localChanged.riskSnapshot().equity()).isEqualByComparingTo("100000");
+
+        DEEPCOIN.setEquity("5000");
+        AdmissionResult lowerEquity = admissionService.evaluate(
+                request(f, "LONG", "OPEN", "MARKET", 5, "0.1", null));
+        assertBlocked(lowerEquity, "RISK_LIMIT_BREACH");
+        assertThat(lowerEquity.riskSnapshot()).isNotNull();
+        assertThat(lowerEquity.riskSnapshot().equity()).isEqualByComparingTo("5000");
+    }
+
+    @Test
+    void riskBasis_balancesReadFailureReturnsVenueReadFailed() {
+        Fixture f = fresh();
+        DEEPCOIN.failBalances("50002");
+        AdmissionResult result = assertBlocked(
+                request(f, "LONG", "OPEN", "MARKET", 5, "0.01", null), "VENUE_READ_FAILED");
+        assertThat(result.riskSnapshot()).isNull();
     }
 
     @Test
@@ -624,7 +799,8 @@ class DeepcoinRealExecutionIntegrationTest {
     void venueOrderUnattributed_blocked() {
         Fixture f = fresh();
         DEEPCOIN.setPendingOrdersJson(
-                "[{\"instId\":\"BTC-USDT-SWAP\",\"clOrdId\":\"TPUNKNOWN0000000000\"}]");
+                "[{\"instId\":\"BTC-USDT-SWAP\",\"clOrdId\":\"TPUNKNOWN0000000000\","
+                        + "\"sz\":\"1\",\"px\":\"100000\"}]");
         assertBlocked(request(f, "LONG", "OPEN", "MARKET", 5, "0.01", null),
                 "VENUE_ORDER_UNATTRIBUTED");
     }
@@ -954,13 +1130,15 @@ class DeepcoinRealExecutionIntegrationTest {
     @Test
     void disable_pendingIntentCancelledLocally_zeroWrites() {
         Fixture f = fresh();
-        OrderSubmitIntent pending = fixtures.seedOrderAndIntent(
+        OrderSubmitIntent pending = seedPermit(fixtures.seedOrderAndIntent(
                 f, "PENDING", "LONG", "OPEN", "MARKET", new BigDecimal("0.01"),
-                new BigDecimal("100000"), new BigDecimal("200"));
+                new BigDecimal("100000"), new BigDecimal("200")));
         tradeTaskService.disable(f.principal(), f.task().getPublicId().toString(), false);
         OrderSubmitIntent after = intentRepository.findById(pending.getId()).orElseThrow();
         assertThat(after.getState()).isEqualTo(OrderSubmitIntent.STATE_CANCELED);
         assertThat(after.getLastReason()).isEqualTo("TASK_DISABLED");
+        assertThat(after.getAdmissionRevokedAt()).isNotNull();
+        assertThat(after.getAdmissionRevokedReason()).isEqualTo("TASK_DISABLED");
         Order order = orderRepository.findById(pending.getOrderId()).orElseThrow();
         assertThat(order.getStatus()).isEqualTo("CANCELLED");
         assertThat(taskRepository.findById(f.task().getId()).orElseThrow().isEnabled()).isFalse();
@@ -1014,26 +1192,129 @@ class DeepcoinRealExecutionIntegrationTest {
     @Test
     void disable_unknownStatesUntouched_logged() {
         Fixture f = fresh();
-        OrderSubmitIntent sending = fixtures.seedOrderAndIntent(
+        OrderSubmitIntent sending = seedPermit(fixtures.seedOrderAndIntent(
                 f, "SENDING", "LONG", "OPEN", "MARKET", new BigDecimal("0.01"),
-                new BigDecimal("100000"), new BigDecimal("200"));
-        OrderSubmitIntent unknown = fixtures.seedOrderAndIntent(
+                new BigDecimal("100000"), new BigDecimal("200")));
+        OrderSubmitIntent unknown = seedPermit(fixtures.seedOrderAndIntent(
                 f, "UNKNOWN", "LONG", "OPEN", "MARKET", new BigDecimal("0.01"),
-                new BigDecimal("100000"), new BigDecimal("200"));
-        OrderSubmitIntent held = fixtures.seedOrderAndIntent(
+                new BigDecimal("100000"), new BigDecimal("200")));
+        OrderSubmitIntent held = seedPermit(fixtures.seedOrderAndIntent(
                 f, "BOOKING_HELD", "LONG", "OPEN", "MARKET", new BigDecimal("0.01"),
-                new BigDecimal("100000"), new BigDecimal("200"));
+                new BigDecimal("100000"), new BigDecimal("200")));
         tradeTaskService.disable(f.principal(), f.task().getPublicId().toString(), false);
-        assertThat(intentRepository.findById(sending.getId()).orElseThrow().getState())
-                .isEqualTo("SENDING");
-        assertThat(intentRepository.findById(unknown.getId()).orElseThrow().getState())
-                .isEqualTo("UNKNOWN");
-        assertThat(intentRepository.findById(held.getId()).orElseThrow().getState())
-                .isEqualTo("BOOKING_HELD");
+        for (Long intentId : List.of(sending.getId(), unknown.getId(), held.getId())) {
+            OrderSubmitIntent after = intentRepository.findById(intentId).orElseThrow();
+            assertThat(after.getState()).isEqualTo(
+                    intentId.equals(sending.getId()) ? "SENDING"
+                            : intentId.equals(unknown.getId()) ? "UNKNOWN" : "BOOKING_HELD");
+            assertThat(after.getAdmissionRevokedAt()).as("停用时撤销短期授权").isNotNull();
+            assertThat(after.getAdmissionRevokedReason()).isEqualTo("TASK_DISABLED");
+        }
         List<TradeTaskLog> logs = tradeTaskLogRepository.findByTradeTaskIdOrderByCreatedAtDesc(
                 f.task().getId());
         assertThat(logs).anySatisfy(log -> assertThat(log.getMessage())
                 .contains("待核对（SENDING/UNKNOWN/BOOKING_HELD）"));
+    }
+
+    /**
+     * F-22 确定性并发/行锁测试（Python CAS 先提交）：主线程事务持意图行锁并模拟 Python
+     * CAS PENDING→SENDING；Java disable 必须先等待行锁，释放后按最新已提交状态复核，
+     * 不再本地取消已 SENDING 的意图，但仍撤销其短期授权。
+     */
+    @Test
+    void disable_waitsForConcurrentPythonCas_andRechecksStateUnderRowLock() throws Exception {
+        Fixture f = fresh();
+        OrderSubmitIntent pending = seedPermit(fixtures.seedOrderAndIntent(
+                f, "PENDING", "LONG", "OPEN", "MARKET", new BigDecimal("0.01"),
+                new BigDecimal("100000"), new BigDecimal("200")));
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        Future<?>[] disableFuture = new Future<?>[1];
+        try {
+            transactionTemplate.executeWithoutResult(status -> {
+                OrderSubmitIntent locked = intentRepository
+                        .findByOrderIdForUpdate(pending.getOrderId()).orElseThrow();
+                assertThat(locked.getState()).isEqualTo("PENDING");
+                disableFuture[0] = pool.submit(() -> tradeTaskService.disable(
+                        f.principal(), f.task().getPublicId().toString(), false));
+                try {
+                    Thread.sleep(400);
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(ex);
+                }
+                assertThat(disableFuture[0].isDone())
+                        .as("disable 必须等待意图行锁释放").isFalse();
+                locked.setState(OrderSubmitIntent.STATE_SENDING);
+                locked.setUpdatedAt(Instant.now());
+                intentRepository.saveAndFlush(locked);
+            });
+            disableFuture[0].get(20, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+        OrderSubmitIntent after = intentRepository.findById(pending.getId()).orElseThrow();
+        assertThat(after.getState()).isEqualTo(OrderSubmitIntent.STATE_SENDING);
+        assertThat(after.getAdmissionRevokedAt()).isNotNull();
+        assertThat(after.getAdmissionRevokedReason()).isEqualTo("TASK_DISABLED");
+        assertThat(orderRepository.findById(pending.getOrderId()).orElseThrow().getStatus())
+                .isEqualTo("NEW");
+        assertThat(taskRepository.findById(f.task().getId()).orElseThrow().isEnabled()).isFalse();
+    }
+
+    /**
+     * F-22 行锁胜出（Java 先取消）：持有 {@code findByTradeTaskIdForUpdate} 锁并把行置
+     * CANCELED 时，并发 Python 侧 CAS {@code state='PENDING'→'SENDING'} 必须等待提交后
+     * 影响 0 行（不会发出订单）。
+     */
+    @Test
+    void disable_rowLockSerializesConcurrentPythonCas_toZeroUpdatedRows() throws Exception {
+        Fixture f = fresh();
+        OrderSubmitIntent pending = seedPermit(fixtures.seedOrderAndIntent(
+                f, "PENDING", "LONG", "OPEN", "MARKET", new BigDecimal("0.01"),
+                new BigDecimal("100000"), new BigDecimal("200")));
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> javaSide = pool.submit(() -> transactionTemplate.executeWithoutResult(status -> {
+                List<OrderSubmitIntent> rows = intentRepository
+                        .findByTradeTaskIdForUpdate(f.task().getId());
+                assertThat(rows).hasSize(1);
+                OrderSubmitIntent row = rows.get(0);
+                row.setState(OrderSubmitIntent.STATE_CANCELED);
+                row.setLastReason("TASK_DISABLED");
+                row.setAdmissionRevokedAt(Instant.now());
+                row.setAdmissionRevokedReason("TASK_DISABLED");
+                row.setUpdatedAt(Instant.now());
+                intentRepository.saveAndFlush(row);
+                locked.countDown();
+                try {
+                    if (!release.await(15, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("release timeout");
+                    }
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(ex);
+                }
+            }));
+            assertThat(locked.await(15, TimeUnit.SECONDS)).isTrue();
+            Future<Integer> pythonCas = pool.submit(() -> jdbcTemplate.update(
+                    "update order_submit_intents set state = 'SENDING' "
+                            + "where id = ? and state = 'PENDING'",
+                    pending.getId()));
+            Thread.sleep(400);
+            assertThat(pythonCas.isDone())
+                    .as("Python CAS 必须等待 Java 意图行锁").isFalse();
+            release.countDown();
+            javaSide.get(15, TimeUnit.SECONDS);
+            assertThat(pythonCas.get(15, TimeUnit.SECONDS)).isZero();
+        } finally {
+            pool.shutdownNow();
+        }
+        OrderSubmitIntent after = intentRepository.findById(pending.getId()).orElseThrow();
+        assertThat(after.getState()).isEqualTo(OrderSubmitIntent.STATE_CANCELED);
+        assertThat(after.getAdmissionRevokedAt()).isNotNull();
+        assertThat(after.getAdmissionRevokedReason()).isEqualTo("TASK_DISABLED");
     }
 
     @Test
@@ -1384,11 +1665,11 @@ class DeepcoinRealExecutionIntegrationTest {
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
                 .andExpect(jsonPath("$.message").value("ORDER_NOT_REAL"));
 
-        // 200: REAL 订单通过，返回 allowed/checks/snapshot
+        // 200: REAL + PENDING 意图通过准入并签发短期授权（F-26）
         OrderSubmitIntent seeded = fixtures.seedOrderAndIntent(
-                f, "FILLED", "LONG", "OPEN", "MARKET", new BigDecimal("0.01"),
+                f, "PENDING", "LONG", "OPEN", "MARKET", new BigDecimal("0.01"),
                 new BigDecimal("100000"), BigDecimal.ZERO);
-        mockMvc.perform(post("/internal/v1/execution/admission")
+        MvcResult allowedResult = mockMvc.perform(post("/internal/v1/execution/admission")
                         .header("X-Internal-Token", INTERNAL_TOKEN)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"orderId\":" + seeded.getOrderId() + "}"))
@@ -1402,7 +1683,135 @@ class DeepcoinRealExecutionIntegrationTest {
                 .andExpect(jsonPath("$.snapshot.initialMargin").value("200"))
                 .andExpect(jsonPath("$.snapshot.feeBuffer").value("1"))
                 .andExpect(jsonPath("$.snapshot.safety").value("10"))
-                .andExpect(jsonPath("$.snapshot.required").value("211"));
+                .andExpect(jsonPath("$.snapshot.required").value("211"))
+                .andExpect(jsonPath("$.authorization.token").isNotEmpty())
+                .andExpect(jsonPath("$.authorization.expiresAt").isNotEmpty())
+                .andExpect(jsonPath("$.authorization.gate.taskId").value(f.task().getId()))
+                .andReturn();
+        JsonNode allowedBody = jsonMapper.readTree(allowedResult.getResponse().getContentAsString());
+        String token = allowedBody.get("authorization").get("token").asString();
+        assertThat(token).matches("^[0-9A-F]{32}$");
+        JsonNode expiresNode = allowedBody.get("authorization").get("expiresAt");
+        assertThat(expiresNode.isString()).isTrue();
+        assertThat(Instant.parse(expiresNode.asString())).isAfter(Instant.now());
+        JsonNode gate = allowedBody.get("authorization").get("gate");
+        assertThat(gate.get("version").asInt()).isEqualTo(2);
+        assertThat(gate.get("taskId").asLong()).isEqualTo(f.task().getId());
+        assertThat(gate.get("instrumentId").asString()).isEqualTo(RealExecutionFixtureService.BTC);
+        assertThat(gate.toString()).doesNotContain("updatedAtMicros");
+        assertThat(gate.get("task").get("enabled").asBoolean()).isTrue();
+        assertThat(gate.get("task").has("suspendedReason")).isTrue();
+        assertThat(gate.get("task").get("suspendedReason").isNull()).isTrue();
+        assertThat(gate.get("task").has("sharedBucket")).isTrue();
+        assertThat(gate.get("task").has("riskPct")).isTrue();
+        assertThat(gate.get("task").has("maxNotionalPerOrder")).isTrue();
+        assertThat(gate.get("task").has("maxAutoOrdersPerDay")).isTrue();
+        assertThat(gate.get("account").get("status").asString()).isEqualTo("ACTIVE");
+        assertThat(gate.get("account").get("mode").asString()).isEqualTo("LIVE");
+        assertThat(gate.get("account").has("cash")).isFalse();
+        assertThat(gate.get("connection").get("venue").asString()).isEqualTo("DEEPCOIN");
+        assertThat(gate.get("subscription").get("status").asString()).isEqualTo("ACTIVE");
+        assertThat(gate.get("strategy").get("status").asString()).isEqualTo("ACTIVE");
+        assertThat(gate.get("executionMode").get("mode").asString()).isEqualTo("AUTO");
+        assertThat(gate.get("executionMode").has("maxNotionalPerOrder")).isTrue();
+        assertThat(gate.get("executionMode").has("maxAutoOrdersPerDay")).isTrue();
+        assertThat(gate.get("executionMode").has("acknowledgedRisk")).isTrue();
+        assertThat(gate.get("executionMode").has("values")).isTrue();
+        assertThat(gate.get("price").get("close").asString()).isEqualTo("100000");
+        assertThat(gate.get("exchange").get("equity").asString()).isEqualTo("100000");
+        assertThat(gate.get("exchange").get("positions").isArray()).isTrue();
+        assertThat(gate.get("riskLimits").isArray()).isTrue();
+        assertThat(gate.get("allocation").get("status").asString()).isEqualTo("ACTIVE");
+        assertThat(gate.get("allocation").has("riskPct")).isTrue();
+        assertThat(gate.get("allocation").has("maxPositionNotional")).isTrue();
+        assertThat(gate.get("allocation").has("values")).isTrue();
+        assertThat(gate.get("bucket").get("usedMargin").asString()).isEqualTo("0");
+        assertThat(gate.get("localPositions").isArray()).isTrue();
+        assertThat(gate.get("occupancy").get("otherTradePositions").isArray()).isTrue();
+        assertThat(gate.get("occupancy").get("otherActiveIntents").isArray()).isTrue();
+
+        OrderSubmitIntent afterPermit = intentRepository.findById(seeded.getId()).orElseThrow();
+        assertThat(afterPermit.getAdmissionToken()).isEqualTo(token);
+        assertThat(afterPermit.getAdmissionIssuedAt()).isNotNull();
+        assertThat(afterPermit.getAdmissionExpiresAt())
+                .isAfter(afterPermit.getAdmissionIssuedAt());
+        assertThat(afterPermit.getAdmissionSnapshot()).isNotBlank();
+
+        // 重复调用替换 token（旧 token 失效），仍为同一 PENDING 意图
+        MvcResult second = mockMvc.perform(post("/internal/v1/execution/admission")
+                        .header("X-Internal-Token", INTERNAL_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"orderId\":" + seeded.getOrderId() + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.allowed").value(true))
+                .andExpect(jsonPath("$.authorization.token").isNotEmpty())
+                .andReturn();
+        String secondToken = jsonMapper.readTree(second.getResponse().getContentAsString())
+                .get("authorization").get("token").asString();
+        assertThat(secondToken).matches("^[0-9A-F]{32}$").isNotEqualTo(token);
+        assertThat(intentRepository.findById(seeded.getId()).orElseThrow().getAdmissionToken())
+                .isEqualTo(secondToken);
+
+        // 非 PENDING 意图：准入通过但不签发授权，allowed=false + INTENT_NOT_PENDING
+        OrderSubmitIntent filled = fixtures.seedOrderAndIntent(
+                f, "FILLED", "LONG", "OPEN", "MARKET", new BigDecimal("0.01"),
+                new BigDecimal("100000"), BigDecimal.ZERO);
+        MvcResult filledResult = mockMvc.perform(post("/internal/v1/execution/admission")
+                        .header("X-Internal-Token", INTERNAL_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"orderId\":" + filled.getOrderId() + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.allowed").value(false))
+                .andExpect(jsonPath("$.authorization").value(nullValue()))
+                .andReturn();
+        JsonNode filledBody = jsonMapper.readTree(filledResult.getResponse().getContentAsString());
+        var checks = filledBody.get("checks");
+        assertThat(checks.isArray()).isTrue();
+        assertThat(checks.size()).isPositive();
+        JsonNode lastCheck = checks.get(checks.size() - 1);
+        assertThat(lastCheck.get("code").asString()).isEqualTo("INTENT_NOT_PENDING");
+        assertThat(lastCheck.get("passed").asBoolean()).isFalse();
+        assertThat(lastCheck.get("messageZh").asString()).isNotBlank();
+        assertThat(intentRepository.findById(filled.getId()).orElseThrow().getAdmissionToken())
+                .isNull();
+        assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+    }
+
+    /** 平仓订单通过内部准入时同样签发短期授权，gate 携带本地持仓与交易所完整快照。 */
+    @Test
+    void rest_internalAdmission_closeOrderReturnsAuthorizationWithExchangeSnapshot() throws Exception {
+        Fixture f = fresh();
+        Position local = fixtures.seedPosition(f, "LONG", "0.01", "100000", 5, "200");
+        DEEPCOIN.setPositionsJson(
+                "[{\"instId\":\"BTC-USDT-SWAP\",\"pos\":\"10\",\"posSide\":\"long\"}]");
+        OrderSubmitIntent closeIntent = fixtures.seedOrderAndIntent(
+                f, "PENDING", "LONG", "CLOSE", "MARKET", new BigDecimal("0.01"),
+                new BigDecimal("100000"), BigDecimal.ZERO);
+
+        MvcResult result = mockMvc.perform(post("/internal/v1/execution/admission")
+                        .header("X-Internal-Token", INTERNAL_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"orderId\":" + closeIntent.getOrderId() + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.allowed").value(true))
+                .andExpect(jsonPath("$.authorization.token").isNotEmpty())
+                .andExpect(jsonPath("$.authorization.gate.taskId").value(f.task().getId()))
+                .andReturn();
+        JsonNode body = jsonMapper.readTree(result.getResponse().getContentAsString());
+        JsonNode gate = body.get("authorization").get("gate");
+        assertThat(gate.get("exchange").get("equity").asString()).isEqualTo("100000");
+        assertThat(gate.get("exchange").get("positions").size()).isEqualTo(1);
+        assertThat(gate.get("exchange").get("positions").get(0).get("instId").asString())
+                .isEqualTo("BTC-USDT-SWAP");
+        assertThat(gate.get("exchange").get("positions").get(0).get("posSide").asString())
+                .isEqualTo("long");
+        assertThat(gate.get("exchange").get("positions").get(0).get("contracts").asString())
+                .isEqualTo("10");
+        assertThat(gate.get("localPositions").size()).isEqualTo(1);
+        assertThat(gate.get("localPositions").get(0).get("id").asLong()).isEqualTo(local.getId());
+        assertThat(gate.get("localPositions").get(0).get("direction").asString()).isEqualTo("LONG");
+        assertThat(intentRepository.findById(closeIntent.getId()).orElseThrow().getAdmissionToken())
+                .matches("^[0-9A-F]{32}$");
         assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
     }
 
@@ -1469,6 +1878,652 @@ class DeepcoinRealExecutionIntegrationTest {
                 .andExpect(status().isNotFound());
         mockMvc.perform(get("/api/v1/trade-tasks/" + f.task().getPublicId() + "/submit-intents"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    // ------------------------------------------------------------------
+    // 第 21 轮返工：Java consume（gate v2 逐段语义复核 + 不可逆 CAS）
+
+    @Test
+    void rest_consumePermit_normal_allowsCasAndLeavesOrderNew() throws Exception {
+        Fixture f = fresh();
+        OrderSubmitIntent pending = pendingOpenIntent(f);
+        String token = issuePermit(pending);
+        int requestsBefore = DEEPCOIN.seenPaths().size();
+
+        JsonNode result = consumeViaEndpoint(pending.getOrderId(), token);
+        assertThat(result.get("allowed").asBoolean()).isTrue();
+        assertThat(result.has("code")).isFalse();
+        assertThat(result.has("messageZh")).isFalse();
+
+        OrderSubmitIntent after = intentRepository.findById(pending.getId()).orElseThrow();
+        assertThat(after.getState()).isEqualTo(OrderSubmitIntent.STATE_SENDING);
+        assertThat(after.getSendAttempts()).isEqualTo(1);
+        assertThat(after.getLastSubmittedAt()).isNotNull();
+        assertThat(after.getAdmissionConsumedAt()).isNotNull();
+        assertThat(after.getAdmissionToken()).isEqualTo(token);
+        assertThat(orderRepository.findById(pending.getOrderId()).orElseThrow().getStatus())
+                .isEqualTo("NEW");
+        assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+        assertThat(DEEPCOIN.seenPaths().size())
+                .as("consume 成功路径也不发起交易所 HTTP 请求")
+                .isEqualTo(requestsBefore);
+
+        // 同一 token 再次消费 → ADMISSION_PERMIT_CONSUMED
+        JsonNode second = consumeViaEndpoint(pending.getOrderId(), token);
+        assertThat(second.get("allowed").asBoolean()).isFalse();
+        assertThat(second.get("code").asString())
+                .isEqualTo(RealExecutionPermitService.CODE_PERMIT_CONSUMED);
+        assertThat(intentRepository.findById(pending.getId()).orElseThrow().getState())
+                .isEqualTo(OrderSubmitIntent.STATE_SENDING);
+        assertThat(orderRepository.findById(pending.getOrderId()).orElseThrow().getStatus())
+                .isEqualTo("NEW");
+    }
+
+    @Test
+    void rest_consumePermit_authAndValidation() throws Exception {
+        Fixture f = fresh();
+        OrderSubmitIntent pending = pendingOpenIntent(f);
+        String token = issuePermit(pending);
+
+        mockMvc.perform(post("/internal/v1/execution/admission/consume")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(
+                                Map.of("orderId", pending.getOrderId(), "token", token))))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/internal/v1/execution/admission/consume")
+                        .header("X-Internal-Token", "wrong-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(
+                                Map.of("orderId", pending.getOrderId(), "token", token))))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/internal/v1/execution/admission/consume")
+                        .header("X-Internal-Token", INTERNAL_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"orderId\":0,\"token\":\"" + token + "\"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/internal/v1/execution/admission/consume")
+                        .header("X-Internal-Token", INTERNAL_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"orderId\":" + pending.getOrderId() + ",\"token\":\"\"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/internal/v1/execution/admission/consume")
+                        .header("X-Internal-Token", INTERNAL_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"orderId\":999999999,\"token\":\"" + token + "\"}"))
+                .andExpect(status().isNotFound());
+        assertThat(intentRepository.findById(pending.getId()).orElseThrow().getState())
+                .isEqualTo("PENDING");
+    }
+
+    @Test
+    void rest_consumePermit_wrongTokenRejected() throws Exception {
+        Fixture f = fresh();
+        OrderSubmitIntent pending = pendingOpenIntent(f);
+        issuePermit(pending);
+        assertConsumeRejected(pending, "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF",
+                RealExecutionPermitService.CODE_PERMIT_INVALID);
+    }
+
+    @Test
+    void rest_consumePermit_expiredTokenRejected() throws Exception {
+        Fixture f = fresh();
+        OrderSubmitIntent pending = pendingOpenIntent(f);
+        String token = issuePermit(pending);
+        jdbcTemplate.update(
+                "update order_submit_intents set admission_expires_at = NOW() - INTERVAL '1 second' where id = ?",
+                pending.getId());
+        assertConsumeRejected(pending, token, RealExecutionPermitService.CODE_PERMIT_EXPIRED);
+    }
+
+    @Test
+    void rest_consumePermit_revokedTokenRejected() throws Exception {
+        Fixture f = fresh();
+        OrderSubmitIntent pending = pendingOpenIntent(f);
+        String token = issuePermit(pending);
+        jdbcTemplate.update(
+                "update order_submit_intents set admission_revoked_at = NOW(), "
+                        + "admission_revoked_reason = 'TASK_DISABLED' where id = ?",
+                pending.getId());
+        assertConsumeRejected(pending, token, RealExecutionPermitService.CODE_PERMIT_REVOKED);
+    }
+
+    @Test
+    void rest_consumePermit_rejectsAccountConnectionSubscriptionStrategyMutations() throws Exception {
+        assertGateMutationRejected("ACCOUNT_FROZEN", f -> {
+            Account account = accountRepository.findById(f.account().getId()).orElseThrow();
+            account.setStatus(Account.STATUS_FROZEN);
+            accountRepository.saveAndFlush(account);
+        });
+        assertGateMutationRejected("ROUTE_INVALID", f -> jdbcTemplate.update(
+                "update exchange_connections set status = 'INVALID', status_reason = 'INVALID_API_KEY' "
+                        + "where id = ?",
+                f.connection().getId()));
+        assertGateMutationRejected("SUBSCRIPTION_MISMATCH", f -> jdbcTemplate.update(
+                "update strategy_subscriptions set execution_json = '{\"mode\":\"OFF\"}'::jsonb "
+                        + "where id = ?",
+                f.subscription().getId()));
+        assertGateMutationRejected("STRATEGY_MISMATCH", f -> jdbcTemplate.update(
+                "update strategies set status = 'PAUSED' where id = ?", f.strategy().getId()));
+    }
+
+    @Test
+    void rest_consumePermit_rejectsRiskStateKillAndCooldownMutations() throws Exception {
+        assertGateMutationRejected("RISK_KILL_SWITCH", f -> jdbcTemplate.update(
+                "insert into risk_states (account_id, kill_triggered_at, kill_reason, updated_at) "
+                        + "values (?, NOW(), 'test kill', NOW()) "
+                        + "on conflict (account_id) do update set kill_triggered_at = EXCLUDED.kill_triggered_at, "
+                        + "kill_reason = EXCLUDED.kill_reason, cooldown_until = NULL, updated_at = NOW()",
+                f.account().getId()));
+        assertGateMutationRejected("RISK_COOLDOWN", f -> jdbcTemplate.update(
+                "insert into risk_states (account_id, cooldown_until, updated_at) "
+                        + "values (?, NOW() + INTERVAL '1 hour', NOW()) "
+                        + "on conflict (account_id) do update set kill_triggered_at = NULL, "
+                        + "kill_reason = NULL, cooldown_until = EXCLUDED.cooldown_until, updated_at = NOW()",
+                f.account().getId()));
+    }
+
+    @Test
+    void rest_consumePermit_rejectsRiskLimitNumericChangeWithoutHeadUpdatedAt() throws Exception {
+        Fixture f = fresh();
+        OrderSubmitIntent pending = pendingOpenIntent(f);
+        Long limitId = jdbcTemplate.queryForObject(
+                "insert into risk_limits (scope, owner_id) values ('USER', ?) returning id",
+                Long.class, f.user().getId());
+        jdbcTemplate.update(
+                "insert into risk_limit_items (limit_id, limit_key, low_value, medium_value, high_value, action) "
+                        + "values (?, 'MAX_RISK_PCT', ?, ?, ?, 'REJECT')",
+                limitId, new BigDecimal("100"), new BigDecimal("200"), new BigDecimal("300"));
+        String token = issuePermit(pending);
+        JsonNode gate = jsonMapper.readTree(
+                intentRepository.findById(pending.getId()).orElseThrow().getAdmissionSnapshot());
+        assertThat(gate.get("riskLimits").toString())
+                .contains("MAX_RISK_PCT")
+                .contains("lowValue");
+
+        // 只改 risk_limit_items 数值，不更新 risk_limits.updated_at
+        jdbcTemplate.update(
+                "update risk_limit_items set low_value = ? where limit_id = ? and limit_key = 'MAX_RISK_PCT'",
+                new BigDecimal("150"), limitId);
+        assertConsumeRejected(pending, token, "RISK_LIMIT_CHANGED");
+    }
+
+    @Test
+    void rest_consumePermit_rejectsAllocationExecutionModePriceMutations() throws Exception {
+        assertGateMutationRejected("ALLOCATION_CHANGED", f -> {
+            StrategyAllocation allocation =
+                    allocationRepository.findById(f.task().getAllocationId()).orElseThrow();
+            allocation.setAllocatedAmount(new BigDecimal("59000"));
+            allocationRepository.saveAndFlush(allocation);
+        });
+        assertGateMutationRejected("EXECUTION_MODE_CHANGED", f -> jdbcTemplate.update(
+                "update execution_modes set max_notional_per_order = ?, max_auto_orders_per_day = ? "
+                        + "where account_id = ? and strategy_id = ? and instrument_id = ?",
+                new BigDecimal("123.45"), 7, f.account().getId(), f.strategy().getId(),
+                f.task().getInstrumentId()));
+        assertGateMutationRejected("PRICE_CHANGED", f -> candleRepository.saveAndFlush(new Candle(
+                RealExecutionFixtureService.BTC, "BINANCE", "1h", Instant.now(),
+                new BigDecimal("100001"), new BigDecimal("100002"), new BigDecimal("100000"),
+                new BigDecimal("100001"), new BigDecimal("100"), "TEST",
+                Instant.now(), Instant.now())));
+    }
+
+    @Test
+    void rest_consumePermit_rejectsLocalPositionQuantityMutation() throws Exception {
+        Fixture f = fresh();
+        Position local = fixtures.seedPosition(f, "LONG", "0.01", "100000", 5, "200");
+        OrderSubmitIntent pending = pendingOpenIntent(f);
+        String token = issuePermit(pending);
+        JsonNode gate = jsonMapper.readTree(
+                intentRepository.findById(pending.getId()).orElseThrow().getAdmissionSnapshot());
+        assertThat(gate.get("localPositions").size()).isEqualTo(1);
+
+        Position row = positionRepository.findById(local.getId()).orElseThrow();
+        row.setQuantity(new BigDecimal("0.02"));
+        positionRepository.saveAndFlush(row);
+        assertConsumeRejected(pending, token, "LOCAL_POSITION_CHANGED");
+    }
+
+    @Test
+    void rest_consumePermit_rejectsOtherTaskPositionD3() throws Exception {
+        assertGateMutationRejected("D3_TRADE_OCCUPIED", f -> {
+            TradeTask second = fixtures.newSecondaryRealTask(f);
+            Position other = new Position(
+                    f.account().getId(), f.task().getInstrumentId(),
+                    new BigDecimal("0.01"), new BigDecimal("100000"), null);
+            other.setDirection("LONG");
+            other.setTradeTaskId(second.getId());
+            positionRepository.saveAndFlush(other);
+        });
+    }
+
+    @Test
+    void rest_consumePermit_rejectsOtherTaskIntentD3() throws Exception {
+        assertGateMutationRejected("D3_TRADE_OCCUPIED", f -> {
+            TradeTask second = fixtures.newSecondaryRealTask(f);
+            fixtures.seedIntentForTask(
+                    f, second, "OPEN", "LONG", "OPEN",
+                    new BigDecimal("0.001"), new BigDecimal("100000"));
+        });
+    }
+
+    @Test
+    void rest_consumePermit_bucketUsedMarginWithinBudgetAllowed() throws Exception {
+        Fixture f = fresh();
+        OrderSubmitIntent pending = pendingOpenIntent(f);
+        String token = issuePermit(pending);
+        // 签发后同桶新增另一笔非终态 OPEN 意图占用 100：usedMargin 变为 100，
+        // 100 + 本意图 200 <= 60000，仍应允许（不能按快照 usedMargin 精确相等拒绝）。
+        fixtures.seedOrderAndIntent(
+                f, "PENDING", "LONG", "OPEN", "MARKET",
+                new BigDecimal("0.01"), new BigDecimal("100000"), new BigDecimal("100"));
+
+        JsonNode result = consumeViaEndpoint(pending.getOrderId(), token);
+        assertThat(result.get("allowed").asBoolean()).isTrue();
+        OrderSubmitIntent after = intentRepository.findById(pending.getId()).orElseThrow();
+        assertThat(after.getState()).isEqualTo(OrderSubmitIntent.STATE_SENDING);
+        assertThat(after.getAdmissionConsumedAt()).isNotNull();
+        assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+    }
+
+    @Test
+    void rest_consumePermit_bucketBudgetExceededByNewSameTaskIntent() throws Exception {
+        assertGateMutationRejected("BUCKET_BUDGET_EXCEEDED", f -> fixtures.seedOrderAndIntent(
+                f, "PENDING", "LONG", "OPEN", "MARKET",
+                new BigDecimal("0.01"), new BigDecimal("100000"), new BigDecimal("59900")));
+    }
+
+    @Test
+    void rest_consumePermit_taskDisabledRejectsOpen() throws Exception {
+        Fixture f = fresh();
+        OrderSubmitIntent pending = pendingOpenIntent(f);
+        String token = issuePermit(pending);
+        jdbcTemplate.update(
+                "update trade_tasks set enabled = false, suspended_reason = 'TASK_DISABLED' where id = ?",
+                f.task().getId());
+        assertConsumeRejected(pending, token, "TASK_DISABLED");
+    }
+
+    @Test
+    void rest_consumePermit_closeExemption_allowsDisabledAndKilledUnchangedSnapshot() throws Exception {
+        Fixture f = fresh();
+        Position local = fixtures.seedPosition(f, "LONG", "0.01", "100000", 5, "200");
+        DEEPCOIN.setPositionsJson(
+                "[{\"instId\":\"BTC-USDT-SWAP\",\"pos\":\"10\",\"posSide\":\"long\"}]");
+        jdbcTemplate.update(
+                "update trade_tasks set enabled = false, suspended_reason = 'TASK_DISABLED' where id = ?",
+                f.task().getId());
+        jdbcTemplate.update(
+                "insert into risk_states (account_id, kill_triggered_at, kill_reason, updated_at) "
+                        + "values (?, NOW(), 'test kill', NOW()) "
+                        + "on conflict (account_id) do update set kill_triggered_at = EXCLUDED.kill_triggered_at, "
+                        + "kill_reason = EXCLUDED.kill_reason, cooldown_until = NULL, updated_at = NOW()",
+                f.account().getId());
+        OrderSubmitIntent closeIntent = fixtures.seedOrderAndIntent(
+                f, "PENDING", "LONG", "CLOSE", "MARKET", new BigDecimal("0.01"),
+                new BigDecimal("100000"), BigDecimal.ZERO);
+
+        String token = issuePermit(closeIntent);
+        JsonNode gate = jsonMapper.readTree(
+                intentRepository.findById(closeIntent.getId()).orElseThrow().getAdmissionSnapshot());
+        assertThat(gate.get("task").get("enabled").asBoolean()).isFalse();
+        assertThat(gate.get("riskState").get("killTriggeredAtMicros").isNull()).isFalse();
+        assertThat(gate.get("localPositions").size()).isEqualTo(1);
+        assertThat(gate.get("localPositions").get(0).get("id").asLong()).isEqualTo(local.getId());
+
+        JsonNode result = consumeViaEndpoint(closeIntent.getOrderId(), token);
+        assertThat(result.get("allowed").asBoolean()).isTrue();
+        OrderSubmitIntent after = intentRepository.findById(closeIntent.getId()).orElseThrow();
+        assertThat(after.getState()).isEqualTo(OrderSubmitIntent.STATE_SENDING);
+        assertThat(after.getAdmissionConsumedAt()).isNotNull();
+        assertThat(orderRepository.findById(closeIntent.getOrderId()).orElseThrow().getStatus())
+                .isEqualTo("NEW");
+        assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+    }
+
+    @Test
+    void rest_consumePermit_close_ignoresRiskStateKillAfterPermit() throws Exception {
+        Fixture f = fresh();
+        OrderSubmitIntent close = seedCloseScenario(f);
+        String token = issuePermit(close);
+        jdbcTemplate.update(
+                "insert into risk_states (account_id, kill_triggered_at, kill_reason, updated_at) "
+                        + "values (?, NOW(), 'test kill', NOW()) "
+                        + "on conflict (account_id) do update set kill_triggered_at = EXCLUDED.kill_triggered_at, "
+                        + "kill_reason = EXCLUDED.kill_reason, cooldown_until = NULL, updated_at = NOW()",
+                f.account().getId());
+        assertConsumeAllowedWithoutExchangeWrite(close, token);
+    }
+
+    @Test
+    void rest_consumePermit_close_ignoresTaskDisabledAfterPermit() throws Exception {
+        Fixture f = fresh();
+        OrderSubmitIntent close = seedCloseScenario(f);
+        String token = issuePermit(close);
+        jdbcTemplate.update(
+                "update trade_tasks set enabled = false, suspended_reason = 'TASK_DISABLED' where id = ?",
+                f.task().getId());
+        assertConsumeAllowedWithoutExchangeWrite(close, token);
+    }
+
+    @Test
+    void rest_consumePermit_close_ignoresBucketOverBudgetAfterPermit() throws Exception {
+        Fixture f = fresh();
+        OrderSubmitIntent close = seedCloseScenario(f);
+        String token = issuePermit(close);
+        jdbcTemplate.update(
+                "update strategy_allocations set allocated_amount = ? where id = ?",
+                new BigDecimal("100"), f.task().getAllocationId());
+        assertConsumeAllowedWithoutExchangeWrite(close, token);
+    }
+
+    @Test
+    void rest_consumePermit_close_ignoresOtherTradeOccupancyAfterPermit() throws Exception {
+        Fixture f = fresh();
+        OrderSubmitIntent close = seedCloseScenario(f);
+        String token = issuePermit(close);
+        TradeTask second = fixtures.newSecondaryRealTask(f);
+        Position other = new Position(
+                f.account().getId(), f.task().getInstrumentId(),
+                new BigDecimal("0.01"), new BigDecimal("100000"), null);
+        other.setDirection("LONG");
+        other.setTradeTaskId(second.getId());
+        positionRepository.saveAndFlush(other);
+        fixtures.seedIntentForTask(
+                f, second, "OPEN", "LONG", "OPEN",
+                new BigDecimal("0.001"), new BigDecimal("100000"));
+        assertConsumeAllowedWithoutExchangeWrite(close, token);
+    }
+
+    @Test
+    void rest_consumePermit_close_rejectsAccountFrozen() throws Exception {
+        Fixture f = fresh();
+        OrderSubmitIntent close = seedCloseScenario(f);
+        String token = issuePermit(close);
+        Account account = accountRepository.findById(f.account().getId()).orElseThrow();
+        account.setStatus(Account.STATUS_FROZEN);
+        accountRepository.saveAndFlush(account);
+        assertConsumeRejected(close, token, "ACCOUNT_FROZEN");
+    }
+
+    @Test
+    void rest_consumePermit_close_rejectsTaskArchived() throws Exception {
+        Fixture f = fresh();
+        OrderSubmitIntent close = seedCloseScenario(f);
+        String token = issuePermit(close);
+        jdbcTemplate.update("update trade_tasks set archived = true where id = ?", f.task().getId());
+        assertConsumeRejected(close, token, "TASK_ARCHIVED");
+    }
+
+    @Test
+    void rest_consumePermit_close_rejectsConnectionStatusReasonChange() throws Exception {
+        Fixture f = fresh();
+        OrderSubmitIntent close = seedCloseScenario(f);
+        String token = issuePermit(close);
+        jdbcTemplate.update(
+                "update exchange_connections set status_reason = 'NETWORK_UNREACHABLE' where id = ?",
+                f.connection().getId());
+        assertConsumeRejected(close, token, "ROUTE_INVALID");
+    }
+
+    @Test
+    void rest_consumePermit_close_rejectsLocalPositionChange() throws Exception {
+        Fixture f = fresh();
+        OrderSubmitIntent close = seedCloseScenario(f);
+        String token = issuePermit(close);
+        Position local = positionRepository
+                .findByAccountIdAndInstrumentIdAndTradeTaskIdOrderByIdAsc(
+                        f.account().getId(), f.task().getInstrumentId(), f.task().getId())
+                .stream()
+                .filter(position -> position.getQuantity() != null
+                        && position.getQuantity().signum() > 0)
+                .findFirst()
+                .orElseThrow();
+        local.setQuantity(new BigDecimal("0.02"));
+        positionRepository.saveAndFlush(local);
+        assertConsumeRejected(close, token, "LOCAL_POSITION_CHANGED");
+    }
+
+    @Test
+    void rest_consumePermit_close_rejectsPriceChange() throws Exception {
+        Fixture f = fresh();
+        OrderSubmitIntent close = seedCloseScenario(f);
+        String token = issuePermit(close);
+        candleRepository.saveAndFlush(new Candle(
+                RealExecutionFixtureService.BTC, "BINANCE", "1h", Instant.now(),
+                new BigDecimal("100001"), new BigDecimal("100002"), new BigDecimal("100000"),
+                new BigDecimal("100001"), new BigDecimal("100"), "TEST",
+                Instant.now(), Instant.now()));
+        assertConsumeRejected(close, token, "PRICE_CHANGED");
+    }
+
+    @Test
+    void consume_accountRowLockWait_returnsBusyThenRetriesAllowed() throws Exception {
+        Fixture f = fresh();
+        OrderSubmitIntent pending = pendingOpenIntent(f);
+        String token = issuePermit(pending);
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> holder = pool.submit(() -> transactionTemplate.executeWithoutResult(status -> {
+                entityManager.createNativeQuery(
+                                "select id from accounts where id = :id for update")
+                        .setParameter("id", f.account().getId())
+                        .getResultList();
+                locked.countDown();
+                try {
+                    if (!release.await(15, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("release timeout");
+                    }
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(ex);
+                }
+            }));
+            assertThat(locked.await(15, TimeUnit.SECONDS)).isTrue();
+            int requestsBefore = DEEPCOIN.seenPaths().size();
+            long started = System.nanoTime();
+            JsonNode busy = consumeViaEndpoint(pending.getOrderId(), token);
+            long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+            assertThat(busy.get("allowed").asBoolean()).isFalse();
+            assertThat(busy.get("code").asString())
+                    .isEqualTo(PermitConsumeResult.CODE_CONSUME_BUSY);
+            assertThat(busy.get("messageZh").asString())
+                    .isEqualTo(PermitConsumeResult.MESSAGE_CONSUME_BUSY);
+            assertThat(elapsedMillis)
+                    .as("lock_timeout=3s 应在 3–5 秒内快速失败（实测 %d ms）", elapsedMillis)
+                    .isBetween(2_000L, 6_000L);
+            OrderSubmitIntent afterBusy = intentRepository.findById(pending.getId()).orElseThrow();
+            assertThat(afterBusy.getState()).isEqualTo(OrderSubmitIntent.STATE_PENDING);
+            assertThat(afterBusy.getAdmissionConsumedAt()).isNull();
+            assertThat(afterBusy.getSendAttempts()).isZero();
+            assertThat(orderRepository.findById(pending.getOrderId()).orElseThrow().getStatus())
+                    .isEqualTo("NEW");
+            assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+            assertThat(DEEPCOIN.seenPaths().size()).isEqualTo(requestsBefore);
+
+            release.countDown();
+            holder.get(15, TimeUnit.SECONDS);
+            assertConsumeAllowedWithoutExchangeWrite(pending, token);
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void consume_positionRowLockWait_returnsBusyThenRetriesAllowed() throws Exception {
+        Fixture f = fresh();
+        Position local = fixtures.seedPosition(f, "LONG", "0.01", "100000", 5, "200");
+        OrderSubmitIntent pending = pendingOpenIntent(f);
+        String token = issuePermit(pending);
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> holder = pool.submit(() -> transactionTemplate.executeWithoutResult(status -> {
+                entityManager.createNativeQuery(
+                                "select id from positions where account_id = :accountId "
+                                        + "and instrument_id = :instrumentId and trade_task_id = :taskId "
+                                        + "for update")
+                        .setParameter("accountId", f.account().getId())
+                        .setParameter("instrumentId", f.task().getInstrumentId())
+                        .setParameter("taskId", f.task().getId())
+                        .getResultList();
+                locked.countDown();
+                try {
+                    if (!release.await(15, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("release timeout");
+                    }
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(ex);
+                }
+            }));
+            assertThat(locked.await(15, TimeUnit.SECONDS)).isTrue();
+            int requestsBefore = DEEPCOIN.seenPaths().size();
+            long started = System.nanoTime();
+            JsonNode busy = consumeViaEndpoint(pending.getOrderId(), token);
+            long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+            assertThat(busy.get("allowed").asBoolean()).isFalse();
+            assertThat(busy.get("code").asString())
+                    .isEqualTo(PermitConsumeResult.CODE_CONSUME_BUSY);
+            assertThat(busy.get("messageZh").asString())
+                    .isEqualTo(PermitConsumeResult.MESSAGE_CONSUME_BUSY);
+            assertThat(elapsedMillis)
+                    .as("positions 行锁等待同样受 lock_timeout=3s 约束（实测 %d ms）", elapsedMillis)
+                    .isBetween(2_000L, 6_000L);
+            OrderSubmitIntent afterBusy = intentRepository.findById(pending.getId()).orElseThrow();
+            assertThat(afterBusy.getState()).isEqualTo(OrderSubmitIntent.STATE_PENDING);
+            assertThat(afterBusy.getAdmissionConsumedAt()).isNull();
+            assertThat(afterBusy.getSendAttempts()).isZero();
+            assertThat(orderRepository.findById(pending.getOrderId()).orElseThrow().getStatus())
+                    .isEqualTo("NEW");
+            assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+            assertThat(DEEPCOIN.seenPaths().size()).isEqualTo(requestsBefore);
+            assertThat(positionRepository.findById(local.getId()).orElseThrow().getQuantity())
+                    .isEqualByComparingTo("0.01");
+
+            release.countDown();
+            holder.get(15, TimeUnit.SECONDS);
+            assertConsumeAllowedWithoutExchangeWrite(pending, token);
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void consume_waitsForConcurrentDisableRevokeCommit_thenReturnsRevoked() throws Exception {
+        Fixture f = fresh();
+        OrderSubmitIntent pending = pendingOpenIntent(f);
+        String token = issuePermit(pending);
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> revokeWriter = pool.submit(() -> transactionTemplate.executeWithoutResult(status -> {
+                TradeTask task = taskRepository.findById(f.task().getId()).orElseThrow();
+                tradeTaskLock.lock(task);
+                OrderSubmitIntent row = intentRepository
+                        .findByOrderIdForUpdate(pending.getOrderId()).orElseThrow();
+                row.setState(OrderSubmitIntent.STATE_CANCELED);
+                row.setLastReason("TASK_DISABLED");
+                row.setAdmissionRevokedAt(Instant.now());
+                row.setAdmissionRevokedReason("TASK_DISABLED");
+                row.setUpdatedAt(Instant.now());
+                intentRepository.saveAndFlush(row);
+                locked.countDown();
+                try {
+                    if (!release.await(15, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("release timeout");
+                    }
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(ex);
+                }
+            }));
+            assertThat(locked.await(15, TimeUnit.SECONDS)).isTrue();
+            Future<PermitConsumeResult> consumeFuture = pool.submit(
+                    () -> permitService.consume(pending.getOrderId(), token));
+            Thread.sleep(400);
+            assertThat(consumeFuture.isDone())
+                    .as("consume 必须等待 trade_tasks/意图行锁释放")
+                    .isFalse();
+            release.countDown();
+            revokeWriter.get(15, TimeUnit.SECONDS);
+            PermitConsumeResult result = consumeFuture.get(15, TimeUnit.SECONDS);
+            assertThat(result.allowed()).isFalse();
+            assertThat(result.code()).isEqualTo(RealExecutionPermitService.CODE_PERMIT_REVOKED);
+        } finally {
+            pool.shutdownNow();
+        }
+        OrderSubmitIntent after = intentRepository.findById(pending.getId()).orElseThrow();
+        assertThat(after.getState()).isEqualTo(OrderSubmitIntent.STATE_CANCELED);
+        assertThat(after.getAdmissionConsumedAt()).isNull();
+        assertThat(after.getSendAttempts()).isZero();
+        assertThat(orderRepository.findById(pending.getOrderId()).orElseThrow().getStatus())
+                .isEqualTo("NEW");
+        assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+    }
+
+    @Test
+    void consumeCommitsSendingFirst_thenConditionalPendingUpdateAffectsZeroRows() throws Exception {
+        Fixture f = fresh();
+        OrderSubmitIntent pending = pendingOpenIntent(f);
+        String token = issuePermit(pending);
+        PermitConsumeResult result = permitService.consume(pending.getOrderId(), token);
+        assertThat(result.allowed()).isTrue();
+
+        int updated = jdbcTemplate.update(
+                "update order_submit_intents set state = 'CANCELED', last_reason = 'TASK_DISABLED' "
+                        + "where id = ? and state = 'PENDING'",
+                pending.getId());
+        assertThat(updated).isZero();
+        OrderSubmitIntent after = intentRepository.findById(pending.getId()).orElseThrow();
+        assertThat(after.getState()).isEqualTo(OrderSubmitIntent.STATE_SENDING);
+        assertThat(after.getAdmissionConsumedAt()).isNotNull();
+        assertThat(after.getSendAttempts()).isEqualTo(1);
+        assertThat(orderRepository.findById(pending.getOrderId()).orElseThrow().getStatus())
+                .isEqualTo("NEW");
+    }
+
+    @Test
+    void consume_twoOrdersSameBucketConcurrently_bothAllowed() throws Exception {
+        Fixture f = fresh();
+        OrderSubmitIntent first = fixtures.seedOrderAndIntent(
+                f, "PENDING", "LONG", "OPEN", "MARKET", new BigDecimal("0.01"),
+                new BigDecimal("100000"), new BigDecimal("200"));
+        OrderSubmitIntent second = fixtures.seedOrderAndIntent(
+                f, "PENDING", "LONG", "OPEN", "MARKET", new BigDecimal("0.01"),
+                new BigDecimal("100000"), new BigDecimal("300"));
+        String firstToken = issuePermit(first);
+        String secondToken = issuePermit(second);
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            Future<PermitConsumeResult> firstFuture = pool.submit(() -> {
+                start.await(15, TimeUnit.SECONDS);
+                return permitService.consume(first.getOrderId(), firstToken);
+            });
+            Future<PermitConsumeResult> secondFuture = pool.submit(() -> {
+                start.await(15, TimeUnit.SECONDS);
+                return permitService.consume(second.getOrderId(), secondToken);
+            });
+            start.countDown();
+            PermitConsumeResult firstResult = firstFuture.get(20, TimeUnit.SECONDS);
+            PermitConsumeResult secondResult = secondFuture.get(20, TimeUnit.SECONDS);
+            assertThat(firstResult.allowed()).as("first code=" + firstResult.code()).isTrue();
+            assertThat(secondResult.allowed()).as("second code=" + secondResult.code()).isTrue();
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(intentRepository.findById(first.getId()).orElseThrow().getState())
+                .isEqualTo(OrderSubmitIntent.STATE_SENDING);
+        assertThat(intentRepository.findById(second.getId()).orElseThrow().getState())
+                .isEqualTo(OrderSubmitIntent.STATE_SENDING);
+        assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
     }
 
     private static String bearer(String token) {

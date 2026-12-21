@@ -188,6 +188,7 @@ def main() -> None:
                         process_order(conn, order)
                     except Exception:  # noqa: BLE001
                         logger.exception("order %s crashed", order["id"])
+                        conn.rollback()
                     order = db.claim_one(conn, runner_id)
 
                 # 强平扫描：订单处理完之后、等待通知之前。用 LIQUIDATION_SCAN_SEC

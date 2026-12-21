@@ -136,13 +136,44 @@ public class OrderRiskEvaluator implements OrderRiskGate {
             Long strategyId,
             String mode,
             Long allocationId) {
-        BigDecimal accountEquity = valuation.equityOf(account);
-        BigDecimal equity = accountEquity;
+        return evaluateCoreWithBasis(
+                account, instrumentId, qtyRaw, entryRaw, stopRaw, leverageInput, periodRaw,
+                riskLevelRaw, snapshotSource, strategyId, mode, allocationId, null);
+    }
+
+    /**
+     * F-23：带外部风控基准的重载。{@code basis != null} 时（真实执行）权益、已用分层与
+     * 标的暴露全部来自交易所只读快照，不再回退本地账户现金估值或静态资金桶金额；
+     * {@code basis == null} 时与既有 precheck / DIRECT / SIGNAL 语义完全一致。
+     */
+    public EvaluationResult evaluateCoreWithBasis(
+            Account account,
+            String instrumentId,
+            String qtyRaw,
+            String entryRaw,
+            String stopRaw,
+            Integer leverageInput,
+            String periodRaw,
+            String riskLevelRaw,
+            String snapshotSource,
+            Long strategyId,
+            String mode,
+            Long allocationId,
+            RiskBasis basis) {
+        BigDecimal accountEquity;
+        BigDecimal equity;
         StrategyAllocation allocation = allocationId == null
                 ? null
                 : allocationRepository.findById(allocationId).orElse(null);
-        if (allocation != null) {
-            equity = allocation.getAllocatedAmount();
+        if (basis != null) {
+            accountEquity = basis.equity();
+            equity = basis.equity();
+        } else {
+            accountEquity = valuation.equityOf(account);
+            equity = accountEquity;
+            if (allocation != null) {
+                equity = allocation.getAllocatedAmount();
+            }
         }
         // 权益非正（0 或负，如初始现金为 0 / 资不抵债）时占比无意义：直接禁止开仓，
         // 避免除零 500 或负数占比让全部限额检查失真放行
@@ -176,14 +207,19 @@ public class OrderRiskEvaluator implements OrderRiskGate {
                         .multiply(Decimals.HUNDRED);
 
         // 等级按「本单成交后」的账户状态计算，再与账户上限、请求等级取严（设计 §6）
-        Map<Layer, BigDecimal> used = valuation.usedByLayer(account);
-        if (allocation != null) {
-            java.util.Map<Layer, BigDecimal> scoped = new java.util.EnumMap<>(Layer.class);
-            Period parsedPeriod = parsePeriod(periodRaw);
-            Layer usedLayer = parsedPeriod == null ? Layer.SATELLITE : parsedPeriod.layer();
-            BigDecimal bucketUsed = positionRepository.usedNotionalByAllocation(allocationId);
-            scoped.put(usedLayer, bucketUsed == null ? BigDecimal.ZERO : bucketUsed);
-            used = scoped;
+        Map<Layer, BigDecimal> used;
+        if (basis != null) {
+            used = basis.usedByLayer() == null ? Map.of() : basis.usedByLayer();
+        } else {
+            used = valuation.usedByLayer(account);
+            if (allocation != null) {
+                java.util.Map<Layer, BigDecimal> scoped = new java.util.EnumMap<>(Layer.class);
+                Period parsedPeriod = parsePeriod(periodRaw);
+                Layer usedLayer = parsedPeriod == null ? Layer.SATELLITE : parsedPeriod.layer();
+                BigDecimal bucketUsed = positionRepository.usedNotionalByAllocation(allocationId);
+                scoped.put(usedLayer, bucketUsed == null ? BigDecimal.ZERO : bucketUsed);
+                used = scoped;
+            }
         }
         BigDecimal usedTotal = used.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
         RiskTier computedTier = RiskLevelEvaluator.evaluatePostTrade(
@@ -193,13 +229,18 @@ public class OrderRiskEvaluator implements OrderRiskGate {
 
         RiskLimits limits = limitService.effective(account.getUserId(), account.getId());
         RiskState state = stateService.stateOf(account.getId());
-        Map<String, BigDecimal> instrumentUsed = valuation.usedByInstrument(account);
-        if (allocation != null) {
-            BigDecimal bucketInstrument = positionRepository
-                    .usedNotionalByAllocationAndInstrument(allocationId, instrumentId);
-            java.util.Map<String, BigDecimal> scopedI = new java.util.HashMap<>();
-            scopedI.put(instrumentId, bucketInstrument == null ? BigDecimal.ZERO : bucketInstrument);
-            instrumentUsed = scopedI;
+        Map<String, BigDecimal> instrumentUsed;
+        if (basis != null) {
+            instrumentUsed = basis.usedByInstrument() == null ? Map.of() : basis.usedByInstrument();
+        } else {
+            instrumentUsed = valuation.usedByInstrument(account);
+            if (allocation != null) {
+                BigDecimal bucketInstrument = positionRepository
+                        .usedNotionalByAllocationAndInstrument(allocationId, instrumentId);
+                java.util.Map<String, BigDecimal> scopedI = new java.util.HashMap<>();
+                scopedI.put(instrumentId, bucketInstrument == null ? BigDecimal.ZERO : bucketInstrument);
+                instrumentUsed = scopedI;
+            }
         }
         AllocationSnapshot snapshot = AllocationCalculator.snapshot(equity, effectiveConfig, used);
 

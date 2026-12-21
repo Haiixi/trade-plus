@@ -8,7 +8,7 @@ import {
   TRADE_ENABLE_FAILURE_LABELS,
 } from '../../shared/enumLabels.ts';
 import type { UiLang } from '../../shared/i18n';
-import type { TradeExecutionChannel } from './types.ts';
+import type { RealExecutionEligibility, TradeExecutionChannel } from './types.ts';
 
 /**
  * 真实执行（Deepcoin USDT 永续）的纯判定 / 格式化函数（规格 §6）：
@@ -122,6 +122,24 @@ export function tradeEnableFailureTitle(
 export function admissionCheckLabel(code: string | null | undefined, lang: UiLang): string {
   if (!code) return '';
   return enumLabel(REAL_ADMISSION_REASON_LABELS, code, lang);
+}
+
+/**
+ * 开启交易弹窗「确认开启」按钮是否可点击：
+ * - 未勾选风险声明一律不可点击；
+ * - 非 REAL（影子）只看风险声明；
+ * - REAL 必须资格已加载完成、无请求错误且 eligibility.allowed === true。
+ */
+export function canConfirmRealEnable(args: {
+  ack: boolean;
+  isReal: boolean;
+  eligibility: RealExecutionEligibility | null;
+  loading: boolean;
+  error: boolean;
+}): boolean {
+  if (!args.ack) return false;
+  if (!args.isReal) return true;
+  return !args.loading && !args.error && args.eligibility?.allowed === true;
 }
 
 /** 连接校验 statusReason 的中文说明；未知码回退原码。 */

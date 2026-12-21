@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { enumLabel, TRADE_ENABLE_FAILURE_LABELS } from '../../../shared/enumLabels';
 import { useI18n } from '../../../shared/i18n';
 import { fetchRealExecutionEligibility } from '../api';
-import { tradeEnableFailureTitle } from '../executionFormat';
+import { canConfirmRealEnable, tradeEnableFailureTitle } from '../executionFormat';
 import { RealEligibilityPanel } from './RealEligibilityPanel';
 import type {
   RealExecutionEligibility,
@@ -121,7 +121,15 @@ export function TradeEnableDialog({ task, failures, onClose, onConfirm, onOpenEd
             <button
               type="button"
               className="btn btn-primary"
-              disabled={!ack}
+              disabled={
+                !canConfirmRealEnable({
+                  ack,
+                  isReal,
+                  eligibility,
+                  loading: eligibilityLoading,
+                  error: eligibilityError,
+                })
+              }
               onClick={() => onConfirm(true)}
             >
               {t('confirm')}

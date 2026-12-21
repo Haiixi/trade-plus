@@ -11,6 +11,7 @@ import {
 } from '../src/shared/enumLabels.ts';
 import {
   admissionCheckLabel,
+  canConfirmRealEnable,
   connectionStatusReasonLabel,
   extractConnectionStatusReason,
   executionChannelBadgeText,
@@ -71,6 +72,35 @@ const ALL_ADMISSION_CODES = [
   'VENUE_ORDER_UNATTRIBUTED',
   'POSITION_NOT_OWNED',
   'VENUE_POSITION_INSUFFICIENT',
+] as const;
+
+const ALL_ADMISSION_PASS_CODES = [
+  'REAL_SUBMIT_ARMED',
+  'TASK_REAL',
+  'TASK_ENABLED',
+  'TASK_NOT_ARCHIVED',
+  'ROUTE_CONNECTION_OK',
+  'ACCOUNT_NOT_FROZEN',
+  'ACCOUNT_LIVE',
+  'RISK_STATE_OK',
+  'RISK_LIMITS_OK',
+  'STRATEGY_OK',
+  'SUBSCRIPTION_OK',
+  'INSTRUMENT_MAPPED',
+  'INSTRUMENT_SPEC_OK',
+  'LEVERAGE_RANGE_OK',
+  'LEVERAGE_OK',
+  'ORDER_COMBO_OK',
+  'SIZE_OK',
+  'PRICE_OK',
+  'MARGIN_OK',
+  'BUCKET_BUDGET_OK',
+  'D3_OK',
+  'UNKNOWN_ORDERS_CLEAR',
+  'VENUE_POSITIONS_OK',
+  'VENUE_PENDING_ORDERS_OK',
+  'POSITION_OWNED',
+  'VENUE_POSITION_SUFFICIENT',
 ] as const;
 
 const ALL_CONNECTION_REASON_CODES = [
@@ -147,6 +177,81 @@ test('REAL_ADMISSION_REASON_LABELS covers every §4.3 code with Chinese text and
   assert.equal(tradeEnableFailureTitle('ACCOUNT_FROZEN', 'zh'), '账户已冻结');
   // 准入码优先于开启失败码（两者交集如 ACCOUNT_FROZEN 文案以准入表为准，二者同义）
   assert.equal(tradeEnableFailureTitle('REAL_SUBMIT_DISARMED', 'zh'), '本轮未开启真实下单');
+});
+
+test('REAL_ADMISSION_REASON_LABELS maps every backend pass code in zh and en', () => {
+  for (const code of ALL_ADMISSION_PASS_CODES) {
+    const entry = REAL_ADMISSION_REASON_LABELS[code];
+    assert.ok(entry, `missing pass label for ${code}`);
+    assert.ok(entry.zh.trim().length > 0, `empty zh for ${code}`);
+    assert.ok(entry.en.trim().length > 0, `empty en for ${code}`);
+    assert.notEqual(entry.zh, code, `${code} should have Chinese label`);
+    assert.equal(admissionCheckLabel(code, 'zh'), entry.zh);
+    assert.equal(admissionCheckLabel(code, 'en'), entry.en);
+  }
+  // 既有失败码文案保持不变
+  assert.equal(admissionCheckLabel('REAL_SUBMIT_DISARMED', 'zh'), '本轮未开启真实下单');
+  assert.equal(admissionCheckLabel('D3_TRADE_OCCUPIED', 'en'), 'Another trade occupies the instrument');
+});
+
+function eligibilityWithAllowed(allowed: boolean) {
+  return {
+    executionChannel: 'REAL',
+    realSubmitArmed: true,
+    allowed,
+    connection: null,
+    checks: [],
+    blockedCodes: allowed ? [] : ['SOME_CODE'],
+  };
+}
+
+test('canConfirmRealEnable requires ack and gates REAL on loaded allowed eligibility', () => {
+  const allowed = eligibilityWithAllowed(true);
+  const blocked = eligibilityWithAllowed(false);
+
+  // 未勾选风险声明：任何情况都不可确认
+  for (const isReal of [false, true]) {
+    for (const eligibility of [null, allowed, blocked]) {
+      for (const loading of [false, true]) {
+        for (const error of [false, true]) {
+          assert.equal(
+            canConfirmRealEnable({ ack: false, isReal, eligibility, loading, error }),
+            false,
+            `ack=false must be disabled (isReal=${isReal}, loading=${loading}, error=${error})`,
+          );
+        }
+      }
+    }
+  }
+
+  // 非 REAL（影子）：勾选后即可确认，不受资格加载影响
+  assert.equal(
+    canConfirmRealEnable({ ack: true, isReal: false, eligibility: null, loading: true, error: true }),
+    true,
+  );
+
+  // REAL：loading / error / null / allowed=false 都不可确认
+  assert.equal(
+    canConfirmRealEnable({ ack: true, isReal: true, eligibility: allowed, loading: true, error: false }),
+    false,
+  );
+  assert.equal(
+    canConfirmRealEnable({ ack: true, isReal: true, eligibility: allowed, loading: false, error: true }),
+    false,
+  );
+  assert.equal(
+    canConfirmRealEnable({ ack: true, isReal: true, eligibility: null, loading: false, error: false }),
+    false,
+  );
+  assert.equal(
+    canConfirmRealEnable({ ack: true, isReal: true, eligibility: blocked, loading: false, error: false }),
+    false,
+  );
+  // REAL：勾选 + 加载完成 + 无错误 + allowed=true 才可确认
+  assert.equal(
+    canConfirmRealEnable({ ack: true, isReal: true, eligibility: allowed, loading: false, error: false }),
+    true,
+  );
 });
 
 test('execution channel badge: LIVE+SHADOW is shadow and never claims real orders', () => {

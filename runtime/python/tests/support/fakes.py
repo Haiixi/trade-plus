@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import json
+import socket
 import threading
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any
+from typing import Any, Callable
 
 DEFAULT_TOKEN = "r20-internal-token"
+DEFAULT_PERMIT_TOKEN = "A" * 32
 
 
 class FakeAdmissionServer:
-    """只响应 ``POST /internal/v1/execution/admission`` 的本地假服务。"""
+    """响应 evaluate 与 consume 两个内部准入接口的本地假服务。"""
 
     def __init__(
         self,
@@ -19,9 +22,17 @@ class FakeAdmissionServer:
         port: int = 0,
         *,
         token: str = DEFAULT_TOKEN,
+        consume_handler: Callable[[int, str], dict[str, Any]] | None = None,
     ):
         self.token = token
         self.requests_seen: list[dict[str, Any]] = []
+        self.consume_requests_seen: list[dict[str, Any]] = []
+        self.consume_handler = consume_handler
+        self.consume_response: dict[str, Any] = {"allowed": True}
+        self.consume_responses_by_order_id: dict[int, dict[str, Any]] = {}
+        self.consume_raw_errors_by_order_id: dict[int, tuple[int, bytes]] = {}
+        self.consume_disconnect_by_order_id: set[int] = set()
+        self.consume_disconnect_all = False
         self.default_response: dict[str, Any] = {
             "allowed": True,
             "checks": [
@@ -33,6 +44,13 @@ class FakeAdmissionServer:
                 "ctVal": "0.001",
                 "contracts": 3,
                 "leverage": 5,
+            },
+            "authorization": {
+                "token": DEFAULT_PERMIT_TOKEN,
+                "expiresAt": (
+                    datetime.now(timezone.utc) + timedelta(minutes=5)
+                ).isoformat().replace("+00:00", "Z"),
+                "gate": {"version": 1},
             },
         }
         # key: orderId -> response dict; value None 表示该项不命中
@@ -78,6 +96,32 @@ class FakeAdmissionServer:
     def set_raw_error(self, order_id: int, status: int, body: bytes) -> None:
         with self._lock:
             self.raw_response_by_order_id[int(order_id)] = (int(status), body)
+
+    def set_consume_response(self, order_id: int, response: dict[str, Any]) -> None:
+        with self._lock:
+            self.consume_responses_by_order_id[int(order_id)] = response
+
+    def deny_consume(
+        self,
+        order_id: int,
+        code: str = "TASK_CHANGED",
+        message_zh: str = "测试拒绝",
+    ) -> None:
+        self.set_consume_response(
+            order_id,
+            {"allowed": False, "code": code, "messageZh": message_zh},
+        )
+
+    def set_consume_raw_error(self, order_id: int, status: int, body: bytes) -> None:
+        with self._lock:
+            self.consume_raw_errors_by_order_id[int(order_id)] = (int(status), body)
+
+    def set_consume_disconnect(self, order_id: int | None = None) -> None:
+        with self._lock:
+            if order_id is None:
+                self.consume_disconnect_all = True
+            else:
+                self.consume_disconnect_by_order_id.add(int(order_id))
 
     def start(self) -> "FakeAdmissionServer":
         if self._thread is None:
@@ -128,24 +172,73 @@ class _AdmissionHandler(BaseHTTPRequestHandler):
             payload = json.loads(raw.decode("utf-8")) if raw else {}
         except ValueError:
             payload = {}
-        order_id = int(payload.get("orderId") or 0)
+        try:
+            order_id = int(payload.get("orderId") or 0)
+        except (TypeError, ValueError):
+            order_id = 0
+        permit_token = payload.get("token")
+        is_consume = self.path == "/internal/v1/execution/admission/consume"
         with fake._lock:
-            fake.requests_seen.append(
-                {
-                    "path": self.path,
-                    "orderId": order_id,
-                    "hasToken": self.headers.get("X-Internal-Token") == fake.token,
-                }
-            )
+            seen = {
+                "path": self.path,
+                "orderId": order_id,
+                "hasToken": self.headers.get("X-Internal-Token") == fake.token,
+            }
+            fake.requests_seen.append(seen)
+            if is_consume:
+                fake.consume_requests_seen.append(
+                    {
+                        **seen,
+                        "permitToken": permit_token if isinstance(permit_token, str) else None,
+                    }
+                )
             raw_override = fake.raw_response_by_order_id.get(order_id)
+            consume_raw = fake.consume_raw_errors_by_order_id.get(order_id)
             fail_status = fake.fail_status
             response = fake.responses_by_order_id.get(order_id, fake.default_response)
+            consume_response = fake.consume_responses_by_order_id.get(
+                order_id, fake.consume_response
+            )
             fail_body = fake.fail_body
-        if self.path != "/internal/v1/execution/admission" or self.command != "POST":
+            disconnect = fake.consume_disconnect_all or (
+                order_id in fake.consume_disconnect_by_order_id
+            )
+            consume_handler = fake.consume_handler
+        if self.path not in (
+            "/internal/v1/execution/admission",
+            "/internal/v1/execution/admission/consume",
+        ) or self.command != "POST":
             self._send(404, b'{"code":"NOT_FOUND"}')
             return
         if self.headers.get("X-Internal-Token") != fake.token:
             self._send(401, b'{"code":"UNAUTHORIZED"}')
+            return
+        if is_consume:
+            if disconnect:
+                self._disconnect()
+                return
+            if consume_raw is not None:
+                status, body = consume_raw
+                self._send(status, body)
+                return
+            if fail_status is not None:
+                self._send(fail_status, fail_body, "text/plain")
+                return
+            if consume_handler is not None:
+                try:
+                    handler_response = consume_handler(
+                        order_id,
+                        permit_token if isinstance(permit_token, str) else "",
+                    )
+                except Exception:  # noqa: BLE001 - 模拟连接错误
+                    self._disconnect()
+                    return
+                if handler_response is not None:
+                    consume_response = handler_response
+            self._send(
+                200,
+                json.dumps(consume_response, ensure_ascii=False).encode("utf-8"),
+            )
             return
         if raw_override is not None:
             status, body = raw_override
@@ -155,3 +248,10 @@ class _AdmissionHandler(BaseHTTPRequestHandler):
             self._send(fail_status, fail_body, "text/plain")
             return
         self._send(200, json.dumps(response, ensure_ascii=False).encode("utf-8"))
+
+    def _disconnect(self) -> None:
+        self.close_connection = True
+        try:
+            self.connection.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass

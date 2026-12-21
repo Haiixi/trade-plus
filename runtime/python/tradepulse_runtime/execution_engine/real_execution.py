@@ -18,10 +18,11 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -43,6 +44,10 @@ BASE_URL_ENV_VAR = deepcoin.BASE_URL_ENV_VAR
 # 单次 HTTP 请求超时（测试可替换为短超时验证 Unknown）。
 HTTP_TIMEOUT_SEC = 5.0
 SENDING_TIMEOUT_SEC = 60.0
+UNKNOWN_RETRY_BACKOFF_SEC = (5, 15, 60, 300, 900, 3600)
+MAX_UNKNOWN_BACKOFF_SEC = 3600
+EXCHANGE_EQUITY_DROP_TOLERANCE = Decimal("0.005")
+_MISSING = object()
 
 TERMINAL_STATES = frozenset({"FILLED", "CANCELED", "REJECTED"})
 NON_TERMINAL_STATES = frozenset(
@@ -190,6 +195,284 @@ def _reject_real_intent(
     logger.info("order %s REJECTED: %s", order_id, order_reason)
 
 
+# ---------------------------------------------------------------------------
+# 发单前本地许可健全性复核与交易所快照容差（全门禁由 Java consume 原子完成）
+# ---------------------------------------------------------------------------
+
+
+class _GateMismatch(Exception):
+    def __init__(self, code: str, detail: str | None = None):
+        self.code = code
+        self.detail = detail or code
+        super().__init__(self.detail)
+
+
+def _now_utc() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _now_micros() -> int:
+    return int(_now_utc().timestamp() * 1_000_000)
+
+
+def _ts_micros(value: Any) -> int | None:
+    """把 datetime / ISO 字符串 / epoch(micros|ms|s) 统一转为 UTC 微秒。"""
+    if value is None or value == "":
+        return None
+    if isinstance(value, bool):
+        raise ValueError("invalid timestamp")
+    if isinstance(value, datetime):
+        moment = value
+        if moment.tzinfo is None:
+            moment = moment.replace(tzinfo=timezone.utc)
+        return int(moment.astimezone(timezone.utc).timestamp() * 1_000_000)
+    if isinstance(value, (int, float)):
+        number = float(value)
+        if number != number:  # NaN
+            raise ValueError("invalid timestamp")
+        magnitude = abs(number)
+        if magnitude >= 1e14:
+            return int(number)
+        if magnitude >= 1e11:
+            return int(number * 1000)
+        return int(number * 1_000_000)
+    if isinstance(value, str):
+        text = value.strip()
+        if text.lstrip("-").isdigit():
+            return _ts_micros(int(text))
+        try:
+            parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        except ValueError as ex:
+            raise ValueError("invalid timestamp") from ex
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return int(parsed.astimezone(timezone.utc).timestamp() * 1_000_000)
+    raise ValueError("invalid timestamp")
+
+
+def _gate_get(obj: Any, *names: str, default: Any = _MISSING) -> Any:
+    if isinstance(obj, dict):
+        for name in names:
+            if name in obj:
+                return obj[name]
+    return default
+
+
+def _gate_decimal(value: Any, code: str = "GATE_SNAPSHOT_INVALID") -> Decimal:
+    if value is None or isinstance(value, bool) or value is _MISSING:
+        raise _GateMismatch(code, "invalid decimal")
+    try:
+        dec = Decimal(str(value).strip())
+    except (InvalidOperation, ValueError) as ex:
+        raise _GateMismatch(code, "invalid decimal") from ex
+    if not dec.is_finite():
+        raise _GateMismatch(code, "invalid decimal")
+    return dec
+
+
+def _normalize_side(value: Any) -> str:
+    text = str(value or "").strip().lower()
+    if text in ("long", "short"):
+        return text
+    if text == "buy":
+        return "long"  # only used if exchange returns side instead of posSide
+    if text == "sell":
+        return "short"
+    return text
+
+
+def _normalize_exchange_positions(rows: Any) -> list[tuple[str, str, Decimal]]:
+    if rows is None:
+        return []
+    if isinstance(rows, dict):
+        rows = [rows]
+    if not isinstance(rows, list):
+        raise _GateMismatch("EXCHANGE_STATE_UNAVAILABLE", "positions data malformed")
+    out: list[tuple[str, str, Decimal]] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise _GateMismatch("EXCHANGE_STATE_UNAVAILABLE", "position row malformed")
+        inst_id = _gate_get(row, "instId", "inst_id", "instrumentId", "instrument_id")
+        pos_side_raw = _gate_get(row, "posSide", "pos_side", "direction")
+        contracts_raw = _gate_get(row, "contracts", "pos", "size", "quantity")
+        if inst_id is _MISSING or pos_side_raw is _MISSING or contracts_raw is _MISSING:
+            raise _GateMismatch("EXCHANGE_STATE_UNAVAILABLE", "position row fields missing")
+        try:
+            contracts = Decimal(str(contracts_raw).strip())
+        except (InvalidOperation, ValueError) as ex:
+            raise _GateMismatch(
+                "EXCHANGE_STATE_UNAVAILABLE", "position contracts invalid"
+            ) from ex
+        if not contracts.is_finite():
+            raise _GateMismatch("EXCHANGE_STATE_UNAVAILABLE", "position contracts invalid")
+        if contracts == 0:
+            continue
+        contracts = abs(contracts)
+        pos_side = _normalize_side(pos_side_raw)
+        if pos_side not in ("long", "short"):
+            raise _GateMismatch("EXCHANGE_STATE_UNAVAILABLE", "position side invalid")
+        out.append((str(inst_id).strip(), pos_side, contracts))
+    out.sort()
+    return out
+
+
+def _normalize_pending_ids(rows: Any, *, code: str) -> set[str]:
+    if rows is None:
+        return set()
+    if isinstance(rows, dict):
+        rows = [rows]
+    if not isinstance(rows, list):
+        raise _GateMismatch(code, "pending orders data malformed")
+    ids: set[str] = set()
+    for row in rows:
+        if isinstance(row, str):
+            cl = row.strip()
+        elif isinstance(row, dict):
+            cl_raw = _gate_get(row, "clOrdId", "cl_ord_id", "clientOrderId", "client_order_id")
+            cl = "" if cl_raw is _MISSING or cl_raw is None else str(cl_raw).strip()
+        else:
+            raise _GateMismatch(code, "pending order row malformed")
+        if not cl:
+            raise _GateMismatch(code, "pending order clOrdId missing")
+        ids.add(cl)
+    return ids
+
+
+def _read_outcome_data(outcome: Any, *, code: str) -> Any:
+    if isinstance(outcome, deepcoin.ReadFailed):
+        raise _GateMismatch("EXCHANGE_STATE_UNAVAILABLE", f"read failed: {outcome.reason}")
+    if isinstance(outcome, deepcoin.ReadResult):
+        return outcome.data
+    if isinstance(outcome, (list, dict)):
+        return outcome
+    raise _GateMismatch(code, "exchange read outcome invalid")
+
+
+def _verify_exchange_snapshot(
+    client: Any,
+    snapshot: dict[str, Any],
+    intent: dict[str, Any],
+) -> None:
+    snap_exchange = _gate_get(snapshot, "exchange", default=_MISSING)
+    if not isinstance(snap_exchange, dict):
+        raise _GateMismatch("EXCHANGE_STATE_UNAVAILABLE", "gate.exchange missing")
+    snap_equity_raw = _gate_get(snap_exchange, "equity", default=_MISSING)
+    snap_avail_raw = _gate_get(
+        snap_exchange, "available", "availBal", "avail_bal", default=_MISSING
+    )
+    if snap_equity_raw is _MISSING or snap_avail_raw is _MISSING:
+        raise _GateMismatch("EXCHANGE_STATE_UNAVAILABLE", "gate.exchange balance missing")
+    snap_equity = _gate_decimal(snap_equity_raw, "EXCHANGE_STATE_UNAVAILABLE")
+    snap_avail = _gate_decimal(snap_avail_raw, "EXCHANGE_STATE_UNAVAILABLE")
+    snap_positions_raw = _gate_get(snap_exchange, "positions", default=_MISSING)
+    snap_pending_raw = _gate_get(
+        snap_exchange, "pendingOrders", "pending_orders", default=_MISSING
+    )
+    if snap_positions_raw is _MISSING or snap_pending_raw is _MISSING:
+        raise _GateMismatch("EXCHANGE_STATE_UNAVAILABLE", "gate.exchange snapshot incomplete")
+    snap_positions = _normalize_exchange_positions(snap_positions_raw)
+    snap_pending = _normalize_pending_ids(
+        snap_pending_raw, code="EXCHANGE_STATE_UNAVAILABLE"
+    )
+
+    try:
+        balances = _read_outcome_data(
+            client.get_balances(), code="EXCHANGE_STATE_UNAVAILABLE"
+        )
+    except _GateMismatch:
+        raise
+    except Exception as ex:  # noqa: BLE001 - fail closed
+        raise _GateMismatch(
+            "EXCHANGE_STATE_UNAVAILABLE", f"balances read error: {type(ex).__name__}"
+        ) from ex
+    balance_rows = [balances] if isinstance(balances, dict) else balances
+    if not isinstance(balance_rows, list):
+        raise _GateMismatch("EXCHANGE_STATE_UNAVAILABLE", "balances data malformed")
+    usdt_row = None
+    for row in balance_rows:
+        if isinstance(row, dict) and str(row.get("ccy") or "").upper() == "USDT":
+            usdt_row = row
+            break
+    if usdt_row is None:
+        raise _GateMismatch("EXCHANGE_STATE_UNAVAILABLE", "USDT balance missing")
+    live_equity = _gate_decimal(
+        _gate_get(usdt_row, "equity", default=_MISSING), "EXCHANGE_STATE_UNAVAILABLE"
+    )
+    live_avail = _gate_decimal(
+        _gate_get(usdt_row, "availBal", "avail_bal", default=_MISSING),
+        "EXCHANGE_STATE_UNAVAILABLE",
+    )
+    # 权益含未实现盈亏、可用含资金费/其他成交，不能与准入快照做精确相等。
+    # 只允许权益小幅波动与可用余额未减少：大幅权益下跌、非正权益、非正可用
+    # 或可用低于本意图估算保证金时 fail-closed。
+    if live_equity <= 0:
+        raise _GateMismatch(
+            "EXCHANGE_STATE_UNAVAILABLE",
+            f"non-positive equity: {live_equity}",
+        )
+    equity_floor = snap_equity * (
+        Decimal("1") - EXCHANGE_EQUITY_DROP_TOLERANCE
+    )
+    if live_equity < equity_floor:
+        raise _GateMismatch(
+            "EXCHANGE_STATE_CHANGED",
+            f"equity dropped: live={live_equity} snapshot={snap_equity}",
+        )
+    if live_avail < 0:
+        raise _GateMismatch(
+            "EXCHANGE_STATE_UNAVAILABLE",
+            f"negative available balance: {live_avail}",
+        )
+    est_raw = intent.get("est_margin")
+    est_margin: Decimal | None = None
+    if est_raw is not None:
+        try:
+            est_margin = Decimal(str(est_raw).strip())
+        except (InvalidOperation, ValueError) as ex:
+            raise _GateMismatch(
+                "EXCHANGE_STATE_UNAVAILABLE", "intent est_margin invalid"
+            ) from ex
+        if not est_margin.is_finite():
+            raise _GateMismatch(
+                "EXCHANGE_STATE_UNAVAILABLE", "intent est_margin invalid"
+            )
+    if est_margin is not None and est_margin != 0:
+        if live_avail < est_margin:
+            raise _GateMismatch(
+                "EXCHANGE_STATE_CHANGED",
+                f"available below est_margin: avail={live_avail} est={est_margin}",
+            )
+    else:
+        avail_floor = snap_avail * (
+            Decimal("1") - EXCHANGE_EQUITY_DROP_TOLERANCE
+        )
+        if live_avail < avail_floor:
+            raise _GateMismatch(
+                "EXCHANGE_STATE_CHANGED",
+                f"available dropped: live={live_avail} snapshot={snap_avail}",
+            )
+
+    try:
+        positions_raw = _read_outcome_data(
+            client.get_positions(), code="EXCHANGE_STATE_UNAVAILABLE"
+        )
+        pending_raw = _read_outcome_data(
+            client.list_pending(), code="EXCHANGE_STATE_UNAVAILABLE"
+        )
+    except _GateMismatch:
+        raise
+    except Exception as ex:  # noqa: BLE001 - fail closed
+        raise _GateMismatch(
+            "EXCHANGE_STATE_UNAVAILABLE", f"exchange read error: {type(ex).__name__}"
+        ) from ex
+    live_positions = _normalize_exchange_positions(positions_raw)
+    if live_positions != snap_positions:
+        raise _GateMismatch("EXCHANGE_STATE_CHANGED", "exchange positions changed")
+    live_pending = _normalize_pending_ids(pending_raw, code="EXCHANGE_STATE_UNAVAILABLE")
+    if live_pending != snap_pending:
+        raise _GateMismatch("EXCHANGE_STATE_CHANGED", "exchange pending orders changed")
+
+
 def evaluate_local_guards(
     conn: Any, order: dict[str, Any], intent: dict[str, Any]
 ) -> tuple[str | None, str | None]:
@@ -270,6 +553,7 @@ def evaluate_local_guards(
                 intent.get("allocation_id"),
                 direction,
                 trade_task_id=None if trade_task_id is None else int(trade_task_id),
+                for_update=False,
             )
         except Exception as ex:  # noqa: BLE001 - fail closed
             return "POSITION_NOT_OWNED", f"position lookup failed: {type(ex).__name__}"
@@ -383,15 +667,22 @@ def _persist_place_result(conn: Any, order_id: int, intent_id: int, result: Any)
                     last_reason=None,
                     last_detail=None,
                     raw_last_response=result.raw,
+                    expected_state="SENDING",
                 )
-                if changed:
-                    db.set_order_venue_binding(
-                        conn, order_id, result.venue_order_id, "DEEPCOIN"
+                if not changed:
+                    conn.rollback()
+                    logger.info(
+                        "order %s late Accepted ignored: intent no longer SENDING (no binding)",
+                        order_id,
                     )
+                    return
+                db.set_order_venue_binding(
+                    conn, order_id, result.venue_order_id, "DEEPCOIN"
+                )
                 conn.commit()
             except psycopg.errors.UniqueViolation:
                 conn.rollback()
-                db.update_submit_intent(
+                held = db.update_submit_intent(
                     conn,
                     intent_id,
                     state="BOOKING_HELD",
@@ -400,18 +691,21 @@ def _persist_place_result(conn: Any, order_id: int, intent_id: int, result: Any)
                         f"venue_order_id={result.venue_order_id} conflicts with another intent"
                     ),
                     raw_last_response=result.raw,
+                    expected_state="SENDING",
                 )
-                conn.commit()
-                logger.warning(
-                    "order %s intent %s BOOKING_HELD: venue_order_id conflict",
-                    order_id,
-                    intent_id,
-                )
+                if held:
+                    conn.commit()
+                    logger.warning(
+                        "order %s intent %s BOOKING_HELD: venue_order_id conflict",
+                        order_id,
+                        intent_id,
+                    )
+                else:
+                    conn.rollback()
             return
         if isinstance(result, deepcoin.Rejected):
             order_reason = f"VENUE_REJECTED:{result.code}:{result.msg}"
-            db.reject_order(conn, order_id, order_reason)
-            db.update_submit_intent(
+            changed = db.update_submit_intent(
                 conn,
                 intent_id,
                 state="REJECTED",
@@ -422,12 +716,21 @@ def _persist_place_result(conn: Any, order_id: int, intent_id: int, result: Any)
                     "msg": result.msg,
                     "httpStatus": result.http_status,
                 },
+                expected_state="SENDING",
             )
+            if not changed:
+                conn.rollback()
+                logger.info(
+                    "order %s late Rejected ignored: intent no longer SENDING",
+                    order_id,
+                )
+                return
+            db.reject_order(conn, order_id, order_reason)
             conn.commit()
             logger.info("order %s REJECTED: %s", order_id, order_reason)
             return
         reason = result.reason if isinstance(result, deepcoin.Unknown) else "UNKNOWN"
-        db.update_submit_intent(
+        changed = db.update_submit_intent(
             conn,
             intent_id,
             state="UNKNOWN",
@@ -436,8 +739,17 @@ def _persist_place_result(conn: Any, order_id: int, intent_id: int, result: Any)
             raw_last_response={
                 "unknown_reason": reason,
                 "unknown_search_attempted": [],
+                "unknown_attempts": 0,
             },
+            expected_state="SENDING",
         )
+        if not changed:
+            conn.rollback()
+            logger.info(
+                "order %s late Unknown ignored: intent no longer SENDING",
+                order_id,
+            )
+            return
         conn.commit()
         logger.info("order %s UNKNOWN: %s (will not resend)", order_id, reason)
     except Exception:
@@ -462,6 +774,50 @@ def _place_once(
     finally:
         if http_client is None:
             _close_quietly(owned)
+
+
+def _permit_problem(
+    fresh: dict[str, Any] | None, token: str
+) -> tuple[str, str] | None:
+    if fresh is None:
+        return "ADMISSION_PERMIT_MISSING", "submit intent missing"
+    if str(fresh.get("state") or "").upper() != "PENDING":
+        return (
+            "ADMISSION_PERMIT_INVALID",
+            f"intent state={fresh.get('state')!r} is not PENDING",
+        )
+    stored_token = str(fresh.get("admission_token") or "")
+    if not stored_token:
+        return "ADMISSION_PERMIT_MISSING", "intent has no admission_token"
+    if not isinstance(token, str) or token != stored_token:
+        return "ADMISSION_PERMIT_INVALID", "admission token mismatch"
+    if fresh.get("admission_revoked_at") is not None:
+        return (
+            "ADMISSION_PERMIT_REVOKED",
+            f"revoked reason={fresh.get('admission_revoked_reason')!r}",
+        )
+    if fresh.get("admission_consumed_at") is not None:
+        return "ADMISSION_PERMIT_CONSUMED", "admission token already consumed"
+    expires_raw = fresh.get("admission_expires_at")
+    if expires_raw is None:
+        return "ADMISSION_PERMIT_INVALID", "admission_expires_at missing"
+    try:
+        expires_micros = _ts_micros(expires_raw)
+    except ValueError:
+        return "ADMISSION_PERMIT_INVALID", "admission_expires_at invalid"
+    if expires_micros is None or expires_micros <= _now_micros():
+        return "ADMISSION_PERMIT_EXPIRED", "admission permit expired"
+    return None
+
+
+def _is_consumed_sending(fresh: dict[str, Any] | None, token: str) -> bool:
+    if not isinstance(fresh, dict):
+        return False
+    if str(fresh.get("state") or "").upper() != "SENDING":
+        return False
+    if fresh.get("admission_consumed_at") is None:
+        return False
+    return str(fresh.get("admission_token") or "") == str(token)
 
 
 def process_real_order(
@@ -517,6 +873,18 @@ def process_real_order(
         )
         return
 
+    authorization = verdict.authorization
+    if authorization is None or not str(getattr(authorization, "token", "") or "").strip():
+        _reject_real_intent(
+            conn,
+            order_id,
+            intent_id,
+            "ADMISSION_PERMIT_MISSING",
+            intent_reason="ADMISSION_PERMIT_MISSING",
+            detail="admission allowed without authorization permit",
+        )
+        return
+
     reason, detail = evaluate_local_guards(conn, order, intent)
     if reason:
         _reject_real_intent(
@@ -548,14 +916,107 @@ def process_real_order(
         )
         return
 
-    # —— 不可逆点：CAS 成功并提交后，任何进程都不得再为该意图发第二张单 ——
-    if not db.claim_submit_intent_sending(conn, intent_id):
-        conn.rollback()
-        logger.info("order %s submit skipped: intent CAS PENDING->SENDING lost", order_id)
-        return
-    db.mark_submitted(conn, order_id)
-    conn.commit()
+    token = str(authorization.token)
 
+    # a) 许可健全性：普通读取意图行，仍在 claim 事务内（不提交、不回滚）。
+    fresh = db.load_submit_intent_by_id(conn, intent_id)
+    problem = _permit_problem(fresh, token)
+    if problem is not None:
+        code, detail = problem
+        _reject_real_intent(
+            conn, order_id, intent_id, code, intent_reason=code, detail=detail
+        )
+        return
+    assert fresh is not None
+
+    # b) 交易所快照容差比对（authorization.gate.exchange），失败即拒绝、零外写。
+    gate_snapshot = getattr(authorization, "gate", None)
+    snapshot = gate_snapshot if isinstance(gate_snapshot, dict) else {}
+    owned_http: httpx.Client | None = None
+    try:
+        if http_client is not None:
+            exchange_client = _make_deepcoin_client(http_client, creds)
+        else:
+            owned_http = httpx.Client(timeout=HTTP_TIMEOUT_SEC)
+            exchange_client = _make_deepcoin_client(owned_http, creds)
+        _verify_exchange_snapshot(exchange_client, snapshot, fresh)
+    except _GateMismatch as ex:
+        _reject_real_intent(
+            conn,
+            order_id,
+            intent_id,
+            ex.code,
+            intent_reason=ex.code,
+            detail=ex.detail,
+        )
+        return
+    except Exception as ex:  # noqa: BLE001 - fail closed
+        _reject_real_intent(
+            conn,
+            order_id,
+            intent_id,
+            "EXCHANGE_STATE_UNAVAILABLE",
+            intent_reason="EXCHANGE_STATE_UNAVAILABLE",
+            detail=f"exchange snapshot error: {type(ex).__name__}",
+        )
+        return
+    finally:
+        _close_quietly(owned_http)
+
+    # c) Java 原子 consume：同一事务内复核全部门禁并 CAS SENDING/消费许可。
+    consume = admission_api.consume_order(order_id, token)
+    if not consume.allowed:
+        if consume.code == admission_api.CONSUME_BUSY:
+            logger.info(
+                "order %s consume busy; rollback claim for retry without reject",
+                order_id,
+            )
+            conn.rollback()
+            return
+        if consume.code == admission_api.CONSUME_UNAVAILABLE:
+            current = db.load_submit_intent_by_id(conn, intent_id)
+            if not _is_consumed_sending(current, token):
+                _reject_real_intent(
+                    conn,
+                    order_id,
+                    intent_id,
+                    "ADMISSION_CONSUME_UNAVAILABLE",
+                    intent_reason="ADMISSION_CONSUME_UNAVAILABLE",
+                    detail=consume.message_zh,
+                )
+                return
+            fresh = current  # type: ignore[assignment]
+        else:
+            code = consume.code or "ADMISSION_CONSUME_DENIED"
+            _reject_real_intent(
+                conn,
+                order_id,
+                intent_id,
+                code,
+                intent_reason=code,
+                detail=consume.message_zh,
+            )
+            return
+    else:
+        current = db.load_submit_intent_by_id(conn, intent_id)
+        if not _is_consumed_sending(current, token):
+            logger.warning(
+                "order %s consume allowed but intent not SENDING/consumed; rollback no send",
+                order_id,
+            )
+            conn.rollback()
+            return
+        fresh = current  # type: ignore[assignment]
+
+    # d) claim 事务仍持有 orders 行锁；标记 SUBMITTED 后提交，再发唯一一次请求。
+    if not db.mark_submitted(conn, order_id):
+        logger.warning(
+            "order %s mark_submitted failed (status changed); rollback no send",
+            order_id,
+        )
+        conn.rollback()
+        return
+    conn.commit()
     result = _place_once(creds, payload, http_client)
     _persist_place_result(conn, order_id, intent_id, result)
 
@@ -602,19 +1063,40 @@ def _unknown_attempted(intent: dict[str, Any]) -> list[str]:
     return []
 
 
-def _write_unknown_miss(conn: Any, intent: dict[str, Any], attempted: list[str]) -> None:
+def _unknown_backoff_seconds(attempts: int) -> int:
+    index = max(0, int(attempts) - 1)
+    if index >= len(UNKNOWN_RETRY_BACKOFF_SEC):
+        return MAX_UNKNOWN_BACKOFF_SEC
+    return UNKNOWN_RETRY_BACKOFF_SEC[index]
+
+
+def _schedule_unknown_retry(
+    conn: Any, intent: dict[str, Any], moment: datetime
+) -> bool:
     raw = _raw_dict(intent)
     if "unknown_reason" not in raw and intent.get("last_reason"):
         raw["unknown_reason"] = intent.get("last_reason")
+    attempted = _unknown_attempted(intent)
+    for name in ("list_pending", "list_fills", "list_history"):
+        if name not in attempted:
+            attempted.append(name)
+    attempts = int(raw.get("unknown_attempts") or 0) + 1
+    next_at = moment + timedelta(seconds=_unknown_backoff_seconds(attempts))
+    raw["unknown_attempts"] = attempts
+    raw["unknown_next_retry_at"] = deepcoin.iso_timestamp(next_at)
     raw["unknown_search_attempted"] = attempted
-    db.update_submit_intent(
+    changed = db.update_submit_intent(
         conn,
         int(intent["id"]),
         state="UNKNOWN",
         expected_state="UNKNOWN",
         raw_last_response=raw,
     )
-    conn.commit()
+    if changed:
+        conn.commit()
+    else:
+        conn.rollback()
+    return changed
 
 
 def _first_order_row(data: Any) -> dict[str, Any] | None:
@@ -672,7 +1154,14 @@ def _set_terminal_state(conn: Any, intent: dict[str, Any], state: str) -> bool:
         state=state,
         last_reason=None,
         last_detail=None,
-        expected_states=("SENDING", "UNKNOWN", "OPEN", "PARTIAL", "CANCEL_SENDING"),
+        expected_states=(
+            "SENDING",
+            "UNKNOWN",
+            "OPEN",
+            "PARTIAL",
+            "CANCEL_PENDING",
+            "CANCEL_SENDING",
+        ),
     )
     if changed:
         if state == "FILLED":
@@ -685,6 +1174,133 @@ def _set_terminal_state(conn: Any, intent: dict[str, Any], state: str) -> bool:
             )
     conn.commit()
     return changed
+
+
+def _fill_identity_problem(
+    intent: dict[str, Any], row: Any, *, expected_ord_id: str | None = None
+) -> str | None:
+    if not isinstance(row, dict):
+        return "fill row is not an object"
+    expected_cl = str(intent.get("client_order_id") or "")
+    expected_inst = str(intent.get("inst_id") or "")
+    expected_ord = (
+        str(expected_ord_id)
+        if expected_ord_id is not None
+        else str(intent.get("venue_order_id") or "")
+    )
+    ord_id = str(row.get("ordId") or "")
+    if not ord_id:
+        return "fill missing ordId"
+    if expected_ord and ord_id != expected_ord:
+        return f"fill ordId={ord_id} != {expected_ord}"
+    if str(row.get("instId") or "") != expected_inst:
+        return f"fill instId={row.get('instId')!r} != {expected_inst!r}"
+    if str(row.get("clOrdId") or "") != expected_cl:
+        return f"fill clOrdId={row.get('clOrdId')!r} != {expected_cl!r}"
+    combo = deepcoin.ORDER_COMBO_MAP.get(
+        (
+            str(intent.get("direction") or "").upper(),
+            str(intent.get("position_effect") or "").upper(),
+        )
+    )
+    side = str(row.get("side") or "").strip().lower()
+    pos_side = str(row.get("posSide") or "").strip().lower()
+    if combo is None or (side, pos_side) != combo:
+        return f"fill side/posSide={side}/{pos_side} mismatch"
+    raw_sz = row.get("fillSz")
+    try:
+        if isinstance(raw_sz, bool) or raw_sz is None or str(raw_sz).strip() == "":
+            raise InvalidOperation
+        fill_sz = Decimal(str(raw_sz).strip())
+    except (InvalidOperation, ValueError):
+        return f"fill fillSz={raw_sz!r} invalid"
+    if (
+        not fill_sz.is_finite()
+        or fill_sz <= 0
+        or fill_sz != fill_sz.to_integral_value()
+    ):
+        return f"fill fillSz={raw_sz!r} must be positive integer"
+    if str(row.get("feeCcy") or "") != "USDT":
+        return f"fill feeCcy={row.get('feeCcy')!r} unsupported"
+    return None
+
+
+def _fill_rows_identity_problem(
+    intent: dict[str, Any],
+    fill_rows: list[Any],
+    *,
+    expected_ord_id: str | None = None,
+) -> str | None:
+    if not fill_rows:
+        return "no fill rows"
+    first_ord_id: str | None = None
+    for row in fill_rows:
+        problem = _fill_identity_problem(intent, row, expected_ord_id=expected_ord_id)
+        if problem:
+            return problem
+        ord_id = str(row.get("ordId") or "")
+        if first_ord_id is None:
+            first_ord_id = ord_id
+        elif ord_id != first_ord_id:
+            return f"fill rows mixed ordId={first_ord_id}/{ord_id}"
+    return None
+
+
+def _order_identity_problem(intent: dict[str, Any], row: Any) -> str | None:
+    if not isinstance(row, dict):
+        return "order row is not an object"
+    expected_cl = str(intent.get("client_order_id") or "")
+    expected_inst = str(intent.get("inst_id") or "")
+    expected_ord = str(intent.get("venue_order_id") or "")
+    ord_id = str(row.get("ordId") or "")
+    if not ord_id:
+        return "order row missing ordId"
+    if expected_ord and ord_id != expected_ord:
+        return f"order ordId={ord_id} != {expected_ord}"
+    if str(row.get("instId") or "") != expected_inst:
+        return f"order instId={row.get('instId')!r} != {expected_inst!r}"
+    if str(row.get("clOrdId") or "") != expected_cl:
+        return f"order clOrdId={row.get('clOrdId')!r} != {expected_cl!r}"
+    combo = deepcoin.ORDER_COMBO_MAP.get(
+        (
+            str(intent.get("direction") or "").upper(),
+            str(intent.get("position_effect") or "").upper(),
+        )
+    )
+    side = str(row.get("side") or "").strip().lower()
+    pos_side = str(row.get("posSide") or "").strip().lower()
+    if combo is None or (side, pos_side) != combo:
+        return f"order side/posSide={side}/{pos_side} mismatch"
+    expected_type = deepcoin.ORDER_TYPE_MAP.get(
+        str(intent.get("order_type") or "").upper()
+    )
+    if expected_type is None or str(row.get("ordType") or "").strip().lower() != expected_type:
+        return f"order ordType={row.get('ordType')!r} mismatch"
+    try:
+        sz = Decimal(str(row.get("sz")).strip())
+        expected_sz = Decimal(str(intent.get("contracts")).strip())
+    except (InvalidOperation, ValueError):
+        return f"order sz={row.get('sz')!r} invalid"
+    if not sz.is_finite() or sz != expected_sz:
+        return f"order sz={sz} != {expected_sz}"
+    return None
+
+
+def _record_identity_mismatch(
+    conn: Any,
+    intent: dict[str, Any],
+    detail: str,
+    expected_states: tuple[str, ...],
+) -> bool:
+    changed = db.update_submit_intent(
+        conn,
+        int(intent["id"]),
+        last_reason="IDENTITY_MISMATCH",
+        last_detail=(detail or "IDENTITY_MISMATCH")[:4000],
+        expected_states=expected_states,
+    )
+    conn.commit()
+    return bool(changed)
 
 
 def _apply_fills_for_intent(
@@ -705,6 +1321,15 @@ def _apply_fills_for_intent(
 def _recover_from_fills(
     conn: Any, intent: dict[str, Any], fill_rows: list[dict[str, Any]]
 ) -> bool:
+    problem = _fill_rows_identity_problem(intent, fill_rows)
+    if problem:
+        logger.warning(
+            "real reconcile intent %s fill identity mismatch: %s",
+            intent.get("id"),
+            problem,
+        )
+        _record_identity_mismatch(conn, intent, problem, ("UNKNOWN",))
+        return False
     ord_id = str(fill_rows[0].get("ordId") or "")
     if not ord_id:
         return False
@@ -749,6 +1374,15 @@ def _recover_from_fills(
 def _recover_from_order_row(
     conn: Any, intent: dict[str, Any], row: dict[str, Any]
 ) -> bool:
+    problem = _order_identity_problem(intent, row)
+    if problem:
+        logger.warning(
+            "real reconcile intent %s order identity mismatch: %s",
+            intent.get("id"),
+            problem,
+        )
+        _record_identity_mismatch(conn, intent, problem, ("UNKNOWN",))
+        return False
     ord_id = str(row.get("ordId") or "")
     if not ord_id:
         return False
@@ -865,60 +1499,83 @@ def _recover_from_order_row(
     )
 
 
-def _recover_unknown(conn: Any, intent: dict[str, Any], *, http_client: httpx.Client | None) -> bool:
-    attempted = _unknown_attempted(intent)
+def _recover_unknown(
+    conn: Any,
+    intent: dict[str, Any],
+    *,
+    http_client: httpx.Client | None,
+    now: datetime | None = None,
+) -> bool:
+    moment = _utc(now) if now is not None else _now_utc()
+    raw = _raw_dict(intent)
+    next_raw = raw.get("unknown_next_retry_at")
+    if next_raw is not None:
+        try:
+            next_micros = _ts_micros(next_raw)
+        except ValueError:
+            next_micros = None
+        if next_micros is not None and int(moment.timestamp() * 1_000_000) < next_micros:
+            return False
     stages = (
         ("pending", "list_pending"),
         ("fills", "list_fills"),
         ("history", "list_history"),
     )
-    next_stage: tuple[str, str] | None = None
-    for key, name in stages:
-        if name not in attempted:
-            next_stage = (key, name)
-            break
-    if next_stage is None:
-        return False
     client, owned = _client_for_intent(conn, intent, http_client)
     if client is None:
         return False
     cl_ord_id = str(intent.get("client_order_id") or "")
     inst_id = str(intent.get("inst_id") or "")
     try:
-        if next_stage[0] == "pending":
-            outcome = client.list_pending(inst_id)
-        elif next_stage[0] == "fills":
-            outcome = client.list_fills(inst_id, begin_ms=_created_ms(intent.get("created_at")))
-        else:
-            outcome = client.list_history(inst_id)
-        if isinstance(outcome, deepcoin.ReadFailed):
-            logger.info(
-                "real reconcile intent %s read failed stage=%s reason=%s",
-                intent["id"],
-                next_stage[1],
-                outcome.reason,
-            )
+        matched_stage: str | None = None
+        matched_rows: list[dict[str, Any]] = []
+        for key, name in stages:
+            if key == "pending":
+                outcome = client.list_pending(inst_id)
+            elif key == "fills":
+                outcome = client.list_fills(
+                    inst_id, begin_ms=_created_ms(intent.get("created_at"))
+                )
+            else:
+                outcome = client.list_history(inst_id)
+            if isinstance(outcome, deepcoin.ReadFailed):
+                logger.info(
+                    "real reconcile intent %s read failed stage=%s reason=%s",
+                    intent["id"],
+                    name,
+                    outcome.reason,
+                )
+                return False
+            data = outcome.data if isinstance(outcome, deepcoin.ReadResult) else None
+            if isinstance(data, list):
+                rows = data
+            elif isinstance(data, dict):
+                rows = [data]
+            else:
+                rows = []
+            matched = [
+                row
+                for row in rows
+                if isinstance(row, dict)
+                and str(row.get("clOrdId") or "") == cl_ord_id
+            ]
+            if matched:
+                matched_stage = key
+                matched_rows = matched
+                break
+        if matched_stage is None:
+            _schedule_unknown_retry(conn, intent, moment)
             return False
-        data = outcome.data if isinstance(outcome, deepcoin.ReadResult) else None
-        if isinstance(data, list):
-            rows = data
-        elif isinstance(data, dict):
-            rows = [data]
+        if matched_stage == "fills":
+            recovered = _recover_from_fills(conn, intent, matched_rows)
         else:
-            rows = []
-        matched = [
-            row
-            for row in rows
-            if isinstance(row, dict)
-            and str(row.get("clOrdId") or "") == cl_ord_id
-        ]
-        if not matched:
-            attempted.append(next_stage[1])
-            _write_unknown_miss(conn, intent, attempted)
-            return False
-        if next_stage[0] == "fills":
-            return _recover_from_fills(conn, intent, matched)
-        return _recover_from_order_row(conn, intent, matched[0])
+            recovered = _recover_from_order_row(conn, intent, matched_rows[0])
+        if not recovered:
+            fresh = db.load_submit_intent_by_id(conn, int(intent["id"]))
+            conn.commit()
+            if fresh is not None and str(fresh.get("state") or "").upper() == "UNKNOWN":
+                _schedule_unknown_retry(conn, fresh, moment)
+        return recovered
     finally:
         _close_quietly(owned)
 
@@ -946,6 +1603,16 @@ def _sync_bound_intent(
         row = _first_order_row(outcome.data)
         if row is None:
             return False
+        problem = _order_identity_problem(intent, row)
+        if problem:
+            logger.warning(
+                "real reconcile intent %s order identity mismatch: %s",
+                intent.get("id"),
+                problem,
+            )
+            return _record_identity_mismatch(
+                conn, intent, problem, (state_before,)
+            )
         raw_state = str(row.get("state") or "").strip().lower()
         if raw_state not in RECOGNIZED_ORDER_STATES:
             changed = db.update_submit_intent(
@@ -957,7 +1624,11 @@ def _sync_bound_intent(
             )
             conn.commit()
             return changed
-        fills_outcome = client.list_fills(inst_id, ord_id=str(venue_order_id))
+        fills_outcome = client.list_fills(
+            inst_id,
+            ord_id=str(venue_order_id),
+            begin_ms=_created_ms(intent.get("created_at")),
+        )
         if isinstance(fills_outcome, deepcoin.ReadFailed):
             logger.info(
                 "real reconcile intent %s list_fills failed: %s",
@@ -968,10 +1639,30 @@ def _sync_bound_intent(
         data = fills_outcome.data
         if isinstance(data, list):
             fill_rows = [item for item in data if isinstance(item, dict)]
+            raw_count = len(data)
         elif isinstance(data, dict):
             fill_rows = [data]
+            raw_count = 1
         else:
             fill_rows = []
+            raw_count = 0
+        if raw_count != len(fill_rows):
+            return _record_identity_mismatch(
+                conn, intent, "fill rows contain non-object", (state_before,)
+            )
+        if fill_rows:
+            fill_problem = _fill_rows_identity_problem(
+                intent, fill_rows, expected_ord_id=str(venue_order_id)
+            )
+            if fill_problem:
+                logger.warning(
+                    "real reconcile intent %s fill identity mismatch: %s",
+                    intent.get("id"),
+                    fill_problem,
+                )
+                return _record_identity_mismatch(
+                    conn, intent, fill_problem, (state_before,)
+                )
         applied, held = _apply_fills_for_intent(conn, int(intent["id"]), fill_rows)
         fresh = db.load_submit_intent_by_id(conn, int(intent["id"]))
         conn.commit()
@@ -982,16 +1673,50 @@ def _sync_bound_intent(
         total = _dec_or_zero(fresh.get("contracts"))
         filled = _dec_or_zero(fresh.get("filled_contracts"))
         acc_fill = _dec_or_zero(row.get("accFillSz"))
-        if raw_state == "filled" or (total > 0 and filled >= total):
-            new_state = "FILLED"
+        current_state = str(fresh.get("state") or state_before).upper()
+
+        if raw_state in ("live", "partially_filled") and current_state in (
+            "CANCEL_PENDING",
+            "CANCEL_SENDING",
+        ):
+            # 未确认的 live 不得覆盖取消进行中的状态。
+            new_state = current_state
+        elif raw_state == "filled":
+            if total > 0 and filled >= total:
+                new_state = "FILLED"
+            else:
+                changed = db.update_submit_intent(
+                    conn,
+                    int(fresh["id"]),
+                    state="BOOKING_HELD",
+                    last_reason="FILLS_INCOMPLETE",
+                    last_detail=(
+                        f"raw filled but local filled={filled} < contracts={total}"
+                    ),
+                    expected_state=current_state,
+                )
+                conn.commit()
+                return bool(changed or applied)
         elif raw_state == "canceled":
+            if acc_fill > filled:
+                changed = db.update_submit_intent(
+                    conn,
+                    int(fresh["id"]),
+                    state="BOOKING_HELD",
+                    last_reason="FILLS_INCOMPLETE",
+                    last_detail=(
+                        f"raw canceled accFillSz={acc_fill} but local filled={filled}"
+                    ),
+                    expected_state=current_state,
+                )
+                conn.commit()
+                return bool(changed or applied)
             new_state = "CANCELED"
         elif raw_state == "partially_filled" or filled > 0 or acc_fill > 0:
             new_state = "PARTIAL"
         else:
             new_state = "OPEN"
-        if state_before == "CANCEL_SENDING" and new_state in ("OPEN", "PARTIAL"):
-            new_state = "CANCEL_SENDING"
+
         if new_state in ("FILLED", "CANCELED"):
             changed = _set_terminal_state(conn, fresh, new_state)
         else:
@@ -1001,7 +1726,7 @@ def _sync_bound_intent(
                 state=new_state,
                 last_reason=None,
                 last_detail=None,
-                expected_states=(state_before,),
+                expected_state=current_state,
             )
             conn.commit()
         return bool(changed or applied)
@@ -1015,17 +1740,38 @@ def _sync_terminal_fills(
     venue_order_id = intent.get("venue_order_id")
     if not venue_order_id:
         return False
+    state_before = str(intent.get("state") or "").upper()
     client, owned = _client_for_intent(conn, intent, http_client)
     if client is None:
         return False
     try:
         outcome = client.list_fills(
-            str(intent.get("inst_id") or ""), ord_id=str(venue_order_id)
+            str(intent.get("inst_id") or ""),
+            ord_id=str(venue_order_id),
+            begin_ms=_created_ms(intent.get("created_at")),
         )
         if isinstance(outcome, deepcoin.ReadFailed):
             return False
         data = outcome.data
-        rows = data if isinstance(data, list) else ([data] if isinstance(data, dict) else [])
+        if isinstance(data, list):
+            rows = data
+        elif isinstance(data, dict):
+            rows = [data]
+        else:
+            rows = []
+        if rows:
+            fill_problem = _fill_rows_identity_problem(
+                intent, rows, expected_ord_id=str(venue_order_id)
+            )
+            if fill_problem:
+                logger.warning(
+                    "real reconcile terminal intent %s fill identity mismatch: %s",
+                    intent.get("id"),
+                    fill_problem,
+                )
+                return _record_identity_mismatch(
+                    conn, intent, fill_problem, (state_before,)
+                )
         applied, held = _apply_fills_for_intent(conn, int(intent["id"]), rows)
         return bool(applied or held)
     finally:
@@ -1141,6 +1887,7 @@ def _reconcile_one(
     state = str(intent.get("state") or "").upper()
     if state == "BOOKING_HELD":
         return False
+    moment = _utc(now) if now is not None else _now_utc()
 
     updated = False
     if state == "SENDING":
@@ -1150,11 +1897,11 @@ def _reconcile_one(
         if not isinstance(last_submitted, datetime):
             return False
         last_submitted = _utc(last_submitted)
-        moment = _utc(now) if now is not None else datetime.now(timezone.utc)
         if (moment - last_submitted).total_seconds() >= SENDING_TIMEOUT_SEC:
             raw = _raw_dict(intent)
             raw.setdefault("unknown_reason", "SENDING_TIMEOUT")
             raw.setdefault("unknown_search_attempted", [])
+            raw.setdefault("unknown_attempts", 0)
             changed = db.update_submit_intent(
                 conn,
                 intent_id,
@@ -1175,7 +1922,9 @@ def _reconcile_one(
             return False
 
     if state == "UNKNOWN":
-        return updated or _recover_unknown(conn, intent, http_client=http_client)
+        return updated or _recover_unknown(
+            conn, intent, http_client=http_client, now=moment
+        )
     if state in ("OPEN", "PARTIAL", "CANCEL_SENDING"):
         return updated or _sync_bound_intent(conn, intent, http_client=http_client)
     if state == "CANCEL_PENDING":

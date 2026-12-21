@@ -25,7 +25,7 @@
 | --- | --- | --- |
 | `status` | string | `PENDING` / `ACTIVE` / `INVALID`（DEEPCOIN 校验成功后为 `ACTIVE`） |
 | `statusReason` | string \| null | 最近一次校验结果码；`ACTIVE` 时为 `null` |
-| `verified` | boolean | 本次校验/当前连接是否通过验证；网络不可达、缺凭据、业务拒绝均为 `false`，不得把失败表示为成功 |
+| `verified` | boolean | 本次校验/当前连接是否通过验证；网络不可达、缺凭据、业务拒绝均为 `false`，不得把失败表示为成功。**读回口径（F-28）**：创建/列表/详情与校验响应统一为 `status == ACTIVE && statusReason == null && lastVerifiedAt != null`；网络不可达写 `statusReason=NETWORK_UNREACHABLE` 后 GET 读回必为 `false`，恢复重试成功后 `statusReason=null` 且 `lastVerifiedAt` 非空，读回为 `true` |
 
 账户授权接口 `POST /api/v1/accounts/{publicId}/authorization/verify`（及账户详情等返回的 `AccountView`）同样增加 `statusReason` 与 `verified` 字段，`authStatus` 仍为 `UNCONFIGURED/PENDING/ACTIVE/INVALID`；校验失败时 `authError` 以原因码开头（如 `INVALID_API_KEY: ...`），`verified=false`。
 
@@ -121,7 +121,7 @@ REAL 保存时的结构校验（失败返回 **422**，`code=VALIDATION_ERROR`�
 
 实现位置：`TradeTaskService#disable`。
 
-- `closePositions=false`：REAL 交易 `PENDING` 意图本地取消（`CANCELED`，零外写）；`OPEN/PARTIAL` 仅在部署开关开启且路由可用时置 `CANCEL_PENDING`（由 Python 发一次撤单），否则保持原状并记日志「真实撤单未开启，挂单仍在交易所」；`SENDING/UNKNOWN/BOOKING_HELD` 不动，交由对账恢复。
+- `closePositions=false`：REAL 交易在已持有 `trade_tasks` 行锁后，以 `FOR UPDATE` 锁定本交易全部 `order_submit_intents` 行（F-22，与 Java consume 的 `PENDING→SENDING` CAS 串行化）并在行锁内复核状态：`PENDING` 意图本地取消（`CANCELED`，零外写）；`OPEN/PARTIAL` 仅在部署开关开启且路由可用时置 `CANCEL_PENDING`（由 Python 发一次撤单），否则保持原状并记日志「真实撤单未开启，挂单仍在交易所」；`SENDING/UNKNOWN/BOOKING_HELD` 状态不动，交由对账恢复。本交易任一意图若绑定了短期授权令牌（`admission_token` 非空），停用时先写 `admission_revoked_at=now`、`admission_revoked_reason=TASK_DISABLED`（所有状态均撤销令牌）；不触碰其它交易/来源不明订单。
 - `closePositions=true`：先完成全部校验再变更；若本交易存在 `OPEN/PARTIAL/CANCEL_PENDING/CANCEL_SENDING` 意图，返回 409（`code=CONFLICT`、`message=RESTING_ORDER_PENDING`），`messageZh` 为「本交易仍有 N 笔挂单或撤单处理中的真实执行订单，请先停用（不勾平仓）并等待撤单确认后再平仓（RESTING_ORDER_PENDING）」，任务保持开启且不新增平仓单/意图；若存在 `SENDING/UNKNOWN/BOOKING_HELD` 意图返回 409 `UNKNOWN_ORDER_PENDING`；本地 REAL 持仓与交易所持仓方向/张数不能完全证明一致返回 409 `VENUE_POSITION_MISMATCH`；全部通过后为本交易每个持仓份额行创建市价平仓单 + `PENDING` 意图，由 Python 执行。
 - D3：只处理 `trade_task_id` 归属本交易的订单/意图/持仓；不撤销其它交易或来源不明订单；停用并平仓遇到本交易仍挂着或撤单处理中的订单按 409 `RESTING_ORDER_PENDING` 拒绝，不自动全平。
 
@@ -167,20 +167,82 @@ REAL 保存时的结构校验（失败返回 **422**，`code=VALIDATION_ERROR`�
 
 - 认证头：`X-Internal-Token`，与 `tradepulse.internal-token`（`TRADEPULSE_INTERNAL_TOKEN`）做常量时间比较；未配置令牌时返回 **404**（沿用 `InternalRiskController` 模式）；令牌缺失或错误返回 **401**。
 - 请求体：`{"orderId": 123}`（`orders.id`）。
-- 响应 `200`：
+- 响应 `200`（F-26 新增 `authorization`，失败时为 `null`）：
 
 ```json
-{"allowed": true, "checks": [{"code": "REAL_SUBMIT_DISARMED", "passed": true, "messageZh": "…"}], "snapshot": {
+{"allowed": true, "checks": [{"code": "REAL_SUBMIT_ARMED", "passed": true, "messageZh": "…"}], "snapshot": {
   "instId": "BTC-USDT-SWAP", "ctVal": "0.001", "ctValCcy": "BTC", "lotSz": "1", "minSz": "1",
   "tickSz": "0.1", "maxMktSz": "200000", "maxLmtSz": "100000", "contracts": "3", "leverage": 5,
   "refPrice": "100000", "initialMargin": "60", "feeBuffer": "0.3", "safety": "3", "required": "63.3"
+}, "authorization": {
+  "token": "32位大写HEX（UUID 去连字符）",
+  "expiresAt": "2026-12-20T12:00:30.000Z",
+  "gate": {"version": 2, "taskId": 1, "userId": 1, "accountId": 1, "connectionId": 1,
+    "subscriptionId": 1, "strategyId": 1, "allocationId": 1, "instrumentId": "BINANCE:SWAP:BTC-USDT",
+    "interval": "1h", "amount": "60000", "issuedAtMicros": 1790000000000000, "expiresAtMicros": 1790000030000000,
+    "task": {"id": 1, "userId": 1, "accountId": 1, "strategyId": 1, "subscriptionId": 1,
+      "instrumentId": "BINANCE:SWAP:BTC-USDT", "interval": "1h", "amount": "60000",
+      "executionMode": "AUTO", "enabled": true, "suspendedReason": null, "archived": false,
+      "executionChannel": "REAL", "executionConnectionId": 1, "allocationId": 1, "origin": "MANUAL",
+      "sharedBucket": true, "riskPct": null, "maxNotionalPerOrder": null, "maxAutoOrdersPerDay": null},
+    "account": {"id": 1, "status": "ACTIVE", "mode": "LIVE", "assetClass": "CRYPTO"},
+    "connection": {"id": 1, "userId": 1, "accountId": 1, "venue": "DEEPCOIN", "network": "MAINNET",
+      "status": "ACTIVE", "statusReason": null, "lastVerifiedAtMicros": 1790000000000000},
+    "subscription": {"id": 1, "status": "ACTIVE", "executionJson": {"mode": "LIVE", "accountPublicId": "…"}},
+    "strategy": {"id": 1, "userId": 1, "status": "ACTIVE", "assetClass": "CRYPTO"},
+    "riskState": {"killTriggeredAtMicros": null, "cooldownUntilMicros": null},
+    "riskLimits": [{"scope": "USER", "ownerId": 1, "values": {
+      "MAX_RISK_PCT": {"lowValue": "100", "mediumValue": "200", "highValue": "300", "action": "REJECT"}}}],
+    "allocation": {"id": 1, "status": "ACTIVE", "allocatedAmount": "60000", "riskPct": null,
+      "maxPositionNotional": null, "values": {"publicId": "…", "userId": 1, "accountId": 1,
+        "strategyId": 1, "origin": "MANUAL"}},
+    "bucket": {"allocationId": 1, "allocatedAmount": "60000", "status": "ACTIVE", "usedMargin": "0"},
+    "executionMode": {"mode": "AUTO", "maxNotionalPerOrder": null, "maxAutoOrdersPerDay": 3,
+      "acknowledgedRisk": true, "values": {"id": 1, "accountId": 1, "strategyId": 1,
+        "instrumentId": "BINANCE:SWAP:BTC-USDT"}},
+    "price": {"instrumentId": "BINANCE:SWAP:BTC-USDT", "interval": "1h", "openTimeMicros": 1790000000000000, "close": "100000"},
+    "localPositions": [{"id": 10, "direction": "LONG", "quantity": "0.01"}],
+    "occupancy": {"otherTradePositions": [], "otherActiveIntents": []},
+    "exchange": {"equity": "100000", "available": "1000000",
+      "positions": [{"instId": "BTC-USDT-SWAP", "posSide": "long", "contracts": "10", "notional": "1000"}],
+      "pendingOrders": [{"instId": "BTC-USDT-SWAP", "clOrdId": "TP…", "notional": "100"}]}}
 }}
 ```
 
 - `snapshot` 为 `AdmissionSnapshot{instId, ctVal, ctValCcy, lotSz, minSz, tickSz, maxMktSz, maxLmtSz, contracts, leverage, refPrice, initialMargin, feeBuffer, safety, required}`；在尚未完成规格/价格/保证金计算即失败的检查（如 `REAL_SUBMIT_DISARMED`、路由、风险、规格、杠杆）中为 `null`；进入金额计算后的失败（如 `MARGIN_INSUFFICIENT`、`BUCKET_BUDGET_EXCEEDED`、D3/持仓/未成交单校验）仍返回已计算的 `snapshot`。非 REAL 订单响应 422 不进入准入，不返回 snapshot。
+- **短期授权（F-26，gate v2）**：仅当准入 `allowed=true` 时签发。服务在事务内 `SELECT … FOR UPDATE` 锁定该订单的 `order_submit_intents` 行：意图不存在 → `allowed=false` 并追加 `INTENT_MISSING`；状态非 `PENDING` → `allowed=false` 并追加 `INTENT_NOT_PENDING`（`authorization=null`，不写意图）；缺少风控快照等上下文 → `ADMISSION_CONTEXT_MISSING`。成功时 token 为 32 位大写 hex，`expiresAt = issuedAt + 30s`，gate JSON 落库到 `admission_token/admission_issued_at/admission_expires_at/admission_snapshot`（清空 `admission_consumed_at/admission_revoked_at/admission_revoked_reason`）；重复调用会替换 token，旧 token 失效。
+- **gate v2 分段与字段（全部为语义字段，不含 `updatedAtMicros`）**：
+  - `task`：`id,userId,accountId,strategyId,subscriptionId,instrumentId,interval,amount,executionMode,enabled,suspendedReason,archived,executionChannel,executionConnectionId,allocationId,origin,sharedBucket,riskPct,maxNotionalPerOrder,maxAutoOrdersPerDay`（排除 `public_id/name/notes/created_at/updated_at` 与计划时间列）；
+  - `account`：`id,status,mode,assetClass`（不含本地 `cash`）；
+  - `connection`：`id,userId,accountId,venue,network,status,statusReason,lastVerifiedAtMicros`；
+  - `subscription`：`id,status,executionJson`；`strategy`：`id,userId,status,assetClass`；
+  - `riskState`：`null` 或 `{killTriggeredAtMicros,cooldownUntilMicros}`；
+  - `riskLimits`：适用集合（`SYSTEM` + `USER(owner=userId)` + `ACCOUNT(owner=accountId)`，按 id 升序），每项 `{scope,ownerId,values}`，`values` 以 `limit_key` 为键展开 `risk_limit_items` 的 `{lowValue,mediumValue,highValue,action}`（`risk_limits` 头本身只有 `scope/owner_id/updated_at`，数值在明细表，全部纳入语义比较）；
+  - `allocation`：`null` 或 `{id,status,allocatedAmount,riskPct,maxPositionNotional,values:{publicId,userId,accountId,strategyId,origin}}`；
+  - `bucket`：`null` 或 `{allocationId,allocatedAmount,status,usedMargin}`，`usedMargin` 为同 `allocation_id` 下非终态 `OPEN` 意图（不含本意图）的 `est_margin` 之和；
+  - `executionMode`：`null` 或 `{mode,maxNotionalPerOrder,maxAutoOrdersPerDay,acknowledgedRisk,values:{id,accountId,strategyId,instrumentId}}`；
+  - `price`：`{instrumentId,interval,openTimeMicros,close}`（最新 K 线）；`localPositions`：本交易 `quantity>0` 的行（id 升序，`{id,direction,quantity}`）；
+  - `occupancy`：`{otherTradePositions:[{tradeTaskId,direction,quantity}], otherActiveIntents:[{id,tradeTaskId,state,direction,positionEffect}]}`；持仓取同账户+市场标的 `quantity>0` 的其他交易；意图仅取同账户+`instId`、非终态、**其他交易**的意图（本交易自己的其他意图不计入）；
+  - `exchange`：来自 F-23 交易所只读快照（零仓持仓/零名义挂单行不入快照），Java consume 不重建/不比较，仅由 Python 做交易所状态容忍比较。
 - 请求体 `orderId` 缺失或非正整数返回 **400**；订单不存在：**404**；非 REAL 订单（交易非 REAL、订单 mode≠LIVE、venue≠DEEPCOIN 或 connection_id 为空）：**422**，`code=VALIDATION_ERROR`，`message=ORDER_NOT_REAL`。
-- 200 响应 `allowed` / `checks`（`[{code,passed,messageZh}]`）/ `snapshot` 与订单口径准入一致；本接口只读，零交易所写请求。
-- Python 调用失败/超时/非 200/不可解析一律按不允许（fail-closed，`ADMISSION_UNAVAILABLE`），零外部写请求。
+- 200 响应 `allowed` / `checks`（`[{code,passed,messageZh}]`）/ `snapshot` / `authorization` 与订单口径准入一致；本接口只读，零交易所写请求。失败时 `authorization` 为 `null`；准入通过但授权签发失败时在 `checks` 末尾追加 `{code,passed:false,messageZh}`。
+- Python 调用失败/超时/非 200/不可解析一律按不允许（fail-closed，`ADMISSION_UNAVAILABLE`），零外部写请求；授权缺失/过期/被撤销/快照对比失败同样不得发送。
+
+### 4.1 消费短期授权（Java 原子复核 + CAS）
+
+实现位置：`InternalExecutionAdmissionController#consume` 与 `RealExecutionPermitService#consume`。
+
+`POST /internal/v1/execution/admission/consume`
+
+- 认证头与 `/internal/v1/execution/admission` 完全一致：`X-Internal-Token`；未配置令牌 404，缺失/错误 401。请求体：`{"orderId": 123, "token": "32位大写HEX"}`；`orderId` 非正整数或 `token` 为空返回 **400**，订单不存在返回 **404**。
+- 响应 `200`：成功仅 `{"allowed": true}`；拒绝为 `{"allowed": false, "code": "...", "messageZh": "..."}`。成功表示意图已由 Java 在同一事务内从 `PENDING` 置为 `SENDING`、`send_attempts+1`、`last_submitted_at=now`、`admission_consumed_at=now`；**不修改 `orders` 表**（由 Python 在成功后自行推进 `NEW→SUBMITTED` 并发送），事务内无任何交易所 HTTP 调用。
+- 固定锁序（全部在 Java 应用角色事务内，行锁毫秒级）：`trade_tasks FOR SHARE` → `order_submit_intents FOR UPDATE`（**本意图 + occupancy.otherActiveIntents + bucket.usedMargin 候选意图合并成一条 `SELECT … WHERE id IN (…) ORDER BY id FOR UPDATE`**；加锁前先用普通查询取候选 id 集合，加锁后复核集合未变，变了分别按 `D3_TRADE_OCCUPIED` / `BUCKET_BUDGET_EXCEEDED` 拒绝）→ `accounts` → `exchange_connections` → `strategy_subscriptions` → `strategies` → `risk_states` → `risk_limits`（适用集合与 `risk_limit_items`）→ `strategy_allocations` → `execution_modes` → `positions`（本交易 localPositions 行 + occupancy 其他交易持仓行）均 `FOR SHARE`。单条按 id 升序锁定同一资金桶的两笔并发 consume，避免相互等待意图行锁形成环。**调用方在 consume 期间不得持有任何门禁表行锁**（如 `accounts`/`positions FOR UPDATE`），否则会阻塞 consume 并可能与其意图行锁形成死锁；Java consume 事务开始处执行 `SET LOCAL lock_timeout = '3s'`，任何门禁行锁等待超过 3 秒即失败。
+- 令牌校验顺序：token 必须等于 `admission_token`（`ADMISSION_PERMIT_INVALID`）→ 未撤销（`ADMISSION_PERMIT_REVOKED`）→ 未消费（`ADMISSION_PERMIT_CONSUMED`）→ `state=PENDING`（`ADMISSION_PERMIT_INVALID`）→ 未过期（`ADMISSION_PERMIT_EXPIRED`）。
+- **锁冲突重试（`ADMISSION_CONSUME_BUSY`）**：控制器在事务代理之外捕获 `PessimisticLockingFailureException`（含 `CannotAcquireLockException`，对应 PostgreSQL 55P03 `lock_timeout` 与 40P01 `deadlock_detected`）以及 `ConcurrencyFailureException`；此时事务已回滚，返回 HTTP 200 `{"allowed":false,"code":"ADMISSION_CONSUME_BUSY","messageZh":"门禁行锁忙，请稍后重试"}`。该码可重试，Python 不得据此拒绝或取消订单，应稍后重试 consume；拒绝时意图仍 `PENDING`、`admission_consumed_at` 为空、零交易所写。其它异常保持 500，Python 按 fail-closed 处理。
+- 分段比较与拒绝码（**OPEN** 全部分段，任一段不等即拒绝且不写库）：`task`→`TASK_CHANGED`（**仅 OPEN** 且 `enabled` 变化 → `TASK_DISABLED`；`archived` 变为 true → `TASK_ARCHIVED`）；`account`→`ACCOUNT_FROZEN`；`connection`→`ROUTE_INVALID`；`subscription`→`SUBSCRIPTION_MISMATCH`；`strategy`→`STRATEGY_MISMATCH`；`riskState`→`RISK_KILL_SWITCH`/`RISK_COOLDOWN`/`RISK_STATE_CHANGED`；`riskLimits`→`RISK_LIMIT_CHANGED`；`allocation`→`ALLOCATION_CHANGED`；`bucket`→`BUCKET_BUDGET_EXCEEDED`；`executionMode`→`EXECUTION_MODE_CHANGED`；`price`→`PRICE_CHANGED`；`localPositions`→`LOCAL_POSITION_CHANGED`；`occupancy`→`D3_TRADE_OCCUPIED`；`exchange` 段不比较。
+- **bucket 比较例外（预算不等式，不做 usedMargin 精确相等）**：`allocationId/allocatedAmount/status` 与快照精确相等；`usedMargin` 在锁内重算后必须满足 `usedMargin + 本意图 est_margin ≤ allocatedAmount`（与准入 `checkBucket` 同口径；排除终态与非 OPEN 意图、排除本意图），不满足才返回 `BUCKET_BUDGET_EXCEEDED`。签发后同桶被另一笔新意图正常占用且未超预算时，不应误拒先到的订单。
+- **CLOSE 减仓豁免（按 `intent.position_effect` 区分）**：CLOSE 只比较 `task`、`account`、`connection`、`price`、`localPositions`；跳过 `subscription`、`strategy`、`riskState`、`riskLimits`、`allocation`、`bucket`、`executionMode`、`occupancy`。其中 `task` 比较对 CLOSE 忽略 `enabled` 与 `suspendedReason`（停用/暂停不阻止平仓），`archived` 由 false 变 true 仍返回 `TASK_ARCHIVED`，其它任务字段变化仍返回 `TASK_CHANGED`；`account` 变化→`ACCOUNT_FROZEN`，`connection` 变化→`ROUTE_INVALID`，`price` 变化→`PRICE_CHANGED`，`localPositions` 变化→`LOCAL_POSITION_CHANGED`。因此签发后触发熔断、任务停用、桶超预算或出现其它交易同标的持仓/意图均不阻止 CLOSE 发送，与准入时「平仓只减仓不受限」一致；所有拒绝路径仍零交易所写、不修改意图。
+- **设计原因**：`runtime_executor` 角色遵循最小权限，仅对 `trade_tasks`/`risk_states` 有 SELECT，对 `risk_limits`/`strategy_allocations`/`execution_modes` 无任何权限；PostgreSQL 的 `SELECT … FOR SHARE` 需要 UPDATE 权限，旧方案让 Python 对门禁表加 `FOR SHARE` 会在生产角色下 `permission denied`，导致所有真实订单被拒。现改为 Java 在自己的事务/行锁下完成原子复核与 CAS，Python 不再对门禁表加锁或读取这些表，只调用本接口并在 `allowed=true` 后才发送；角色脚本与最小权限不变。
 
 ## 5. 提交意图列表
 
@@ -295,7 +357,14 @@ REAL 保存时的结构校验（失败返回 **422**，`code=VALIDATION_ERROR`�
 - 响应信封 `{"code":"0","msg":"","data":...}`；`code` 字符串或数字，≠`"0"` 失败；Java 侧 `DeepcoinException(code,msg,httpStatus)`，网络/超时/5xx/非 JSON 为 `DeepcoinUnavailableException`。
 - 未核实项（fail-closed）：查单只用 SDK 口径 `orderByID`（不支持 `clOrdId`）；平仓不带 `reduceOnly`；`sz` 按张数（整数）；手续费仅 `feeCcy="USDT"`；只认四种订单状态；不用私有 WebSocket。
 
-## 9. 本轮未实施 / 未验证
+## 9. 第 21 轮补缺（F-22/F-23/F-24/F-25/F-26/F-28）
+
+- **F-23 真实风控基准**：REAL 准入的既有风控只使用交易所只读数据（平仓跳过限额检查，但成功结果同样携带交易所快照供 F-26 `gate.exchange` 使用）——`GET /deepcoin/account/balances?ccy=USDT&instType=SWAP` 必须恰好一条 `ccy=USDT`，解析 `equity>0` 与 `availBal>=0`；`GET /deepcoin/account/positions?instType=SWAP` 全量持仓名义优先 `useMargin×lever`，缺字段回退 `|pos|×ctVal×markPrice`；`GET /deepcoin/trade/v2/orders-pending` 全量未成交单名义 `sz×ctVal×(px>0?px:markPrice)`。任一字段缺失/非法/行情缺失即 `VENUE_READ_FAILED`。风控权益、分层与标的暴露均取交易所快照（全部持仓+挂单名义放 `UNCLASSIFIED`），**不再**使用本地账户 `cash`、静态 `strategy_allocations.allocated_amount` 或手工 RESET 后的本地估值作为权益；本地资金桶预算检查 `BUCKET_BUDGET_EXCEEDED` 保留。`MARGIN_INSUFFICIENT` 复用同一份交易所 `availBal`。
+- **F-25 完整分页与 UNKNOWN 退避**：`DeepcoinClient.listPendingOrders(creds, instId)` 以官方 `index=1..N`、`limit=100` 翻页，页长 `<100` 停止（单页场景仅发 1 次请求），`instId` 可选；达到安全页数上限仍满页抛 `DeepcoinUnavailableException`，准入按 `VENUE_READ_FAILED` fail-closed，绝不使用截断列表。Python 对账的 `UNKNOWN` 只读恢复采用退避轮询，不自动重发订单。
+- **F-24 资金桶实际成交归因**：资金桶列表/统计中，`venue=DEEPCOIN && mode=LIVE` 的 REAL 订单只按 `fills` 实际记录归因：手续费累加 `fills.fee`、已实现盈亏累加 `fills.realized_pnl`（净额 = 已实现 − 手续费）；`closedTrades` 为有成交的去重 `CLOSE` 订单数，`wins` 为该 `CLOSE` 订单 `realized_pnl` 合计 `>0`。部分成交后撤单的订单同样计入；无 fills 的 REAL 订单按 0 处理、不回退订单 `qty/price/feeRate` 估算。PAPER 订单保持原 FIFO + 账户费率估算，两类合并返回。
+- **F-28 verified 读回语义**：所有连接响应（创建/列表/详情/校验）的 `verified` 统一按 `status==ACTIVE && statusReason==null && lastVerifiedAt!=null` 计算；网络不可达时 `status=ACTIVE` 可保持不变但 `statusReason=NETWORK_UNREACHABLE` 使读回为 `verified=false`，成功重试后 `statusReason=null` 且 `lastVerifiedAt` 非空，读回为 `true`。
+
+## 10. 本轮未实施 / 未验证
 
 - 保护性止损、条件单两腿互斥、裸仓兜底未实施；
 - 非 USDT 手续费场景进入 `BOOKING_HELD`，不静默换算；

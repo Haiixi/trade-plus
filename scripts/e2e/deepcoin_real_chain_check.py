@@ -101,7 +101,7 @@ SCENARIO_TITLES: dict[int, str] = {
     5: "市价平仓挂单/部分成交撤单 + 停用并平仓剩余持仓（正式平仓入口、假服务模拟挂单态）",
     6: "D3 冲突零写请求（同账户同合约第二笔 REAL 交易）",
     7: "来源不明交易所持仓/挂单拒绝，清理后恢复启用",
-    8: "交易所杠杆不符 / 余额不足 → 零写请求",
+    8: "交易所杠杆不符 / 可用余额不足 / F-23 权益不足风控 → 零写请求",
     9: "关闭真实提交武装开关：未发意图本地拒绝，既有订单继续只读对账；重新打开后恢复",
     10: "停用交易阻止新单发送（引擎停止期间生成 PENDING → 本地取消，零外写）",
     11: "旧 SHADOW 路径不回归（SHADOW -> shadow_orders LIVE_NOT_SUPPORTED，零真实单）",
@@ -155,9 +155,11 @@ Scenarios (formal entrypoints only; DB assertions are SELECT-only):
      D3_TRADE_OCCUPIED; fake write count unchanged; no order/intent for second task
   7. Unattributed venue position/order: inject foreign position → enable fails VENUE_POSITION_UNATTRIBUTED;
      clear position, inject foreign live order → enable fails VENUE_ORDER_UNATTRIBUTED; clear all → enable succeeds
-  8. Leverage mismatch / insufficient balance: fake leverage 7 vs order leverage 2 → close-order admission 422
-     REAL_ADMISSION_FAILED: LEVERAGE_MISMATCH (zero order/intent/write); lower fake USDT availBal to 1 →
-     enable returns MARGIN_INSUFFICIENT (zero writes); restore both
+  8. Leverage mismatch / insufficient balance / F-23 equity-basis risk: fake leverage 7 vs order leverage 2 →
+     close-order admission 422 REAL_ADMISSION_FAILED: LEVERAGE_MISMATCH (zero order/intent/write);
+     lower fake USDT availBal to 1 with equity 100000 → enable returns MARGIN_INSUFFICIENT (zero writes);
+     set availBal 100000 but equity 500 → enable returns 422 with RISK_LIMIT_BREACH, without
+     MARGIN_INSUFFICIENT (zero writes, F-23 equity-basis risk check); restore baseline balances
   9. Disarm switch off: keep one bound OPEN order for read reconciliation; stop engine; create PENDING intent;
      restart Java+engine without TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED; eligibility shows REAL_SUBMIT_DISARMED;
      engine locally rejects pending intent (REJECTED, send_attempts=0, zero fake writes) while reconciliation reads
@@ -3018,11 +3020,11 @@ class ChainCheck:
             f"writes={self.fake_write_counts()['writes']} orders={self.db.scalar('SELECT count(*) FROM orders WHERE account_id=%s', (self.account_db_id('A1'),))} "
             f"intents={self.db.scalar('SELECT count(*) FROM order_submit_intents WHERE account_id=%s', (self.account_db_id('A1'),))}",
         )
-        # 8b) 余额不足：enable T2（资格口径最小 1 张×0.001×最新价/1 + 费用/安全余量 > 1）
+        # 8b) 余额不足：只降可用余额（equity 保持 100000），enable T2 应被保证金检查拒绝。
         with self.fake._lock:
             self.fake.balances = [{
-                "ccy": "USDT", "bal": "1", "frozenBal": "0",
-                "availBal": "1", "unrealizedProfit": "0", "equity": "1",
+                "ccy": "USDT", "bal": "100000", "frozenBal": "0",
+                "availBal": "1", "unrealizedProfit": "0", "equity": "100000",
             }]
         writes_before_bal = self.fake_write_counts()
         en_status, en_body = self.enable_task("T2", expect_ok=False)
@@ -3044,6 +3046,47 @@ class ChainCheck:
             self.fake_write_counts()["writes"] == writes_before_bal["writes"]
             and self.get_task_row("T2")["enabled"] is False
             and int(self.db.scalar("SELECT count(*) FROM orders WHERE trade_task_id=%s", (self.task_db_id("T2"),))) == 0
+            and len(self.load_task_intents(self.task_db_id("T2"))) == 0,
+            f"writes={self.fake_write_counts()['writes']} enabled={self.get_task_row('T2')['enabled']}",
+        )
+        # 8c) F-23 端口径证据：权益很低（500）但可用余额充足（100000），风控以权益为分母
+        # 先触发 RISK_LIMIT_BREACH，而不是 MARGIN_INSUFFICIENT；零写请求后恢复余额。
+        with self.fake._lock:
+            self.fake.balances = [{
+                "ccy": "USDT", "bal": "500", "frozenBal": "0",
+                "availBal": "100000", "unrealizedProfit": "0", "equity": "500",
+            }]
+        writes_before_equity = self.fake_write_counts()
+        en_status_eq, en_body_eq = self.enable_task("T2", expect_ok=False)
+        with self.fake._lock:
+            self.fake.balances = [{
+                "ccy": "USDT", "bal": "100000", "frozenBal": "0",
+                "availBal": "100000", "unrealizedProfit": "0", "equity": "100000",
+            }]
+        failures_eq = en_body_eq.get("failures") if isinstance(en_body_eq, dict) else None
+        codes_eq = (
+            [f.get("code") for f in failures_eq if isinstance(f, dict)]
+            if isinstance(failures_eq, list) else []
+        )
+        self.report.require(
+            8,
+            "F-23 口径：权益 500 USDT 且可用余额 100000 USDT，enable 返回 422 且 failures 含 "
+            "RISK_LIMIT_BREACH、不含 MARGIN_INSUFFICIENT",
+            en_status_eq == 422 and isinstance(en_body_eq, dict)
+            and en_body_eq.get("ok") is False
+            and "RISK_LIMIT_BREACH" in codes_eq
+            and "MARGIN_INSUFFICIENT" not in codes_eq,
+            f"status={en_status_eq} codes={codes_eq} body={text_body(en_body_eq, 400)}",
+        )
+        self.report.require(
+            8,
+            "F-23 口径：权益不足风控拒绝零写请求、T2 仍未开启且无订单/意图",
+            self.fake_write_counts()["writes"] == writes_before_equity["writes"]
+            and self.get_task_row("T2")["enabled"] is False
+            and int(self.db.scalar(
+                "SELECT count(*) FROM orders WHERE trade_task_id=%s",
+                (self.task_db_id("T2"),),
+            )) == 0
             and len(self.load_task_intents(self.task_db_id("T2"))) == 0,
             f"writes={self.fake_write_counts()['writes']} enabled={self.get_task_row('T2')['enabled']}",
         )

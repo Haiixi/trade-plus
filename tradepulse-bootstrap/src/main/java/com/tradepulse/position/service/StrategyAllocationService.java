@@ -3,7 +3,12 @@ package com.tradepulse.position.service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -11,7 +16,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.tradepulse.paper.domain.Account;
+import com.tradepulse.paper.domain.Fill;
 import com.tradepulse.paper.repo.AccountRepository;
+import com.tradepulse.paper.repo.FillRepository;
 import com.tradepulse.paper.repo.OrderRepository;
 import com.tradepulse.paper.repo.PositionRepository;
 import com.tradepulse.position.domain.SizingInput;
@@ -49,6 +56,7 @@ public class StrategyAllocationService {
     private final StrategyRepository strategyRepository;
     private final PositionRepository positionRepository;
     private final OrderRepository orderRepository;
+    private final FillRepository fillRepository;
     private final PositionPlanRepository planRepository;
 
     @Transactional(readOnly = true)
@@ -223,13 +231,29 @@ public class StrategyAllocationService {
         if (allocationId == null) {
             return new Pnl(ZERO, ZERO, ZERO, 0, 0, null);
         }
-        java.util.Map<String, java.util.ArrayDeque<BigDecimal[]>> lotsByKey = new java.util.HashMap<>();
-        BigDecimal gross = ZERO;
-        BigDecimal fees = ZERO;
-        int closed = 0;
-        int wins = 0;
-        for (com.tradepulse.paper.domain.Order order : orderRepository
-                .findByAllocationIdOrderByCreatedAtAsc(allocationId)) {
+        List<com.tradepulse.paper.domain.Order> allOrders =
+                orderRepository.findByAllocationIdOrderByCreatedAtAsc(allocationId);
+        List<com.tradepulse.paper.domain.Order> paperOrders = new ArrayList<>();
+        List<Long> realOrderIds = new ArrayList<>();
+        Map<Long, com.tradepulse.paper.domain.Order> realOrdersById = new LinkedHashMap<>();
+        for (com.tradepulse.paper.domain.Order order : allOrders) {
+            if (isRealOrder(order)) {
+                if (order.getId() != null) {
+                    realOrderIds.add(order.getId());
+                    realOrdersById.put(order.getId(), order);
+                }
+            } else {
+                paperOrders.add(order);
+            }
+        }
+
+        // PAPER：保持原 FIFO + 账户 feeRate 估算逻辑（仅 FILLED 订单参与配对）
+        java.util.Map<String, java.util.ArrayDeque<BigDecimal[]>> lotsByKey = new HashMap<>();
+        BigDecimal paperGross = ZERO;
+        BigDecimal paperFees = ZERO;
+        int paperClosed = 0;
+        int paperWins = 0;
+        for (com.tradepulse.paper.domain.Order order : paperOrders) {
             if (!"FILLED".equalsIgnoreCase(order.getStatus())) {
                 continue;
             }
@@ -241,7 +265,7 @@ public class StrategyAllocationService {
             if (qty == null || price == null || qty.signum() <= 0) {
                 continue;
             }
-            fees = fees.add(qty.multiply(price).multiply(feeRate));
+            paperFees = paperFees.add(qty.multiply(price).multiply(feeRate));
             String key = order.getInstrumentId() + "|" + direction;
             java.util.ArrayDeque<BigDecimal[]> lots =
                     lotsByKey.computeIfAbsent(key, k -> new java.util.ArrayDeque<>());
@@ -257,7 +281,7 @@ public class StrategyAllocationService {
                 BigDecimal diff = "LONG".equals(direction)
                         ? price.subtract(lot[1]).multiply(take)
                         : lot[1].subtract(price).multiply(take);
-                gross = gross.add(diff);
+                paperGross = paperGross.add(diff);
                 if (diff.signum() > 0) {
                     won = true;
                 }
@@ -267,17 +291,67 @@ public class StrategyAllocationService {
                     lots.removeFirst();
                 }
             }
-            closed++;
+            paperClosed++;
             if (won) {
-                wins++;
+                paperWins++;
             }
         }
+
+        // REAL（F-24）：只读实际成交 fills 的 fee / realized_pnl，不按订单 qty/price/feeRate 估算；
+        // 部分成交后撤单的订单同样按其实际成交归因；没有 fills 的 REAL 订单按 0 处理。
+        BigDecimal realGross = ZERO;
+        BigDecimal realFees = ZERO;
+        Set<Long> realCloseOrderIds = new HashSet<>();
+        Map<Long, BigDecimal> realClosePnlByOrder = new LinkedHashMap<>();
+        if (!realOrderIds.isEmpty()) {
+            for (Fill fill : fillRepository.findByOrderIdIn(realOrderIds)) {
+                if (fill == null) {
+                    continue;
+                }
+                // 非 USDT 计价费用不做近似换算（Python 侧对此类成交 BOOKING_HELD，不落账）
+                String feeCcy = fill.getFeeCcy();
+                if (feeCcy != null && !feeCcy.isBlank() && !"USDT".equalsIgnoreCase(feeCcy.trim())) {
+                    continue;
+                }
+                BigDecimal fee = fill.getFee() == null ? ZERO : fill.getFee();
+                BigDecimal realized = fill.getRealizedPnl() == null ? ZERO : fill.getRealizedPnl();
+                realFees = realFees.add(fee);
+                realGross = realGross.add(realized);
+                com.tradepulse.paper.domain.Order order =
+                        fill.getOrderId() == null ? null : realOrdersById.get(fill.getOrderId());
+                if (order != null && isCloseOrder(order)) {
+                    realCloseOrderIds.add(order.getId());
+                    realClosePnlByOrder.merge(order.getId(), realized, BigDecimal::add);
+                }
+            }
+        }
+        int realClosed = realCloseOrderIds.size();
+        int realWins = (int) realClosePnlByOrder.values().stream()
+                .filter(value -> value.signum() > 0)
+                .count();
+
+        BigDecimal gross = paperGross.add(realGross);
+        BigDecimal fees = paperFees.add(realFees);
+        int closed = paperClosed + realClosed;
+        int wins = paperWins + realWins;
         BigDecimal realized = scale(gross.subtract(fees));
         BigDecimal unrealized = unrealizedFor(allocationId);
         BigDecimal winRate = closed == 0
                 ? null
                 : BigDecimal.valueOf(wins).divide(BigDecimal.valueOf(closed), 4, RoundingMode.HALF_UP);
         return new Pnl(realized, scale(unrealized), scale(fees), closed, wins, winRate);
+    }
+
+    /** 真实执行订单：DEEPCOIN + LIVE（F-24）；其余一律按 PAPER 估算口径。 */
+    private static boolean isRealOrder(com.tradepulse.paper.domain.Order order) {
+        return "DEEPCOIN".equalsIgnoreCase(order.getVenue())
+                && "LIVE".equalsIgnoreCase(order.getMode());
+    }
+
+    private static boolean isCloseOrder(com.tradepulse.paper.domain.Order order) {
+        String direction = com.tradepulse.position.domain.ClosedTradeCalculator.directionOf(order);
+        String effect = com.tradepulse.position.domain.ClosedTradeCalculator.positionEffectOf(order, direction);
+        return "CLOSE".equals(effect);
     }
 
     /** 桶内浮动盈亏（需求 A12）：多头 Σ 数量 ×（最新收盘价 − 开仓均价），空头取反。 */

@@ -4,13 +4,20 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import jakarta.persistence.LockModeType;
+
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.tradepulse.subscription.domain.StrategySubscription;
 
 public interface StrategySubscriptionRepository extends JpaRepository<StrategySubscription, Long> {
+
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select s from StrategySubscription s where s.id = :id")
+    Optional<StrategySubscription> findByIdForShare(@Param("id") Long id);
 
     Optional<StrategySubscription> findByPublicId(UUID publicId);
 

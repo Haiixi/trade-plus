@@ -49,6 +49,7 @@ public final class DeepcoinTestServer {
     private volatile String lever = "5";
     private volatile String mgnMode = "cross";
     private volatile String mrgPosition = "merge";
+    private volatile String equity = "100000";
     private volatile String availBal = "1000000";
     private volatile String positionsJson = "[]";
     private volatile String pendingOrdersJson = "[]";
@@ -94,6 +95,7 @@ public final class DeepcoinTestServer {
         lever = "5";
         mgnMode = "cross";
         mrgPosition = "merge";
+        equity = "100000";
         availBal = "1000000";
         positionsJson = "[]";
         pendingOrdersJson = "[]";
@@ -121,6 +123,10 @@ public final class DeepcoinTestServer {
 
     public void setAvailBal(String availBal) {
         this.availBal = availBal;
+    }
+
+    public void setEquity(String equity) {
+        this.equity = equity;
     }
 
     public void setPositionsJson(String json) {
@@ -240,7 +246,7 @@ public final class DeepcoinTestServer {
             }
             return ok("[{\"ccy\":\"USDT\",\"bal\":\"" + availBal + "\",\"frozenBal\":\"0\","
                     + "\"availBal\":\"" + availBal + "\",\"unrealizedProfit\":\"0\","
-                    + "\"equity\":\"" + availBal + "\"}]");
+                    + "\"equity\":\"" + equity + "\"}]");
         }
         if (path.startsWith("/deepcoin/account/positions")) {
             if (failPositions != null) {

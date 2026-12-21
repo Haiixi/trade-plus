@@ -20,6 +20,8 @@ import com.tradepulse.config.DeepcoinProperties;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * Deepcoin 只读客户端（R20，AC-5）：只实现签名私有只读接口与公开合约规格查询，
@@ -38,6 +40,8 @@ public class DeepcoinClient {
     static final String LEVERAGE_INFO_PATH = "/deepcoin/account/leverage-info";
     static final String INSTRUMENTS_PATH = "/deepcoin/market/instruments";
     static final String PENDING_ORDERS_PATH = "/deepcoin/trade/v2/orders-pending";
+    static final int PENDING_PAGE_LIMIT = 100;
+    static final int PENDING_MAX_PAGES = 20;
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
@@ -91,13 +95,35 @@ public class DeepcoinClient {
         return signedGet(creds, LEVERAGE_INFO_PATH, params);
     }
 
-    /** 签名私有只读：未成交订单列表（index 从 1，limit ≤ 100）；返回订单对象数组（含 clOrdId）。 */
+    /**
+     * 签名私有只读：未成交订单列表（index 从 1，limit ≤ 100）；返回订单对象数组（含 clOrdId）。
+     *
+     * <p>F-25：按官方 index 分页完整拉取（index=1..N，limit=100）；页长 &lt; 100 即停止，
+     * 页数很少时只发一次请求。instId 可选，为空时查询全部品种。达到安全页数上限仍满页时
+     * 抛 {@link DeepcoinUnavailableException}（调用方按 fail-closed 处理，不返回截断结果）。
+     */
     public JsonNode listPendingOrders(DeepcoinCredentials creds, String instId) {
-        Map<String, String> params = new LinkedHashMap<>();
-        params.put("instId", required(instId, "instId"));
-        params.put("index", "1");
-        params.put("limit", "100");
-        return signedGet(creds, PENDING_ORDERS_PATH, params);
+        ArrayNode all = JsonNodeFactory.instance.arrayNode();
+        for (int index = 1; index <= PENDING_MAX_PAGES; index++) {
+            Map<String, String> params = new LinkedHashMap<>();
+            putOptional(params, "instId", instId);
+            params.put("index", String.valueOf(index));
+            params.put("limit", String.valueOf(PENDING_PAGE_LIMIT));
+            JsonNode page = signedGet(creds, PENDING_ORDERS_PATH, params);
+            if (page == null || !page.isArray()) {
+                throw new DeepcoinUnavailableException(
+                        "Deepcoin pending orders response is not an array (index " + index + ")");
+            }
+            int size = page.size();
+            for (JsonNode row : page) {
+                all.add(row);
+            }
+            if (size < PENDING_PAGE_LIMIT) {
+                return all;
+            }
+        }
+        throw new DeepcoinUnavailableException(
+                "Deepcoin pending orders exceeded max pages " + PENDING_MAX_PAGES);
     }
 
     /** 公开接口（不签名）：合约规格；instType 必填（SWAP），instId 可选。 */

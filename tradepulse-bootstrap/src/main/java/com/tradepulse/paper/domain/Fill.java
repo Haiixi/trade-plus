@@ -52,6 +52,26 @@ public class Fill {
     @Column
     private Integer leverage;
 
+    /** V68：交易所标识（真实成交为 DEEPCOIN）；历史成交为 NULL。 */
+    @Column(length = 16)
+    private String venue;
+
+    /** V68：交易所成交编号（Deepcoin tradeId）；与 venue 组成部分唯一索引。 */
+    @Column(name = "venue_trade_id", length = 64)
+    private String venueTradeId;
+
+    /** V68：手续费币种（仅支持 USDT）；历史成交为 NULL。 */
+    @Column(name = "fee_ccy", length = 16)
+    private String feeCcy;
+
+    /** V68：成交张数（Deepcoin fillSz，单位=张）；历史成交为 NULL。 */
+    @Column(precision = 36, scale = 18)
+    private BigDecimal contracts;
+
+    /** V68：该笔成交的已实现盈亏（仅平仓，gross PnL 不含手续费）；历史成交为 NULL。 */
+    @Column(name = "realized_pnl", precision = 36, scale = 18)
+    private BigDecimal realizedPnl;
+
     public Fill(
             Long orderId,
             BigDecimal quantity,

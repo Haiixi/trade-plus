@@ -2,7 +2,12 @@ package com.tradepulse.paper.repo;
 
 import java.util.List;
 
+import jakarta.persistence.LockModeType;
+
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import com.tradepulse.paper.domain.Position;
 
@@ -31,6 +36,18 @@ public interface PositionRepository extends JpaRepository<Position, Long> {
     /** 指定交易份额行（V66）：交易详情持仓页签与交易统计用。 */
     List<Position> findByAccountIdAndInstrumentIdAndTradeTaskIdOrderByIdAsc(
             Long accountId, String instrumentId, Long tradeTaskId);
+
+    /**
+     * consume 门禁：本交易 localPositions 与 occupancy 其它交易持仓行一次查出并 FOR SHARE
+     * （quantity>0 且 trade_task_id 非空），按 id 升序；不属于任何交易的存量行不参与。
+     */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select p from Position p where p.accountId = :accountId "
+            + "and p.instrumentId = :instrumentId and p.quantity > 0 "
+            + "and p.tradeTaskId is not null order by p.id asc")
+    List<Position> findOpenTaskPositionsForShare(
+            @Param("accountId") Long accountId,
+            @Param("instrumentId") String instrumentId);
 
     boolean existsByAccountIdAndQuantityNot(Long accountId, java.math.BigDecimal quantity);
 

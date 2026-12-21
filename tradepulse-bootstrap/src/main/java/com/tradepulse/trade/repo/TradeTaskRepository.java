@@ -4,11 +4,21 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import jakarta.persistence.LockModeType;
+
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import com.tradepulse.trade.domain.TradeTask;
 
 public interface TradeTaskRepository extends JpaRepository<TradeTask, Long> {
+
+    /** consume 第一步：交易行 FOR SHARE（PESSIMISTIC_READ），与停用/关闭的交易行写锁串行。 */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select t from TradeTask t where t.id = :id")
+    Optional<TradeTask> findByIdForShare(@Param("id") Long id);
 
     Optional<TradeTask> findByPublicId(UUID publicId);
 

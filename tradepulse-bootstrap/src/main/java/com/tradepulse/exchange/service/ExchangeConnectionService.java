@@ -400,7 +400,11 @@ public class ExchangeConnectionService {
     }
 
     private static ConnectionResponse toResponse(Connection connection) {
-        return toResponse(connection, STATUS_ACTIVE.equals(connection.getStatus()));
+        // F-28：verified 读回口径与校验口径一致——仅 ACTIVE、无失败原因且已核实时为 true
+        boolean verified = STATUS_ACTIVE.equals(connection.getStatus())
+                && connection.getStatusReason() == null
+                && connection.getLastVerifiedAt() != null;
+        return toResponse(connection, verified);
     }
 
     private static ConnectionResponse toResponse(Connection connection, boolean verified) {

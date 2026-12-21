@@ -19,9 +19,11 @@ import com.tradepulse.auth.repo.UserRepository;
 import com.tradepulse.marketdata.domain.Candle;
 import com.tradepulse.marketdata.repo.CandleRepository;
 import com.tradepulse.paper.domain.Account;
+import com.tradepulse.paper.domain.Fill;
 import com.tradepulse.paper.domain.Order;
 import com.tradepulse.paper.domain.Position;
 import com.tradepulse.paper.repo.AccountRepository;
+import com.tradepulse.paper.repo.FillRepository;
 import com.tradepulse.paper.repo.OrderRepository;
 import com.tradepulse.paper.repo.PositionRepository;
 import com.tradepulse.position.domain.StrategyAllocation;
@@ -60,6 +62,9 @@ class StrategyAllocationFeeRateTest {
     private OrderRepository orderRepository;
 
     @Autowired
+    private FillRepository fillRepository;
+
+    @Autowired
     private PositionRepository positionRepository;
 
     @Autowired
@@ -90,6 +95,11 @@ class StrategyAllocationFeeRateTest {
         transactionTemplate.executeWithoutResult(status ->
                 userRepository.findByEmailIgnoreCase(CLASS_EMAIL).ifPresent(user -> {
                     for (Account account : accountRepository.findByUserIdOrderByCreatedAtDesc(user.getId())) {
+                        var orderIds = orderRepository.findByAccountIdOrderByCreatedAtDesc(account.getId())
+                                .stream().map(Order::getId).toList();
+                        if (!orderIds.isEmpty()) {
+                            fillRepository.deleteByOrderIdIn(orderIds);
+                        }
                         orderRepository.deleteByAccountId(account.getId());
                         // 持仓行引用资金桶与账户：先删持仓，再删桶与账户
                         positionRepository.findByAccountIdOrderByInstrumentIdAsc(account.getId())
@@ -145,6 +155,73 @@ class StrategyAllocationFeeRateTest {
         order.setDirection(direction);
         order.setPositionEffect(positionEffect);
         orderRepository.save(order);
+    }
+
+    private Order seedRealOrder(Account account, StrategyAllocation allocation, String status,
+                                String side, String qty, String price,
+                                String direction, String positionEffect) {
+        Order order = new Order(
+                UUID.randomUUID(), account.getId(), "BINANCE:SWAP:BTC-USDT", side,
+                new BigDecimal(qty), new BigDecimal(price), status, "LIVE",
+                "real-ord-" + UUID.randomUUID(), Instant.now(), Instant.now());
+        order.setVenue("DEEPCOIN");
+        order.setAllocationId(allocation.getId());
+        order.setDirection(direction);
+        order.setPositionEffect(positionEffect);
+        return orderRepository.saveAndFlush(order);
+    }
+
+    private void seedRealFill(Order order, String qty, String price, String fee,
+                              String realizedPnl, String tradeId, String contracts) {
+        Fill fill = new Fill(
+                order.getId(), new BigDecimal(qty), new BigDecimal(price),
+                new BigDecimal(fee), Instant.now());
+        fill.setVenue("DEEPCOIN");
+        fill.setVenueTradeId(tradeId);
+        fill.setFeeCcy("USDT");
+        fill.setContracts(new BigDecimal(contracts));
+        fill.setRealizedPnl(realizedPnl == null ? null : new BigDecimal(realizedPnl));
+        fill.setDirection(order.getDirection());
+        fill.setPositionEffect(order.getPositionEffect());
+        fillRepository.saveAndFlush(fill);
+    }
+
+    /** F-24：REAL 订单按 fills 的实际 fee/realized_pnl 归因（含部分成交后撤单），PAPER 仍按 feeRate。 */
+    @Test
+    void realFillsDriveAttribution_andPaperStillUsesFeeRate() {
+        Account account = newAccount("0.001");
+        StrategyAllocation allocation = newAllocation(account);
+
+        Order realOpen = seedRealOrder(account, allocation, "CANCELED", "BUY",
+                "0.01", "100000", "LONG", "OPEN");
+        seedRealFill(realOpen, "0.002", "100000", "0.06", "0", "T-OPEN-1", "2");
+
+        Order realClosePartial = seedRealOrder(account, allocation, "CANCELED", "SELL",
+                "0.01", "110000", "LONG", "CLOSE");
+        seedRealFill(realClosePartial, "0.002", "110000", "0.022", "20", "T-CLOSE-1", "2");
+
+        Order realCloseFilled = seedRealOrder(account, allocation, "FILLED", "SELL",
+                "0.01", "110000", "LONG", "CLOSE");
+        seedRealFill(realCloseFilled, "0.001", "110000", "0.1", "10", "T-CLOSE-2A", "1");
+        seedRealFill(realCloseFilled, "0.001", "110000", "0.2", "5", "T-CLOSE-2B", "1");
+
+        // 无 fills 的 REAL 订单：按 0 处理，不回退订单估算
+        seedRealOrder(account, allocation, "REJECTED", "BUY", "0.01", "100000", "LONG", "OPEN");
+
+        // PAPER：买 1@100 + 卖 1@110 → 手续费 0.21、毛盈亏 10
+        seedFilledOrder(account, allocation, "BUY", "1", "100");
+        seedFilledOrder(account, allocation, "SELL", "1", "110");
+
+        AllocationView view = service.list(userId, account.getPublicId().toString())
+                .items().get(0);
+
+        // fees = 0.06 + 0.022 + 0.1 + 0.2 + 0.21 = 0.592
+        assertThat(view.fees()).isEqualByComparingTo("0.592");
+        // gross = 0 + 20 + 15 + 10 = 45；realized = 45 − 0.592 = 44.408
+        assertThat(view.realizedPnl()).isEqualByComparingTo("44.408");
+        // REAL 两个有成交的 CLOSE 订单 + PAPER 一笔 = 3
+        assertThat(view.closedTrades()).isEqualTo(3);
+        assertThat(view.winCount()).isEqualTo(3);
     }
 
     /** 买 1@100 + 卖 1@110：账户费率 0.001 → fees 0.21，realized 9.79。 */

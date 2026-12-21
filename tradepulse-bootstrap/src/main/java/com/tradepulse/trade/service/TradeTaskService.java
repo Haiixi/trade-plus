@@ -699,8 +699,10 @@ public class TradeTaskService {
         // R20：REAL 交易的停用语义（规格 §4.4）。所有校验在任何变更之前完成，
         // 校验失败整体回滚（保持「先校验再变更」）；绝不撤其它交易或来源不明的订单。
         boolean realTask = TradeTask.EXECUTION_CHANNEL_REAL.equals(task.getExecutionChannel());
+        // F-22：已持有 trade_task 行锁后，再以 FOR UPDATE 锁定本交易全部意图行；
+        // 与 Python 侧 PENDING→SENDING CAS 串行化，行锁内读到的是最新已提交状态。
         List<OrderSubmitIntent> taskIntents = realTask
-                ? orderSubmitIntentRepository.findByTradeTaskIdOrderByIdDesc(task.getId())
+                ? orderSubmitIntentRepository.findByTradeTaskIdForUpdate(task.getId())
                 : List.of();
         if (realTask && closePositions) {
             long restingPending = taskIntents.stream()
@@ -774,6 +776,14 @@ public class TradeTaskService {
             RouteOutcome route = realExecutionRouteService.routeOf(task);
             boolean canRequestCancel = deepcoinProperties.armed() && route.ok();
             for (OrderSubmitIntent intent : taskIntents) {
+                boolean dirty = false;
+                // F-22：本交易任一意图只要绑定了短期授权令牌，停用时先撤销（Python 发单前原子复核）
+                if (intent.getAdmissionToken() != null) {
+                    intent.setAdmissionRevokedAt(now);
+                    intent.setAdmissionRevokedReason("TASK_DISABLED");
+                    dirty = true;
+                }
+                // 行锁后复核：只处理仍处于对应状态的意图行
                 String state = intent.getState();
                 if (OrderSubmitIntent.STATE_PENDING.equals(state)) {
                     // PENDING 尚未发送：本地取消，零外写
@@ -785,23 +795,25 @@ public class TradeTaskService {
                     }
                     intent.setState(OrderSubmitIntent.STATE_CANCELED);
                     intent.setLastReason("TASK_DISABLED");
-                    intent.setUpdatedAt(now);
-                    orderSubmitIntentRepository.save(intent);
+                    dirty = true;
                     realPendingCanceled++;
                 } else if (OrderSubmitIntent.STATE_OPEN.equals(state)
                         || OrderSubmitIntent.STATE_PARTIAL.equals(state)) {
                     if (canRequestCancel) {
                         intent.setState(OrderSubmitIntent.STATE_CANCEL_PENDING);
                         intent.setCancelRequestedAt(now);
-                        intent.setUpdatedAt(now);
-                        orderSubmitIntentRepository.save(intent);
+                        dirty = true;
                         realCancelPending++;
                     } else {
                         realOpenLeft++;
                     }
                 } else if (UNKNOWN_INTENT_STATES.contains(state)) {
-                    // SENDING/UNKNOWN/BOOKING_HELD：不动，由对账恢复
+                    // SENDING/UNKNOWN/BOOKING_HELD：状态不动，由对账恢复；令牌仍按上撤销
                     realUnknownLeft++;
+                }
+                if (dirty) {
+                    intent.setUpdatedAt(now);
+                    orderSubmitIntentRepository.save(intent);
                 }
             }
         }
