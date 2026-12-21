@@ -44,6 +44,7 @@ import com.tradepulse.marketdata.domain.Candle;
 import com.tradepulse.marketdata.repo.CandleRepository;
 import com.tradepulse.position.domain.StrategyAllocation;
 import com.tradepulse.position.repo.StrategyAllocationRepository;
+import com.tradepulse.position.service.ExecutionModeService;
 import com.tradepulse.trade.domain.TradeTask;
 
 import tools.jackson.databind.JsonNode;
@@ -96,6 +97,10 @@ class RealExecutionPermitInterleavingIntegrationTest {
     private TransactionTemplate transactionTemplate;
     @Autowired
     private EntityManager entityManager;
+    @Autowired
+    private ExecutionModeService executionModeService;
+    @Autowired
+    private ExecutionModeLock executionModeLock;
 
     @BeforeEach
     void resetServer() {
@@ -174,6 +179,54 @@ class RealExecutionPermitInterleavingIntegrationTest {
         JsonNode result = admission(intent.getOrderId());
         assertThat(result.get("allowed").asBoolean()).as(result.toString()).isTrue();
         return result.get("authorization").get("token").asString();
+    }
+
+    private record FallbackScenario(Fixture fixture, StrategyAllocation bucket) {
+    }
+
+    /** F-34：本交易无显式 allocationId，同账户+同策略存在回退资金桶（task/intent 均为 NULL allocation）。 */
+    private FallbackScenario fallbackScenario(String bucketAmount) {
+        DEEPCOIN.reset();
+        Fixture f = fixtures.newRealFixture(
+                RealExecutionFixtureService.BTC, "100000", bucketAmount, true, false);
+        fixtures.prepareFreshCandle(RealExecutionFixtureService.BTC, "1h", new BigDecimal("100000"));
+        StrategyAllocation bucket = allocationRepository.saveAndFlush(StrategyAllocation.of(
+                f.user().getId(), f.account().getId(), f.strategy().getId(),
+                new BigDecimal(bucketAmount), null));
+        return new FallbackScenario(f, bucket);
+    }
+
+    private void deleteExactExecutionMode(Fixture f) {
+        jdbcTemplate.update(
+                "delete from execution_modes where account_id = ? and strategy_id = ? "
+                        + "and instrument_id = ?",
+                f.account().getId(), f.strategy().getId(), f.task().getInstrumentId());
+    }
+
+    private void setInstrumentMode(
+            Fixture f, String mode, String maxNotional, Integer maxAutoOrders, boolean acknowledgedRisk) {
+        executionModeService.upsert(
+                f.account(), null, f.task().getInstrumentId(), mode,
+                maxNotional, maxAutoOrders, acknowledgedRisk);
+    }
+
+    private void setAccountDefaultMode(
+            Fixture f, String mode, String maxNotional, Integer maxAutoOrders, boolean acknowledgedRisk) {
+        executionModeService.upsert(
+                f.account(), null, null, mode, maxNotional, maxAutoOrders, acknowledgedRisk);
+    }
+
+    private void assertConsumeRejectedNoWrite(
+            OrderSubmitIntent intent, String token, String expectedCode) throws Exception {
+        JsonNode result = consume(intent.getOrderId(), token);
+        assertThat(result.get("allowed").asBoolean()).as(result.toString()).isFalse();
+        assertThat(result.get("code").asString()).isEqualTo(expectedCode);
+        OrderSubmitIntent after = intentRepository.findById(intent.getId()).orElseThrow();
+        assertThat(after.getState()).isEqualTo(OrderSubmitIntent.STATE_PENDING);
+        assertThat(after.getAdmissionConsumedAt()).isNull();
+        assertThat(after.getSendAttempts()).isZero();
+        assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+        assertThat(DEEPCOIN.nonGetRequests()).isZero();
     }
 
     @FunctionalInterface
@@ -779,6 +832,447 @@ class RealExecutionPermitInterleavingIntegrationTest {
         assertThat(after.getState()).isEqualTo(OrderSubmitIntent.STATE_PENDING);
         assertThat(after.getAdmissionConsumedAt()).isNull();
         assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+    }
+
+    // ------------------------------------------------------------------
+    // 3. F-29 执行模式解析链：回退层变更原子失效旧许可；无影响层变更仍允许；咨询锁协议
+
+    @Test
+    void fallbackInstrumentMode_invalidatesIssuedPermit_andReAdmissionReflectsNewMode() throws Exception {
+        Fixture f = fresh();
+        deleteExactExecutionMode(f);
+        setInstrumentMode(f, "AUTO", null, 3, true);
+        OrderSubmitIntent pending = pendingOpenIntent(f);
+
+        JsonNode issued = admission(pending.getOrderId());
+        assertThat(issued.get("allowed").asBoolean()).as(issued.toString()).isTrue();
+        JsonNode gate = issued.get("authorization").get("gate");
+        JsonNode modeGate = gate.get("executionMode");
+        assertThat(modeGate.get("effective").get("scope").asString()).isEqualTo("INSTRUMENT");
+        assertThat(modeGate.get("effective").get("mode").asString()).isEqualTo("AUTO");
+        JsonNode chain = modeGate.get("chain");
+        assertThat(chain.size()).isEqualTo(3);
+        assertThat(chain.get(0).get("scope").asString()).isEqualTo("EXACT");
+        assertThat(chain.get(0).get("present").asBoolean()).isFalse();
+        assertThat(chain.get(1).get("scope").asString()).isEqualTo("STRATEGY");
+        assertThat(chain.get(1).get("present").asBoolean()).isFalse();
+        assertThat(chain.get(2).get("scope").asString()).isEqualTo("INSTRUMENT");
+        assertThat(chain.get(2).get("present").asBoolean()).isTrue();
+        assertThat(chain.get(2).get("mode").asString()).isEqualTo("AUTO");
+        String token = issued.get("authorization").get("token").asString();
+
+        setInstrumentMode(f, "MANUAL", null, 2, false);
+        assertConsumeRejectedNoWrite(pending, token, "EXECUTION_MODE_CHANGED");
+
+        JsonNode reAdmitted = admission(pending.getOrderId());
+        assertThat(reAdmitted.get("allowed").asBoolean()).as(reAdmitted.toString()).isTrue();
+        JsonNode reMode = reAdmitted.get("authorization").get("gate").get("executionMode");
+        assertThat(reMode.get("effective").get("scope").asString()).isEqualTo("INSTRUMENT");
+        assertThat(reMode.get("effective").get("mode").asString()).isEqualTo("MANUAL");
+        assertThat(reMode.get("effective").get("maxAutoOrdersPerDay").asInt()).isEqualTo(2);
+        assertThat(reMode.get("chain").get(2).get("mode").asString()).isEqualTo("MANUAL");
+        assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+    }
+
+    @Test
+    void fallbackAccountDefaultMode_invalidatesIssuedPermit_andReAdmissionReflectsNewMode() throws Exception {
+        Fixture f = fresh();
+        deleteExactExecutionMode(f);
+        setAccountDefaultMode(f, "AUTO_LIMITED", "123.4500", 5, true);
+        OrderSubmitIntent pending = pendingOpenIntent(f);
+
+        JsonNode issued = admission(pending.getOrderId());
+        assertThat(issued.get("allowed").asBoolean()).as(issued.toString()).isTrue();
+        JsonNode modeGate = issued.get("authorization").get("gate").get("executionMode");
+        assertThat(modeGate.get("effective").get("scope").asString()).isEqualTo("ACCOUNT_DEFAULT");
+        assertThat(modeGate.get("effective").get("mode").asString()).isEqualTo("AUTO_LIMITED");
+        assertThat(modeGate.get("effective").get("maxNotionalPerOrder").asString())
+                .isEqualTo("123.45");
+        assertThat(modeGate.get("effective").get("maxAutoOrdersPerDay").asInt()).isEqualTo(5);
+        assertThat(modeGate.get("effective").get("acknowledgedRisk").asBoolean()).isTrue();
+        JsonNode chain = modeGate.get("chain");
+        assertThat(chain.size()).isEqualTo(4);
+        assertThat(chain.get(0).get("scope").asString()).isEqualTo("EXACT");
+        assertThat(chain.get(0).get("present").asBoolean()).isFalse();
+        assertThat(chain.get(1).get("scope").asString()).isEqualTo("STRATEGY");
+        assertThat(chain.get(1).get("present").asBoolean()).isFalse();
+        assertThat(chain.get(2).get("scope").asString()).isEqualTo("INSTRUMENT");
+        assertThat(chain.get(2).get("present").asBoolean()).isFalse();
+        assertThat(chain.get(3).get("scope").asString()).isEqualTo("ACCOUNT_DEFAULT");
+        assertThat(chain.get(3).get("present").asBoolean()).isTrue();
+        String token = issued.get("authorization").get("token").asString();
+
+        setAccountDefaultMode(f, "AUTO", "999.000", 2, true);
+        assertConsumeRejectedNoWrite(pending, token, "EXECUTION_MODE_CHANGED");
+
+        JsonNode reAdmitted = admission(pending.getOrderId());
+        assertThat(reAdmitted.get("allowed").asBoolean()).as(reAdmitted.toString()).isTrue();
+        JsonNode reMode = reAdmitted.get("authorization").get("gate").get("executionMode");
+        assertThat(reMode.get("effective").get("scope").asString()).isEqualTo("ACCOUNT_DEFAULT");
+        assertThat(reMode.get("effective").get("mode").asString()).isEqualTo("AUTO");
+        assertThat(reMode.get("effective").get("maxNotionalPerOrder").asString())
+                .isEqualTo("999");
+        assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+    }
+
+    @Test
+    void phaseA_fallbackModeChanged_issueRejected() throws Exception {
+        Fixture f = fresh();
+        deleteExactExecutionMode(f);
+        setInstrumentMode(f, "AUTO", null, 3, true);
+        OrderSubmitIntent pending = pendingOpenIntent(f);
+        JsonNode result = runInterleaved(pending.getOrderId(), "/deepcoin/account/leverage-info",
+                () -> setInstrumentMode(f, "MANUAL", null, 2, false));
+        assertIssueRejected(f, pending, result, "EXECUTION_MODE_CHANGED");
+    }
+
+    @Test
+    void exactModePresent_lowerFallbackLayerChanges_doNotInvalidatePermit() throws Exception {
+        Fixture f = fresh();
+        OrderSubmitIntent pending = pendingOpenIntent(f);
+        JsonNode issued = admission(pending.getOrderId());
+        assertThat(issued.get("allowed").asBoolean()).as(issued.toString()).isTrue();
+        assertThat(issued.get("authorization").get("gate").get("executionMode")
+                .get("effective").get("scope").asString()).isEqualTo("EXACT");
+        String token = issued.get("authorization").get("token").asString();
+
+        setInstrumentMode(f, "MANUAL", null, 2, false);
+        setAccountDefaultMode(f, "MANUAL", null, 2, false);
+        executionModeService.upsert(
+                f.account(), f.strategy().getId(), null, "MANUAL", null, 2, false);
+
+        JsonNode consumed = consume(pending.getOrderId(), token);
+        assertThat(consumed.get("allowed").asBoolean()).as(consumed.toString()).isTrue();
+        OrderSubmitIntent after = intentRepository.findById(pending.getId()).orElseThrow();
+        assertThat(after.getState()).isEqualTo(OrderSubmitIntent.STATE_SENDING);
+        assertThat(after.getAdmissionConsumedAt()).isNotNull();
+        assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+    }
+
+    @Test
+    void unrelatedExecutionModeRows_doNotInvalidatePermit() throws Exception {
+        Fixture f = fresh();
+        deleteExactExecutionMode(f);
+        setInstrumentMode(f, "AUTO", null, 3, true);
+        OrderSubmitIntent pending = pendingOpenIntent(f);
+        String token = issueAllowed(pending);
+
+        var otherStrategy = fixtures.newStrategy(f.user(), RealExecutionFixtureService.BTC);
+        executionModeService.upsert(
+                f.account(), otherStrategy.getId(), f.task().getInstrumentId(),
+                "AUTO", null, 3, true);
+        executionModeService.upsert(
+                f.account(), f.strategy().getId(), "BINANCE:SWAP:SOL-USDT",
+                "AUTO", null, 3, true);
+
+        JsonNode consumed = consume(pending.getOrderId(), token);
+        assertThat(consumed.get("allowed").asBoolean()).as(consumed.toString()).isTrue();
+        OrderSubmitIntent after = intentRepository.findById(pending.getId()).orElseThrow();
+        assertThat(after.getState()).isEqualTo(OrderSubmitIntent.STATE_SENDING);
+        assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+    }
+
+    @Test
+    void closePermit_afterModeChange_consumeStillAllowed() throws Exception {
+        Fixture f = fresh();
+        deleteExactExecutionMode(f);
+        setInstrumentMode(f, "AUTO", null, 3, true);
+        OrderSubmitIntent close = seedCloseScenario(f);
+        String token = issueAllowed(close);
+
+        setInstrumentMode(f, "MANUAL", null, 2, false);
+        JsonNode consumed = consume(close.getOrderId(), token);
+        assertThat(consumed.get("allowed").asBoolean()).as(consumed.toString()).isTrue();
+        OrderSubmitIntent after = intentRepository.findById(close.getId()).orElseThrow();
+        assertThat(after.getState()).isEqualTo(OrderSubmitIntent.STATE_SENDING);
+        assertThat(after.getAdmissionConsumedAt()).isNotNull();
+        assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+    }
+
+    @Test
+    void closePhaseA_modeChanged_issueAndConsumeStillAllowed() throws Exception {
+        Fixture f = fresh();
+        OrderSubmitIntent close = seedCloseScenario(f);
+        JsonNode issued = runInterleaved(close.getOrderId(), "/deepcoin/account/leverage-info",
+                () -> jdbcTemplate.update(
+                        "update execution_modes set mode = 'MANUAL' where account_id = ? "
+                                + "and strategy_id = ? and instrument_id = ?",
+                        f.account().getId(), f.strategy().getId(),
+                        f.task().getInstrumentId()));
+        assertThat(issued.get("allowed").asBoolean()).as(issued.toString()).isTrue();
+        String token = issued.get("authorization").get("token").asString();
+        JsonNode consumed = consume(close.getOrderId(), token);
+        assertThat(consumed.get("allowed").asBoolean()).as(consumed.toString()).isTrue();
+        OrderSubmitIntent after = intentRepository.findById(close.getId()).orElseThrow();
+        assertThat(after.getState()).isEqualTo(OrderSubmitIntent.STATE_SENDING);
+        assertThat(after.getAdmissionConsumedAt()).isNotNull();
+        assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+    }
+
+    @Test
+    void upsertWaitsForPermitSharedModeLock_thenCommitsNewMode() throws Exception {
+        Fixture f = fresh();
+        deleteExactExecutionMode(f);
+        setInstrumentMode(f, "AUTO", null, 3, true);
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> holder = pool.submit(() -> transactionTemplate.executeWithoutResult(status -> {
+                executionModeLock.lockShared(f.account().getId());
+                locked.countDown();
+                awaitLatch(release);
+            }));
+            assertThat(locked.await(15, TimeUnit.SECONDS)).isTrue();
+            Future<?> upsertFuture = pool.submit(() -> {
+                setInstrumentMode(f, "MANUAL", null, 2, false);
+                return null;
+            });
+            Thread.sleep(400);
+            assertThat(upsertFuture.isDone())
+                    .as("执行模式写者必须等待签发/消费持有的共享咨询锁").isFalse();
+            release.countDown();
+            holder.get(15, TimeUnit.SECONDS);
+            upsertFuture.get(15, TimeUnit.SECONDS);
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+        String mode = jdbcTemplate.queryForObject(
+                "select mode from execution_modes where account_id = ? and strategy_id is null "
+                        + "and instrument_id = ?",
+                String.class, f.account().getId(), f.task().getInstrumentId());
+        assertThat(mode).isEqualTo("MANUAL");
+    }
+
+    @Test
+    void consumeWaitsForExclusiveModeLock_andRejectsChangedMode() throws Exception {
+        Fixture f = fresh();
+        deleteExactExecutionMode(f);
+        setInstrumentMode(f, "AUTO", null, 3, true);
+        OrderSubmitIntent pending = pendingOpenIntent(f);
+        String token = issueAllowed(pending);
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> holder = pool.submit(() -> transactionTemplate.executeWithoutResult(status -> {
+                executionModeLock.lockExclusive(f.account().getId());
+                entityManager.createNativeQuery(
+                                "update execution_modes set mode = 'MANUAL' where account_id = :accountId "
+                                        + "and strategy_id is null and instrument_id = :instrumentId")
+                        .setParameter("accountId", f.account().getId())
+                        .setParameter("instrumentId", f.task().getInstrumentId())
+                        .executeUpdate();
+                locked.countDown();
+                awaitLatch(release);
+            }));
+            assertThat(locked.await(15, TimeUnit.SECONDS)).isTrue();
+            Future<JsonNode> consumeFuture = pool.submit(
+                    () -> consume(pending.getOrderId(), token));
+            Thread.sleep(400);
+            assertThat(consumeFuture.isDone())
+                    .as("consume 必须等待执行模式写者的排他咨询锁").isFalse();
+            release.countDown();
+            holder.get(15, TimeUnit.SECONDS);
+            JsonNode result = consumeFuture.get(25, TimeUnit.SECONDS);
+            assertThat(result.get("allowed").asBoolean()).as(result.toString()).isFalse();
+            assertThat(result.get("code").asString()).isEqualTo("EXECUTION_MODE_CHANGED");
+            OrderSubmitIntent after = intentRepository.findById(pending.getId()).orElseThrow();
+            assertThat(after.getState()).isEqualTo(OrderSubmitIntent.STATE_PENDING);
+            assertThat(after.getAdmissionConsumedAt()).isNull();
+            assertThat(after.getSendAttempts()).isZero();
+            assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 4. F-34 NULL allocation 归属回退桶：统计口径、跨合约共享、交错拒绝与不误伤
+
+    @Test
+    void fallbackBucket_nullAllocationIntent_reservesBudget_forNextAdmission() throws Exception {
+        FallbackScenario s = fallbackScenario("60000");
+        Fixture f = s.fixture();
+        fixtures.seedOrderAndIntent(
+                f, "PENDING", "LONG", "OPEN", "MARKET",
+                new BigDecimal("0.01"), new BigDecimal("100000"), new BigDecimal("59900"));
+        OrderSubmitIntent next = pendingOpenIntent(f);
+        JsonNode result = admission(next.getOrderId());
+        assertIssueRejected(f, next, result, "BUCKET_BUDGET_EXCEEDED");
+    }
+
+    @Test
+    void fallbackBucket_nullAllocationPositionMargin_reservesBudget() throws Exception {
+        FallbackScenario s = fallbackScenario("60000");
+        Fixture f = s.fixture();
+        fixtures.seedPositionForTask(
+                f, f.task(), null, "LONG", "0.01", "100000", 5, "59900");
+        OrderSubmitIntent next = pendingOpenIntent(f);
+        JsonNode result = admission(next.getOrderId());
+        assertIssueRejected(f, next, result, "BUCKET_BUDGET_EXCEEDED");
+    }
+
+    @Test
+    void fallbackBucket_crossContractNullPosition_reservesBudget() throws Exception {
+        FallbackScenario s = fallbackScenario("60000");
+        Fixture f = s.fixture();
+        fixtures.seedPositionForTask(
+                f, f.task(), null, "LONG", "0.01", "100000", 5, "59900");
+        TradeTask ethTask = fixtures.newTaskSameAccountStrategy(
+                f, RealExecutionFixtureService.ETH, null, "60000");
+        fixtures.prepareFreshCandle(
+                RealExecutionFixtureService.ETH, "1h", new BigDecimal("100000"));
+        OrderSubmitIntent ethIntent = fixtures.seedOrderAndIntentForTask(
+                f, ethTask, null, "PENDING", "LONG", "OPEN",
+                new BigDecimal("0.1"), new BigDecimal("100000"), new BigDecimal("2000"));
+        JsonNode result = admission(ethIntent.getOrderId());
+        assertIssueRejected(f, ethIntent, result, "BUCKET_BUDGET_EXCEEDED");
+    }
+
+    @Test
+    void fallbackBucket_nullAndExplicitAllocation_mixedCountsOnce() throws Exception {
+        FallbackScenario s = fallbackScenario("1000");
+        Fixture f = s.fixture();
+        fixtures.seedOrderAndIntentForTask(
+                f, f.task(), s.bucket().getId(), "PENDING", "LONG", "OPEN",
+                new BigDecimal("0.01"), new BigDecimal("100000"), new BigDecimal("400"));
+        fixtures.seedOrderAndIntent(
+                f, "PENDING", "LONG", "OPEN", "MARKET",
+                new BigDecimal("0.01"), new BigDecimal("100000"), new BigDecimal("400"));
+        OrderSubmitIntent next = pendingOpenIntent(f);
+
+        JsonNode allowed = admission(next.getOrderId());
+        assertThat(allowed.get("allowed").asBoolean()).as(allowed.toString()).isTrue();
+        JsonNode gate = allowed.get("authorization").get("gate");
+        assertThat(gate.get("bucket").get("allocationId").asLong()).isEqualTo(s.bucket().getId());
+        assertThat(gate.get("bucket").get("usedMargin").asString()).isEqualTo("800");
+        String token = allowed.get("authorization").get("token").asString();
+        JsonNode consumed = consume(next.getOrderId(), token);
+        assertThat(consumed.get("allowed").asBoolean()).as(consumed.toString()).isTrue();
+        assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+    }
+
+    @Test
+    void fallbackBucket_otherBucketIntents_notCounted() throws Exception {
+        FallbackScenario s = fallbackScenario("60000");
+        Fixture f = s.fixture();
+        TradeTask otherTask = fixtures.newTaskWithNewStrategyAndBucket(
+                f, RealExecutionFixtureService.ETH, "60000", "60000");
+        fixtures.seedOrderAndIntentForTask(
+                f, otherTask, otherTask.getAllocationId(), "PENDING", "LONG", "OPEN",
+                new BigDecimal("0.001"), new BigDecimal("100000"), new BigDecimal("59900"));
+        fixtures.seedOrderAndIntentForTask(
+                f, otherTask, null, "PENDING", "LONG", "OPEN",
+                new BigDecimal("0.001"), new BigDecimal("100000"), new BigDecimal("59900"));
+        OrderSubmitIntent next = pendingOpenIntent(f);
+        JsonNode allowed = admission(next.getOrderId());
+        assertThat(allowed.get("allowed").asBoolean()).as(allowed.toString()).isTrue();
+        JsonNode gate = allowed.get("authorization").get("gate");
+        assertThat(gate.get("bucket").get("allocationId").asLong()).isEqualTo(s.bucket().getId());
+        assertThat(gate.get("bucket").get("usedMargin").asString()).isEqualTo("0");
+    }
+
+    @Test
+    void fallbackBucket_nullIntentInsertedAfterIssue_rejectsConsume() throws Exception {
+        FallbackScenario s = fallbackScenario("60000");
+        Fixture f = s.fixture();
+        OrderSubmitIntent pending = pendingOpenIntent(f);
+        String token = issueAllowed(pending);
+        fixtures.seedOrderAndIntent(
+                f, "PENDING", "LONG", "OPEN", "MARKET",
+                new BigDecimal("0.01"), new BigDecimal("100000"), new BigDecimal("59900"));
+        assertConsumeRejectedNoWrite(pending, token, "BUCKET_BUDGET_EXCEEDED");
+    }
+
+    @Test
+    void fallbackBucket_nullPositionInsertedAfterIssue_otherContract_rejectsConsume() throws Exception {
+        FallbackScenario s = fallbackScenario("60000");
+        Fixture f = s.fixture();
+        TradeTask ethTask = fixtures.newTaskSameAccountStrategy(
+                f, RealExecutionFixtureService.ETH, null, "60000");
+        OrderSubmitIntent pending = pendingOpenIntent(f);
+        String token = issueAllowed(pending);
+        fixtures.seedPositionForTask(
+                f, ethTask, null, "LONG", "0.01", "100000", 5, "59900");
+        assertConsumeRejectedNoWrite(pending, token, "BUCKET_BUDGET_EXCEEDED");
+    }
+
+    @Test
+    void fallbackBucket_bucketLockWait_committedNullIntent_rejectsConsume() throws Exception {
+        FallbackScenario s = fallbackScenario("60000");
+        Fixture f = s.fixture();
+        OrderSubmitIntent pending = pendingOpenIntent(f);
+        String token = issueAllowed(pending);
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> holder = pool.submit(() -> transactionTemplate.executeWithoutResult(status -> {
+                entityManager.createNativeQuery(
+                                "select id from strategy_allocations where id = :id for update")
+                        .setParameter("id", s.bucket().getId())
+                        .getResultList();
+                fixtures.seedOrderAndIntent(
+                        f, "PENDING", "LONG", "OPEN", "MARKET",
+                        new BigDecimal("0.01"), new BigDecimal("100000"),
+                        new BigDecimal("59900"));
+                locked.countDown();
+                awaitLatch(release);
+            }));
+            assertThat(locked.await(15, TimeUnit.SECONDS)).isTrue();
+            Future<JsonNode> consumeFuture = pool.submit(
+                    () -> consume(pending.getOrderId(), token));
+            Thread.sleep(500);
+            assertThat(consumeFuture.isDone())
+                    .as("consume 必须在资金桶行 FOR SHARE 上等待持锁事务").isFalse();
+            release.countDown();
+            holder.get(15, TimeUnit.SECONDS);
+            JsonNode result = consumeFuture.get(25, TimeUnit.SECONDS);
+            assertThat(result.get("allowed").asBoolean()).as(result.toString()).isFalse();
+            assertThat(result.get("code").asString()).isEqualTo("BUCKET_BUDGET_EXCEEDED");
+            OrderSubmitIntent after = intentRepository.findById(pending.getId()).orElseThrow();
+            assertThat(after.getState()).isEqualTo(OrderSubmitIntent.STATE_PENDING);
+            assertThat(after.getAdmissionConsumedAt()).isNull();
+            assertThat(after.getSendAttempts()).isZero();
+            assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void fallbackBucket_closePermit_allowed_evenWhenNullIntentOverBudget() throws Exception {
+        FallbackScenario s = fallbackScenario("60000");
+        Fixture f = s.fixture();
+        fixtures.seedOrderAndIntent(
+                f, "PENDING", "LONG", "OPEN", "MARKET",
+                new BigDecimal("0.01"), new BigDecimal("100000"), new BigDecimal("100000"));
+        OrderSubmitIntent close = seedCloseScenario(f);
+        String token = issueAllowed(close);
+        JsonNode consumed = consume(close.getOrderId(), token);
+        assertThat(consumed.get("allowed").asBoolean()).as(consumed.toString()).isTrue();
+        OrderSubmitIntent after = intentRepository.findById(close.getId()).orElseThrow();
+        assertThat(after.getState()).isEqualTo(OrderSubmitIntent.STATE_SENDING);
+        assertThat(after.getAdmissionConsumedAt()).isNotNull();
+        assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+    }
+
+    @Test
+    void phaseA_nullIntentInserted_issueRejected() throws Exception {
+        FallbackScenario s = fallbackScenario("60000");
+        Fixture f = s.fixture();
+        OrderSubmitIntent pending = pendingOpenIntent(f);
+        JsonNode result = runInterleaved(
+                pending.getOrderId(), "/deepcoin/account/positions?instId=",
+                () -> fixtures.seedOrderAndIntent(
+                        f, "PENDING", "LONG", "OPEN", "MARKET",
+                        new BigDecimal("0.01"), new BigDecimal("100000"),
+                        new BigDecimal("59900")));
+        assertIssueRejected(f, pending, result, "BUCKET_BUDGET_EXCEEDED");
     }
 
     private static List<String> failedCodes(JsonNode result) {

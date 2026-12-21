@@ -787,6 +787,15 @@ class DeepcoinRealExecutionIntegrationTest {
     }
 
     @Test
+    void unknownOrderPending_manualReview_blocked() {
+        Fixture f = fresh();
+        fixtures.seedOrderAndIntent(
+                f, OrderSubmitIntent.STATE_MANUAL_REVIEW, "LONG", "OPEN", "MARKET",
+                new BigDecimal("0.01"), new BigDecimal("100000"), BigDecimal.ZERO);
+        assertBlocked(request(f, "LONG", "OPEN", "MARKET", 5, "0.01", null), "UNKNOWN_ORDER_PENDING");
+    }
+
+    @Test
     void venuePositionUnattributed_blocked() {
         Fixture f = fresh();
         DEEPCOIN.setPositionsJson(
@@ -1201,19 +1210,25 @@ class DeepcoinRealExecutionIntegrationTest {
         OrderSubmitIntent held = seedPermit(fixtures.seedOrderAndIntent(
                 f, "BOOKING_HELD", "LONG", "OPEN", "MARKET", new BigDecimal("0.01"),
                 new BigDecimal("100000"), new BigDecimal("200")));
+        OrderSubmitIntent manualReview = seedPermit(fixtures.seedOrderAndIntent(
+                f, OrderSubmitIntent.STATE_MANUAL_REVIEW, "LONG", "OPEN", "MARKET",
+                new BigDecimal("0.01"), new BigDecimal("100000"), new BigDecimal("200")));
         tradeTaskService.disable(f.principal(), f.task().getPublicId().toString(), false);
-        for (Long intentId : List.of(sending.getId(), unknown.getId(), held.getId())) {
+        for (Long intentId : List.of(
+                sending.getId(), unknown.getId(), held.getId(), manualReview.getId())) {
             OrderSubmitIntent after = intentRepository.findById(intentId).orElseThrow();
             assertThat(after.getState()).isEqualTo(
                     intentId.equals(sending.getId()) ? "SENDING"
-                            : intentId.equals(unknown.getId()) ? "UNKNOWN" : "BOOKING_HELD");
+                            : intentId.equals(unknown.getId()) ? "UNKNOWN"
+                            : intentId.equals(held.getId()) ? "BOOKING_HELD"
+                            : OrderSubmitIntent.STATE_MANUAL_REVIEW);
             assertThat(after.getAdmissionRevokedAt()).as("停用时撤销短期授权").isNotNull();
             assertThat(after.getAdmissionRevokedReason()).isEqualTo("TASK_DISABLED");
         }
         List<TradeTaskLog> logs = tradeTaskLogRepository.findByTradeTaskIdOrderByCreatedAtDesc(
                 f.task().getId());
         assertThat(logs).anySatisfy(log -> assertThat(log.getMessage())
-                .contains("待核对（SENDING/UNKNOWN/BOOKING_HELD）"));
+                .contains("待核对（SENDING/UNKNOWN/BOOKING_HELD/MANUAL_REVIEW）"));
     }
 
     /**
@@ -1729,11 +1744,19 @@ class DeepcoinRealExecutionIntegrationTest {
         assertThat(gate.get("connection").get("venue").asString()).isEqualTo("DEEPCOIN");
         assertThat(gate.get("subscription").get("status").asString()).isEqualTo("ACTIVE");
         assertThat(gate.get("strategy").get("status").asString()).isEqualTo("ACTIVE");
-        assertThat(gate.get("executionMode").get("mode").asString()).isEqualTo("AUTO");
-        assertThat(gate.get("executionMode").has("maxNotionalPerOrder")).isTrue();
-        assertThat(gate.get("executionMode").has("maxAutoOrdersPerDay")).isTrue();
-        assertThat(gate.get("executionMode").has("acknowledgedRisk")).isTrue();
-        assertThat(gate.get("executionMode").has("values")).isTrue();
+        assertThat(gate.get("executionMode").get("effective").get("scope").asString())
+                .isEqualTo("EXACT");
+        assertThat(gate.get("executionMode").get("effective").get("mode").asString())
+                .isEqualTo("AUTO");
+        assertThat(gate.get("executionMode").get("effective").has("maxNotionalPerOrder")).isTrue();
+        assertThat(gate.get("executionMode").get("effective").has("maxAutoOrdersPerDay")).isTrue();
+        assertThat(gate.get("executionMode").get("effective").has("acknowledgedRisk")).isTrue();
+        assertThat(gate.get("executionMode").get("chain").isArray()).isTrue();
+        assertThat(gate.get("executionMode").get("chain").size()).isEqualTo(1);
+        assertThat(gate.get("executionMode").get("chain").get(0).get("scope").asString())
+                .isEqualTo("EXACT");
+        assertThat(gate.get("executionMode").get("chain").get(0).get("present").asBoolean())
+                .isTrue();
         assertThat(gate.get("price").get("close").asString()).isEqualTo("100000");
         assertThat(gate.get("exchange").get("equity").asString()).isEqualTo("100000");
         assertThat(gate.get("exchange").get("positions").isArray()).isTrue();

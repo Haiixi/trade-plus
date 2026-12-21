@@ -103,8 +103,11 @@ public class RealExecutionAdmissionService {
     private static final int MONEY_SCALE = 18;
     private static final Set<String> TERMINAL_STATES =
             Set.of("FILLED", "CANCELED", "REJECTED");
-    private static final Set<String> UNKNOWN_PENDING_STATES =
-            Set.of("SENDING", "UNKNOWN", "BOOKING_HELD");
+    private static final Set<String> UNKNOWN_PENDING_STATES = Set.of(
+            OrderSubmitIntent.STATE_SENDING,
+            OrderSubmitIntent.STATE_UNKNOWN,
+            OrderSubmitIntent.STATE_BOOKING_HELD,
+            OrderSubmitIntent.STATE_MANUAL_REVIEW);
     private static final List<String> SPEC_KEYS = List.of(
             "ctVal", "ctValCcy", "lotSz", "minSz", "tickSz", "maxMktSz", "maxLmtSz",
             "lever", "state", "quoteCcy", "ctType");
@@ -303,15 +306,13 @@ public class RealExecutionAdmissionService {
                 ? request.allocationId()
                 : (task != null ? task.getAllocationId() : null);
 
-        // 阶段 A 录制执行模式（evaluate 本身不校验执行模式，但签发必须基于与评估同一份事实）
+        // 阶段 A 录制执行模式解析链（evaluate 本身不校验执行模式，但签发必须基于与评估同一份事实）
         if (context != null && !replay && task != null) {
-            ExecutionMode mode = accountId == null || strategyId == null || instrumentId == null
-                    ? null
-                    : executionModeRepository
-                            .findByAccountIdAndStrategyIdAndInstrumentId(
-                                    accountId, strategyId, instrumentId)
-                            .orElse(null);
-            context.recordExecutionMode(AdmissionEvalContext.ExecutionModeSnapshot.of(mode));
+            List<ExecutionMode> modeRows = accountId == null
+                    ? List.of()
+                    : executionModeRepository.findByAccountId(accountId);
+            context.recordExecutionMode(AdmissionEvalContext.ExecutionModeResolution.resolve(
+                    accountId, strategyId, instrumentId, modeRows));
         }
 
         // 3) 路由
@@ -648,7 +649,7 @@ public class RealExecutionAdmissionService {
 
             if (currentTaskId != null && hasUnknownPendingIntent(currentTaskId, locked)) {
                 return fail(checks, "UNKNOWN_ORDER_PENDING",
-                        "本交易存在待核对（SENDING/UNKNOWN/BOOKING_HELD）的真实执行意图",
+                        "本交易存在待核对（SENDING/UNKNOWN/BOOKING_HELD/MANUAL_REVIEW）的真实执行意图",
                         snapshot, specJson, riskSnapshot);
             }
             pass(checks, "UNKNOWN_ORDERS_CLEAR", "本交易无待核对意图");
@@ -1011,6 +1012,7 @@ public class RealExecutionAdmissionService {
             Long excludeOrderId,
             AdmissionEvalContext.LockedInputs locked) {
         Long bucketId = allocationId;
+        StrategyAllocation bucketRow = null;
         BigDecimal bucketAmount;
         if (bucketId != null) {
             StrategyAllocation bucket = locked != null
@@ -1022,6 +1024,7 @@ public class RealExecutionAdmissionService {
             if (StrategyAllocation.STATUS_CLOSED.equals(bucket.getStatus())) {
                 return BucketOutcome.failed("本地资金桶已关闭");
             }
+            bucketRow = bucket;
             bucketAmount = bucket.getAllocatedAmount();
         } else if (task != null) {
             StrategyAllocation existing;
@@ -1039,6 +1042,7 @@ public class RealExecutionAdmissionService {
                     return BucketOutcome.failed("本地资金桶已关闭");
                 }
                 bucketId = existing.getId();
+                bucketRow = existing;
                 bucketAmount = existing.getAllocatedAmount();
             } else {
                 bucketAmount = task.getAmount();
@@ -1051,42 +1055,10 @@ public class RealExecutionAdmissionService {
             bucketAmount = BigDecimal.ZERO;
         }
         BigDecimal used = BigDecimal.ZERO;
-        if (bucketId != null) {
-            if (locked != null) {
-                used = bucketUsedMarginLocked(locked, bucketId, excludeOrderId);
-            } else {
-                List<Position> bucketPositions = positionRepository.findByAllocationId(bucketId);
-                Set<Long> taskIds = bucketPositions.stream()
-                        .map(Position::getTradeTaskId)
-                        .filter(Objects::nonNull)
-                        .collect(Collectors.toSet());
-                Map<Long, TradeTask> tasksById = taskIds.isEmpty()
-                        ? Map.of()
-                        : taskRepository.findAllById(taskIds).stream()
-                                .collect(Collectors.toMap(TradeTask::getId, t -> t));
-                for (Position position : bucketPositions) {
-                    TradeTask owner = tasksById.get(position.getTradeTaskId());
-                    if (owner != null
-                            && TradeTask.EXECUTION_CHANNEL_REAL.equals(owner.getExecutionChannel())
-                            && position.getMargin() != null) {
-                        used = used.add(position.getMargin());
-                    }
-                }
-                for (OrderSubmitIntent intent : intentRepository.findByAllocationId(bucketId)) {
-                    if (excludeOrderId != null && excludeOrderId.equals(intent.getOrderId())) {
-                        continue;
-                    }
-                    if (TERMINAL_STATES.contains(intent.getState())) {
-                        continue;
-                    }
-                    if (!"OPEN".equalsIgnoreCase(intent.getPositionEffect())) {
-                        continue;
-                    }
-                    if (intent.getEstMargin() != null) {
-                        used = used.add(intent.getEstMargin());
-                    }
-                }
-            }
+        if (bucketRow != null) {
+            used = locked != null
+                    ? bucketUsedMarginLocked(locked, bucketRow, excludeOrderId)
+                    : bucketUsedMarginUnlocked(bucketRow, excludeOrderId);
         }
         if (used.add(initialMargin).compareTo(bucketAmount) > 0) {
             return BucketOutcome.failed(
@@ -1097,25 +1069,91 @@ public class RealExecutionAdmissionService {
     }
 
     /**
-     * 桶已占用保证金（F-29/C.1）：与 checkBucket 同一口径，但只读锁定行：
-     * 桶内 REAL 交易持仓的 {@code position.margin} 之和 + 桶内非终态 OPEN 意图（排除本意图）
-     * 的 {@code est_margin}。阶段 B 重评与许可证 gate 落库共用，阶段 A 仍走仓储查询。
+     * F-34 未锁路径桶已占用保证金：显式 allocation_id = bucketId，或 allocation_id 为空且
+     * task 归属于该桶；只统计 trade_task_id 非空行。
      */
-    public BigDecimal bucketUsedMarginLocked(
-            AdmissionEvalContext.LockedInputs locked, Long bucketId, Long excludeOrderId) {
+    private BigDecimal bucketUsedMarginUnlocked(
+            StrategyAllocation bucketRow, Long excludeOrderId) {
         BigDecimal used = BigDecimal.ZERO;
-        if (locked == null || bucketId == null) {
+        if (bucketRow == null) {
             return used;
         }
-        List<Position> bucketPositions = locked.positions().stream()
-                .filter(p -> Objects.equals(bucketId, p.getAllocationId()))
-                .toList();
-        Set<Long> taskIds = bucketPositions.stream()
-                .map(Position::getTradeTaskId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
+        Long bucketId = bucketRow.getId();
+        Long bucketAccountId = bucketRow.getAccountId();
+        Long bucketStrategyId = bucketRow.getStrategyId();
+        List<Position> bucketPositions = positionRepository.findByBucketAttribution(
+                bucketId, bucketAccountId, bucketStrategyId);
+        List<OrderSubmitIntent> bucketIntents = intentRepository.findOpenBudgetIntentsByBucket(
+                bucketId, bucketAccountId, bucketStrategyId);
+        Set<Long> taskIds = new HashSet<>();
+        for (Position position : bucketPositions) {
+            if (position.getTradeTaskId() != null) {
+                taskIds.add(position.getTradeTaskId());
+            }
+        }
+        for (OrderSubmitIntent intent : bucketIntents) {
+            if (intent.getTradeTaskId() != null) {
+                taskIds.add(intent.getTradeTaskId());
+            }
+        }
+        Map<Long, TradeTask> tasksById = taskIds.isEmpty()
+                ? Map.of()
+                : taskRepository.findAllById(taskIds).stream()
+                        .collect(Collectors.toMap(TradeTask::getId, t -> t));
+        for (Position position : bucketPositions) {
+            if (!positionBelongsToBucket(position, bucketRow, tasksById)) {
+                continue;
+            }
+            TradeTask owner = tasksById.get(position.getTradeTaskId());
+            if (owner != null
+                    && TradeTask.EXECUTION_CHANNEL_REAL.equals(owner.getExecutionChannel())
+                    && position.getMargin() != null) {
+                used = used.add(position.getMargin());
+            }
+        }
+        for (OrderSubmitIntent intent : bucketIntents) {
+            if (excludeOrderId != null && excludeOrderId.equals(intent.getOrderId())) {
+                continue;
+            }
+            if (!intentBelongsToBucket(intent, bucketRow, tasksById)) {
+                continue;
+            }
+            if (intent.getEstMargin() != null) {
+                used = used.add(intent.getEstMargin());
+            }
+        }
+        return used;
+    }
+
+    /**
+     * 桶已占用保证金（F-29/C.1 + F-34）：与 checkBucket 同一口径，但只读锁定行：
+     * 桶内 REAL 交易持仓的 {@code position.margin} 之和 + 桶内非终态 OPEN 意图（排除本意图）
+     * 的 {@code est_margin}。持仓/意图归属包含显式 allocation_id = bucketId，以及
+     * allocation_id 为空且其 task 归属于该桶（同 account 且 task.allocationId = bucketId，
+     * 或 task.allocationId 为空且 task.strategyId = bucket.strategyId）；只统计 trade_task_id
+     * 非空行。阶段 B 重评与许可证 gate 落库共用，阶段 A 仍走仓储查询。
+     */
+    public BigDecimal bucketUsedMarginLocked(
+            AdmissionEvalContext.LockedInputs locked,
+            StrategyAllocation bucketRow,
+            Long excludeOrderId) {
+        BigDecimal used = BigDecimal.ZERO;
+        if (locked == null || bucketRow == null) {
+            return used;
+        }
+        Set<Long> taskIds = new HashSet<>();
+        for (Position position : locked.positions()) {
+            if (position != null && position.getTradeTaskId() != null) {
+                taskIds.add(position.getTradeTaskId());
+            }
+        }
+        for (OrderSubmitIntent intent : locked.lockedIntents()) {
+            if (intent != null && intent.getTradeTaskId() != null) {
+                taskIds.add(intent.getTradeTaskId());
+            }
+        }
         Map<Long, TradeTask> tasksById = new HashMap<>();
-        if (taskIds.contains(locked.task() == null ? null : locked.task().getId())) {
+        if (locked.task() != null && taskIds.contains(locked.task().getId())) {
             tasksById.put(locked.task().getId(), locked.task());
         }
         Set<Long> remainingIds = taskIds.stream()
@@ -1126,7 +1164,10 @@ public class RealExecutionAdmissionService {
                 tasksById.put(other.getId(), other);
             }
         }
-        for (Position position : bucketPositions) {
+        for (Position position : locked.positions()) {
+            if (position == null || !positionBelongsToBucket(position, bucketRow, tasksById)) {
+                continue;
+            }
             TradeTask owner = tasksById.get(position.getTradeTaskId());
             if (owner != null
                     && TradeTask.EXECUTION_CHANNEL_REAL.equals(owner.getExecutionChannel())
@@ -1135,7 +1176,7 @@ public class RealExecutionAdmissionService {
             }
         }
         for (OrderSubmitIntent intent : locked.lockedIntents()) {
-            if (!Objects.equals(bucketId, intent.getAllocationId())) {
+            if (intent == null || !intentBelongsToBucket(intent, bucketRow, tasksById)) {
                 continue;
             }
             if (excludeOrderId != null && excludeOrderId.equals(intent.getOrderId())) {
@@ -1152,6 +1193,49 @@ public class RealExecutionAdmissionService {
             }
         }
         return used;
+    }
+
+    /** 任务是否归属于资金桶 B（F-34 统一判定）。 */
+    private static boolean taskResolvesToBucket(TradeTask task, StrategyAllocation bucket) {
+        if (task == null || bucket == null) {
+            return false;
+        }
+        if (!Objects.equals(task.getAccountId(), bucket.getAccountId())) {
+            return false;
+        }
+        if (Objects.equals(task.getAllocationId(), bucket.getId())) {
+            return true;
+        }
+        return task.getAllocationId() == null
+                && Objects.equals(task.getStrategyId(), bucket.getStrategyId());
+    }
+
+    private static boolean positionBelongsToBucket(
+            Position position, StrategyAllocation bucket, Map<Long, TradeTask> tasksById) {
+        if (position == null || bucket == null || position.getTradeTaskId() == null) {
+            return false;
+        }
+        if (Objects.equals(position.getAllocationId(), bucket.getId())) {
+            return true;
+        }
+        if (position.getAllocationId() != null) {
+            return false;
+        }
+        return taskResolvesToBucket(tasksById.get(position.getTradeTaskId()), bucket);
+    }
+
+    private static boolean intentBelongsToBucket(
+            OrderSubmitIntent intent, StrategyAllocation bucket, Map<Long, TradeTask> tasksById) {
+        if (intent == null || bucket == null || intent.getTradeTaskId() == null) {
+            return false;
+        }
+        if (Objects.equals(intent.getAllocationId(), bucket.getId())) {
+            return true;
+        }
+        if (intent.getAllocationId() != null) {
+            return false;
+        }
+        return taskResolvesToBucket(tasksById.get(intent.getTradeTaskId()), bucket);
     }
 
     private PriceInfo resolvePrice(

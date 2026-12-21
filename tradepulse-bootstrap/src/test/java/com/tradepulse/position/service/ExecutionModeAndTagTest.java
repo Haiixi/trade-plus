@@ -10,6 +10,7 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 
+import com.tradepulse.execution.ExecutionModeLock;
 import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.position.domain.ExecutionMode;
 import com.tradepulse.position.domain.Layer;
@@ -36,7 +37,8 @@ class ExecutionModeAndTagTest {
         ExecutionModeRepository modes = mock(ExecutionModeRepository.class);
         AccountRepository accounts = mock(AccountRepository.class);
         ExecutionAuditRepository audits = mock(ExecutionAuditRepository.class);
-        ExecutionModeService service = new ExecutionModeService(accounts, modes, audits);
+        ExecutionModeService service = new ExecutionModeService(
+                accounts, modes, audits, mock(ExecutionModeLock.class));
 
         ExecutionMode byInstrument = ExecutionMode.of(1L, null, "ETH-USDT");
         byInstrument.setMode("AUTO_LIMITED");
@@ -52,7 +54,8 @@ class ExecutionModeAndTagTest {
     void resolveFallsBackToManual() {
         ExecutionModeRepository modes = mock(ExecutionModeRepository.class);
         ExecutionModeService service = new ExecutionModeService(
-                mock(AccountRepository.class), modes, mock(ExecutionAuditRepository.class));
+                mock(AccountRepository.class), modes, mock(ExecutionAuditRepository.class),
+                mock(ExecutionModeLock.class));
         when(modes.findByAccountIdAndStrategyIdIsNullAndInstrumentIdIsNull(1L))
                 .thenReturn(Optional.empty());
 
@@ -64,7 +67,8 @@ class ExecutionModeAndTagTest {
     void upsertRequiresAcknowledgedRiskForAuto() {
         ExecutionModeRepository modes = mock(ExecutionModeRepository.class);
         ExecutionModeService service = new ExecutionModeService(
-                mock(AccountRepository.class), modes, mock(ExecutionAuditRepository.class));
+                mock(AccountRepository.class), modes, mock(ExecutionAuditRepository.class),
+                mock(ExecutionModeLock.class));
         var account = mock(com.tradepulse.paper.domain.Account.class);
         when(account.getId()).thenReturn(1L);
 

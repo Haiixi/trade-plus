@@ -352,6 +352,139 @@ public class RealExecutionFixtureService {
         return intentRepository.saveAndFlush(intent);
     }
 
+    /**
+     * F-34：同一账户 + 同一策略下创建另一标的的 REAL 交易（如 BTC 回退桶下再建 ETH 任务），
+     * 用于验证同桶跨合约共享占额。allocationId 可为空（走同账户同策略回退桶）。
+     */
+    public TradeTask newTaskSameAccountStrategy(
+            Fixture fixture, String instrumentId, Long allocationId, String amount) {
+        ensureInstrument(instrumentId);
+        Instant now = Instant.now();
+        Map<String, Object> execution = new LinkedHashMap<>();
+        execution.put("mode", "LIVE");
+        execution.put("accountPublicId", fixture.account().getPublicId().toString());
+        if (allocationId != null) {
+            allocationRepository.findById(allocationId).ifPresent(allocation ->
+                    execution.put("allocationPublicId", allocation.getPublicId().toString()));
+        }
+        StrategySubscription subscription = subscriptionRepository.saveAndFlush(
+                new StrategySubscription(
+                        UUID.randomUUID(), fixture.strategy().getId(), fixture.user().getId(),
+                        instrumentId, "1h", "ACTIVE", execution, now, now));
+        TradeTask task = TradeTask.of(
+                UUID.randomUUID(), fixture.user().getId(), "r20-same-strategy-" + System.nanoTime(),
+                fixture.account().getId(), fixture.strategy().getId(), subscription.getId(),
+                instrumentId, "1h", new BigDecimal(amount),
+                TradeTask.MODE_AUTO, TradeTask.ORIGIN_MANUAL);
+        task.setExecutionChannel(TradeTask.EXECUTION_CHANNEL_REAL);
+        task.setExecutionConnectionId(fixture.connection().getId());
+        task.setAllocationId(allocationId);
+        task.setSharedBucket(allocationId != null);
+        task.setEnabled(true);
+        return tradeTaskRepository.saveAndFlush(task);
+    }
+
+    /** F-34：同一账户下创建新策略 + 新资金桶的 REAL 交易（用于验证其它桶不误伤）。 */
+    public TradeTask newTaskWithNewStrategyAndBucket(
+            Fixture fixture, String instrumentId, String bucketAmount, String taskAmount) {
+        ensureInstrument(instrumentId);
+        Strategy strategy = newStrategy(fixture.user(), instrumentId);
+        StrategyAllocation allocation = allocationRepository.saveAndFlush(StrategyAllocation.of(
+                fixture.user().getId(), fixture.account().getId(), strategy.getId(),
+                new BigDecimal(bucketAmount), null));
+        Instant now = Instant.now();
+        Map<String, Object> execution = new LinkedHashMap<>();
+        execution.put("mode", "LIVE");
+        execution.put("accountPublicId", fixture.account().getPublicId().toString());
+        execution.put("allocationPublicId", allocation.getPublicId().toString());
+        StrategySubscription subscription = subscriptionRepository.saveAndFlush(
+                new StrategySubscription(
+                        UUID.randomUUID(), strategy.getId(), fixture.user().getId(),
+                        instrumentId, "1h", "ACTIVE", execution, now, now));
+        TradeTask task = TradeTask.of(
+                UUID.randomUUID(), fixture.user().getId(), "r20-other-bucket-" + System.nanoTime(),
+                fixture.account().getId(), strategy.getId(), subscription.getId(),
+                instrumentId, "1h", new BigDecimal(taskAmount),
+                TradeTask.MODE_AUTO, TradeTask.ORIGIN_MANUAL);
+        task.setExecutionChannel(TradeTask.EXECUTION_CHANNEL_REAL);
+        task.setExecutionConnectionId(fixture.connection().getId());
+        task.setAllocationId(allocation.getId());
+        task.setSharedBucket(true);
+        task.setEnabled(true);
+        return tradeTaskRepository.saveAndFlush(task);
+    }
+
+    /**
+     * F-34：为任意 REAL 交易落库订单与意图（allocationId 可为空，用于 NULL allocation 归属场景）。
+     */
+    public OrderSubmitIntent seedOrderAndIntentForTask(
+            Fixture fixture,
+            TradeTask task,
+            Long allocationId,
+            String intentState,
+            String direction,
+            String positionEffect,
+            BigDecimal quantity,
+            BigDecimal price,
+            BigDecimal estMargin) {
+        Instant now = Instant.now();
+        String instrumentId = task.getInstrumentId();
+        String side = ("LONG".equals(direction) && "OPEN".equals(positionEffect))
+                || ("SHORT".equals(direction) && "CLOSE".equals(positionEffect))
+                ? "BUY" : "SELL";
+        Order order = new Order(
+                UUID.randomUUID(), fixture.account().getId(), instrumentId, side,
+                quantity, price, "NEW", "LIVE", "ord-" + UUID.randomUUID(), now, now);
+        order.setOrderType("MARKET");
+        order.setTradeTaskId(task.getId());
+        order.setAllocationId(allocationId);
+        order.setConnectionId(fixture.connection().getId());
+        order.setVenue("DEEPCOIN");
+        order.setDirection(direction);
+        order.setPositionEffect(positionEffect);
+        order.setLeverage(5);
+        order.setStrategyId(task.getStrategyId());
+        order = orderRepository.saveAndFlush(order);
+
+        boolean eth = instrumentId.endsWith("ETH-USDT");
+        String instId = eth ? "ETH-USDT-SWAP" : "BTC-USDT-SWAP";
+        BigDecimal ctVal = eth ? new BigDecimal("0.1") : new BigDecimal("0.001");
+        BigDecimal contracts = quantity.divide(ctVal, 0, java.math.RoundingMode.FLOOR);
+        if (contracts.signum() <= 0) {
+            contracts = BigDecimal.ONE;
+        }
+        OrderSubmitIntent intent = new OrderSubmitIntent(
+                order.getId(), newClientOrderId(), fixture.account().getId(), task.getId(),
+                allocationId, fixture.connection().getId(), "DEEPCOIN", instId, instrumentId,
+                direction, positionEffect, "MARKET", order.getLeverage(), contracts, ctVal,
+                quantity, null, "{\"ctVal\":\"" + ctVal.toPlainString() + "\"}");
+        intent.setState(intentState);
+        intent.setRefPrice(price);
+        intent.setEstMargin(estMargin == null ? BigDecimal.ZERO : estMargin);
+        return intentRepository.saveAndFlush(intent);
+    }
+
+    /** F-34：为任意 REAL 交易落库持仓（allocationId 可为空，trade_task_id 必填）。 */
+    public Position seedPositionForTask(
+            Fixture fixture,
+            TradeTask task,
+            Long allocationId,
+            String direction,
+            String quantity,
+            String avgPrice,
+            int leverage,
+            String margin) {
+        Position position = new Position(
+                fixture.account().getId(), task.getInstrumentId(),
+                new BigDecimal(quantity), new BigDecimal(avgPrice), null);
+        position.setDirection(direction);
+        position.setLeverage(leverage);
+        position.setMargin(new BigDecimal(margin));
+        position.setAllocationId(allocationId);
+        position.setTradeTaskId(task.getId());
+        return positionRepository.saveAndFlush(position);
+    }
+
     /** 同一账户下创建第二笔 REAL 交易（不同策略/订阅），用于 D3 多交易占用/互不干扰测试。 */
     public TradeTask newSecondaryRealTask(Fixture fixture) {
         Strategy strategy = newStrategy(fixture.user(), fixture.task().getInstrumentId());

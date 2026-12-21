@@ -1,6 +1,6 @@
 """真实执行离线闭环集成测试（真实 PostgreSQL + 回环假 Deepcoin/准入服务）。
 
-Skipped unless ``PG_DSN`` points at a database migrated with V1..V68.
+Skipped unless ``PG_DSN`` points at a database migrated with V1..V70.
 
 ``PG_DSN=postgresql://… pytest tests/test_real_execution_integration.py -m integration -v``
 
@@ -2801,3 +2801,1259 @@ def test_reconcile_rotation_bounded_per_round_and_processes_later_intents(
 
     # 轮转起点生效：每轮只处理 1 个意图，依次为 id 最小者、随后靠后的意图。
     assert advanced_round == [[ordered[0]], [ordered[1]], [ordered[2]]]
+
+
+# ---------------------------------------------------------------------------
+# 12. 第 23 轮：F-37 两阶段提交/人工处置与 F-35 唯一计量/history/延迟
+# ---------------------------------------------------------------------------
+
+
+def _fill_row_for_test(
+    *,
+    ord_id: str,
+    cl_ord_id: str,
+    trade_id: str,
+    ts: int,
+    fill_sz: str = "1",
+    fill_px: str = "100000",
+    fee: str = "0.03",
+    side: str = "buy",
+    pos_side: str = "long",
+    fee_ccy: str = "USDT",
+    inst_id: str = DEEPCOIN_INST,
+) -> dict[str, Any]:
+    return {
+        "instType": "SWAP",
+        "instId": inst_id,
+        "tradeId": trade_id,
+        "ordId": ord_id,
+        "clOrdId": cl_ord_id,
+        "billId": f"B-{trade_id}",
+        "tag": "",
+        "fillPx": fill_px,
+        "fillSz": fill_sz,
+        "side": side,
+        "posSide": pos_side,
+        "execType": "T",
+        "feeCcy": fee_ccy,
+        "fee": fee,
+        "ts": int(ts),
+    }
+
+
+def _set_raw_unknown(
+    conn,
+    intent_id: int,
+    raw: dict[str, Any],
+    *,
+    created_at: datetime | None = None,
+    submit_started_at: datetime | None = None,
+) -> None:
+    with conn.cursor() as cur:
+        if created_at is None and submit_started_at is None:
+            cur.execute(
+                "UPDATE order_submit_intents SET raw_last_response = %s::jsonb, "
+                "updated_at = updated_at WHERE id = %s",
+                (json.dumps(raw), intent_id),
+            )
+        else:
+            cur.execute(
+                """
+                UPDATE order_submit_intents
+                SET raw_last_response = %s::jsonb,
+                    created_at = COALESCE(%s::timestamptz, created_at),
+                    submit_started_at = COALESCE(%s::timestamptz, submit_started_at),
+                    updated_at = updated_at
+                WHERE id = %s
+                """,
+                (
+                    json.dumps(raw),
+                    created_at,
+                    submit_started_at,
+                    intent_id,
+                ),
+            )
+    conn.commit()
+
+
+def test_r23_prepared_commit_crash_before_start_converges_rejected_zero_post_pg(
+    fx: _Fixture, stack: _Stack, monkeypatch
+):
+    """mark_submitted + prepared 已提交、start/POST 前崩溃：重启 reconcile
+    60s 后本地收敛 orders REJECTED/intent REJECTED (SUBMIT_NOT_STARTED)，0 POST。"""
+    conn = fx.conn
+    order_id, intent_id, cl_id = fx.insert_order_intent(conn)
+    original_start = real_execution.db.mark_submit_started
+
+    def crash_before_start(conn_, intent_id_):
+        raise RuntimeError("simulated crash after prepared commit before start CAS")
+
+    monkeypatch.setattr(real_execution.db, "mark_submit_started", crash_before_start)
+    with pytest.raises(RuntimeError, match="simulated crash"):
+        _claim_and_process(conn, order_id)
+    conn.rollback()
+
+    intent = _fetch_intent(conn, intent_id)
+    order = _fetch_order(conn, order_id)
+    assert intent["state"] == "SENDING"
+    assert intent["submit_prepared_at"] is not None
+    assert intent["submit_started_at"] is None
+    assert intent["send_attempts"] == 1
+    assert order["status"] == "SUBMITTED"
+    assert _post_count(stack) == 0
+    assert stack.fake.orders == {}
+    prepared_at = intent["submit_prepared_at"]
+
+    # 未满 60s：保持 SENDING，不发送、不拒绝。
+    assert real_execution.reconcile_real_intents(
+        conn, now=prepared_at + timedelta(seconds=30)
+    ) == 0
+    assert _fetch_intent(conn, intent_id)["state"] == "SENDING"
+
+    # 模拟重启：新连接推进到 60s 之后，本地原子收敛。
+    with db.connect() as conn2:
+        assert real_execution.reconcile_real_intents(
+            conn2, now=prepared_at + timedelta(seconds=61)
+        ) == 1
+        intent2 = _fetch_intent(conn2, intent_id)
+        order2 = _fetch_order(conn2, order_id)
+        assert intent2["state"] == "REJECTED"
+        assert intent2["last_reason"] == "SUBMIT_NOT_STARTED"
+        assert intent2["last_detail"]
+        assert intent2["venue_order_id"] is None
+        assert intent2["send_attempts"] == 1
+        assert order2["status"] == "REJECTED"
+        assert order2["reject_reason"] == "SUBMIT_NOT_STARTED"
+        assert _post_count(stack) == 0
+        assert stack.fake.orders == {}
+        assert real_execution.reconcile_real_intents(
+            conn2, now=prepared_at + timedelta(seconds=120)
+        ) == 0
+        # 迟到的 sender 即使现在尝试 start CAS 也失败（已 REJECTED），不会 POST。
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr(real_execution.db, "mark_submit_started", original_start)
+            assert db.mark_submit_started(conn2, intent_id) is False
+        conn2.rollback()
+        assert _post_count(stack) == 0
+        assert stack.fake.orders == {}
+
+
+def test_r23_start_crash_before_post_escalates_manual_review_and_not_submitted_pg(
+    fx: _Fixture, stack: _Stack, monkeypatch
+):
+    """submit_started CAS 已提交、POST 前崩溃：UNKNOWN + started_at，0 POST；
+    期限后 MANUAL_REVIEW（订单仍 SUBMITTED、证据含 clOrdId/scan），人工
+    not_submitted 后 REJECTED/REJECTED，总 POST 恰好 0。"""
+    conn = fx.conn
+    order_id, intent_id, cl_id = fx.insert_order_intent(conn)
+
+    def crash_before_post(*args, **kwargs):
+        raise RuntimeError("simulated crash after submit_started commit before POST")
+
+    monkeypatch.setattr(real_execution, "_place_once", crash_before_post)
+    with pytest.raises(RuntimeError, match="simulated crash"):
+        _claim_and_process(conn, order_id)
+    conn.rollback()
+
+    intent = _fetch_intent(conn, intent_id)
+    order = _fetch_order(conn, order_id)
+    assert intent["state"] == "UNKNOWN"
+    assert intent["submit_prepared_at"] is not None
+    assert intent["submit_started_at"] is not None
+    assert intent["last_reason"] == "SUBMIT_IN_FLIGHT"
+    assert intent["send_attempts"] == 1
+    assert order["status"] == "SUBMITTED"
+    assert _post_count(stack) == 0
+    assert stack.fake.orders == {}
+    started_at = intent["submit_started_at"]
+
+    monkeypatch.setenv("TRADEPULSE_UNKNOWN_MANUAL_REVIEW_AFTER_SEC", "60")
+    with db.connect() as conn2:
+        assert real_execution.reconcile_real_intents(
+            conn2, now=started_at + timedelta(seconds=61)
+        ) == 1
+        intent2 = _fetch_intent(conn2, intent_id)
+        order2 = _fetch_order(conn2, order_id)
+        assert intent2["state"] == "MANUAL_REVIEW"
+        assert intent2["last_reason"] == "SUBMIT_UNCERTAIN_MANUAL_REVIEW"
+        assert order2["status"] == "SUBMITTED"
+        raw = intent2["raw_last_response"]
+        review = raw["manual_review"]
+        assert review["reason"] == "SUBMIT_UNCERTAIN"
+        assert review["clOrdId"] == cl_id
+        assert review["instId"] == DEEPCOIN_INST
+        assert review["submit_started_at"] is not None
+        assert review["send_attempts"] == 1
+        assert review["exchange_match_found"] is False
+        assert review["next_actions"] == [
+            "verify_exchange_order_by_cl_ord_id",
+            "resolve_manual_review_intent(decision='not_submitted')",
+            "resolve_manual_review_intent(decision='bind', venue_order_id=...)",
+        ]
+        scan = review["unknown_scan"]
+        assert scan["stage"] == "pending"
+        assert "windows" in scan and "history" in scan
+        assert scan["rows_scanned"] == 0
+        assert scan["read_failures"] == 0
+        assert "last_read_failure" in scan
+
+        # MANUAL_REVIEW 不被自动对账带出/再处理。
+        listed_ids = {
+            int(row["id"]) for row in db.list_reconcile_intents(conn2, limit=100)
+        }
+        assert intent_id not in listed_ids
+        before_requests = len(stack.fake.requests_seen)
+        assert real_execution.reconcile_real_intents(
+            conn2, now=started_at + timedelta(seconds=120)
+        ) == 0
+        assert len(stack.fake.requests_seen) == before_requests
+        assert _fetch_intent(conn2, intent_id)["state"] == "MANUAL_REVIEW"
+
+        # 确定性人工动作：not_submitted -> REJECTED/REJECTED，0 POST。
+        assert (
+            real_execution.resolve_manual_review_intent(
+                conn2,
+                intent_id,
+                decision="not_submitted",
+                detail="operator verified no order on exchange",
+            )
+            == "REJECTED"
+        )
+        intent3 = _fetch_intent(conn2, intent_id)
+        order3 = _fetch_order(conn2, order_id)
+        assert intent3["state"] == "REJECTED"
+        assert intent3["last_reason"] == "MANUAL_REVIEW_NOT_SUBMITTED"
+        assert intent3["last_detail"] == "operator verified no order on exchange"
+        assert intent3["venue_order_id"] is None
+        assert order3["status"] == "REJECTED"
+        assert order3["reject_reason"] == "MANUAL_REVIEW_NOT_SUBMITTED"
+        assert intent3["send_attempts"] == 1
+        assert _post_count(stack) == 0
+        assert stack.fake.orders == {}
+        assert real_execution.reconcile_real_intents(
+            conn2, now=started_at + timedelta(seconds=180)
+        ) == 0
+
+
+def test_r23_post_timeout_accepted_then_filled_recovers_once_pg(
+    fx: _Fixture, stack: _Stack, monkeypatch
+):
+    """POST 丢响应但交易所已受理并成交：UNKNOWN 只读 fills 恢复绑定 ordId，
+    订单/意图 FILLED、账务一致、总 POST 1、成交不重复。"""
+    conn = fx.conn
+    order_id, intent_id, cl_id = fx.insert_order_intent(conn)
+    stack.fake.set_order_behavior("timeout", cl_id)
+    stack.fake.timeout_hold_sec = 0.3
+    monkeypatch.setattr(real_execution, "HTTP_TIMEOUT_SEC", 0.1)
+    _claim_and_process(conn, order_id)
+
+    intent = _fetch_intent(conn, intent_id)
+    assert intent["state"] == "UNKNOWN"
+    assert intent["submit_started_at"] is not None
+    assert intent["send_attempts"] == 1
+    assert _post_count(stack) == 1
+    assert len(stack.fake.orders) == 1
+    assert _fetch_order(conn, order_id)["status"] == "SUBMITTED"
+
+    # 交易所已受理并全部成交（响应丢失后成交）。
+    stack.fake.fill_order(cl_id, 3, "100000", "0.09")
+    with db.connect() as conn2:
+        assert real_execution.reconcile_real_intents(conn2) >= 1
+        recovered = _fetch_intent(conn2, intent_id)
+        assert recovered["state"] == "FILLED"
+        assert recovered["venue_order_id"] is not None
+        assert D(str(recovered["filled_contracts"])) == D("3")
+        assert recovered["send_attempts"] == 1
+        order = _fetch_order(conn2, order_id)
+        assert order["status"] == "FILLED"
+        assert order["venue_order_id"] == recovered["venue_order_id"]
+        fills = _fills(conn2, order_id)
+        assert len(fills) == 1
+        assert fills[0]["contracts"] == D("3")
+        assert len(_positions(conn2, fx.account_id)) == 1
+        assert _positions(conn2, fx.account_id)[0]["quantity"] == D("0.003")
+        assert _positions(conn2, fx.account_id)[0]["margin"] == D("60")
+        assert _cash(conn2, fx.account_id) == D("939.91")
+        # 再次对账不重复入账、不重复 POST。
+        real_execution.reconcile_real_intents(conn2)
+        assert len(_fills(conn2, order_id)) == 1
+        assert _post_count(stack) == 1
+        assert _fetch_intent(conn2, intent_id)["state"] == "FILLED"
+
+
+def test_r23_post_disconnect_unaccepted_manual_review_blocks_new_open_pg(
+    fx: _Fixture, stack: _Stack, monkeypatch
+):
+    """POST 丢响应且交易所未受理：UNKNOWN -> 期限后 MANUAL_REVIEW -> 人工
+    not_submitted 后 REJECTED/REJECTED，总 POST 恰好 1；MANUAL_REVIEW 阻挡新开仓。"""
+    conn = fx.conn
+    order_id, intent_id, cl_id = fx.insert_order_intent(conn)
+    stack.fake.set_order_behavior("disconnect", cl_id)
+    _claim_and_process(conn, order_id)
+
+    intent = _fetch_intent(conn, intent_id)
+    assert intent["state"] == "UNKNOWN"
+    assert intent["submit_started_at"] is not None
+    assert intent["send_attempts"] == 1
+    assert stack.fake.orders == {}
+    assert _post_count(stack) == 1
+    started_at = intent["submit_started_at"]
+
+    monkeypatch.setenv("TRADEPULSE_UNKNOWN_MANUAL_REVIEW_AFTER_SEC", "60")
+    with db.connect() as conn2:
+        assert real_execution.reconcile_real_intents(
+            conn2, now=started_at + timedelta(seconds=61)
+        ) == 1
+        manual = _fetch_intent(conn2, intent_id)
+        assert manual["state"] == "MANUAL_REVIEW"
+        assert manual["raw_last_response"]["manual_review"]["reason"] == "SUBMIT_UNCERTAIN"
+        assert _fetch_order(conn2, order_id)["status"] == "SUBMITTED"
+        assert _post_count(stack) == 1
+        # 截止期限在扫描前触发：没有新的交易所读取请求。
+        assert all(
+            not (item["method"] == "GET" and item["path"] == "/deepcoin/trade/fills")
+            for item in stack.fake.requests_seen
+        )
+
+        # 同账户/同合约/同交易的新开仓意图被 MANUAL_REVIEW 阻挡，零新增 POST。
+        new_order_id, new_intent_id, _ = fx.insert_order_intent(conn2)
+        _claim_and_process(conn2, new_order_id)
+        new_order = _fetch_order(conn2, new_order_id)
+        new_intent = _fetch_intent(conn2, new_intent_id)
+        assert new_order["status"] == "REJECTED"
+        assert new_order["reject_reason"] == "UNKNOWN_ORDER_PENDING"
+        assert new_intent["state"] == "REJECTED"
+        assert new_intent["last_reason"] == "UNKNOWN_ORDER_PENDING"
+        assert _post_count(stack) == 1
+
+        # MANUAL_REVIEW 仍在，人工确认未提交后闭环。
+        assert (
+            real_execution.resolve_manual_review_intent(
+                conn2, intent_id, decision="not_submitted"
+            )
+            == "REJECTED"
+        )
+        final = _fetch_intent(conn2, intent_id)
+        order = _fetch_order(conn2, order_id)
+        assert final["state"] == "REJECTED"
+        assert final["last_reason"] == "MANUAL_REVIEW_NOT_SUBMITTED"
+        assert order["status"] == "REJECTED"
+        assert order["reject_reason"] == "MANUAL_REVIEW_NOT_SUBMITTED"
+        assert final["send_attempts"] == 1
+        assert _post_count(stack) == 1
+        assert stack.fake.orders == {}
+
+
+def test_r23_accepted_crash_before_persist_recovers_via_scan_once_pg(
+    fx: _Fixture, stack: _Stack, monkeypatch
+):
+    """收到 Accepted 后、持久化前崩溃：状态 UNKNOWN + started_at；重启后
+    只读扫描绑定 ordId -> OPEN -> 成交 FILLED，总 POST 1、成交不重复。"""
+    conn = fx.conn
+    order_id, intent_id, cl_id = fx.insert_order_intent(conn)
+
+    def crash_before_persist(conn_, order_id_, intent_id_, result):
+        raise RuntimeError("simulated crash after Accepted before persist")
+
+    monkeypatch.setattr(
+        real_execution, "_persist_place_result", crash_before_persist
+    )
+    with pytest.raises(RuntimeError, match="simulated crash"):
+        _claim_and_process(conn, order_id)
+    conn.rollback()
+
+    intent = _fetch_intent(conn, intent_id)
+    assert intent["state"] == "UNKNOWN"
+    assert intent["venue_order_id"] is None
+    assert intent["submit_started_at"] is not None
+    assert intent["send_attempts"] == 1
+    assert _post_count(stack) == 1
+    assert len(stack.fake.orders) == 1
+    exchange_ord_id = next(iter(stack.fake.orders))
+    assert _fetch_order(conn, order_id)["status"] == "SUBMITTED"
+
+    with db.connect() as conn2:
+        assert real_execution.reconcile_real_intents(conn2) >= 1
+        recovered = _fetch_intent(conn2, intent_id)
+        assert recovered["state"] == "OPEN"
+        assert recovered["venue_order_id"] == exchange_ord_id
+        assert recovered["send_attempts"] == 1
+        assert _fetch_order(conn2, order_id)["venue_order_id"] == exchange_ord_id
+        assert _post_count(stack) == 1
+
+        stack.fake.fill_order(cl_id, 3, "100000", "0.09")
+        real_execution.reconcile_real_intents(conn2)
+        final = _fetch_intent(conn2, intent_id)
+        assert final["state"] == "FILLED"
+        assert D(str(final["filled_contracts"])) == D("3")
+        assert _fetch_order(conn2, order_id)["status"] == "FILLED"
+        assert len(_fills(conn2, order_id)) == 1
+        assert _post_count(stack) == 1
+        # 再次对账不重复入账/不重发。
+        real_execution.reconcile_real_intents(conn2)
+        assert len(_fills(conn2, order_id)) == 1
+        assert _post_count(stack) == 1
+
+
+def test_r23_accepted_crash_after_persist_syncs_fill_once_pg(
+    fx: _Fixture, stack: _Stack, monkeypatch
+):
+    """收到 Accepted 且已持久化 OPEN 后崩溃：重启按既有 OPEN 同步成交，
+    无重复 POST/成交。"""
+    conn = fx.conn
+    order_id, intent_id, cl_id = fx.insert_order_intent(conn)
+    original_persist = real_execution._persist_place_result
+
+    def persist_then_crash(conn_, order_id_, intent_id_, result):
+        original_persist(conn_, order_id_, intent_id_, result)
+        raise RuntimeError("simulated crash after Accepted persisted")
+
+    monkeypatch.setattr(real_execution, "_persist_place_result", persist_then_crash)
+    with pytest.raises(RuntimeError, match="simulated crash"):
+        _claim_and_process(conn, order_id)
+    conn.rollback()
+
+    intent = _fetch_intent(conn, intent_id)
+    assert intent["state"] == "OPEN"
+    assert intent["venue_order_id"] is not None
+    assert intent["submit_started_at"] is not None
+    assert intent["send_attempts"] == 1
+    assert _post_count(stack) == 1
+    order = _fetch_order(conn, order_id)
+    assert order["status"] == "SUBMITTED"
+    assert order["venue_order_id"] == intent["venue_order_id"]
+
+    stack.fake.fill_order(cl_id, 3, "100000", "0.09")
+    with db.connect() as conn2:
+        real_execution.reconcile_real_intents(conn2)
+        final = _fetch_intent(conn2, intent_id)
+        assert final["state"] == "FILLED"
+        assert D(str(final["filled_contracts"])) == D("3")
+        assert _fetch_order(conn2, order_id)["status"] == "FILLED"
+        assert len(_fills(conn2, order_id)) == 1
+        assert final["send_attempts"] == 1
+        assert _post_count(stack) == 1
+        real_execution.reconcile_real_intents(conn2)
+        assert len(_fills(conn2, order_id)) == 1
+        assert _post_count(stack) == 1
+
+
+def test_r23_manual_review_bind_success_reconcile_fills_no_new_post_pg(
+    fx: _Fixture, stack: _Stack, monkeypatch
+):
+    """MANUAL_REVIEW 人工 bind：校验交易所订单身份后绑 ordId -> OPEN，
+    后续 reconcile 吸收成交到 FILLED，零新增 POST。"""
+    conn = fx.conn
+    order_id, intent_id, cl_id = fx.insert_order_intent(conn)
+    stack.fake.set_order_behavior("timeout", cl_id)
+    stack.fake.timeout_hold_sec = 0.3
+    monkeypatch.setattr(real_execution, "HTTP_TIMEOUT_SEC", 0.1)
+    _claim_and_process(conn, order_id)
+    assert _post_count(stack) == 1
+    exchange_order = next(iter(stack.fake.orders.values()))
+    exchange_ord_id = str(exchange_order["ordId"])
+    started_at = _fetch_intent(conn, intent_id)["submit_started_at"]
+
+    monkeypatch.setenv("TRADEPULSE_UNKNOWN_MANUAL_REVIEW_AFTER_SEC", "60")
+    with db.connect() as conn2:
+        assert real_execution.reconcile_real_intents(
+            conn2, now=started_at + timedelta(seconds=61)
+        ) == 1
+        manual = _fetch_intent(conn2, intent_id)
+        assert manual["state"] == "MANUAL_REVIEW"
+        assert manual["venue_order_id"] is None
+        assert _fetch_order(conn2, order_id)["status"] == "SUBMITTED"
+
+        assert (
+            real_execution.resolve_manual_review_intent(
+                conn2,
+                intent_id,
+                decision="bind",
+                venue_order_id=exchange_ord_id,
+            )
+            == "OPEN"
+        )
+        bound = _fetch_intent(conn2, intent_id)
+        order = _fetch_order(conn2, order_id)
+        assert bound["state"] == "OPEN"
+        assert bound["venue_order_id"] == exchange_ord_id
+        assert bound["last_reason"] is None
+        assert bound["last_detail"] is None
+        assert order["venue_order_id"] == exchange_ord_id
+        assert order["venue"] == "DEEPCOIN"
+        assert order["status"] == "SUBMITTED"
+        assert _post_count(stack) == 1
+
+        # 后续正常 reconcile 吸收成交到终态，不重发 POST、不重复入账。
+        stack.fake.fill_order(cl_id, 3, "100000", "0.09")
+        real_execution.reconcile_real_intents(conn2)
+        final = _fetch_intent(conn2, intent_id)
+        assert final["state"] == "FILLED"
+        assert D(str(final["filled_contracts"])) == D("3")
+        assert _fetch_order(conn2, order_id)["status"] == "FILLED"
+        fills = _fills(conn2, order_id)
+        assert len(fills) == 1
+        assert fills[0]["contracts"] == D("3")
+        assert _cash(conn2, fx.account_id) == D("939.91")
+        assert _positions(conn2, fx.account_id)[0]["quantity"] == D("0.003")
+        assert _post_count(stack) == 1
+        assert final["send_attempts"] == 1
+
+
+def test_r23_manual_review_actions_failures_conflicts_and_exclusion_pg(
+    fx: _Fixture, stack: _Stack, monkeypatch
+):
+    """人工处置失败路径：错误状态/参数/身份/读失败/唯一冲突；人工终态被
+    reconcile 排除且阻挡新开仓。"""
+    conn = fx.conn
+    # 1) not_submitted 成功
+    order1, intent1, cl1 = fx.insert_order_intent(
+        conn, state="MANUAL_REVIEW", client_order_id=_client_order_id()
+    )
+    assert _fetch_order(conn, order1)["status"] == "SUBMITTED"
+    # 2) 错状态（OPEN）
+    order2, intent2, _ = fx.insert_order_intent(
+        conn, state="OPEN", venue_order_id="EXIST-OPEN", client_order_id=_client_order_id()
+    )
+    # 3) 身份不匹配
+    order3, intent3, cl3 = fx.insert_order_intent(
+        conn, state="MANUAL_REVIEW", client_order_id=_client_order_id()
+    )
+    # 4) 读失败 / 无行
+    order4, intent4, cl4 = fx.insert_order_intent(
+        conn, state="MANUAL_REVIEW", client_order_id=_client_order_id()
+    )
+    # 5) 唯一冲突：另一个已绑定意图占用 ordId，当前 MANUAL_REVIEW 绑定同一 ordId
+    conflict_ord = "UNIQUE-CONFLICT-ORD"
+    order5a, intent5a, _ = fx.insert_order_intent(
+        conn, state="OPEN", venue_order_id=conflict_ord, client_order_id=_client_order_id()
+    )
+    order5b, intent5b, cl5b = fx.insert_order_intent(
+        conn, state="MANUAL_REVIEW", client_order_id=_client_order_id()
+    )
+    # 6) 已有成交不能 not_submitted
+    order6, intent6, _ = fx.insert_order_intent(
+        conn, state="MANUAL_REVIEW", client_order_id=_client_order_id()
+    )
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE order_submit_intents SET filled_contracts = 1 WHERE id = %s",
+            (intent6,),
+        )
+    conn.commit()
+
+    # MANUAL_REVIEW 不被 list_reconcile_intents 带出，也不被 reconcile 自动处理。
+    listed = {int(row["id"]) for row in db.list_reconcile_intents(conn, limit=200)}
+    for mid in (intent1, intent3, intent4, intent5b, intent6):
+        assert mid not in listed
+    before_requests = len(stack.fake.requests_seen)
+    real_execution.reconcile_real_intents(conn)
+    # 只可能有 OPEN 的 order2 同步读取；MANUAL_REVIEW 行不产生请求。
+    for item in stack.fake.requests_seen[before_requests:]:
+        assert item["path"] not in (
+            "/deepcoin/trade/v2/orders-pending",
+            "/deepcoin/trade/fills",
+            "/deepcoin/trade/orders-history",
+        )
+
+    # 错误 decision / 错误状态 / 缺 ordId -> ValueError
+    with pytest.raises(ValueError):
+        real_execution.resolve_manual_review_intent(
+            conn, intent1, decision="whatever"
+        )
+    with pytest.raises(ValueError):
+        real_execution.resolve_manual_review_intent(
+            conn, intent2, decision="not_submitted"
+        )
+    with pytest.raises(ValueError):
+        real_execution.resolve_manual_review_intent(
+            conn, intent1, decision="bind"
+        )
+    # not_submitted 要求无绑定且无已入账成交
+    with pytest.raises(ValueError):
+        real_execution.resolve_manual_review_intent(
+            conn, intent6, decision="not_submitted"
+        )
+    assert _fetch_intent(conn, intent6)["state"] == "MANUAL_REVIEW"
+
+    # 交易所无该 ordId -> RuntimeError，状态不变
+    with pytest.raises(RuntimeError):
+        real_execution.resolve_manual_review_intent(
+            conn, intent1, decision="bind", venue_order_id="NO-SUCH-ORD"
+        )
+    assert _fetch_intent(conn, intent1)["state"] == "MANUAL_REVIEW"
+    assert _fetch_intent(conn, intent1)["venue_order_id"] is None
+
+    # 身份不匹配：交易所返回同 ordId 但 clOrdId 不同
+    wrong_row = _history_order_row(
+        "IDENTITY-BAD",
+        "TPWRONG000000000001",
+        c_time=int(time.time() * 1000),
+        state="live",
+    )
+    with stack.fake._lock:
+        stack.fake.orders["IDENTITY-BAD"] = wrong_row
+    with pytest.raises(RuntimeError):
+        real_execution.resolve_manual_review_intent(
+            conn, intent3, decision="bind", venue_order_id="IDENTITY-BAD"
+        )
+    assert _fetch_intent(conn, intent3)["state"] == "MANUAL_REVIEW"
+    assert _fetch_intent(conn, intent3)["venue_order_id"] is None
+
+    # get_order ReadFailed -> RuntimeError
+    original_get_order = deepcoin.DeepcoinClient.get_order
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(
+            deepcoin.DeepcoinClient,
+            "get_order",
+            lambda self, inst_id, ord_id: deepcoin.ReadFailed("TIMEOUT"),
+        )
+        with pytest.raises(RuntimeError):
+            real_execution.resolve_manual_review_intent(
+                conn, intent4, decision="bind", venue_order_id="ANY"
+            )
+    assert _fetch_intent(conn, intent4)["state"] == "MANUAL_REVIEW"
+    assert deepcoin.DeepcoinClient.get_order is original_get_order
+
+    # 唯一约束冲突：交易所返回合法身份但 ordId 已被另一意图占用
+    conflict_row = _history_order_row(
+        conflict_ord,
+        cl5b,
+        c_time=int(time.time() * 1000),
+        state="live",
+        contracts="3",
+    )
+    with stack.fake._lock:
+        stack.fake.orders[conflict_ord] = conflict_row
+    with pytest.raises(RuntimeError):
+        real_execution.resolve_manual_review_intent(
+            conn, intent5b, decision="bind", venue_order_id=conflict_ord
+        )
+    conn.rollback()
+    assert _fetch_intent(conn, intent5b)["state"] == "MANUAL_REVIEW"
+    assert _fetch_intent(conn, intent5b)["venue_order_id"] is None
+    assert _fetch_order(conn, order5b)["venue_order_id"] is None
+
+    # 人工 not_submitted 成功闭环
+    assert (
+        real_execution.resolve_manual_review_intent(
+            conn, intent1, decision="not_submitted", detail="manual checked"
+        )
+        == "REJECTED"
+    )
+    assert _fetch_intent(conn, intent1)["state"] == "REJECTED"
+    assert _fetch_intent(conn, intent1)["last_reason"] == "MANUAL_REVIEW_NOT_SUBMITTED"
+    assert _fetch_order(conn, order1)["status"] == "REJECTED"
+    assert _post_count(stack) == 0
+
+    # MANUAL_REVIEW 阻挡新开仓：同任务待核对 -> UNKNOWN_ORDER_PENDING；
+    # 其它任务看到同账户/同合约占用 -> D3_TRADE_OCCUPIED。
+    assert (
+        db.real_intent_conflict(
+            conn,
+            account_id=fx.account_id,
+            inst_id=DEEPCOIN_INST,
+            trade_task_id=fx.trade_task_id,
+            exclude_intent_id=intent3,
+        )
+        == "UNKNOWN_ORDER_PENDING"
+    )
+    assert (
+        db.real_intent_conflict(
+            conn,
+            account_id=fx.account_id,
+            inst_id=DEEPCOIN_INST,
+            trade_task_id=fx.trade_task_id + 1000,
+            exclude_intent_id=intent3,
+        )
+        == "D3_TRADE_OCCUPIED"
+    )
+    assert _post_count(stack) == 0
+
+
+def test_r23_legacy_scan_version_resets_rows_scanned_and_recovers_pg(
+    fx: _Fixture, stack: _Stack
+):
+    """旧持久化 scan（无 scan_version、rows_scanned=100001）不应再误触
+    PAGINATION_INCOMPLETE；清零计数后继续扫描并在 history 找到目标。"""
+    conn = fx.conn
+    created_at = datetime(2026, 12, 20, 12, 0, 0, tzinfo=timezone.utc)
+    now = created_at + timedelta(seconds=10)
+    created_ms = int(created_at.timestamp() * 1000)
+    now_ms = int(now.timestamp() * 1000)
+    cl_id = _client_order_id()
+    order_id, intent_id, _ = fx.insert_order_intent(
+        conn,
+        state="UNKNOWN",
+        order_status="SUBMITTED",
+        client_order_id=cl_id,
+    )
+    _set_raw_unknown(
+        conn,
+        intent_id,
+        {
+            "unknown_reason": "DISCONNECT",
+            "unknown_search_attempted": [],
+            "unknown_attempts": 0,
+            "unknown_scan": {
+                "stage": "fills",
+                "fills_windows": [[created_ms, now_ms]],
+                "history_after": None,
+                "history_pages": 0,
+                "rows_scanned": 100001,
+                "read_failures": 0,
+            },
+        },
+        created_at=created_at,
+    )
+    target_ord = "LEGACY-TARGET"
+    with stack.fake._lock:
+        stack.fake.orders[target_ord] = _history_order_row(
+            target_ord,
+            cl_id,
+            c_time=now_ms - 1000,
+            state="canceled",
+            contracts="3",
+        )
+        stack.fake.orders_by_cl[cl_id] = target_ord
+    real_execution._reset_reconcile_rotation()
+    assert real_execution.reconcile_real_intents(conn, now=now) == 1
+    intent = _fetch_intent(conn, intent_id)
+    assert intent["state"] == "CANCELED"
+    assert intent["venue_order_id"] == target_ord
+    assert _fetch_order(conn, order_id)["status"] == "CANCELLED"
+    assert _count_requests(stack.fake, "GET", "/deepcoin/trade/fills") == 1
+    assert _count_requests(stack.fake, "GET", "/deepcoin/trade/orders-history") == 1
+    assert _post_count(stack) == 0
+
+
+def test_r23_duplicate_parent_fills_not_counted_toward_limit_pg(
+    fx: _Fixture, stack: _Stack, monkeypatch
+):
+    """满页父窗重复行不计 rows_scanned；叶子唯一 tradeId 才计数，不误报
+    PAGINATION_INCOMPLETE。"""
+    conn = fx.conn
+    created_at = datetime(2026, 12, 20, 12, 0, 0, tzinfo=timezone.utc)
+    now = created_at + timedelta(seconds=10)
+    created_ms = int(created_at.timestamp() * 1000)
+    now_ms = int(now.timestamp() * 1000)
+    mid = (created_ms + now_ms) // 2
+    cl_id = _client_order_id()
+    order_id, intent_id, _ = fx.insert_order_intent(
+        conn,
+        state="UNKNOWN",
+        order_status="SUBMITTED",
+        client_order_id=cl_id,
+    )
+    _set_raw_unknown(
+        conn,
+        intent_id,
+        {
+            "unknown_reason": "DISCONNECT",
+            "unknown_search_attempted": [],
+            "unknown_attempts": 0,
+        },
+        created_at=created_at,
+    )
+    # 150 行：左 75 + 右 75，仅 3 个重复 tradeId；旧实现父页计 100 > 25 失败。
+    fills: list[dict[str, Any]] = []
+    for i in range(75):
+        fills.append(
+            _fill_row_for_test(
+                ord_id=f"dup-left-{i}",
+                cl_ord_id=f"TPOTHER{i:018d}"[:20],
+                trade_id=f"dup-{i % 3}",
+                ts=created_ms + 1 + i * 50,
+            )
+        )
+    for i in range(75):
+        fills.append(
+            _fill_row_for_test(
+                ord_id=f"dup-right-{i}",
+                cl_ord_id=f"TPOTHERR{i:017d}"[:20],
+                trade_id=f"dup-{i % 3}",
+                ts=mid + 1 + i * 50,
+            )
+        )
+    with stack.fake._lock:
+        stack.fake.fills.extend(fills)
+    monkeypatch.setattr(deepcoin, "MAX_FILL_ROWS", 25)
+    monkeypatch.setenv("TRADEPULSE_UNKNOWN_SCAN_PAGE_BUDGET", "10")
+    saved_scans: list[dict[str, Any]] = []
+    original_save = real_execution._save_unknown_scan
+
+    def spy_save(conn_, intent_, raw_, scan_):
+        saved_scans.append(json.loads(json.dumps(scan_)))
+        return original_save(conn_, intent_, raw_, scan_)
+
+    monkeypatch.setattr(real_execution, "_save_unknown_scan", spy_save)
+    real_execution._reset_reconcile_rotation()
+    real_execution.reconcile_real_intents(conn, now=now)
+    intent = _fetch_intent(conn, intent_id)
+    assert intent["state"] == "UNKNOWN"
+    raw = intent["raw_last_response"]
+    assert raw["unknown_attempts"] == 1
+    assert "unknown_scan" not in raw
+    assert saved_scans, "fills scan should persist progress"
+    assert max(scan["rows_scanned"] for scan in saved_scans) == 6  # 每叶 3 个唯一 tradeId
+    assert all(scan["scan_version"] == 2 for scan in saved_scans)
+    # 父页 1 + 2 叶子 + pending 1 + history 1 = 5 页请求，无 PAGINATION_INCOMPLETE。
+    assert _count_requests(stack.fake, "GET", "/deepcoin/trade/fills") == 3
+    assert _post_count(stack) == 0
+
+
+def test_r23_fills_cross_page_boundary_both_target_fills_booked_pg(
+    fx: _Fixture, stack: _Stack, monkeypatch
+):
+    """跨页/跨窗边界 ts=mid 与 ts=mid+1 的目标成交都不丢不重，最终 FILLED。"""
+    conn = fx.conn
+    created_at = datetime(2026, 12, 20, 12, 0, 0, tzinfo=timezone.utc)
+    now = created_at + timedelta(seconds=10)
+    created_ms = int(created_at.timestamp() * 1000)
+    now_ms = int(now.timestamp() * 1000)
+    mid = (created_ms + now_ms) // 2
+    cl_id = _client_order_id()
+    order_id, intent_id, _ = fx.insert_order_intent(
+        conn,
+        contracts="2",
+        planned_base_qty="0.002",
+        state="UNKNOWN",
+        order_status="SUBMITTED",
+        client_order_id=cl_id,
+    )
+    _set_raw_unknown(
+        conn,
+        intent_id,
+        {
+            "unknown_reason": "DISCONNECT",
+            "unknown_search_attempted": [],
+            "unknown_attempts": 0,
+        },
+        created_at=created_at,
+    )
+    target_ord = "BOUNDARY-ORD"
+    exchange_order = _history_order_row(
+        target_ord,
+        cl_id,
+        c_time=mid,
+        state="filled",
+        contracts="2",
+    )
+    fills: list[dict[str, Any]] = []
+    # 120 条其它成交全部位于 mid 之前，使根页前 100 行看不到目标；
+    # 目标成交恰好位于 mid 与 mid+1 两个相邻时间窗边界。
+    for i in range(120):
+        fills.append(
+            _fill_row_for_test(
+                ord_id=f"bother-{i}",
+                cl_ord_id=f"TPBO{i:018d}"[:20],
+                trade_id=f"bother-{i}",
+                ts=created_ms + 1 + i * 20,
+            )
+        )
+    fills.append(
+        _fill_row_for_test(
+            ord_id=target_ord,
+            cl_ord_id=cl_id,
+            trade_id=f"{fx.suffix}-boundary-mid",
+            ts=mid,
+        )
+    )
+    fills.append(
+        _fill_row_for_test(
+            ord_id=target_ord,
+            cl_ord_id=cl_id,
+            trade_id=f"{fx.suffix}-boundary-mid1",
+            ts=mid + 1,
+        )
+    )
+    with stack.fake._lock:
+        stack.fake.fills.extend(fills)
+        stack.fake.orders[target_ord] = exchange_order
+        stack.fake.orders_by_cl[cl_id] = target_ord
+    monkeypatch.setenv("TRADEPULSE_UNKNOWN_SCAN_PAGE_BUDGET", "12")
+    real_execution._reset_reconcile_rotation()
+    real_execution.reconcile_real_intents(conn, now=now)
+    intent = _fetch_intent(conn, intent_id)
+    # 首轮命中叶子页（mid 边界）后绑定并可能只入账该页成交；后续同步补齐 mid+1。
+    if intent["state"] != "FILLED":
+        real_execution.reconcile_real_intents(conn, now=now)
+        intent = _fetch_intent(conn, intent_id)
+    assert intent["state"] == "FILLED"
+    assert intent["venue_order_id"] == target_ord
+    assert D(str(intent["filled_contracts"])) == D("2")
+    order = _fetch_order(conn, order_id)
+    assert order["status"] == "FILLED"
+    assert order["venue_order_id"] == target_ord
+    fills_booked = _fills(conn, order_id)
+    assert {row["venue_trade_id"] for row in fills_booked} == {
+        f"{fx.suffix}-boundary-mid",
+        f"{fx.suffix}-boundary-mid1",
+    }
+    assert len(fills_booked) == 2
+    assert all(row["contracts"] == D("1") for row in fills_booked)
+    assert _post_count(stack) == 0
+
+
+def test_r23_large_fills_budgeted_resumable_bounded_pg(
+    fx: _Fixture, stack: _Stack, monkeypatch
+):
+    """350 个唯一成交跨多页/窗口拆分：每轮 <=4 页、可续扫不重扫、唯一计数准确。"""
+    conn = fx.conn
+    created_at = datetime(2026, 12, 20, 12, 0, 0, tzinfo=timezone.utc)
+    now = created_at + timedelta(seconds=10)
+    created_ms = int(created_at.timestamp() * 1000)
+    now_ms = int(now.timestamp() * 1000)
+    cl_id = _client_order_id()
+    order_id, intent_id, _ = fx.insert_order_intent(
+        conn,
+        state="UNKNOWN",
+        order_status="SUBMITTED",
+        client_order_id=cl_id,
+    )
+    _set_raw_unknown(
+        conn,
+        intent_id,
+        {
+            "unknown_reason": "DISCONNECT",
+            "unknown_search_attempted": [],
+            "unknown_attempts": 0,
+        },
+        created_at=created_at,
+    )
+    span = max(1, (now_ms - created_ms - 2) // 400)
+    fills = [
+        _fill_row_for_test(
+            ord_id=f"big-other-{i}",
+            cl_ord_id=f"TPBIG{i:018d}"[:20],
+            trade_id=f"{fx.suffix}-bigfill-{i}",
+            ts=created_ms + 1 + i * span,
+        )
+        for i in range(350)
+    ]
+    with stack.fake._lock:
+        stack.fake.fills.extend(fills)
+    monkeypatch.delenv("TRADEPULSE_UNKNOWN_SCAN_PAGE_BUDGET", raising=False)
+    saved_scans: list[dict[str, Any]] = []
+    original_save = real_execution._save_unknown_scan
+
+    def spy_save(conn_, intent_, raw_, scan_):
+        saved_scans.append(json.loads(json.dumps(scan_)))
+        return original_save(conn_, intent_, raw_, scan_)
+
+    monkeypatch.setattr(real_execution, "_save_unknown_scan", spy_save)
+    real_execution._reset_reconcile_rotation()
+    per_round: list[int] = []
+    rounds = 0
+    while rounds < 30:
+        before = len(stack.fake.requests_seen)
+        real_execution.reconcile_real_intents(conn, now=now)
+        rounds += 1
+        per_round.append(len(stack.fake.requests_seen) - before)
+        intent = _fetch_intent(conn, intent_id)
+        raw = intent["raw_last_response"] or {}
+        if raw.get("unknown_attempts") == 1:
+            break
+    intent = _fetch_intent(conn, intent_id)
+    raw = intent["raw_last_response"]
+    assert intent["state"] == "UNKNOWN"
+    assert raw.get("unknown_attempts") == 1
+    assert "unknown_scan" not in raw
+    assert all(count <= 4 for count in per_round)
+    assert max(per_round) == 4
+    assert rounds >= 2
+    assert max(scan["rows_scanned"] for scan in saved_scans) == 350
+    assert _count_requests(stack.fake, "GET", "/deepcoin/trade/fills") >= 3
+    assert _post_count(stack) == 0
+
+
+@pytest.mark.parametrize("bad_kind", ["zero", "unparsable", "unsorted", "skew"])
+def test_r23_history_bad_c_time_or_skew_continues_to_next_page_pg(
+    fx: _Fixture, stack: _Stack, bad_kind
+):
+    """history 首屏 cTime 为 0/非数字/乱序/时钟偏差余量内：不得提前停止，
+    继续 after 游标到下一页找到目标订单。"""
+    conn = fx.conn
+    created_at = datetime(2026, 12, 20, 12, 0, 0, tzinfo=timezone.utc)
+    now = created_at + timedelta(seconds=10)
+    created_ms = int(created_at.timestamp() * 1000)
+    cl_id = _client_order_id()
+    order_id, intent_id, _ = fx.insert_order_intent(
+        conn,
+        state="UNKNOWN",
+        order_status="SUBMITTED",
+        client_order_id=cl_id,
+    )
+    _set_raw_unknown(
+        conn,
+        intent_id,
+        {
+            "unknown_reason": "DISCONNECT",
+            "unknown_search_attempted": [],
+            "unknown_attempts": 0,
+        },
+        created_at=created_at,
+    )
+    with stack.fake._lock:
+        for idx in range(100):
+            ord_id = str(2100 - idx)
+            row = _history_order_row(
+                ord_id,
+                f"TPHIST{idx:018d}"[:20],
+                c_time=created_ms - 1_000_000 - idx * 10,
+                state="filled",
+                contracts="3",
+            )
+            if bad_kind == "zero" and idx == 0:
+                row["cTime"] = 0
+            elif bad_kind == "unparsable" and idx == 0:
+                row["cTime"] = "not-a-time"
+            elif bad_kind == "unsorted" and idx == 0:
+                row["cTime"] = created_ms - 1_000_000
+            elif bad_kind == "unsorted" and idx == 1:
+                row["cTime"] = created_ms - 500_000  # 比上一行更新（乱序）
+            elif bad_kind == "skew":
+                # 新→旧有序，但最老值仅在 created_at 前 ~100s（<300s 余量）
+                row["cTime"] = created_ms - 100_000 - idx * 10
+            stack.fake.orders[ord_id] = row
+        target_ord = "1500"
+        stack.fake.orders[target_ord] = _history_order_row(
+            target_ord,
+            cl_id,
+            c_time=created_ms + 1,
+            state="canceled",
+            contracts="3",
+        )
+        stack.fake.orders_by_cl[cl_id] = target_ord
+    real_execution._reset_reconcile_rotation()
+    assert real_execution.reconcile_real_intents(conn, now=now) == 1
+    intent = _fetch_intent(conn, intent_id)
+    assert intent["state"] == "CANCELED"
+    assert intent["venue_order_id"] == target_ord
+    assert _fetch_order(conn, order_id)["status"] == "CANCELLED"
+    assert _count_requests(stack.fake, "GET", "/deepcoin/trade/orders-history") == 2
+    assert _post_count(stack) == 0
+
+
+def test_r23_history_safe_old_ordered_page_stops_early_pg(fx: _Fixture, stack: _Stack):
+    """history 首屏有效新→旧有序且最老严格早于 created_at - 300s：提前停止，
+    不请求第二页（目标在下一页也不被拉取）。"""
+    conn = fx.conn
+    created_at = datetime(2026, 12, 20, 12, 0, 0, tzinfo=timezone.utc)
+    now = created_at + timedelta(seconds=10)
+    created_ms = int(created_at.timestamp() * 1000)
+    cl_id = _client_order_id()
+    order_id, intent_id, _ = fx.insert_order_intent(
+        conn,
+        state="UNKNOWN",
+        order_status="SUBMITTED",
+        client_order_id=cl_id,
+    )
+    _set_raw_unknown(
+        conn,
+        intent_id,
+        {
+            "unknown_reason": "DISCONNECT",
+            "unknown_search_attempted": [],
+            "unknown_attempts": 0,
+        },
+        created_at=created_at,
+    )
+    with stack.fake._lock:
+        for idx in range(100):
+            ord_id = str(2100 - idx)
+            stack.fake.orders[ord_id] = _history_order_row(
+                ord_id,
+                f"TPHIST{idx:018d}"[:20],
+                c_time=created_ms - 1_000_000 - idx * 10,
+                state="filled",
+                contracts="3",
+            )
+        stack.fake.orders["1500"] = _history_order_row(
+            "1500",
+            cl_id,
+            c_time=created_ms + 1,
+            state="canceled",
+            contracts="3",
+        )
+        stack.fake.orders_by_cl[cl_id] = "1500"
+    real_execution._reset_reconcile_rotation()
+    real_execution.reconcile_real_intents(conn, now=now)
+    intent = _fetch_intent(conn, intent_id)
+    assert intent["state"] == "UNKNOWN"
+    assert _fetch_order(conn, order_id)["status"] == "SUBMITTED"
+    raw = intent["raw_last_response"]
+    assert raw["unknown_attempts"] == 1
+    assert "unknown_scan" not in raw
+    assert _count_requests(stack.fake, "GET", "/deepcoin/trade/orders-history") == 1
+    assert _post_count(stack) == 0
+
+
+def test_r23_unknown_read_failures_backoff_then_deadline_manual_review_pg(
+    fx: _Fixture, stack: _Stack, monkeypatch
+):
+    """持续 ReadFailed：退避阶梯有界；到人工处置期限即使退避未到期也先转
+    MANUAL_REVIEW；人工 not_submitted 闭环。"""
+    conn = fx.conn
+    cl_id = _client_order_id()
+    order_id, intent_id, _ = fx.insert_order_intent(
+        conn,
+        state="UNKNOWN",
+        order_status="SUBMITTED",
+        client_order_id=cl_id,
+    )
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE order_submit_intents
+            SET created_at = NOW() - INTERVAL '10 seconds',
+                submit_started_at = NOW() - INTERVAL '10 seconds',
+                last_submitted_at = NOW() - INTERVAL '10 seconds',
+                updated_at = NOW() - INTERVAL '10 seconds',
+                raw_last_response = %s::jsonb
+            WHERE id = %s
+            """,
+            (
+                json.dumps(
+                    {
+                        "unknown_reason": "TIMEOUT",
+                        "unknown_search_attempted": [],
+                        "unknown_attempts": 0,
+                    }
+                ),
+                intent_id,
+            ),
+        )
+    conn.commit()
+    base = _fetch_intent(conn, intent_id)["submit_started_at"]
+    assert base is not None
+    monkeypatch.setenv("TRADEPULSE_UNKNOWN_MANUAL_REVIEW_AFTER_SEC", "20")
+    page_calls = {"n": 0}
+
+    def always_fail(self, inst_id=None, index=1):
+        page_calls["n"] += 1
+        return deepcoin.ReadFailed("TIMEOUT")
+
+    monkeypatch.setattr(deepcoin.DeepcoinClient, "pending_page", always_fail)
+    real_execution._reset_reconcile_rotation()
+
+    # 第 1 次失败：+5s -> next_retry +10s
+    real_execution.reconcile_real_intents(conn, now=base + timedelta(seconds=5))
+    intent = _fetch_intent(conn, intent_id)
+    assert intent["state"] == "UNKNOWN"
+    assert page_calls["n"] == 1
+    scan = intent["raw_last_response"]["unknown_scan"]
+    assert scan["read_failures"] == 1
+    assert scan["last_read_failure"] == "TIMEOUT"
+    assert intent["raw_last_response"]["unknown_next_retry_at"] == (
+        deepcoin.iso_timestamp(base + timedelta(seconds=10))
+    )
+
+    # 退避未到期：零请求
+    real_execution.reconcile_real_intents(conn, now=base + timedelta(seconds=8))
+    assert page_calls["n"] == 1
+
+    # 第 2 次失败：+11s -> next_retry +26s
+    real_execution.reconcile_real_intents(conn, now=base + timedelta(seconds=11))
+    intent = _fetch_intent(conn, intent_id)
+    assert page_calls["n"] == 2
+    scan = intent["raw_last_response"]["unknown_scan"]
+    assert scan["read_failures"] == 2
+    assert intent["raw_last_response"]["unknown_next_retry_at"] == (
+        deepcoin.iso_timestamp(base + timedelta(seconds=26))
+    )
+
+    # +20s：达到期限 20s，且 +20s < next_retry(+26s)。期限优先，读失败计数不再增加。
+    started = time.monotonic()
+    assert real_execution.reconcile_real_intents(
+        conn, now=base + timedelta(seconds=20)
+    ) == 1
+    elapsed = time.monotonic() - started
+    intent = _fetch_intent(conn, intent_id)
+    assert page_calls["n"] == 2  # 未再发起读请求
+    assert intent["state"] == "MANUAL_REVIEW"
+    assert intent["last_reason"] == "SUBMIT_UNCERTAIN_MANUAL_REVIEW"
+    review = intent["raw_last_response"]["manual_review"]
+    assert review["reason"] == "SUBMIT_UNCERTAIN"
+    assert review["clOrdId"] == cl_id
+    assert review["unknown_scan"]["read_failures"] == 2
+    assert review["unknown_scan"]["last_read_failure"] == "TIMEOUT"
+    assert review["exchange_match_found"] is False
+    assert _fetch_order(conn, order_id)["status"] == "SUBMITTED"
+    assert elapsed < 1.0
+    assert (
+        real_execution.resolve_manual_review_intent(
+            conn, intent_id, decision="not_submitted"
+        )
+        == "REJECTED"
+    )
+    assert _fetch_intent(conn, intent_id)["state"] == "REJECTED"
+    assert _fetch_order(conn, order_id)["status"] == "REJECTED"
+    assert _post_count(stack) == 0
+
+
+def test_r23_reconcile_round_latency_bounded_slow_full_pages_pg(
+    fx: _Fixture, stack: _Stack, monkeypatch
+):
+    """真实 DB + 慢满页客户端：单轮请求/耗时受 limit、页预算与时间预算约束；
+    打印实测数字供验收记录。"""
+    conn = fx.conn
+    created_at = datetime(2026, 12, 20, 12, 0, 0, tzinfo=timezone.utc)
+    now = created_at + timedelta(seconds=10)
+    intent_ids: list[int] = []
+    for _ in range(5):
+        oid, iid, _ = fx.insert_order_intent(
+            conn,
+            state="UNKNOWN",
+            order_status="SUBMITTED",
+            client_order_id=_client_order_id(),
+        )
+        _set_raw_unknown(
+            conn,
+            iid,
+            {"unknown_reason": "TIMEOUT", "unknown_search_attempted": []},
+            created_at=created_at,
+        )
+        intent_ids.append(iid)
+    calls = {"n": 0}
+    delay = 0.01
+
+    def slow_pending(self, inst_id=None, index=1):
+        calls["n"] += 1
+        time.sleep(delay)
+        rows = [
+            {
+                "ordId": f"p{index}-{i}",
+                "clOrdId": f"OTHER{index}{i:012d}"[:20],
+            }
+            for i in range(deepcoin.PAGE_LIMIT)
+        ]
+        return deepcoin.PageResult(rows=rows, full=True)
+
+    monkeypatch.setattr(deepcoin.DeepcoinClient, "pending_page", slow_pending)
+    monkeypatch.delenv("TRADEPULSE_UNKNOWN_SCAN_PAGE_BUDGET", raising=False)
+    real_execution._reset_reconcile_rotation()
+    started = time.monotonic()
+    real_execution.reconcile_real_intents(
+        conn, limit=4, time_budget_sec=0.015, now=now
+    )
+    elapsed = time.monotonic() - started
+    # 每意图 4 页 * 0.01s = 0.04s > 0.015s 预算 → 只开始 1 个意图。
+    assert calls["n"] == 4
+    assert elapsed >= delay * 4 * 0.8
+    assert elapsed < 1.5
+    assert real_execution._reconcile_cursor_id == min(intent_ids)
+    # 第二轮预算充足：最多处理 limit=4 个意图，每意图 <=4 页。
+    calls["n"] = 0
+    started = time.monotonic()
+    real_execution.reconcile_real_intents(
+        conn, limit=4, time_budget_sec=10.0, now=now
+    )
+    elapsed2 = time.monotonic() - started
+    assert calls["n"] <= 4 * 4
+    assert elapsed2 < 2.0
+    print(
+        f"r23 reconcile latency (real PG): single-intent budget round="
+        f"{elapsed:.4f}s calls=4; limit=4 round={elapsed2:.4f}s calls={calls['n']}"
+    )
+    real_execution._reset_reconcile_rotation()

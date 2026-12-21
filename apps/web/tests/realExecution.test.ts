@@ -88,6 +88,11 @@ const ALL_ADMISSION_CODES = [
   'PERMIT_CONSUMED_NOT_SENT',
   'POSITION_ALLOCATION_CHANGED',
   'ORDERS_PER_DAY_CHANGED',
+  // R23：提交阶段 / 人工处置码
+  'SUBMIT_IN_FLIGHT',
+  'SUBMIT_NOT_STARTED',
+  'SUBMIT_UNCERTAIN_MANUAL_REVIEW',
+  'MANUAL_REVIEW_NOT_SUBMITTED',
 ] as const;
 
 const ALL_PERMIT_REASON_CODES = [
@@ -105,6 +110,10 @@ const ALL_PERMIT_REASON_CODES = [
   'PERMIT_CONSUMED_NOT_SENT',
   'POSITION_ALLOCATION_CHANGED',
   'ORDERS_PER_DAY_CHANGED',
+  'SUBMIT_IN_FLIGHT',
+  'SUBMIT_NOT_STARTED',
+  'SUBMIT_UNCERTAIN_MANUAL_REVIEW',
+  'MANUAL_REVIEW_NOT_SUBMITTED',
 ] as const;
 
 const ALL_ADMISSION_PASS_CODES = [
@@ -155,6 +164,7 @@ const ALL_INTENT_STATES = [
   'PENDING',
   'SENDING',
   'UNKNOWN',
+  'MANUAL_REVIEW',
   'OPEN',
   'PARTIAL',
   'FILLED',
@@ -232,6 +242,14 @@ test('ORDER_REJECT_REASON_LABELS maps every permit / reject code including ADMIS
   );
   assert.equal(enumLabel(ORDER_REJECT_REASON_LABELS, 'ADMISSION_CONSUME_UNAVAILABLE', 'zh'), '短期授权服务暂不可用');
   assert.equal(enumLabel(ORDER_REJECT_REASON_LABELS, 'PERMIT_CONSUMED_NOT_SENT', 'zh'), '授权已消费但订单未发送');
+  assert.equal(enumLabel(ORDER_REJECT_REASON_LABELS, 'SUBMIT_IN_FLIGHT', 'zh'), '正在确认外部提交结果');
+  assert.equal(enumLabel(ORDER_REJECT_REASON_LABELS, 'SUBMIT_IN_FLIGHT', 'en'), 'Submit in flight');
+  assert.equal(enumLabel(ORDER_REJECT_REASON_LABELS, 'SUBMIT_NOT_STARTED', 'zh'), '未开始外部提交，已本地拒绝');
+  assert.equal(
+    enumLabel(ORDER_REJECT_REASON_LABELS, 'SUBMIT_UNCERTAIN_MANUAL_REVIEW', 'zh'),
+    '提交结果不明，转人工处置',
+  );
+  assert.equal(enumLabel(ORDER_REJECT_REASON_LABELS, 'MANUAL_REVIEW_NOT_SUBMITTED', 'zh'), '人工确认未提交');
 });
 
 test('REAL_ADMISSION_REASON_LABELS maps every backend pass code in zh and en', () => {
@@ -366,6 +384,8 @@ test('submit intent state labels cover all states honestly; unknown never maps t
   assert.equal(submitIntentStateLabel('CANCEL_PENDING', 'zh'), '撤单处理中');
   assert.equal(submitIntentStateLabel('CANCEL_SENDING', 'zh'), '撤单处理中');
   assert.equal(submitIntentStateLabel('BOOKING_HELD', 'zh'), '入账暂停，待人工处理');
+  assert.equal(submitIntentStateLabel('MANUAL_REVIEW', 'zh'), '待人工处置');
+  assert.equal(submitIntentStateLabel('MANUAL_REVIEW', 'en'), 'Manual review required');
 
   // 未知状态：保留原码、不写成成功或失败
   const unknown = submitIntentStateLabel('NEW_WEIRD_STATE', 'zh');
@@ -378,6 +398,7 @@ test('submit intent state labels cover all states honestly; unknown never maps t
   assert.equal(submitIntentStateTone('FILLED'), 'success');
   assert.equal(submitIntentStateTone('REJECTED'), 'danger');
   assert.equal(submitIntentStateTone('BOOKING_HELD'), 'danger');
+  assert.equal(submitIntentStateTone('MANUAL_REVIEW'), 'danger');
   assert.equal(submitIntentStateTone('SENDING'), 'warn');
   assert.equal(submitIntentStateTone('UNKNOWN'), 'warn');
   assert.equal(submitIntentStateTone('CANCEL_PENDING'), 'warn');

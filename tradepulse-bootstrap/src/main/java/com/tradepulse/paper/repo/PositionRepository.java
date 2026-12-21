@@ -64,6 +64,48 @@ public interface PositionRepository extends JpaRepository<Position, Long> {
             @Param("instrumentId") String instrumentId,
             @Param("allocationIds") java.util.Collection<Long> allocationIds);
 
+    /**
+     * F-34 issue/consume 门禁（当前存在资金桶时）：除本账户本标的交易持仓与显式桶持仓外，
+     * 追加 allocation_id 为空但 task 归属于当前桶的持仓（跨合约共享回退桶也要锁到）。
+     * 调用方保证 bucketId/bucketAccountId/bucketStrategyId 非空。
+     */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select p from Position p where ((p.accountId = :accountId "
+            + "and p.instrumentId = :instrumentId and p.quantity > 0 "
+            + "and p.tradeTaskId is not null) "
+            + "or p.allocationId in :allocationIds "
+            + "or (p.allocationId is null and p.tradeTaskId is not null and exists ("
+            + "select t.id from TradeTask t where t.id = p.tradeTaskId "
+            + "and t.accountId = :bucketAccountId "
+            + "and (t.allocationId = :bucketId "
+            + "or (t.allocationId is null and t.strategyId = :bucketStrategyId))))) "
+            + "order by p.id asc")
+    List<Position> findGatePositionsForShareWithBucket(
+            @Param("accountId") Long accountId,
+            @Param("instrumentId") String instrumentId,
+            @Param("allocationIds") java.util.Collection<Long> allocationIds,
+            @Param("bucketId") Long bucketId,
+            @Param("bucketAccountId") Long bucketAccountId,
+            @Param("bucketStrategyId") Long bucketStrategyId);
+
+    /**
+     * F-34 未锁路径（阶段 A checkBucket）：按桶口径加载持仓，显式 allocation_id = bucketId，
+     * 或 allocation_id 为空且 task 归属于该桶（同 account 且 task.allocationId = bucketId，
+     * 或 task.allocationId 为空且 task.strategyId = bucket.strategyId）。
+     */
+    @Query("select p from Position p where p.tradeTaskId is not null and ("
+            + "p.allocationId = :bucketId "
+            + "or (p.allocationId is null and exists ("
+            + "select t.id from TradeTask t where t.id = p.tradeTaskId "
+            + "and t.accountId = :bucketAccountId "
+            + "and (t.allocationId = :bucketId "
+            + "or (t.allocationId is null and t.strategyId = :bucketStrategyId))))) "
+            + "order by p.id asc")
+    List<Position> findByBucketAttribution(
+            @Param("bucketId") Long bucketId,
+            @Param("bucketAccountId") Long bucketAccountId,
+            @Param("bucketStrategyId") Long bucketStrategyId);
+
     boolean existsByAccountIdAndQuantityNot(Long accountId, java.math.BigDecimal quantity);
 
     /** 有持仓（数量 ≠ 0）的条数：删除账户 409 文案需展示持仓数量（需求 §16.6）。 */

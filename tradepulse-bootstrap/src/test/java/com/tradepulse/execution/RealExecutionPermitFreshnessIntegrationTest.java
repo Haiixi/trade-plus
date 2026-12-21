@@ -7,9 +7,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
+import jakarta.persistence.EntityManager;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -25,6 +33,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.tradepulse.execution.domain.OrderSubmitIntent;
 import com.tradepulse.execution.repo.OrderSubmitIntentRepository;
@@ -78,8 +87,40 @@ class RealExecutionPermitFreshnessIntegrationTest {
     private RealExecutionAdmissionService admissionService;
     @Autowired
     private RealExecutionPermitService permitService;
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+    @Autowired
+    private EntityManager entityManager;
 
     private Instant fixedNow;
+
+    /** F-36：锁等待期间可推进的时钟。 */
+    private static final class MutableClock extends Clock {
+        private volatile Instant instant;
+
+        MutableClock(Instant instant) {
+            this.instant = instant;
+        }
+
+        void set(Instant instant) {
+            this.instant = instant;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return instant;
+        }
+    }
 
     @BeforeEach
     void freezeInitialClock() {
@@ -400,6 +441,120 @@ class RealExecutionPermitFreshnessIntegrationTest {
         assertThat(after.getState()).isEqualTo(OrderSubmitIntent.STATE_PENDING);
         assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
         assertThat(DEEPCOIN.seenPaths().size()).isEqualTo(requestsBefore);
+    }
+
+    // ------------------------------------------------------------------
+    // 4. F-36：consume 在所有门禁行锁取完后重取时钟，临界到期与锁等待期间推进时钟均拒绝
+
+    @Test
+    void consume_atExactExpiry_rejected() throws Exception {
+        Fixture f = freshWithCandle(openTimeWithRemaining(40_000), new BigDecimal("100000"));
+        OrderSubmitIntent pending = pendingOpen(f);
+        String token = issueAllowed(admission(pending.getOrderId()));
+        OrderSubmitIntent issued = intentRepository.findById(pending.getId()).orElseThrow();
+        assertThat(issued.getAdmissionExpiresAt()).isEqualTo(fixedNow.plusSeconds(30));
+
+        freeze(fixedNow.plusSeconds(30));
+        assertConsumeDeniedNoWrite(pending, token, "ADMISSION_PERMIT_EXPIRED");
+    }
+
+    @Test
+    void consume_waitingOnAccountLock_clockPassesExpiry_returnsExpired() throws Exception {
+        Fixture f = freshWithCandle(openTimeWithRemaining(40_000), new BigDecimal("100000"));
+        OrderSubmitIntent pending = pendingOpen(f);
+        String token = issueAllowed(admission(pending.getOrderId()));
+        MutableClock mutable = new MutableClock(fixedNow);
+        permitService.useClock(mutable);
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> holder = pool.submit(() -> transactionTemplate.executeWithoutResult(status -> {
+                entityManager.createNativeQuery(
+                                "select id from accounts where id = :id for update")
+                        .setParameter("id", f.account().getId())
+                        .getResultList();
+                locked.countDown();
+                awaitLatch(release);
+            }));
+            assertThat(locked.await(15, TimeUnit.SECONDS)).isTrue();
+            Future<PermitConsumeResult> consumeFuture = pool.submit(
+                    () -> permitService.consume(pending.getOrderId(), token));
+            Thread.sleep(400);
+            assertThat(consumeFuture.isDone())
+                    .as("consume 必须在 accounts FOR SHARE 上等待持锁事务").isFalse();
+            mutable.set(fixedNow.plusSeconds(30));
+            release.countDown();
+            holder.get(15, TimeUnit.SECONDS);
+            PermitConsumeResult result = consumeFuture.get(25, TimeUnit.SECONDS);
+            assertThat(result.allowed()).isFalse();
+            assertThat(result.code()).isEqualTo("ADMISSION_PERMIT_EXPIRED");
+            OrderSubmitIntent after = intentRepository.findById(pending.getId()).orElseThrow();
+            assertThat(after.getState()).isEqualTo(OrderSubmitIntent.STATE_PENDING);
+            assertThat(after.getAdmissionToken()).isEqualTo(token);
+            assertThat(after.getAdmissionConsumedAt()).isNull();
+            assertThat(after.getSendAttempts()).isZero();
+            assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+            assertThat(DEEPCOIN.nonGetRequests()).isZero();
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void consume_waitingOnExecutionModeLock_clockAdvancesPastExpiry_returnsExpired() throws Exception {
+        Fixture f = freshWithCandle(openTimeWithRemaining(40_000), new BigDecimal("100000"));
+        OrderSubmitIntent pending = pendingOpen(f);
+        String token = issueAllowed(admission(pending.getOrderId()));
+        MutableClock mutable = new MutableClock(fixedNow);
+        permitService.useClock(mutable);
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> holder = pool.submit(() -> transactionTemplate.executeWithoutResult(status -> {
+                entityManager.createNativeQuery(
+                                "select id from execution_modes where account_id = :accountId "
+                                        + "order by id for update")
+                        .setParameter("accountId", f.account().getId())
+                        .getResultList();
+                locked.countDown();
+                awaitLatch(release);
+            }));
+            assertThat(locked.await(15, TimeUnit.SECONDS)).isTrue();
+            Future<PermitConsumeResult> consumeFuture = pool.submit(
+                    () -> permitService.consume(pending.getOrderId(), token));
+            Thread.sleep(400);
+            assertThat(consumeFuture.isDone())
+                    .as("consume 必须在 execution_modes FOR SHARE 上等待持锁事务").isFalse();
+            mutable.set(fixedNow.plusSeconds(31));
+            release.countDown();
+            holder.get(15, TimeUnit.SECONDS);
+            PermitConsumeResult result = consumeFuture.get(25, TimeUnit.SECONDS);
+            assertThat(result.allowed()).isFalse();
+            assertThat(result.code()).isEqualTo("ADMISSION_PERMIT_EXPIRED");
+            OrderSubmitIntent after = intentRepository.findById(pending.getId()).orElseThrow();
+            assertThat(after.getState()).isEqualTo(OrderSubmitIntent.STATE_PENDING);
+            assertThat(after.getAdmissionConsumedAt()).isNull();
+            assertThat(after.getSendAttempts()).isZero();
+            assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+            assertThat(DEEPCOIN.nonGetRequests()).isZero();
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    private static void awaitLatch(CountDownLatch latch) {
+        try {
+            if (!latch.await(20, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("latch release timeout");
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(ex);
+        }
     }
 
     private static long micros(Instant instant) {

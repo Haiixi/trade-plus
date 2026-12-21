@@ -14,6 +14,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.tradepulse.alert.domain.AlertLevel;
 import com.tradepulse.alert.service.AlertEventService;
+import com.tradepulse.execution.ExecutionModeLock;
 import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.position.domain.ExecutionAudit;
 import com.tradepulse.position.domain.ExecutionMode;
@@ -43,6 +44,7 @@ public class ExecutionModeGuard {
     private final ExecutionAuditRepository auditRepository;
     private final AccountRepository accountRepository;
     private final AlertEventService alertEventService;
+    private final ExecutionModeLock executionModeLock;
     /** 告警专用：REQUIRES_NEW 独立事务，告警失败只回滚告警本身，不得牵连降级与审计。 */
     private final TransactionTemplate alertTx;
 
@@ -51,11 +53,13 @@ public class ExecutionModeGuard {
             ExecutionAuditRepository auditRepository,
             AccountRepository accountRepository,
             AlertEventService alertEventService,
+            ExecutionModeLock executionModeLock,
             PlatformTransactionManager transactionManager) {
         this.modeRepository = modeRepository;
         this.auditRepository = auditRepository;
         this.accountRepository = accountRepository;
         this.alertEventService = alertEventService;
+        this.executionModeLock = executionModeLock;
         TransactionTemplate template = new TransactionTemplate(transactionManager);
         template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.alertTx = template;
@@ -70,6 +74,8 @@ public class ExecutionModeGuard {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public int forceManualForAccount(Long accountId, String reason) {
+        // F-29：与签发/消费共享账户级执行模式咨询锁，写者排他（REQUIRES_NEW 内同样在事务最前面）
+        executionModeLock.lockExclusive(accountId);
         List<ExecutionMode> modes = modeRepository.findByAccountId(accountId);
         int changed = 0;
         for (ExecutionMode mode : modes) {
@@ -106,6 +112,8 @@ public class ExecutionModeGuard {
     public void forceManualForScope(
             Long accountId, String instrumentId, String reason,
             long consecutiveRejections, int threshold) {
+        // F-29：与签发/消费共享账户级执行模式咨询锁，写者排他（REQUIRES_NEW 内同样在事务最前面）
+        executionModeLock.lockExclusive(accountId);
         ExecutionMode target = modeRepository
                 .findByAccountIdAndStrategyIdIsNullAndInstrumentId(accountId, instrumentId)
                 .orElse(null);

@@ -1,13 +1,21 @@
 """真实执行（Deepcoin USDT 永续）提交路径与只读对账恢复。
 
-第 20 轮（AC-6）：
+第 20 轮（AC-6）与第 23 轮（R23-2）：
 - 提交：意图必须存在且为 PENDING；先问 Java 准入，再跑 Python 本地守卫与张数
-  复核；之后 ``PENDING -> SENDING`` 的 CAS（影响 1 行）+ ``orders.status='SUBMITTED'``
-  并在提交后发**唯一一次**下单请求。Accepted / Rejected / Unknown 三种落库。
-- 对账：``SENDING`` 超 60 秒收敛为 ``UNKNOWN``；``UNKNOWN`` 按
-  ``list_pending -> list_fills(begin=created_at) -> list_history`` 每轮最多一个
-  只读请求恢复并绑定 ``ordId``；成交按 ``tradeId`` 去重入账；终态先入账再写；
-  撤单只发一次（``CANCEL_PENDING -> CANCEL_SENDING`` CAS）。任何读失败不改变状态。
+  复核；consume 通过后先在同一事务提交 ``orders.status='SUBMITTED'`` 与
+  ``submit_prepared_at``（本地准备），再新事务 CAS ``submit_started_at`` 并把意图
+  置 ``UNKNOWN``（外部 POST 可能已开始），成功后才发**唯一一次**下单请求。
+  Accepted / Rejected / Unknown 三种落库；永不自动重发。
+- SENDING 区分两种含义：``submit_started_at`` 为空且已准备超过 60 秒 → 可证明
+  未发送，本地收敛 ``REJECTED/SUBMIT_NOT_STARTED``；旧版/已开始 SENDING 保持
+  60 秒超时 → ``UNKNOWN/SENDING_TIMEOUT``。``UNKNOWN`` 只读恢复并按
+  ``list_pending -> list_fills(begin=created_at) -> list_history`` 分页/预算续扫，
+  成交按唯一叶子窗口及 ``tradeId`` 计量；超过
+  ``TRADEPULSE_UNKNOWN_MANUAL_REVIEW_AFTER_SEC``（默认 3600 秒）无法判定则转入
+  确定性人工终态 ``MANUAL_REVIEW``（不再自动扫描，须调用
+  ``resolve_manual_review_intent`` 以 ``not_submitted`` 或 ``bind`` 闭环）。
+- 对账：终态先入账再写；撤单只发一次（``CANCEL_PENDING -> CANCEL_SENDING`` CAS）。
+  任何读失败不改变状态。
 
 环境变量：
 - ``TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED``（空/false=关）
@@ -57,13 +65,30 @@ RECONCILE_INTENT_LIMIT_ENV_VAR = "TRADEPULSE_REAL_RECONCILE_INTENT_LIMIT"
 # 处理的意图，避免已绑定意图的多次只读请求长期占用 worker 而饿死领单/平仓。
 RECONCILE_TIME_BUDGET_SEC_DEFAULT = 10.0
 RECONCILE_TIME_BUDGET_SEC_ENV_VAR = "TRADEPULSE_REAL_RECONCILE_TIME_BUDGET_SEC"
+# UNKNOWN 超过该期限仍无法判定（读失败/无匹配等）→ 确定性人工处置终态
+# MANUAL_REVIEW，不再无限自动扫描。默认 3600 秒。
+UNKNOWN_MANUAL_REVIEW_AFTER_SEC_DEFAULT = 3600.0
+UNKNOWN_MANUAL_REVIEW_AFTER_SEC_ENV_VAR = "TRADEPULSE_UNKNOWN_MANUAL_REVIEW_AFTER_SEC"
+# history 提前停止使用安全时钟偏差余量（毫秒）：仅当最老 cTime 严格早于
+# created_at - 余量 才提前结束，避免本地/交易所时钟偏差或乱序误判。
+HISTORY_EARLY_STOP_SKEW_MS = 300_000
 EXCHANGE_EQUITY_DROP_TOLERANCE = Decimal("0.005")
 _MISSING = object()
 _reconcile_cursor_id: int = 0
 
 TERMINAL_STATES = frozenset({"FILLED", "CANCELED", "REJECTED"})
 NON_TERMINAL_STATES = frozenset(
-    {"PENDING", "SENDING", "UNKNOWN", "OPEN", "PARTIAL", "CANCEL_PENDING", "CANCEL_SENDING", "BOOKING_HELD"}
+    {
+        "PENDING",
+        "SENDING",
+        "UNKNOWN",
+        "MANUAL_REVIEW",
+        "OPEN",
+        "PARTIAL",
+        "CANCEL_PENDING",
+        "CANCEL_SENDING",
+        "BOOKING_HELD",
+    }
 )
 RECOGNIZED_ORDER_STATES = frozenset({"live", "partially_filled", "filled", "canceled"})
 
@@ -71,6 +96,7 @@ _ORDER_STATUS_BY_INTENT = {
     "PENDING": "NEW",
     "SENDING": "SUBMITTED",
     "UNKNOWN": "SUBMITTED",
+    "MANUAL_REVIEW": "SUBMITTED",
     "OPEN": "SUBMITTED",
     "PARTIAL": "SUBMITTED",
     "CANCEL_PENDING": "SUBMITTED",
@@ -746,6 +772,8 @@ def prepare_order_payload(
 
 
 def _persist_place_result(conn: Any, order_id: int, intent_id: int, result: Any) -> None:
+    # 发送前 ``mark_submit_started`` 已把意图 CAS 为 UNKNOWN；迟到结果只允许
+    # 在仍为 UNKNOWN 时落库，状态已被其它路径推进则回滚忽略、不覆盖。
     try:
         if isinstance(result, deepcoin.Accepted):
             try:
@@ -757,12 +785,12 @@ def _persist_place_result(conn: Any, order_id: int, intent_id: int, result: Any)
                     last_reason=None,
                     last_detail=None,
                     raw_last_response=result.raw,
-                    expected_state="SENDING",
+                    expected_state="UNKNOWN",
                 )
                 if not changed:
                     conn.rollback()
                     logger.info(
-                        "order %s late Accepted ignored: intent no longer SENDING (no binding)",
+                        "order %s late Accepted ignored: intent no longer UNKNOWN (no binding)",
                         order_id,
                     )
                     return
@@ -781,7 +809,7 @@ def _persist_place_result(conn: Any, order_id: int, intent_id: int, result: Any)
                         f"venue_order_id={result.venue_order_id} conflicts with another intent"
                     ),
                     raw_last_response=result.raw,
-                    expected_state="SENDING",
+                    expected_state="UNKNOWN",
                 )
                 if held:
                     conn.commit()
@@ -806,12 +834,12 @@ def _persist_place_result(conn: Any, order_id: int, intent_id: int, result: Any)
                     "msg": result.msg,
                     "httpStatus": result.http_status,
                 },
-                expected_state="SENDING",
+                expected_state="UNKNOWN",
             )
             if not changed:
                 conn.rollback()
                 logger.info(
-                    "order %s late Rejected ignored: intent no longer SENDING",
+                    "order %s late Rejected ignored: intent no longer UNKNOWN",
                     order_id,
                 )
                 return
@@ -831,12 +859,12 @@ def _persist_place_result(conn: Any, order_id: int, intent_id: int, result: Any)
                 "unknown_search_attempted": [],
                 "unknown_attempts": 0,
             },
-            expected_state="SENDING",
+            expected_state="UNKNOWN",
         )
         if not changed:
             conn.rollback()
             logger.info(
-                "order %s late Unknown ignored: intent no longer SENDING",
+                "order %s late Unknown ignored: intent no longer UNKNOWN",
                 order_id,
             )
             return
@@ -953,6 +981,17 @@ def process_real_order(
                 intent_id,
                 "PERMIT_CONSUMED_NOT_SENT",
                 detail="intent SENDING while claimed order is still NEW; never sent",
+            )
+            return
+        if state == "MANUAL_REVIEW":
+            # 人工处置终态：订单只允许 NEW 条件推进为 SUBMITTED，不覆盖终态。
+            if str(order.get("status") or "").upper() == "NEW":
+                db.mark_submitted(conn, order_id)
+            conn.commit()
+            logger.info(
+                "order %s skipped: intent state=%s awaits manual resolution",
+                order_id,
+                state,
             )
             return
         mapped = _ORDER_STATUS_BY_INTENT.get(state)
@@ -1154,13 +1193,34 @@ def process_real_order(
         )
         return
 
-    # d) claim 事务仍持有 orders 行锁；标记 SUBMITTED 后提交，再发唯一一次请求。
+    # d) 两阶段持久化：
+    #    1. 与订单 NEW->SUBMITTED 同一事务写 submit_prepared_at（证明仅本地
+    #       准备、外部 POST 尚未开始），任一失败回滚且零外写；
+    #    2. 独立事务 CAS start（SENDING->UNKNOWN + submit_started_at），影响
+    #       1 行才允许发唯一一次 POST；CAS 失败说明已被恢复/其它路径收敛，
+    #       回滚且绝不 POST。
     if not db.mark_submitted(conn, order_id):
         logger.warning(
             "order %s mark_submitted failed (status changed); rollback no send",
             order_id,
         )
         conn.rollback()
+        return
+    if not db.mark_submit_prepared(conn, intent_id):
+        logger.warning(
+            "order %s mark_submit_prepared failed; rollback no send",
+            order_id,
+        )
+        conn.rollback()
+        return
+    conn.commit()
+    if not db.mark_submit_started(conn, intent_id):
+        conn.rollback()
+        logger.warning(
+            "order %s mark_submit_started failed (intent converged elsewhere); "
+            "rollback no send",
+            order_id,
+        )
         return
     conn.commit()
     result = _place_once(creds, payload, http_client)
@@ -1657,6 +1717,9 @@ def _unknown_scan_page_budget() -> int:
     return value if value > 0 else UNKNOWN_SCAN_PAGE_BUDGET_DEFAULT
 
 
+UNKNOWN_SCAN_VERSION = 2
+
+
 def _new_unknown_scan(intent: dict[str, Any], moment_ms: int) -> dict[str, Any]:
     created_ms = _created_ms(intent.get("created_at"))
     begin = created_ms if created_ms is not None else 1
@@ -1667,6 +1730,7 @@ def _new_unknown_scan(intent: dict[str, Any], moment_ms: int) -> dict[str, Any]:
     if end >= begin:
         windows.append([begin, end])
     return {
+        "scan_version": UNKNOWN_SCAN_VERSION,
         "stage": "pending",
         "pending_index": 1,
         "fills_windows": windows,
@@ -1690,6 +1754,10 @@ def _load_unknown_scan(
     saved = _raw_dict(intent).get("unknown_scan")
     if not isinstance(saved, dict):
         return _new_unknown_scan(intent, moment_ms)
+    try:
+        saved_version = int(saved.get("scan_version") or 0)
+    except (TypeError, ValueError):
+        saved_version = 0
     stage = str(saved.get("stage") or "pending").strip().lower()
     if stage not in ("pending", "fills", "history"):
         stage = "pending"
@@ -1723,11 +1791,15 @@ def _load_unknown_scan(
         rows_scanned = max(0, int(saved.get("rows_scanned") or 0))
     except (TypeError, ValueError):
         rows_scanned = 0
+    if saved_version < UNKNOWN_SCAN_VERSION:
+        # 旧版每页重复累计导致 rows_scanned 虚高；保留窗口栈/游标但清零计数。
+        rows_scanned = 0
     try:
         read_failures = max(0, int(saved.get("read_failures") or 0))
     except (TypeError, ValueError):
         read_failures = 0
     state: dict[str, Any] = {
+        "scan_version": UNKNOWN_SCAN_VERSION,
         "stage": stage,
         "pending_index": pending_index,
         "fills_windows": windows,
@@ -1825,21 +1897,227 @@ def _match_unknown_rows(
 
 
 def _history_oldest_c_time_ms(rows: list[Any]) -> int | None:
-    """页内最老订单 cTime（毫秒）；整页都带可解析 cTime 才返回，否则 None。"""
-    values: list[int] = []
+    """页内可安全提前停止的最老 cTime（毫秒）。
+
+    仅当页非空、全部为 dict、每行 cTime 存在且非 bool、可解析为正整数、
+    且行按 cTime 非递增（新→旧，允许相等）排列时返回最老值；否则 None
+    （调用方必须继续翻页，不得提前停止）。
+    """
+    if not isinstance(rows, list) or not rows:
+        return None
+    previous: int | None = None
+    oldest: int | None = None
     for row in rows:
         if not isinstance(row, dict):
             return None
         raw = row.get("cTime")
-        if raw is None or isinstance(raw, bool) or str(raw).strip() == "":
+        if raw is None or isinstance(raw, bool):
+            return None
+        text = str(raw).strip()
+        if not text:
             return None
         try:
-            values.append(int(str(raw).strip()))
+            value = int(text)
         except ValueError:
             return None
-    if not values:
+        if value <= 0:
+            return None
+        if previous is not None and value > previous:
+            return None
+        previous = value
+        oldest = value if oldest is None else min(oldest, value)
+    return oldest
+
+
+def _history_can_stop_early(
+    oldest_ms: int | None,
+    created_ms: int | None,
+    *,
+    skew_ms: int | None = None,
+) -> bool:
+    """仅当最老 cTime 严格早于 created_at - 安全时钟偏差余量才允许提前停止。"""
+    if oldest_ms is None or created_ms is None:
+        return False
+    margin = HISTORY_EARLY_STOP_SKEW_MS if skew_ms is None else skew_ms
+    try:
+        margin_int = int(margin)
+    except (TypeError, ValueError):
+        margin_int = HISTORY_EARLY_STOP_SKEW_MS
+    if margin_int < 0:
+        margin_int = HISTORY_EARLY_STOP_SKEW_MS
+    return int(oldest_ms) < int(created_ms) - margin_int
+
+
+def _unique_fill_rows_count(rows: list[Any]) -> int:
+    """叶子窗口页内唯一成交计数：按 tradeId 去重，缺失时用行确定性键。"""
+    keys: set[str] = set()
+    for row in rows:
+        if isinstance(row, dict):
+            trade_id = str(row.get("tradeId") or "").strip()
+            if trade_id:
+                key = f"trade:{trade_id}"
+            else:
+                try:
+                    body = json.dumps(
+                        row, sort_keys=True, ensure_ascii=False, default=str
+                    )
+                except (TypeError, ValueError):
+                    body = repr(row)
+                key = f"row:{body}"
+        else:
+            key = f"raw:{row!r}"
+        keys.add(key)
+    return len(keys)
+
+
+def _unknown_manual_review_after_sec() -> float:
+    raw = os.environ.get(UNKNOWN_MANUAL_REVIEW_AFTER_SEC_ENV_VAR, "").strip()
+    if not raw:
+        return UNKNOWN_MANUAL_REVIEW_AFTER_SEC_DEFAULT
+    try:
+        value = float(raw)
+    except ValueError:
+        return UNKNOWN_MANUAL_REVIEW_AFTER_SEC_DEFAULT
+    if not math.isfinite(value) or value <= 0:
+        return UNKNOWN_MANUAL_REVIEW_AFTER_SEC_DEFAULT
+    return value
+
+
+def _coerce_utc_datetime(value: Any) -> datetime | None:
+    if isinstance(value, datetime):
+        return _utc(value)
+    if value is None or isinstance(value, bool):
         return None
-    return min(values)
+    try:
+        micros = _ts_micros(value)
+    except (TypeError, ValueError):
+        return None
+    if micros is None:
+        return None
+    try:
+        return datetime.fromtimestamp(micros / 1_000_000, tz=timezone.utc)
+    except (OverflowError, OSError, ValueError):
+        return None
+
+
+def _intent_review_base_time(intent: dict[str, Any]) -> datetime | None:
+    for key in ("submit_started_at", "last_submitted_at", "created_at"):
+        moment = _coerce_utc_datetime(intent.get(key))
+        if moment is not None:
+            return moment
+    return None
+
+
+def _unknown_manual_review_due(intent: dict[str, Any], moment: datetime) -> bool:
+    base = _intent_review_base_time(intent)
+    if base is None:
+        return False
+    threshold = _unknown_manual_review_after_sec()
+    return (moment - base).total_seconds() >= threshold
+
+
+def _iso_utc_or_none(value: Any) -> str | None:
+    moment = _coerce_utc_datetime(value)
+    if moment is None:
+        return None
+    return deepcoin.iso_timestamp(moment)
+
+
+def _unknown_scan_snapshot(scan: dict[str, Any]) -> dict[str, Any]:
+    windows: list[list[int]] = []
+    raw_windows = scan.get("fills_windows")
+    if isinstance(raw_windows, list):
+        for item in raw_windows:
+            if isinstance(item, (list, tuple)) and len(item) == 2:
+                try:
+                    windows.append([int(item[0]), int(item[1])])
+                except (TypeError, ValueError):
+                    continue
+    try:
+        pending_index = max(1, int(scan.get("pending_index") or 1))
+    except (TypeError, ValueError):
+        pending_index = 1
+    try:
+        history_pages = max(0, int(scan.get("history_pages") or 0))
+    except (TypeError, ValueError):
+        history_pages = 0
+    try:
+        rows_scanned = max(0, int(scan.get("rows_scanned") or 0))
+    except (TypeError, ValueError):
+        rows_scanned = 0
+    try:
+        read_failures = max(0, int(scan.get("read_failures") or 0))
+    except (TypeError, ValueError):
+        read_failures = 0
+    return {
+        "stage": str(scan.get("stage") or "pending"),
+        "pending_index": pending_index,
+        "windows": windows,
+        "history": {
+            "after": scan.get("history_after"),
+            "pages": history_pages,
+        },
+        "rows_scanned": rows_scanned,
+        "read_failures": read_failures,
+        "last_read_failure": scan.get("last_read_failure"),
+    }
+
+
+def _escalate_unknown_to_manual_review(
+    conn: Any,
+    intent: dict[str, Any],
+    moment: datetime,
+    raw: dict[str, Any],
+) -> bool:
+    intent_id = int(intent["id"])
+    order_id = int(intent["order_id"])
+    base = _intent_review_base_time(intent)
+    threshold = _unknown_manual_review_after_sec()
+    moment_ms = int(moment.timestamp() * 1000)
+    scan = _load_unknown_scan(intent, moment_ms)
+    evidence = dict(raw)
+    evidence.pop("unknown_scan", None)
+    evidence.pop("unknown_next_retry_at", None)
+    evidence["manual_review"] = {
+        "reason": "SUBMIT_UNCERTAIN",
+        "clOrdId": str(intent.get("client_order_id") or ""),
+        "instId": str(intent.get("inst_id") or ""),
+        "submit_started_at": _iso_utc_or_none(intent.get("submit_started_at")),
+        "last_submitted_at": _iso_utc_or_none(intent.get("last_submitted_at")),
+        "created_at": _iso_utc_or_none(intent.get("created_at")),
+        "send_attempts": int(intent.get("send_attempts") or 0),
+        "unknown_scan": _unknown_scan_snapshot(scan),
+        "exchange_match_found": False,
+        "next_actions": [
+            "verify_exchange_order_by_cl_ord_id",
+            "resolve_manual_review_intent(decision='not_submitted')",
+            "resolve_manual_review_intent(decision='bind', venue_order_id=...)",
+        ],
+    }
+    detail = (
+        f"UNKNOWN not resolved within {threshold:g}s "
+        f"(base={_iso_utc_or_none(base) or 'unknown'}); manual review required"
+    )
+    changed = db.escalate_unknown_to_manual_review(
+        conn,
+        intent_id,
+        "SUBMIT_UNCERTAIN_MANUAL_REVIEW",
+        detail,
+        evidence,
+    )
+    if not changed:
+        conn.rollback()
+        return False
+    # 订单若仍 NEW 则条件推进为 SUBMITTED；绝不覆盖 FILLED/REJECTED/CANCELED。
+    db.mark_submitted(conn, order_id)
+    conn.commit()
+    logger.warning(
+        "real reconcile intent %s escalated to MANUAL_REVIEW (order %s, base=%s)",
+        intent_id,
+        order_id,
+        _iso_utc_or_none(base),
+    )
+    return True
 
 
 def _recover_unknown_match(
@@ -1870,6 +2148,10 @@ def _recover_unknown(
 ) -> bool:
     moment = _utc(now) if now is not None else _now_utc()
     raw = _raw_dict(intent)
+    # 人工处置期限优先于退避门/扫描：即使读失败或退避未到期，超过期限也必须
+    # 转入确定性 MANUAL_REVIEW 终态，不能无限 UNKNOWN。
+    if _unknown_manual_review_due(intent, moment):
+        return _escalate_unknown_to_manual_review(conn, intent, moment, raw)
     next_raw = raw.get("unknown_next_retry_at")
     if next_raw is not None:
         try:
@@ -1956,25 +2238,14 @@ def _recover_unknown(
                     )
                     return False
                 rows = list(outcome.rows)
-                scanned = int(scan.get("rows_scanned") or 0) + len(rows)
-                scan["rows_scanned"] = scanned
-                if scanned > deepcoin.MAX_FILL_ROWS:
-                    _record_unknown_read_failure(
-                        conn,
-                        intent,
-                        raw,
-                        scan,
-                        moment,
-                        "PAGINATION_INCOMPLETE",
-                    )
-                    return False
                 matched = _match_unknown_rows(rows, cl_ord_id)
                 if matched:
                     return _recover_unknown_match(
                         conn, intent, "fills", matched, moment
                     )
-                _mark_unknown_page_ok(scan, raw)
                 if outcome.full:
+                    # 满页父窗只拆分、不计入 rows_scanned；子窗互不相交，
+                    # 唯一成交只在叶子窗口（非满页）计数一次。
                     if begin_ms >= end_ms:
                         # 无法再拆分仍满页：保留当前窗口，fail-closed 并退避。
                         _record_unknown_read_failure(
@@ -1986,11 +2257,27 @@ def _recover_unknown(
                             "PAGINATION_INCOMPLETE",
                         )
                         return False
+                    _mark_unknown_page_ok(scan, raw)
                     mid = (begin_ms + end_ms) // 2
                     windows.pop()
                     windows.append([mid + 1, end_ms])
                     windows.append([begin_ms, mid])
                 else:
+                    scanned = int(scan.get("rows_scanned") or 0) + _unique_fill_rows_count(
+                        rows
+                    )
+                    scan["rows_scanned"] = scanned
+                    if scanned > deepcoin.MAX_FILL_ROWS:
+                        _record_unknown_read_failure(
+                            conn,
+                            intent,
+                            raw,
+                            scan,
+                            moment,
+                            "PAGINATION_INCOMPLETE",
+                        )
+                        return False
+                    _mark_unknown_page_ok(scan, raw)
                     windows.pop()
                 scan["fills_windows"] = windows
                 if not windows:
@@ -2027,12 +2314,9 @@ def _recover_unknown(
                     )
                 _mark_unknown_page_ok(scan, raw)
                 oldest = _history_oldest_c_time_ms(rows)
-                if (
-                    oldest is not None
-                    and created_ms is not None
-                    and oldest < created_ms
-                ):
-                    # 页内最老订单早于意图创建时间：更早历史不可能命中，提前终止。
+                if outcome.full and _history_can_stop_early(oldest, created_ms):
+                    # 页内 cTime 有效且新→旧有序，最老订单严格早于意图创建
+                    # 时间减安全时钟偏差余量：更早历史不可能命中，提前终止。
                     return _finish_unknown_scan_no_match(
                         conn, intent, raw, moment
                     )
@@ -2067,6 +2351,124 @@ def _recover_unknown(
         return False
     finally:
         _close_quietly(owned)
+
+
+def resolve_manual_review_intent(
+    conn: Any,
+    intent_id: int,
+    *,
+    decision: str,
+    venue_order_id: str | None = None,
+    detail: str | None = None,
+    http_client: httpx.Client | None = None,
+) -> str:
+    """人工处置 ``MANUAL_REVIEW`` 意图的确定性动作（零外部写）。
+
+    成功返回 ``"REJECTED"``（``decision='not_submitted'``）或 ``"OPEN"``
+    （``decision='bind'``）。输入/状态/绑定前置条件不满足抛 ``ValueError``；
+    读失败、交易所无该单、身份不匹配、并发 CAS 失败或唯一约束冲突抛
+    ``RuntimeError``，均回滚且不改状态/不发送任何下单请求。
+    """
+    decision_text = str(decision or "").strip().lower()
+    if decision_text not in ("not_submitted", "bind"):
+        raise ValueError(f"unsupported manual review decision: {decision!r}")
+    intent = db.load_submit_intent_by_id(conn, int(intent_id), for_update=True)
+    if intent is None:
+        conn.rollback()
+        raise ValueError(f"submit intent {intent_id} not found")
+    state = str(intent.get("state") or "").upper()
+    if state != "MANUAL_REVIEW":
+        conn.rollback()
+        raise ValueError(
+            f"submit intent {intent_id} state={state!r} is not MANUAL_REVIEW"
+        )
+    order_id = int(intent.get("order_id") or 0)
+
+    if decision_text == "not_submitted":
+        if intent.get("venue_order_id") is not None:
+            conn.rollback()
+            raise ValueError("manual review intent already has venue_order_id")
+        if _dec_or_zero(intent.get("filled_contracts")) != 0:
+            conn.rollback()
+            raise ValueError("manual review intent already has booked fills")
+        changed = db.reject_manual_review_intent(
+            conn, int(intent_id), "MANUAL_REVIEW_NOT_SUBMITTED", detail
+        )
+        if not changed:
+            conn.rollback()
+            raise RuntimeError("manual review intent changed concurrently")
+        db.reject_order(conn, order_id, "MANUAL_REVIEW_NOT_SUBMITTED")
+        conn.commit()
+        logger.info(
+            "order %s REJECTED: MANUAL_REVIEW_NOT_SUBMITTED (manual review)",
+            order_id,
+        )
+        return "REJECTED"
+
+    ord_id = str(venue_order_id or "").strip()
+    if not ord_id:
+        conn.rollback()
+        raise ValueError("decision='bind' requires non-empty venue_order_id")
+    client, owned = _client_for_intent(conn, intent, http_client)
+    if client is None:
+        conn.rollback()
+        raise RuntimeError(
+            "connection credentials unavailable for manual review bind"
+        )
+    try:
+        try:
+            outcome = client.get_order(str(intent.get("inst_id") or ""), ord_id)
+        except Exception as ex:  # noqa: BLE001
+            conn.rollback()
+            raise RuntimeError(f"get_order failed: {type(ex).__name__}") from ex
+    finally:
+        _close_quietly(owned)
+    if isinstance(outcome, deepcoin.ReadFailed):
+        conn.rollback()
+        raise RuntimeError(f"get_order failed: {outcome.reason}")
+    data = (
+        outcome.data
+        if isinstance(outcome, deepcoin.ReadResult)
+        else outcome
+    )
+    row = _first_order_row(data)
+    if row is None:
+        conn.rollback()
+        raise RuntimeError(f"order {ord_id} not found on exchange")
+    row_ord = str(row.get("ordId") or "")
+    if row_ord != ord_id:
+        conn.rollback()
+        raise RuntimeError(
+            f"order ordId={row_ord!r} != requested venue_order_id={ord_id!r}"
+        )
+    problem = _order_identity_problem(intent, row)
+    if problem:
+        conn.rollback()
+        raise RuntimeError(f"order identity mismatch: {problem}")
+    try:
+        changed = db.bind_manual_review_intent(
+            conn, int(intent_id), ord_id, row
+        )
+        if not changed:
+            conn.rollback()
+            raise RuntimeError("manual review intent changed concurrently")
+        db.set_order_venue_binding(conn, order_id, ord_id, "DEEPCOIN")
+        db.mark_submitted(conn, order_id)
+        conn.commit()
+    except psycopg.errors.UniqueViolation as ex:
+        conn.rollback()
+        raise RuntimeError(
+            f"venue_order_id={ord_id} conflicts with another intent"
+        ) from ex
+    except Exception:
+        conn.rollback()
+        raise
+    logger.info(
+        "manual review intent %s bound venue_order_id=%s -> OPEN",
+        intent_id,
+        ord_id,
+    )
+    return "OPEN"
 
 
 def _sync_bound_intent(
@@ -2380,13 +2782,52 @@ def _reconcile_one(
 
     updated = False
     if state == "SENDING":
-        last_submitted = intent.get("last_submitted_at")
-        if last_submitted is None:
+        started_at = intent.get("submit_started_at")
+        prepared_at = intent.get("submit_prepared_at")
+        if started_at is None and prepared_at is not None:
+            # 新路径：本地已准备提交但外部 POST 尚未开始（started_at 空）。
+            # 等待 60 秒避免与仍在进行的提交竞争：sender 的 mark_submit_started
+            # CAS 与恢复的 reject_prepared_sending_intent 在同一行上互斥。
+            prepared_dt = _coerce_utc_datetime(prepared_at)
+            if prepared_dt is None:
+                return False
+            if (moment - prepared_dt).total_seconds() < SENDING_TIMEOUT_SEC:
+                return False
+            changed = db.reject_prepared_sending_intent(
+                conn,
+                intent_id,
+                "SUBMIT_NOT_STARTED",
+                (
+                    f"submit prepared at {deepcoin.iso_timestamp(prepared_dt)} but "
+                    f"external POST never started within {SENDING_TIMEOUT_SEC:g}s; "
+                    "converged locally"
+                ),
+            )
+            if not changed:
+                conn.rollback()
+                logger.info(
+                    "real reconcile intent %s prepared SENDING already converged",
+                    intent_id,
+                )
+                return False
+            db.reject_order(
+                conn, int(intent.get("order_id") or 0), "SUBMIT_NOT_STARTED"
+            )
+            conn.commit()
+            logger.info(
+                "order %s REJECTED: SUBMIT_NOT_STARTED (prepared SENDING converged locally)",
+                intent.get("order_id"),
+            )
+            return True
+        # 旧版 SENDING（无新标记）或兼容回填的已开始 SENDING：沿用既有
+        # 超时 -> UNKNOWN 语义，永不重发。
+        base_raw = intent.get("last_submitted_at")
+        base_dt = _coerce_utc_datetime(base_raw) if base_raw is not None else None
+        if base_dt is None and started_at is not None:
+            base_dt = _coerce_utc_datetime(started_at)
+        if base_dt is None:
             return False
-        if not isinstance(last_submitted, datetime):
-            return False
-        last_submitted = _utc(last_submitted)
-        if (moment - last_submitted).total_seconds() >= SENDING_TIMEOUT_SEC:
+        if (moment - base_dt).total_seconds() >= SENDING_TIMEOUT_SEC:
             raw = _raw_dict(intent)
             raw.setdefault("unknown_reason", "SENDING_TIMEOUT")
             raw.setdefault("unknown_search_attempted", [])
@@ -2410,6 +2851,9 @@ def _reconcile_one(
         else:
             return False
 
+    if state == "MANUAL_REVIEW":
+        # 人工处置终态：自动对账不再推进，须显式 resolve_manual_review_intent。
+        return False
     if state == "UNKNOWN":
         return updated or _recover_unknown(
             conn, intent, http_client=http_client, now=moment

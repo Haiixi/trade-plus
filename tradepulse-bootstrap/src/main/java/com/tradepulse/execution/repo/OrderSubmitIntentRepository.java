@@ -83,20 +83,73 @@ public interface OrderSubmitIntentRepository extends JpaRepository<OrderSubmitIn
             @Param("instId") String instId,
             @Param("taskId") Long taskId);
 
-    /** 加锁前候选集合：同资金桶、非终态 OPEN、除本意图外的意图（bucket.usedMargin 口径）。 */
+    /**
+     * F-34 加锁前候选集合：同资金桶、非终态 OPEN、除本意图外的意图（bucket.usedMargin 口径）。
+     * 只统计有交易归属（trade_task_id IS NOT NULL）的意图：显式 allocation_id = bucketId 计入；
+     * allocation_id 为空时，仅当其 task 归属于该桶（同 account 且 task.allocationId = bucketId，
+     * 或 task.allocationId 为空且 task.strategyId = bucket.strategyId）才计入。
+     */
     @Query(
             value = """
-                    SELECT id FROM order_submit_intents
-                    WHERE allocation_id = :allocationId
-                      AND state NOT IN ('FILLED', 'CANCELED', 'REJECTED')
-                      AND position_effect = 'OPEN'
-                      AND id <> :excludeIntentId
-                    ORDER BY id
+                    SELECT i.id FROM order_submit_intents i
+                    WHERE i.trade_task_id IS NOT NULL
+                      AND i.state NOT IN ('FILLED', 'CANCELED', 'REJECTED')
+                      AND UPPER(i.position_effect) = 'OPEN'
+                      AND i.id <> :excludeIntentId
+                      AND (
+                            i.allocation_id = :bucketId
+                            OR (
+                                i.allocation_id IS NULL
+                                AND EXISTS (
+                                    SELECT t.id FROM trade_tasks t
+                                    WHERE t.id = i.trade_task_id
+                                      AND t.account_id = :bucketAccountId
+                                      AND (
+                                            t.allocation_id = :bucketId
+                                            OR (t.allocation_id IS NULL AND t.strategy_id = :bucketStrategyId)
+                                      )
+                                )
+                            )
+                      )
+                    ORDER BY i.id
                     """,
             nativeQuery = true)
     List<Long> findOpenBudgetIntentIds(
-            @Param("allocationId") Long allocationId,
+            @Param("bucketId") Long bucketId,
+            @Param("bucketAccountId") Long bucketAccountId,
+            @Param("bucketStrategyId") Long bucketStrategyId,
             @Param("excludeIntentId") Long excludeIntentId);
+
+    /**
+     * F-34 未锁路径（阶段 A checkBucket）：加载桶内非终态 OPEN 意图实体，口径与
+     * {@link #findOpenBudgetIntentIds} 一致（显式 allocation_id 或 NULL allocation 且 task 归属于桶）。
+     */
+    @Query("""
+            SELECT i FROM OrderSubmitIntent i
+            WHERE i.tradeTaskId IS NOT NULL
+              AND i.state NOT IN ('FILLED', 'CANCELED', 'REJECTED')
+              AND UPPER(i.positionEffect) = 'OPEN'
+              AND (
+                    i.allocationId = :bucketId
+                    OR (
+                        i.allocationId IS NULL
+                        AND EXISTS (
+                            SELECT t.id FROM TradeTask t
+                            WHERE t.id = i.tradeTaskId
+                              AND t.accountId = :bucketAccountId
+                              AND (
+                                    t.allocationId = :bucketId
+                                    OR (t.allocationId IS NULL AND t.strategyId = :bucketStrategyId)
+                              )
+                        )
+                    )
+              )
+            ORDER BY i.id
+            """)
+    List<OrderSubmitIntent> findOpenBudgetIntentsByBucket(
+            @Param("bucketId") Long bucketId,
+            @Param("bucketAccountId") Long bucketAccountId,
+            @Param("bucketStrategyId") Long bucketStrategyId);
 
     /**
      * consume 单一语句按 id 升序锁定本意图 + occupancy/bucket 候选意图（FOR UPDATE）；

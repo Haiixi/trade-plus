@@ -240,6 +240,11 @@ export const REAL_ADMISSION_REASON_LABELS: BilingualLabels = {
   PERMIT_CONSUMED_NOT_SENT: { zh: '授权已消费但订单未发送', en: 'Permit consumed but order not sent' },
   POSITION_ALLOCATION_CHANGED: { zh: '分仓配置已变化，请重新发起', en: 'Position allocation changed, re-initiate' },
   ORDERS_PER_DAY_CHANGED: { zh: '当日下单次数已变化，请重新发起', en: 'Daily order count changed, re-initiate' },
+  // 第 23 轮（R23-2）：提交阶段 / 人工处置原因码
+  SUBMIT_IN_FLIGHT: { zh: '正在确认外部提交结果', en: 'Submit in flight' },
+  SUBMIT_NOT_STARTED: { zh: '未开始外部提交，已本地拒绝', en: 'Submit never started; rejected locally' },
+  SUBMIT_UNCERTAIN_MANUAL_REVIEW: { zh: '提交结果不明，转人工处置', en: 'Submit outcome uncertain; manual review required' },
+  MANUAL_REVIEW_NOT_SUBMITTED: { zh: '人工确认未提交', en: 'Manually confirmed not submitted' },
 };
 
 // ---- 真实执行提交意图状态（order_submit_intents.state；未知码不写成成功或失败） ----
@@ -247,6 +252,7 @@ export const SUBMIT_INTENT_STATE_LABELS: BilingualLabels = {
   PENDING: { zh: '待提交', en: 'Pending submit' },
   SENDING: { zh: '待核对', en: 'Pending confirmation' },
   UNKNOWN: { zh: '待核对', en: 'Pending confirmation' },
+  MANUAL_REVIEW: { zh: '待人工处置', en: 'Manual review required' },
   OPEN: { zh: '已受理未成交', en: 'Accepted, unfilled' },
   PARTIAL: { zh: '部分成交', en: 'Partially filled' },
   FILLED: { zh: '全部成交', en: 'Filled' },

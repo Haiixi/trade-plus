@@ -24,6 +24,7 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import com.tradepulse.alert.domain.AlertLevel;
 import com.tradepulse.alert.service.AlertEventService;
+import com.tradepulse.execution.ExecutionModeLock;
 import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.position.domain.ExecutionAudit;
@@ -42,6 +43,7 @@ class ExecutionModeGuardTest {
     private final ExecutionAuditRepository auditRepository = mock(ExecutionAuditRepository.class);
     private final AccountRepository accountRepository = mock(AccountRepository.class);
     private final AlertEventService alertEventService = mock(AlertEventService.class);
+    private final ExecutionModeLock executionModeLock = mock(ExecutionModeLock.class);
     private final PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
     private final Account account = mock(Account.class);
 
@@ -52,7 +54,8 @@ class ExecutionModeGuardTest {
         org.mockito.Mockito.when(transactionManager.getTransaction(any(TransactionDefinition.class)))
                 .thenReturn(new SimpleTransactionStatus());
         guard = new ExecutionModeGuard(
-                modeRepository, auditRepository, accountRepository, alertEventService, transactionManager);
+                modeRepository, auditRepository, accountRepository, alertEventService,
+                executionModeLock, transactionManager);
         when(account.getId()).thenReturn(ACCOUNT_ID);
         when(account.getUserId()).thenReturn(USER_ID);
         when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));

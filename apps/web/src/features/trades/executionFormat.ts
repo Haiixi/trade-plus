@@ -170,6 +170,8 @@ export function extractConnectionStatusReason(
 /**
  * 提交意图状态标签（规格 §6）：
  * SENDING/UNKNOWN → 待核对；BOOKING_HELD → 入账暂停，待人工处理；
+ * MANUAL_REVIEW → 待人工处置（UNKNOWN 超过人工处置期限后的确定性人工终态，
+ * 自动对账不再推进，须人工确认未提交或绑定交易所订单）；
  * CANCEL_PENDING/CANCEL_SENDING → 撤单处理中；其它见 SUBMIT_INTENT_STATE_LABELS。
  * 未知状态显式标成「未知状态（原码）」，绝不写成成功或失败。
  */
@@ -183,7 +185,10 @@ export function submitIntentStateLabel(
   return lang === 'zh' ? `未知状态（${state}）` : `Unknown state (${state})`;
 }
 
-/** 提交意图状态徽标色调：未知状态保持中性，不暗示成功 / 失败。 */
+/**
+ * 提交意图状态徽标色调：MANUAL_REVIEW 与 BOOKING_HELD 同为需人工处理的异常态
+ * （danger，避免暗示成功或普通待核对）；未知状态保持中性，不暗示成功 / 失败。
+ */
 export function submitIntentStateTone(
   state: string | null | undefined,
 ): 'success' | 'danger' | 'warn' | 'neutral' {
@@ -192,6 +197,7 @@ export function submitIntentStateTone(
       return 'success';
     case 'REJECTED':
     case 'BOOKING_HELD':
+    case 'MANUAL_REVIEW':
       return 'danger';
     case 'SENDING':
     case 'UNKNOWN':

@@ -273,6 +273,7 @@ class FakeDb:
         )
         self.position_quantity_override = None
         self.raise_unique_on_bind = False
+        self.raise_unique_on_manual_bind = False
         self.apply_results = {}
         self.conn = FakeConn()
         self.consume_calls: list[tuple[int, str]] = []
@@ -396,6 +397,8 @@ class FakeDb:
             "realized_pnl": D("0"),
             "send_attempts": 0,
             "last_submitted_at": None,
+            "submit_prepared_at": None,
+            "submit_started_at": None,
             "cancel_requested_at": None,
             "cancel_sent_at": None,
             "last_reason": None,
@@ -485,6 +488,102 @@ class FakeDb:
         intent["last_detail"] = (detail or "")[:4000] or None
         return True
 
+    def mark_submit_prepared(self, conn, intent_id):
+        intent = self.intents.get(int(intent_id))
+        if intent is None:
+            return False
+        if str(intent.get("state") or "").upper() != "SENDING":
+            return False
+        if intent.get("venue_order_id") is not None:
+            return False
+        if intent.get("submit_prepared_at") is not None:
+            return False
+        if intent.get("submit_started_at") is not None:
+            return False
+        intent["submit_prepared_at"] = NOW
+        return True
+
+    def mark_submit_started(self, conn, intent_id):
+        intent = self.intents.get(int(intent_id))
+        if intent is None:
+            return False
+        if str(intent.get("state") or "").upper() != "SENDING":
+            return False
+        if intent.get("venue_order_id") is not None:
+            return False
+        if intent.get("submit_prepared_at") is None:
+            return False
+        if intent.get("submit_started_at") is not None:
+            return False
+        intent["state"] = "UNKNOWN"
+        intent["submit_started_at"] = NOW
+        intent["last_reason"] = "SUBMIT_IN_FLIGHT"
+        intent["last_detail"] = "external POST about to start; never resend"
+        return True
+
+    def reject_prepared_sending_intent(self, conn, intent_id, reason, detail=None):
+        intent = self.intents.get(int(intent_id))
+        if intent is None:
+            return False
+        if str(intent.get("state") or "").upper() != "SENDING":
+            return False
+        if intent.get("venue_order_id") is not None:
+            return False
+        if intent.get("submit_prepared_at") is None:
+            return False
+        if intent.get("submit_started_at") is not None:
+            return False
+        intent["state"] = "REJECTED"
+        intent["last_reason"] = reason[:64]
+        intent["last_detail"] = (detail or "")[:4000] or None
+        return True
+
+    def escalate_unknown_to_manual_review(self, conn, intent_id, reason, detail, raw):
+        intent = self.intents.get(int(intent_id))
+        if intent is None:
+            return False
+        if str(intent.get("state") or "").upper() != "UNKNOWN":
+            return False
+        intent["state"] = "MANUAL_REVIEW"
+        intent["last_reason"] = reason[:64]
+        intent["last_detail"] = (detail or "")[:4000] or None
+        intent["raw_last_response"] = copy.deepcopy(raw)
+        return True
+
+    def reject_manual_review_intent(self, conn, intent_id, reason, detail=None):
+        intent = self.intents.get(int(intent_id))
+        if intent is None:
+            return False
+        if str(intent.get("state") or "").upper() != "MANUAL_REVIEW":
+            return False
+        if intent.get("venue_order_id") is not None:
+            return False
+        if D(str(intent.get("filled_contracts") or 0)) != 0:
+            return False
+        intent["state"] = "REJECTED"
+        intent["last_reason"] = reason[:64]
+        intent["last_detail"] = (detail or "")[:4000] or None
+        return True
+
+    def bind_manual_review_intent(self, conn, intent_id, venue_order_id, raw):
+        intent = self.intents.get(int(intent_id))
+        if intent is None:
+            return False
+        if str(intent.get("state") or "").upper() != "MANUAL_REVIEW":
+            return False
+        if intent.get("venue_order_id") is not None:
+            return False
+        if self.raise_unique_on_manual_bind:
+            import psycopg
+
+            raise psycopg.errors.UniqueViolation("duplicate venue_order_id")
+        intent["state"] = "OPEN"
+        intent["venue_order_id"] = str(venue_order_id)
+        intent["last_reason"] = None
+        intent["last_detail"] = None
+        intent["raw_last_response"] = copy.deepcopy(raw)
+        return True
+
     def mark_submitted(self, conn, order_id):
         order = self.orders.get(int(order_id))
         if order is None or order["status"] != "NEW":
@@ -544,7 +643,8 @@ class FakeDb:
                 int(intent["account_id"]) == int(account_id)
                 and intent["inst_id"] == inst_id
                 and intent.get("trade_task_id") == trade_task_id
-                and intent["state"] in ("SENDING", "UNKNOWN", "BOOKING_HELD")
+                and intent["state"]
+                in ("SENDING", "UNKNOWN", "MANUAL_REVIEW", "BOOKING_HELD")
             ):
                 return "UNKNOWN_ORDER_PENDING"
         return None
@@ -571,11 +671,15 @@ class FakeDb:
         return D("1000"), self.position
 
     def list_reconcile_intents(self, conn, limit=50, *, after_id=None):
-        items = [
-            copy.deepcopy(item)
-            for item in self.intents.values()
-            if after_id is None or int(item["id"]) > int(after_id)
-        ]
+        # 与真实 db.list_reconcile_intents 一致：MANUAL_REVIEW 人工终态不自动处理。
+        items = []
+        for item in sorted(self.intents.values(), key=lambda row: int(row["id"])):
+            state = str(item.get("state") or "").upper()
+            if state in ("PENDING", "REJECTED", "MANUAL_REVIEW"):
+                continue
+            if after_id is not None and int(item["id"]) <= int(after_id):
+                continue
+            items.append(copy.deepcopy(item))
         return items[:limit]
 
     def apply_perp_fill(self, conn, intent_id, fill):
@@ -624,6 +728,12 @@ def harness(monkeypatch):
         "update_submit_intent",
         "mark_intent_cancel_sending",
         "reject_unsent_sending_intent",
+        "mark_submit_prepared",
+        "mark_submit_started",
+        "reject_prepared_sending_intent",
+        "escalate_unknown_to_manual_review",
+        "reject_manual_review_intent",
+        "bind_manual_review_intent",
         "mark_submitted",
         "reject_order",
         "set_order_status",
@@ -665,6 +775,12 @@ _DB_FUNCTIONS = (
     "update_submit_intent",
     "mark_intent_cancel_sending",
     "reject_unsent_sending_intent",
+    "mark_submit_prepared",
+    "mark_submit_started",
+    "reject_prepared_sending_intent",
+    "escalate_unknown_to_manual_review",
+    "reject_manual_review_intent",
+    "bind_manual_review_intent",
     "mark_submitted",
     "reject_order",
     "set_order_status",
@@ -2617,8 +2733,9 @@ def test_unknown_read_failure_backoff_ladder_bounded_in_one_hour(harness):
     assert raw["unknown_scan"]["read_failures"] == 6
     assert raw["unknown_scan"]["last_read_failure"] == "TIMEOUT"
     assert raw["unknown_search_attempted"] == []
-    # 主循环每 5 秒轮询一次，剩余 1 小时内不再请求：总计仅 6 次。
-    for second in range(1300, 3601, 5):
+    # 主循环每 5 秒轮询一次，未到 1 小时人工处置期限前不再请求：总计仅 6 次。
+    # （created_at 为 NOW-5s；+3590s 时距 created_at 3595s < 3600s 默认期限。）
+    for second in range(1300, 3590, 5):
         real_execution.reconcile_real_intents(
             fake.conn, now=NOW + timedelta(seconds=second)
         )
@@ -2695,7 +2812,7 @@ def test_unknown_scan_same_millisecond_full_page_fails_closed(harness):
 
 
 def test_unknown_scan_history_stops_early_when_older_than_created_at(harness):
-    """history 由新到旧：页内最老订单早于意图 created_at 时提前终止，
+    """history 由新到旧且 cTime 严格早于 created_at - 安全余量时提前终止，
     不再请求更早历史页，并按既有退避重置扫描。"""
     fake = harness
     fake.add_order()
@@ -2704,7 +2821,7 @@ def test_unknown_scan_history_stops_early_when_older_than_created_at(harness):
         created_at=NOW - timedelta(seconds=100),
         raw_last_response={"unknown_reason": "TIMEOUT", "unknown_search_attempted": []},
     )
-    old_ms = int((NOW - timedelta(seconds=200)).timestamp() * 1000)
+    old_ms = int((NOW - timedelta(seconds=1000)).timestamp() * 1000)
     rows = [
         _with_identity(
             fake,
@@ -2713,7 +2830,8 @@ def test_unknown_scan_history_stops_early_when_older_than_created_at(harness):
                 "clOrdId": f"OTHER{i:018d}"[:20],
                 "state": "filled",
                 "accFillSz": "0",
-                "cTime": str(old_ms + i * 10),
+                # 新→旧非递增有序：cTime 随时间递减。
+                "cTime": str(old_ms - i * 10),
             },
         )
         for i in range(deepcoin.PAGE_LIMIT)
@@ -2733,3 +2851,1069 @@ def test_unknown_scan_history_stops_early_when_older_than_created_at(harness):
     assert raw["unknown_attempts"] == 1
     assert raw["unknown_next_retry_at"] == "2026-12-20T12:00:05.000Z"
     assert "unknown_scan" not in raw
+
+
+# ---------------------------------------------------------------------------
+# 第 23 轮：F-37 两阶段提交标记、人工处置终态与确定性动作
+# ---------------------------------------------------------------------------
+
+
+def test_submit_marks_prepared_then_started_unknown_before_post(harness):
+    fake = harness
+    order = fake.add_order()
+    fake.add_intent()
+    observed: dict[str, object] = {}
+
+    def place(payload):
+        fake.client.calls.append(("place_order", copy.deepcopy(payload)))
+        intent = fake.intents[1]
+        observed.update(
+            {
+                "state": intent["state"],
+                "last_reason": intent.get("last_reason"),
+                "prepared": intent.get("submit_prepared_at"),
+                "started": intent.get("submit_started_at"),
+                "venue": intent.get("venue_order_id"),
+                "order_status": fake.orders[10]["status"],
+            }
+        )
+        return Accepted("9001", {})
+
+    fake.client.place_order = place
+    real_execution.process_real_order(fake.conn, order)
+    # 发 POST 前意图已处于 UNKNOWN（started 标记已提交），订单已 SUBMITTED。
+    assert observed == {
+        "state": "UNKNOWN",
+        "last_reason": "SUBMIT_IN_FLIGHT",
+        "prepared": NOW,
+        "started": NOW,
+        "venue": None,
+        "order_status": "SUBMITTED",
+    }
+    intent = _intent_row(fake)
+    assert intent["state"] == "OPEN"
+    assert intent["venue_order_id"] == "9001"
+    assert intent["submit_prepared_at"] == NOW
+    assert intent["submit_started_at"] == NOW
+    assert _order_row(fake)["status"] == "SUBMITTED"
+    assert len(_place_calls(fake)) == 1
+    assert fake.conn.rollbacks == 0
+
+
+def test_mark_submit_prepared_failure_rolls_back_no_post(harness, monkeypatch):
+    fake = harness
+    order = fake.add_order()
+    fake.add_intent()
+    monkeypatch.setattr(
+        real_execution.db, "mark_submit_prepared", lambda conn, iid: False
+    )
+    real_execution.process_real_order(fake.conn, order)
+    assert _place_calls(fake) == []
+    assert fake.conn.rollbacks == 1
+    assert fake.conn.commits == 0
+    assert _intent_row(fake)["state"] == "SENDING"
+    assert _intent_row(fake)["submit_started_at"] is None
+
+
+def test_mark_submit_started_loser_rolls_back_no_post_then_converges(harness, monkeypatch):
+    """prepared 已提交但 start CAS 失败（被其它路径收敛）：绝不 POST；
+    重启后 reconcile 在 60s 后本地收敛 SUBMIT_NOT_STARTED。"""
+    fake = harness
+    order = fake.add_order()
+    fake.add_intent()
+    monkeypatch.setattr(
+        real_execution.db, "mark_submit_started", lambda conn, iid: False
+    )
+    real_execution.process_real_order(fake.conn, order)
+    assert _place_calls(fake) == []
+    assert all(call[0] != "place_order" for call in fake.client.calls)
+    calls_after_prepare = len(fake.client.calls)
+    assert _order_row(fake)["status"] == "SUBMITTED"
+    intent = _intent_row(fake)
+    assert intent["state"] == "SENDING"
+    assert intent["submit_prepared_at"] == NOW
+    assert intent["submit_started_at"] is None
+
+    # 未满 60s：保持 SENDING，零请求。
+    assert real_execution.reconcile_real_intents(fake.conn, now=NOW) == 0
+    assert _intent_row(fake)["state"] == "SENDING"
+    assert len(fake.client.calls) == calls_after_prepare
+    # 满 60s：本地收敛 REJECTED/REJECTED，reason SUBMIT_NOT_STARTED，零 POST。
+    assert (
+        real_execution.reconcile_real_intents(
+            fake.conn, now=NOW + timedelta(seconds=60)
+        )
+        == 1
+    )
+    intent = _intent_row(fake)
+    assert intent["state"] == "REJECTED"
+    assert intent["last_reason"] == "SUBMIT_NOT_STARTED"
+    order = _order_row(fake)
+    assert order["status"] == "REJECTED"
+    assert order["reject_reason"] == "SUBMIT_NOT_STARTED"
+    assert _place_calls(fake) == []
+    assert len(fake.client.calls) == calls_after_prepare
+
+
+def test_prepared_sending_timeout_cas_loser_and_legacy_sending_untouched(harness, monkeypatch):
+    fake = harness
+    fake.add_order()
+    fake.add_intent(
+        state="SENDING",
+        submit_prepared_at=NOW - timedelta(seconds=61),
+        last_submitted_at=NOW - timedelta(seconds=61),
+        order_status="SUBMITTED",
+    )
+    # 模拟并发：mark_submit_started 先成功（或已被其它路径推进），收敛 CAS 0 行。
+    monkeypatch.setattr(
+        real_execution.db, "reject_prepared_sending_intent",
+        lambda conn, iid, reason, detail=None: False,
+    )
+    assert real_execution.reconcile_real_intents(fake.conn, now=NOW) == 0
+    assert _intent_row(fake)["state"] == "SENDING"
+    assert _order_row(fake)["status"] == "SUBMITTED"
+    assert fake.client.calls == []
+
+    # 旧版 SENDING（无 prepared/started）保持既有 SENDING_TIMEOUT -> UNKNOWN。
+    fake2 = _switch_fake(FakeDb())
+    fake2.add_order()
+    fake2.add_intent(
+        state="SENDING",
+        last_submitted_at=NOW - timedelta(seconds=61),
+        send_attempts=1,
+    )
+    assert real_execution.reconcile_real_intents(fake2.conn, now=NOW) == 1
+    assert _intent_row(fake2)["state"] == "UNKNOWN"
+    assert _intent_row(fake2)["last_reason"] == "SENDING_TIMEOUT"
+    assert fake2.client.calls == []
+
+
+def test_mark_started_compat_sending_with_started_at_times_out_to_unknown(harness):
+    fake = harness
+    fake.add_order()
+    fake.add_intent(
+        state="SENDING",
+        submit_prepared_at=NOW - timedelta(seconds=61),
+        submit_started_at=NOW - timedelta(seconds=61),
+        last_submitted_at=NOW - timedelta(seconds=61),
+        order_status="SUBMITTED",
+    )
+    # started_at 非空即按兼容路径 SENDING_TIMEOUT -> UNKNOWN，不本地拒绝。
+    assert real_execution.reconcile_real_intents(fake.conn, now=NOW) == 1
+    intent = _intent_row(fake)
+    assert intent["state"] == "UNKNOWN"
+    assert intent["last_reason"] == "SENDING_TIMEOUT"
+    assert _order_row(fake)["status"] == "SUBMITTED"
+
+
+def test_unknown_escalates_to_manual_review_before_backoff_and_scan(
+    harness, monkeypatch
+):
+    fake = harness
+    order = fake.add_order()
+    fake.add_intent(
+        state="UNKNOWN",
+        send_attempts=1,
+        submit_started_at=NOW - timedelta(seconds=3601),
+        last_submitted_at=NOW - timedelta(seconds=3602),
+        created_at=NOW - timedelta(seconds=3603),
+        raw_last_response={
+            "unknown_reason": "TIMEOUT",
+            "unknown_search_attempted": ["list_pending"],
+            "unknown_attempts": 2,
+            # 退避门远未到期也不得阻止期限转人工终态。
+            "unknown_next_retry_at": "2026-12-20T13:00:00.000Z",
+            "unknown_scan": {
+                "scan_version": 2,
+                "stage": "fills",
+                "pending_index": 1,
+                "fills_windows": [[1000, 2000]],
+                "history_after": None,
+                "history_pages": 0,
+                "rows_scanned": 5,
+                "read_failures": 1,
+                "last_read_failure": "TIMEOUT",
+            },
+        },
+    )
+    assert real_execution.reconcile_real_intents(fake.conn, now=NOW) == 1
+    assert fake.client.calls == []  # 期限检查先于扫描/退避
+    intent = _intent_row(fake)
+    assert intent["state"] == "MANUAL_REVIEW"
+    assert intent["last_reason"] == "SUBMIT_UNCERTAIN_MANUAL_REVIEW"
+    assert "manual review" in str(intent["last_detail"])
+    assert _order_row(fake, order["id"])["status"] == "SUBMITTED"
+    review = intent["raw_last_response"]["manual_review"]
+    assert review["reason"] == "SUBMIT_UNCERTAIN"
+    assert review["clOrdId"] == intent["client_order_id"]
+    assert review["instId"] == "BTC-USDT-SWAP"
+    assert review["submit_started_at"] == deepcoin.iso_timestamp(
+        NOW - timedelta(seconds=3601)
+    )
+    assert review["last_submitted_at"] == deepcoin.iso_timestamp(
+        NOW - timedelta(seconds=3602)
+    )
+    assert review["created_at"] == deepcoin.iso_timestamp(
+        NOW - timedelta(seconds=3603)
+    )
+    assert review["send_attempts"] == 1
+    assert review["unknown_scan"]["stage"] == "fills"
+    assert review["unknown_scan"]["windows"] == [[1000, 2000]]
+    assert review["unknown_scan"]["history"] == {"after": None, "pages": 0}
+    assert review["unknown_scan"]["rows_scanned"] == 5
+    assert review["unknown_scan"]["read_failures"] == 1
+    assert review["unknown_scan"]["last_read_failure"] == "TIMEOUT"
+    assert review["exchange_match_found"] is False
+    assert review["next_actions"] == [
+        "verify_exchange_order_by_cl_ord_id",
+        "resolve_manual_review_intent(decision='not_submitted')",
+        "resolve_manual_review_intent(decision='bind', venue_order_id=...)",
+    ]
+    # 保留既有 raw 关键字段。
+    assert intent["raw_last_response"]["unknown_reason"] == "TIMEOUT"
+    assert intent["raw_last_response"]["unknown_attempts"] == 2
+
+    # MANUAL_REVIEW 为人工终态：list_reconcile_intents 不带出、不自动扫描/推进。
+    assert fake.list_reconcile_intents(fake.conn) == []
+    assert real_execution.reconcile_real_intents(fake.conn, now=NOW) == 0
+    assert fake.client.calls == []
+    assert (
+        real_execution._reconcile_one(
+            fake.conn, {"id": 1}, now=NOW, http_client=None
+        )
+        is False
+    )
+    assert _intent_row(fake)["state"] == "MANUAL_REVIEW"
+
+
+def test_manual_review_escalation_does_not_overwrite_terminal_order(harness):
+    fake = harness
+    order = fake.add_order()
+    fake.add_intent(
+        state="UNKNOWN",
+        send_attempts=1,
+        submit_started_at=NOW - timedelta(seconds=3601),
+    )
+    fake.orders[order["id"]]["status"] = "FILLED"
+    assert real_execution.reconcile_real_intents(fake.conn, now=NOW) == 1
+    assert _intent_row(fake)["state"] == "MANUAL_REVIEW"
+    assert _order_row(fake)["status"] == "FILLED"
+
+
+def test_unknown_manual_review_after_threshold_env_parsing(monkeypatch):
+    for bad in ("", "abc", "0", "-1", "nan", "inf"):
+        monkeypatch.setenv(
+            real_execution.UNKNOWN_MANUAL_REVIEW_AFTER_SEC_ENV_VAR, bad
+        )
+        assert real_execution._unknown_manual_review_after_sec() == 3600.0
+    monkeypatch.setenv(
+        real_execution.UNKNOWN_MANUAL_REVIEW_AFTER_SEC_ENV_VAR, "30.5"
+    )
+    assert real_execution._unknown_manual_review_after_sec() == 30.5
+    monkeypatch.delenv(
+        real_execution.UNKNOWN_MANUAL_REVIEW_AFTER_SEC_ENV_VAR, raising=False
+    )
+    assert real_execution._unknown_manual_review_after_sec() == 3600.0
+
+
+def test_unknown_manual_review_due_prefers_started_then_submitted_then_created(harness, monkeypatch):
+    monkeypatch.setenv(
+        real_execution.UNKNOWN_MANUAL_REVIEW_AFTER_SEC_ENV_VAR, "10"
+    )
+    fake = harness
+    fake.add_order()
+    fake.add_intent(
+        state="UNKNOWN",
+        submit_started_at=NOW - timedelta(seconds=20),
+        last_submitted_at=NOW - timedelta(seconds=1),
+        created_at=NOW - timedelta(seconds=1),
+    )
+    assert real_execution.reconcile_real_intents(fake.conn, now=NOW) == 1
+    assert _intent_row(fake)["state"] == "MANUAL_REVIEW"
+
+    fake2 = _switch_fake(FakeDb())
+    fake2.add_order()
+    fake2.add_intent(
+        state="UNKNOWN",
+        submit_started_at=None,
+        last_submitted_at=NOW - timedelta(seconds=20),
+        created_at=NOW - timedelta(seconds=1),
+    )
+    assert real_execution.reconcile_real_intents(fake2.conn, now=NOW) == 1
+    assert _intent_row(fake2)["state"] == "MANUAL_REVIEW"
+
+    fake3 = _switch_fake(FakeDb())
+    fake3.add_order()
+    fake3.add_intent(
+        state="UNKNOWN",
+        submit_started_at=None,
+        last_submitted_at=None,
+        created_at=NOW - timedelta(seconds=20),
+    )
+    assert real_execution.reconcile_real_intents(fake3.conn, now=NOW) == 1
+    assert _intent_row(fake3)["state"] == "MANUAL_REVIEW"
+
+
+def test_manual_review_blocks_new_open_conflict(harness):
+    fake = harness
+    fake.add_order(order_id=10)
+    fake.add_intent(intent_id=1, order_id=10, state="MANUAL_REVIEW")
+    fake.add_order(order_id=11)
+    fake.add_intent(intent_id=2, order_id=11, state="UNKNOWN")
+    conflict = fake.real_intent_conflict(
+        fake.conn,
+        account_id=2,
+        inst_id="BTC-USDT-SWAP",
+        trade_task_id=7,
+        exclude_intent_id=2,
+    )
+    assert conflict == "UNKNOWN_ORDER_PENDING"
+    # 不同交易任务也视为占用（D3）。
+    conflict_other = fake.real_intent_conflict(
+        fake.conn,
+        account_id=2,
+        inst_id="BTC-USDT-SWAP",
+        trade_task_id=99,
+        exclude_intent_id=2,
+    )
+    assert conflict_other == "D3_TRADE_OCCUPIED"
+
+
+def test_process_manual_review_maps_new_order_to_submitted_without_send(harness):
+    fake = harness
+    order = fake.add_order()
+    fake.add_intent(state="MANUAL_REVIEW")
+    fake.orders[10]["status"] = "NEW"
+    real_execution.process_real_order(fake.conn, order)
+    assert _place_calls(fake) == []
+    assert fake.client.calls == []
+    assert _order_row(fake)["status"] == "SUBMITTED"
+    assert _intent_row(fake)["state"] == "MANUAL_REVIEW"
+    assert fake.conn.rollbacks == 0
+
+    # 终态订单不被覆写。
+    fake.orders[10]["status"] = "REJECTED"
+    real_execution.process_real_order(fake.conn, _order_row(fake))
+    assert _order_row(fake)["status"] == "REJECTED"
+    assert _place_calls(fake) == []
+
+
+def test_resolve_manual_review_not_submitted_success_and_errors(harness, monkeypatch):
+    fake = harness
+    order = fake.add_order()
+    fake.add_intent(
+        state="MANUAL_REVIEW",
+        raw_last_response={"manual_review": {"reason": "SUBMIT_UNCERTAIN"}},
+    )
+    fake.orders[10]["status"] = "SUBMITTED"
+    result = real_execution.resolve_manual_review_intent(
+        fake.conn, 1, decision="not_submitted", detail="operator checked exchange"
+    )
+    assert result == "REJECTED"
+    intent = _intent_row(fake)
+    assert intent["state"] == "REJECTED"
+    assert intent["last_reason"] == "MANUAL_REVIEW_NOT_SUBMITTED"
+    assert intent["last_detail"] == "operator checked exchange"
+    assert intent["venue_order_id"] is None
+    order_row = _order_row(fake)
+    assert order_row["status"] == "REJECTED"
+    assert order_row["reject_reason"] == "MANUAL_REVIEW_NOT_SUBMITTED"
+    assert fake.client.calls == []
+    assert _place_calls(fake) == []
+
+    # 错误 decision / 状态 / 已绑定 / 已有成交 -> ValueError，无副作用。
+    fake2 = _switch_fake(FakeDb())
+    fake2.add_order()
+    fake2.add_intent(state="OPEN", venue_order_id="55")
+    with pytest.raises(ValueError):
+        real_execution.resolve_manual_review_intent(
+            fake2.conn, 1, decision="bogus"
+        )
+    with pytest.raises(ValueError):
+        real_execution.resolve_manual_review_intent(
+            fake2.conn, 1, decision="not_submitted"
+        )
+    assert _intent_row(fake2)["state"] == "OPEN"
+
+    fake3 = _switch_fake(FakeDb())
+    fake3.add_order()
+    fake3.add_intent(state="MANUAL_REVIEW")
+    fake3.intents[1]["venue_order_id"] = "55"
+    with pytest.raises(ValueError):
+        real_execution.resolve_manual_review_intent(
+            fake3.conn, 1, decision="not_submitted"
+        )
+    assert _intent_row(fake3)["state"] == "MANUAL_REVIEW"
+
+    fake4 = _switch_fake(FakeDb())
+    fake4.add_order()
+    fake4.add_intent(state="MANUAL_REVIEW", filled_contracts=D("1"))
+    with pytest.raises(ValueError):
+        real_execution.resolve_manual_review_intent(
+            fake4.conn, 1, decision="not_submitted"
+        )
+    assert _intent_row(fake4)["state"] == "MANUAL_REVIEW"
+    assert _order_row(fake4)["status"] == "SUBMITTED"
+
+    # 并发 CAS 失败 -> RuntimeError，不写订单。
+    fake5 = _switch_fake(FakeDb())
+    fake5.add_order()
+    fake5.add_intent(state="MANUAL_REVIEW")
+    monkeypatch.setattr(
+        real_execution.db,
+        "reject_manual_review_intent",
+        lambda conn, iid, reason, detail=None: False,
+    )
+    with pytest.raises(RuntimeError):
+        real_execution.resolve_manual_review_intent(
+            fake5.conn, 1, decision="not_submitted"
+        )
+    assert _intent_row(fake5)["state"] == "MANUAL_REVIEW"
+    assert _order_row(fake5)["status"] == "SUBMITTED"
+
+
+def test_resolve_manual_review_bind_success_and_errors(harness, monkeypatch):
+    fake = harness
+    order = fake.add_order()
+    fake.add_intent(state="MANUAL_REVIEW")
+    fake.orders[10]["status"] = "SUBMITTED"
+    row = _with_identity(
+        fake,
+        {"ordId": "55", "state": "live", "accFillSz": "0"},
+    )
+    fake.client.get_order_results.append(ReadResult([row]))
+    assert (
+        real_execution.resolve_manual_review_intent(
+            fake.conn, 1, decision="bind", venue_order_id="55"
+        )
+        == "OPEN"
+    )
+    intent = _intent_row(fake)
+    assert intent["state"] == "OPEN"
+    assert intent["venue_order_id"] == "55"
+    assert intent["last_reason"] is None
+    assert intent["last_detail"] is None
+    assert intent["raw_last_response"] == row
+    order_row = _order_row(fake)
+    assert order_row["venue_order_id"] == "55"
+    assert order_row["venue"] == "DEEPCOIN"
+    assert order_row["status"] == "SUBMITTED"
+    assert _place_calls(fake) == []
+    assert fake.client.calls == [("get_order", "BTC-USDT-SWAP", "55")]
+
+    def _manual_fake():
+        f = _switch_fake(FakeDb())
+        f.add_order()
+        f.add_intent(state="MANUAL_REVIEW")
+        f.orders[10]["status"] = "SUBMITTED"
+        return f
+
+    # 缺少 ordId / 错误 state -> ValueError。
+    f0 = _manual_fake()
+    with pytest.raises(ValueError):
+        real_execution.resolve_manual_review_intent(
+            f0.conn, 1, decision="bind"
+        )
+    assert _intent_row(f0)["state"] == "MANUAL_REVIEW"
+    f0.intents[1]["state"] = "OPEN"
+    with pytest.raises(ValueError):
+        real_execution.resolve_manual_review_intent(
+            f0.conn, 1, decision="bind", venue_order_id="55"
+        )
+    assert _intent_row(f0)["state"] == "OPEN"
+
+    # 身份不匹配（clOrdId 不同）-> RuntimeError，不绑定不改状态。
+    f1 = _manual_fake()
+    bad_row = _with_identity(
+        f1,
+        {"ordId": "55", "state": "live", "accFillSz": "0"},
+        clOrdId="TPWRONG000000000001",
+    )
+    f1.client.get_order_results.append(ReadResult([bad_row]))
+    with pytest.raises(RuntimeError):
+        real_execution.resolve_manual_review_intent(
+            f1.conn, 1, decision="bind", venue_order_id="55"
+        )
+    assert _intent_row(f1)["state"] == "MANUAL_REVIEW"
+    assert _intent_row(f1)["venue_order_id"] is None
+    assert _order_row(f1)["venue_order_id"] is None
+
+    # ordId 与请求不符 -> RuntimeError。
+    f2 = _manual_fake()
+    wrong_ord = _with_identity(
+        f2, {"ordId": "66", "state": "live", "accFillSz": "0"}
+    )
+    f2.client.get_order_results.append(ReadResult([wrong_ord]))
+    with pytest.raises(RuntimeError):
+        real_execution.resolve_manual_review_intent(
+            f2.conn, 1, decision="bind", venue_order_id="55"
+        )
+    assert _intent_row(f2)["state"] == "MANUAL_REVIEW"
+
+    # ReadFailed / 无行 -> RuntimeError。
+    f3 = _manual_fake()
+    f3.client.get_order_results.append(ReadFailed("TIMEOUT"))
+    with pytest.raises(RuntimeError):
+        real_execution.resolve_manual_review_intent(
+            f3.conn, 1, decision="bind", venue_order_id="55"
+        )
+    assert _intent_row(f3)["state"] == "MANUAL_REVIEW"
+
+    f4 = _manual_fake()
+    f4.client.get_order_results.append(ReadResult([]))
+    with pytest.raises(RuntimeError):
+        real_execution.resolve_manual_review_intent(
+            f4.conn, 1, decision="bind", venue_order_id="55"
+        )
+    assert _intent_row(f4)["state"] == "MANUAL_REVIEW"
+
+    # 唯一约束冲突 -> RuntimeError，回滚，不覆盖。
+    f5 = _manual_fake()
+    f5.raise_unique_on_manual_bind = True
+    f5.client.get_order_results.append(
+        ReadResult(
+            [
+                _with_identity(
+                    f5, {"ordId": "55", "state": "live", "accFillSz": "0"}
+                )
+            ]
+        )
+    )
+    with pytest.raises(RuntimeError):
+        real_execution.resolve_manual_review_intent(
+            f5.conn, 1, decision="bind", venue_order_id="55"
+        )
+    assert _intent_row(f5)["state"] == "MANUAL_REVIEW"
+    assert _intent_row(f5)["venue_order_id"] is None
+    assert _order_row(f5)["venue_order_id"] is None
+
+
+def test_resolve_manual_review_bind_then_reconcile_syncs_fill_without_post(harness):
+    fake = harness
+    fake.add_order()
+    fake.add_intent(state="MANUAL_REVIEW")
+    fake.orders[10]["status"] = "SUBMITTED"
+    fake.client.get_order_results.append(
+        ReadResult(
+            [
+                _with_identity(
+                    fake, {"ordId": "55", "state": "live", "accFillSz": "0"}
+                )
+            ]
+        )
+    )
+    assert (
+        real_execution.resolve_manual_review_intent(
+            fake.conn, 1, decision="bind", venue_order_id="55"
+        )
+        == "OPEN"
+    )
+    fill = _with_identity(
+        fake,
+        {
+            "tradeId": "t-bind-1",
+            "ordId": "55",
+            "fillPx": "100000",
+            "fillSz": "3",
+            "feeCcy": "USDT",
+            "fee": "0.09",
+            "side": "buy",
+            "posSide": "long",
+        },
+    )
+    fake.client.get_order_results.append(
+        ReadResult(
+            [
+                _with_identity(
+                    fake,
+                    {"ordId": "55", "state": "filled", "accFillSz": "3"},
+                )
+            ]
+        )
+    )
+    fake.client.list_fills_results.append(ReadResult([fill]))
+    assert real_execution.reconcile_real_intents(fake.conn, now=NOW) == 1
+    intent = _intent_row(fake)
+    assert intent["state"] == "FILLED"
+    assert intent["filled_contracts"] == D("3")
+    assert _order_row(fake)["status"] == "FILLED"
+    assert len(fake.fills) == 1
+    assert all(call[0] != "place_order" for call in fake.client.calls)
+
+
+# ---------------------------------------------------------------------------
+# 第 23 轮：F-35 唯一成交计量、旧 scan 兼容、history 提前停止加固与延迟上界
+# ---------------------------------------------------------------------------
+
+
+def test_unique_fill_rows_count_dedupes_trade_id_and_missing_keys():
+    rows = [
+        {"tradeId": "t1", "x": 1},
+        {"tradeId": "t1", "x": 2},
+        {"x": 1},
+        {"x": 1},
+        {"tradeId": ""},
+        "raw",
+    ]
+    # t1 计 1；两个相同缺失 tradeId 行按确定性内容键计 1；空 tradeId 同内容；raw 1。
+    assert real_execution._unique_fill_rows_count(rows) == 4
+    assert real_execution._unique_fill_rows_count([]) == 0
+
+
+def test_load_unknown_scan_legacy_version_resets_rows_scanned_keeps_cursor(harness):
+    fake = harness
+    fake.add_order()
+    fake.add_intent(
+        state="UNKNOWN",
+        raw_last_response={
+            "unknown_reason": "TIMEOUT",
+            "unknown_scan": {
+                "stage": "fills",
+                "pending_index": 3,
+                "fills_windows": [[100, 200], [150, 180]],
+                "history_after": "cursor-1",
+                "history_pages": 2,
+                "rows_scanned": 100001,
+                "read_failures": 2,
+                "last_read_failure": "TIMEOUT",
+            },
+        },
+    )
+    intent = _intent_row(fake)
+    loaded = real_execution._load_unknown_scan(intent, 500)
+    assert loaded["scan_version"] == 2
+    assert loaded["rows_scanned"] == 0  # 旧版虚高计数清零
+    assert loaded["stage"] == "fills"
+    assert loaded["pending_index"] == 3
+    assert loaded["fills_windows"] == [[100, 200], [150, 180]]
+    assert loaded["history_after"] == "cursor-1"
+    assert loaded["history_pages"] == 2
+    assert loaded["read_failures"] == 2
+    assert loaded["last_read_failure"] == "TIMEOUT"
+
+    fresh = real_execution._new_unknown_scan(intent, 500)
+    assert fresh["scan_version"] == 2
+    # version 2 保留既有计数。
+    intent["raw_last_response"] = {
+        "unknown_scan": {
+            "scan_version": 2,
+            "stage": "fills",
+            "fills_windows": [[100, 200]],
+            "rows_scanned": 42,
+        }
+    }
+    loaded_v2 = real_execution._load_unknown_scan(intent, 500)
+    assert loaded_v2["rows_scanned"] == 42
+
+
+def test_unknown_fills_parent_full_not_counted_leaf_dedupes(harness, monkeypatch):
+    """满页父窗不计 rows_scanned；叶子窗口按唯一 tradeId 计一次。
+    旧实现会在父页累计 100 后立即 PAGINATION_INCOMPLETE。"""
+    fake = harness
+    fake.add_order()
+    fake.add_intent(
+        state="UNKNOWN",
+        raw_last_response={"unknown_reason": "TIMEOUT", "unknown_search_attempted": []},
+    )
+    monkeypatch.setattr(deepcoin, "MAX_FILL_ROWS", 20)
+    parent_rows = [
+        {
+            "ordId": f"parent-{i}",
+            "clOrdId": f"OTHER{i:018d}"[:20],
+            "tradeId": "dup-parent",
+        }
+        for i in range(deepcoin.PAGE_LIMIT)
+    ]
+    leaf_low: list[dict] = []
+    leaf_high = [
+        {"ordId": "h1", "clOrdId": "OTHERH1", "tradeId": "dup-leaf"},
+        {"ordId": "h2", "clOrdId": "OTHERH2", "tradeId": "dup-leaf"},
+        {"ordId": "h3", "clOrdId": "OTHERH3", "tradeId": "t-high-3"},
+    ]
+    fake.client.list_fills_results.extend(
+        [ReadResult(parent_rows), ReadResult(leaf_low), ReadResult(leaf_high)]
+    )
+    real_execution._reset_reconcile_rotation()
+    real_execution.reconcile_real_intents(fake.conn, now=NOW)
+    intent = _intent_row(fake)
+    assert intent["state"] == "UNKNOWN"
+    raw = intent["raw_last_response"]
+    assert raw["unknown_scan"]["rows_scanned"] == 2  # dup-leaf 1 + t-high-3 1
+    assert raw["unknown_scan"]["read_failures"] == 0
+    assert raw["unknown_scan"]["stage"] == "history"
+    assert raw.get("unknown_attempts") in (None, 0)  # 预算耗尽尚未 finish
+    # 父页 1 + 子窗 2 + pending 1 = 4 页预算，未触达 MAX_FILL_ROWS。
+    assert [call[0] for call in fake.client.calls] == [
+        "list_pending",
+        "list_fills",
+        "list_fills",
+        "list_fills",
+    ]
+
+
+def test_unknown_fills_true_unique_over_limit_still_fails_closed(harness, monkeypatch):
+    fake = harness
+    fake.add_order()
+    fake.add_intent(
+        state="UNKNOWN",
+        raw_last_response={"unknown_reason": "TIMEOUT", "unknown_search_attempted": []},
+    )
+    monkeypatch.setattr(deepcoin, "MAX_FILL_ROWS", 3)
+    leaf = [
+        {"ordId": f"o{i}", "clOrdId": f"OTHER{i}", "tradeId": f"t{i}"}
+        for i in range(4)
+    ]
+    fake.client.list_fills_results.append(ReadResult(leaf))
+    real_execution._reset_reconcile_rotation()
+    real_execution.reconcile_real_intents(fake.conn, now=NOW)
+    intent = _intent_row(fake)
+    assert intent["state"] == "UNKNOWN"
+    assert intent["venue_order_id"] is None
+    raw = intent["raw_last_response"]
+    assert raw["unknown_scan"]["rows_scanned"] == 4
+    assert raw["unknown_scan"]["read_failures"] == 1
+    assert raw["unknown_scan"]["last_read_failure"] == "PAGINATION_INCOMPLETE"
+    assert raw["unknown_next_retry_at"] == "2026-12-20T12:00:05.000Z"
+    assert all(call[0] != "place_order" for call in fake.client.calls)
+
+
+def test_unknown_fills_cross_boundary_unique_count_bounded(harness, monkeypatch):
+    """150 个唯一成交跨父窗/子窗边界（含 ts=mid 与 mid+1）：每个恰好计一次。"""
+    fake = harness
+    created_at = NOW - timedelta(seconds=10)
+    fake.add_order()
+    fake.add_intent(
+        state="UNKNOWN",
+        created_at=created_at,
+        raw_last_response={"unknown_reason": "TIMEOUT", "unknown_search_attempted": []},
+    )
+    begin_ms = int(created_at.timestamp() * 1000)
+    end_ms = int(NOW.timestamp() * 1000)
+    mid = (begin_ms + end_ms) // 2
+    fills: list[dict] = []
+    for i in range(75):
+        ts = begin_ms + i if i < 74 else mid
+        fills.append(
+            {"ordId": f"sw-{i}", "clOrdId": f"OTHER{i:018d}"[:20],
+             "tradeId": f"sw-{i}", "ts": ts}
+        )
+    for i in range(75):
+        ts = mid + 1 + i if i > 0 else mid + 1
+        fills.append(
+            {"ordId": f"ne-{i}", "clOrdId": f"OTHERN{i:018d}"[:20],
+             "tradeId": f"ne-{i}", "ts": ts}
+        )
+
+    class WindowedClient:
+        def __init__(self):
+            self.calls: list[tuple[str, int, int]] = []
+            self.windows: list[tuple[int, int]] = []
+
+        def pending_page(self, inst_id=None, index=1):
+            self.calls.append(("pending", index, index))
+            return deepcoin.PageResult(rows=[], full=False)
+
+        def fills_window_page(self, inst_id, ord_id, begin, end):
+            self.windows.append((int(begin), int(end)))
+            matched = [
+                row for row in fills if int(begin) <= row["ts"] <= int(end)
+            ]
+            matched.sort(key=lambda row: (row["ts"], row["tradeId"]))
+            return deepcoin.PageResult(
+                rows=matched[: deepcoin.PAGE_LIMIT],
+                full=len(matched) >= deepcoin.PAGE_LIMIT,
+            )
+
+        def history_page(self, inst_id, after=None):
+            return deepcoin.HistoryPage(rows=[], full=False, last_ord_id=None)
+
+    client = WindowedClient()
+    monkeypatch.setattr(
+        real_execution, "_make_deepcoin_client", lambda http, creds: client
+    )
+    monkeypatch.delenv("TRADEPULSE_UNKNOWN_SCAN_PAGE_BUDGET", raising=False)
+    saved_scans: list[dict] = []
+    original_save = real_execution._save_unknown_scan
+
+    def spy_save(conn, intent, raw, scan):
+        saved_scans.append(copy.deepcopy(scan))
+        return original_save(conn, intent, raw, scan)
+
+    monkeypatch.setattr(real_execution, "_save_unknown_scan", spy_save)
+    real_execution._reset_reconcile_rotation()
+    real_execution.reconcile_real_intents(fake.conn, now=NOW)
+
+    # 根窗 full 分裂一次；两个叶子各 75 行均非满，全部唯一计 150 次。
+    assert len(client.windows) == 3
+    assert len(set(client.windows)) == 3
+    assert client.windows[0] == (begin_ms, end_ms)
+    assert set(client.windows[1:]) == {
+        (begin_ms, mid),
+        (mid + 1, end_ms),
+    }
+    assert saved_scans
+    assert max(scan["rows_scanned"] for scan in saved_scans) == 150
+    # 每个成交（含 mid / mid+1 边界）只计一次：最终计数恰为 150。
+    assert saved_scans[-1]["rows_scanned"] == 150
+    assert saved_scans[-1]["scan_version"] == 2
+    assert _intent_row(fake)["state"] == "UNKNOWN"
+
+
+def test_history_oldest_c_time_helper_strict_conditions():
+    helper = real_execution._history_oldest_c_time_ms
+    assert helper([]) is None
+    assert helper(["not-dict"]) is None
+    assert helper([{"cTime": "3000"}, {"cTime": "2000"}, {"cTime": "2000"}, {"cTime": "1000"}]) == 1000
+    # 乱序（旧→新/增加）不允许提前停止。
+    assert helper([{"cTime": "1000"}, {"cTime": "2000"}]) is None
+    # 缺失/0/负数/布尔/非数字/非正均拒绝。
+    for bad in (None, 0, -1, True, False, "", "  ", "abc", "1.5", 1.5):
+        assert helper([{"cTime": bad}]) is None, bad
+    assert helper([{"ordId": "1"}]) is None
+    # 安全余量严格小于边界。
+    can_stop = real_execution._history_can_stop_early
+    assert can_stop(1000, 1000 + 300_000) is False
+    assert can_stop(999, 1000 + 300_000) is True
+    assert can_stop(None, 1000) is False
+    assert can_stop(1000, None) is False
+    assert can_stop(1000, 5000, skew_ms=4000) is False
+    assert can_stop(999, 5000, skew_ms=4000) is True
+    assert real_execution.HISTORY_EARLY_STOP_SKEW_MS == 300_000
+
+
+@pytest.mark.parametrize(
+    "bad_kind",
+    ["missing", "zero", "negative", "bool", "nonnumeric", "unsorted", "skew"],
+)
+def test_unknown_history_bad_c_time_or_skew_does_not_stop_early(
+    harness, bad_kind
+):
+    fake = harness
+    created_at = NOW - timedelta(seconds=1000)
+    created_ms = int(created_at.timestamp() * 1000)
+    fake.add_order()
+    intent_row = fake.add_intent(
+        state="UNKNOWN",
+        created_at=created_at,
+        raw_last_response={"unknown_reason": "TIMEOUT", "unknown_search_attempted": []},
+    )
+    cl_id = intent_row["client_order_id"]
+    old_base = created_ms - 1_000_000
+    rows = []
+    for i in range(deepcoin.PAGE_LIMIT):
+        row = _with_identity(
+            fake,
+            {
+                "ordId": str(5000 - i),
+                "clOrdId": f"OTHER{i:018d}"[:20],
+                "state": "filled",
+                "accFillSz": "0",
+                "cTime": str(old_base - i * 10),
+            },
+        )
+        if i == 0:
+            if bad_kind == "missing":
+                row.pop("cTime", None)
+            elif bad_kind == "zero":
+                row["cTime"] = "0"
+            elif bad_kind == "negative":
+                row["cTime"] = "-5"
+            elif bad_kind == "bool":
+                row["cTime"] = True
+            elif bad_kind == "nonnumeric":
+                row["cTime"] = "not-a-time"
+            elif bad_kind == "unsorted":
+                # 前两行 cTime 由旧→新（乱序）。
+                rows_prev_fix = True
+            elif bad_kind == "skew":
+                # 全页新→旧有序，但最老值仅在 created_at 前 100s（<300s 余量）。
+                row["cTime"] = str(created_ms - 100_000)
+        if bad_kind == "skew" and i > 0:
+            row["cTime"] = str(created_ms - 100_000 - i * 10)
+        if bad_kind == "unsorted" and i == 1:
+            row["cTime"] = str(old_base + 10_000)
+        rows.append(row)
+    fake.client.list_history_results.append(ReadResult(rows))
+    target_row = _with_identity(
+        fake,
+        {
+            "ordId": "target-1",
+            "clOrdId": cl_id,
+            "state": "canceled",
+            "accFillSz": "0",
+            "cTime": str(created_ms - 5000),
+        },
+    )
+    fake.client.list_history_results.append(ReadResult([target_row]))
+    real_execution._reset_reconcile_rotation()
+    assert real_execution.reconcile_real_intents(fake.conn, now=NOW) == 1
+    intent = _intent_row(fake)
+    assert intent["state"] == "CANCELED"
+    assert intent["venue_order_id"] == "target-1"
+    history_calls = [c for c in fake.client.calls if c[0] == "list_history"]
+    assert len(history_calls) == 2
+
+
+def test_unknown_history_safe_old_ordered_page_stops_early_and_never_requests_next(
+    harness,
+):
+    fake = harness
+    created_at = NOW - timedelta(seconds=1000)
+    created_ms = int(created_at.timestamp() * 1000)
+    fake.add_order()
+    intent_row = fake.add_intent(
+        state="UNKNOWN",
+        created_at=created_at,
+        raw_last_response={"unknown_reason": "TIMEOUT", "unknown_search_attempted": []},
+    )
+    cl_id = intent_row["client_order_id"]
+    old_base = created_ms - 1_000_000
+    rows = [
+        _with_identity(
+            fake,
+            {
+                "ordId": str(5000 - i),
+                "clOrdId": f"OTHER{i:018d}"[:20],
+                "state": "filled",
+                "accFillSz": "0",
+                "cTime": str(old_base - i * 10),
+            },
+        )
+        for i in range(deepcoin.PAGE_LIMIT)
+    ]
+    fake.client.list_history_results.append(ReadResult(rows))
+    # 下一页本有目标，但安全提前停止后不应请求它。
+    fake.client.list_history_results.append(
+        ReadResult(
+            [
+                _with_identity(
+                    fake,
+                    {
+                        "ordId": "later-target",
+                        "clOrdId": cl_id,
+                        "state": "canceled",
+                        "accFillSz": "0",
+                    },
+                )
+            ]
+        )
+    )
+    real_execution._reset_reconcile_rotation()
+    real_execution.reconcile_real_intents(fake.conn, now=NOW)
+    intent = _intent_row(fake)
+    assert intent["state"] == "UNKNOWN"
+    assert len([c for c in fake.client.calls if c[0] == "list_history"]) == 1
+    assert intent["raw_last_response"]["unknown_attempts"] == 1
+    assert "unknown_scan" not in intent["raw_last_response"]
+
+
+def test_reconcile_round_latency_bounded_with_slow_full_pages(harness, monkeypatch):
+    """确定性慢客户端测量：单轮请求数 <= limit*页预算，耗时受时间预算 +
+    单意图最大页耗时约束；时间预算到达后不再开始新意图。"""
+    import time
+
+    fake = _switch_fake(FakeDb())
+    for idx in range(6):
+        oid = 30 + idx
+        iid = 20 + idx
+        fake.add_order(order_id=oid)
+        fake.add_intent(
+            intent_id=iid,
+            order_id=oid,
+            client_order_id=f"TP{idx:018d}"[:20],
+            state="UNKNOWN",
+            created_at=NOW - timedelta(seconds=5),
+            raw_last_response={
+                "unknown_reason": "TIMEOUT",
+                "unknown_search_attempted": [],
+            },
+        )
+    calls = {"n": 0}
+    delay = 0.01
+
+    def slow_pending(inst_id=None, index=1):
+        calls["n"] += 1
+        time.sleep(delay)
+        rows = [
+            {"ordId": f"p{index}-{i}", "clOrdId": f"OTHER{index}{i:012d}"[:20]}
+            for i in range(deepcoin.PAGE_LIMIT)
+        ]
+        return deepcoin.PageResult(rows=rows, full=True)
+
+    fake.client.pending_page = slow_pending
+    monkeypatch.delenv("TRADEPULSE_UNKNOWN_SCAN_PAGE_BUDGET", raising=False)
+    monkeypatch.delenv("TRADEPULSE_REAL_RECONCILE_TIME_BUDGET_SEC", raising=False)
+    real_execution._reset_reconcile_rotation()
+    started = time.monotonic()
+    updated = real_execution.reconcile_real_intents(
+        fake.conn, limit=4, time_budget_sec=0.015, now=NOW
+    )
+    elapsed = time.monotonic() - started
+    # 单意图最多 4 页（4*0.01s），已超过 0.015s 预算 → 只开始 1 个意图。
+    assert calls["n"] == 4
+    assert updated == 0
+    assert len(fake.intents) == 6
+    assert elapsed >= delay * 4 * 0.8
+    assert elapsed < 1.5
+    # 轮转游标停在本轮处理过的意图；其余意图后续轮次仍会被处理。
+    assert real_execution._reconcile_cursor_id == 20
+    # 再做一轮：预算足够时最多处理 limit=4 个意图，每意图 <=4 页。
+    calls["n"] = 0
+    started = time.monotonic()
+    real_execution.reconcile_real_intents(
+        fake.conn, limit=4, time_budget_sec=10.0, now=NOW
+    )
+    elapsed2 = time.monotonic() - started
+    assert calls["n"] <= 4 * 4
+    assert elapsed2 < 2.0
+    print(
+        f"reconcile latency: single-intent slow round={elapsed:.4f}s calls=4; "
+        f"limit=4 full round={elapsed2:.4f}s calls={calls['n']}"
+    )
+    real_execution._reset_reconcile_rotation()
+
+
+def test_reconcile_round_bounded_under_sustained_read_failures(harness, monkeypatch):
+    import time
+
+    fake = _switch_fake(FakeDb())
+    for idx in range(5):
+        oid = 40 + idx
+        iid = 30 + idx
+        fake.add_order(order_id=oid)
+        fake.add_intent(
+            intent_id=iid,
+            order_id=oid,
+            client_order_id=f"TP{idx:018d}"[:20],
+            state="UNKNOWN",
+            raw_last_response={
+                "unknown_reason": "TIMEOUT",
+                "unknown_search_attempted": [],
+            },
+        )
+
+    def failing_pending(inst_id=None, index=1):
+        fake.client.calls.append(("list_pending", inst_id, index))
+        return ReadFailed("TIMEOUT")
+
+    fake.client.pending_page = failing_pending
+    real_execution._reset_reconcile_rotation()
+    started = time.monotonic()
+    real_execution.reconcile_real_intents(
+        fake.conn, limit=5, time_budget_sec=5.0, now=NOW
+    )
+    elapsed = time.monotonic() - started
+    # 每个意图读失败即止（1 次请求），意图数 <= limit，全部进入 5s 退避。
+    assert len(fake.client.calls) == 5
+    assert elapsed < 1.0
+    assert all(
+        intent["raw_last_response"]["unknown_next_retry_at"]
+        == "2026-12-20T12:00:05.000Z"
+        for intent in fake.intents.values()
+    )
+    immediate_calls = len(fake.client.calls)
+    real_execution.reconcile_real_intents(
+        fake.conn, limit=5, time_budget_sec=5.0, now=NOW
+    )
+    assert len(fake.client.calls) == immediate_calls  # 退避门内零请求
+    real_execution._reset_reconcile_rotation()

@@ -24,6 +24,11 @@ public interface ExecutionModeRepository extends JpaRepository<ExecutionMode, Lo
 
     List<ExecutionMode> findByAccountId(Long accountId);
 
+    /** F-29：锁定账户全部执行模式行（按 id 升序），供签发/消费在同一共享咨询锁域内重建解析链。 */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select e from ExecutionMode e where e.accountId = :accountId order by e.id asc")
+    List<ExecutionMode> findByAccountIdForShare(@Param("accountId") Long accountId);
+
     Optional<ExecutionMode> findByAccountIdAndStrategyIdAndInstrumentId(
             Long accountId, Long strategyId, String instrumentId);
 

@@ -40,6 +40,8 @@ public class OrderSubmitIntent {
     public static final String STATE_CANCEL_PENDING = "CANCEL_PENDING";
     public static final String STATE_CANCEL_SENDING = "CANCEL_SENDING";
     public static final String STATE_BOOKING_HELD = "BOOKING_HELD";
+    /** F-37 人工处置终态：本地准备提交与外部已开始提交无法判定时进入，按待核对状态处理。 */
+    public static final String STATE_MANUAL_REVIEW = "MANUAL_REVIEW";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

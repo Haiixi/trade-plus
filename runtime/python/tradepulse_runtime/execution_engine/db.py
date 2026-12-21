@@ -1549,6 +1549,8 @@ _SUBMIT_INTENT_COLUMNS = """
     realized_pnl,
     send_attempts,
     last_submitted_at,
+    submit_prepared_at,
+    submit_started_at,
     cancel_requested_at,
     cancel_sent_at,
     last_reason,
@@ -1576,6 +1578,8 @@ _INTENT_UPDATABLE_COLUMNS = frozenset(
         "realized_pnl",
         "send_attempts",
         "last_submitted_at",
+        "submit_prepared_at",
+        "submit_started_at",
         "cancel_requested_at",
         "cancel_sent_at",
         "last_reason",
@@ -1749,6 +1753,173 @@ def reject_unsent_sending_intent(
         return cur.rowcount == 1
 
 
+def mark_submit_prepared(conn: psycopg.Connection, intent_id: int) -> bool:
+    """本地准备提交标记：SENDING 且从未准备/开始 -> 写 ``submit_prepared_at``。
+
+    与 ``mark_submit_started`` / ``reject_prepared_sending_intent`` 在同一意图
+    行上互斥；调用方不 commit，失败时回滚且绝不发外部 POST。
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE order_submit_intents
+            SET submit_prepared_at = NOW(),
+                updated_at = NOW()
+            WHERE id = %s
+              AND state = 'SENDING'
+              AND venue_order_id IS NULL
+              AND submit_prepared_at IS NULL
+              AND submit_started_at IS NULL
+            """,
+            (int(intent_id),),
+        )
+        return cur.rowcount == 1
+
+
+def mark_submit_started(conn: psycopg.Connection, intent_id: int) -> bool:
+    """外部 POST 即将开始的唯一 CAS：SENDING（已准备）-> UNKNOWN。
+
+    ``submit_started_at`` 一旦写入即表示交易所可能已受理；此后永不重发，
+    只允许只读恢复或期限后转人工处置。调用方不 commit。
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE order_submit_intents
+            SET state = 'UNKNOWN',
+                submit_started_at = NOW(),
+                last_reason = 'SUBMIT_IN_FLIGHT',
+                last_detail = 'external POST about to start; never resend',
+                updated_at = NOW()
+            WHERE id = %s
+              AND state = 'SENDING'
+              AND venue_order_id IS NULL
+              AND submit_prepared_at IS NOT NULL
+              AND submit_started_at IS NULL
+            """,
+            (int(intent_id),),
+        )
+        return cur.rowcount == 1
+
+
+def reject_prepared_sending_intent(
+    conn: psycopg.Connection,
+    intent_id: int,
+    reason: str,
+    detail: str | None = None,
+) -> bool:
+    """本地准备但从未开始外部 POST 的 SENDING 意图 CAS 为 REJECTED。
+
+    只有 ``submit_prepared_at IS NOT NULL AND submit_started_at IS NULL`` 的
+    新路径允许本地收敛；旧版/未准备 SENDING 仍走既有 SENDING 超时语义。
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE order_submit_intents
+            SET state = 'REJECTED',
+                last_reason = %s,
+                last_detail = %s,
+                updated_at = NOW()
+            WHERE id = %s
+              AND state = 'SENDING'
+              AND venue_order_id IS NULL
+              AND submit_prepared_at IS NOT NULL
+              AND submit_started_at IS NULL
+            """,
+            (reason[:64], (detail or "")[:4000] or None, int(intent_id)),
+        )
+        return cur.rowcount == 1
+
+
+def escalate_unknown_to_manual_review(
+    conn: psycopg.Connection,
+    intent_id: int,
+    reason: str,
+    detail: str | None,
+    raw: Any,
+) -> bool:
+    """UNKNOWN 超过人工处置期限后的确定性终态 CAS：UNKNOWN -> MANUAL_REVIEW。"""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE order_submit_intents
+            SET state = 'MANUAL_REVIEW',
+                last_reason = %s,
+                last_detail = %s,
+                raw_last_response = %s::jsonb,
+                updated_at = NOW()
+            WHERE id = %s
+              AND state = 'UNKNOWN'
+            """,
+            (
+                reason[:64],
+                (detail or "")[:4000] or None,
+                None if raw is None else json.dumps(raw, ensure_ascii=False, default=str),
+                int(intent_id),
+            ),
+        )
+        return cur.rowcount == 1
+
+
+def reject_manual_review_intent(
+    conn: psycopg.Connection,
+    intent_id: int,
+    reason: str,
+    detail: str | None = None,
+) -> bool:
+    """人工确认未提交：MANUAL_REVIEW 且无绑定/无成交 -> REJECTED 的 CAS。"""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE order_submit_intents
+            SET state = 'REJECTED',
+                last_reason = %s,
+                last_detail = %s,
+                updated_at = NOW()
+            WHERE id = %s
+              AND state = 'MANUAL_REVIEW'
+              AND venue_order_id IS NULL
+              AND filled_contracts = 0
+            """,
+            (reason[:64], (detail or "")[:4000] or None, int(intent_id)),
+        )
+        return cur.rowcount == 1
+
+
+def bind_manual_review_intent(
+    conn: psycopg.Connection,
+    intent_id: int,
+    venue_order_id: str,
+    raw: Any,
+) -> bool:
+    """人工绑定交易所订单：MANUAL_REVIEW 无绑定 -> OPEN + ordId 的 CAS。
+
+    唯一约束冲突不在此吞掉，向上抛给调用方回滚并失败。调用方不 commit。
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE order_submit_intents
+            SET state = 'OPEN',
+                venue_order_id = %s,
+                last_reason = NULL,
+                last_detail = NULL,
+                raw_last_response = %s::jsonb,
+                updated_at = NOW()
+            WHERE id = %s
+              AND state = 'MANUAL_REVIEW'
+              AND venue_order_id IS NULL
+            """,
+            (
+                str(venue_order_id),
+                None if raw is None else json.dumps(raw, ensure_ascii=False, default=str),
+                int(intent_id),
+            ),
+        )
+        return cur.rowcount == 1
+
+
 def mark_intent_cancel_sending(conn: psycopg.Connection, intent_id: int) -> bool:
     """CANCEL_PENDING -> CANCEL_SENDING 的 CAS：影响 1 行才发唯一一次撤单。"""
     with conn.cursor() as cur:
@@ -1857,7 +2028,7 @@ def real_intent_conflict(
               AND inst_id = %s
               AND id <> %s
               AND trade_task_id IS NOT DISTINCT FROM %s::bigint
-              AND state IN ('SENDING', 'UNKNOWN', 'BOOKING_HELD')
+              AND state IN ('SENDING', 'UNKNOWN', 'MANUAL_REVIEW', 'BOOKING_HELD')
             LIMIT 1
             """,
             (account_id, inst_id, exclude_intent_id, trade_task_id),

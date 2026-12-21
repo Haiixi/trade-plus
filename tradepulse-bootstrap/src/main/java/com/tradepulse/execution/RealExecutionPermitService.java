@@ -30,6 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.tradepulse.exchange.domain.Connection;
 import com.tradepulse.exchange.repo.ConnectionRepository;
+import com.tradepulse.execution.AdmissionEvalContext.ExecutionModeLayer;
+import com.tradepulse.execution.AdmissionEvalContext.ExecutionModeResolution;
 import com.tradepulse.execution.AdmissionEvalContext.LockedInputs;
 import com.tradepulse.execution.domain.OrderSubmitIntent;
 import com.tradepulse.execution.repo.OrderSubmitIntentRepository;
@@ -99,8 +101,11 @@ public class RealExecutionPermitService {
     private static final long PERMIT_TTL_SECONDS = 30L;
     private static final String LOCK_TIMEOUT_SQL = "SET LOCAL lock_timeout = '3s'";
     private static final Set<String> TERMINAL_STATES = Set.of("FILLED", "CANCELED", "REJECTED");
-    private static final Set<String> UNKNOWN_PENDING_STATES =
-            Set.of("SENDING", "UNKNOWN", "BOOKING_HELD");
+    private static final Set<String> UNKNOWN_PENDING_STATES = Set.of(
+            OrderSubmitIntent.STATE_SENDING,
+            OrderSubmitIntent.STATE_UNKNOWN,
+            OrderSubmitIntent.STATE_BOOKING_HELD,
+            OrderSubmitIntent.STATE_MANUAL_REVIEW);
     private static final Set<String> CLOSE_IGNORED_TASK_FIELDS =
             Set.of("enabled", "suspendedReason");
     private static final List<String> GATE_SEGMENTS = List.of(
@@ -124,6 +129,7 @@ public class RealExecutionPermitService {
     private final PositionRepository positionRepository;
     private final CandleRepository candleRepository;
     private final RealExecutionAdmissionService admissionService;
+    private final ExecutionModeLock executionModeLock;
     private final JsonMapper jsonMapper;
 
     /** 许可签发/过期与行情新鲜度统一时钟：生产 UTC 系统时钟，测试可注入固定时钟（useClock）。 */
@@ -149,6 +155,7 @@ public class RealExecutionPermitService {
             PositionRepository positionRepository,
             CandleRepository candleRepository,
             RealExecutionAdmissionService admissionService,
+            ExecutionModeLock executionModeLock,
             JsonMapper jsonMapper) {
         this.intentRepository = intentRepository;
         this.taskRepository = taskRepository;
@@ -166,6 +173,7 @@ public class RealExecutionPermitService {
         this.positionRepository = positionRepository;
         this.candleRepository = candleRepository;
         this.admissionService = admissionService;
+        this.executionModeLock = executionModeLock;
         this.jsonMapper = jsonMapper;
     }
 
@@ -212,6 +220,10 @@ public class RealExecutionPermitService {
             return PermitIssueResult.failed("TASK_CHANGED", "交易不存在或已删除");
         }
         Long accountId = task.getAccountId();
+        // F-29：trade_tasks FOR SHARE 之后、锁定意图/其他门禁行之前，取账户级执行模式共享咨询锁
+        if (accountId != null) {
+            executionModeLock.lockShared(accountId);
+        }
         // 订单行按 id 重新读取（不加锁：Python 认领事务可能正持有 orders 行锁，MVCC 读已提交版本即可）
         Order orderForScope = orderRepository.findById(orderId).orElse(null);
         if (orderForScope == null) {
@@ -228,17 +240,19 @@ public class RealExecutionPermitService {
                         .findByAccountIdAndStrategyId(accountId, task.getStrategyId())
                         .orElse(null)
                 : null;
-        Long bucketIdHint = effectiveAllocationId != null
-                ? effectiveAllocationId
-                : (fallbackHint == null ? null : fallbackHint.getId());
+        StrategyAllocation bucketHintRow = effectiveAllocationId != null
+                ? allocationRepository.findById(effectiveAllocationId).orElse(null)
+                : fallbackHint;
+        Long bucketIdHint = bucketHintRow != null
+                ? bucketHintRow.getId()
+                : effectiveAllocationId;
 
         // 加锁前先确定 occupancy / bucket / 本交易非终态意图 / 交易所挂单 clOrdId 候选意图 id 集合
         List<Long> occupancyBefore = accountId == null || instId == null
                 ? List.of()
                 : intentRepository.findOtherActiveIntentIds(accountId, instId, taskId);
-        List<Long> bucketBefore = bucketIdHint == null
-                ? List.of()
-                : intentRepository.findOpenBudgetIntentIds(bucketIdHint, intentId);
+        List<Long> bucketBefore = openBudgetIntentIds(
+                bucketHintRow, effectiveAllocationId, intentId);
         List<Long> nonTerminalTaskIntentIds =
                 intentRepository.findNonTerminalIdsByTradeTaskId(taskId);
         List<Long> pendingOrderIntentIds = pendingOrderIntentIds(context, instId);
@@ -273,9 +287,8 @@ public class RealExecutionPermitService {
         if (!new LinkedHashSet<>(occupancyBefore).equals(new LinkedHashSet<>(occupancyAfter))) {
             return PermitIssueResult.failed("D3_TRADE_OCCUPIED", "门禁占用意图集合在加锁期间发生变化");
         }
-        List<Long> bucketAfter = bucketIdHint == null
-                ? List.of()
-                : intentRepository.findOpenBudgetIntentIds(bucketIdHint, intentId);
+        List<Long> bucketAfter = openBudgetIntentIds(
+                bucketHintRow, effectiveAllocationId, intentId);
         if (!new LinkedHashSet<>(bucketBefore).equals(new LinkedHashSet<>(bucketAfter))) {
             return PermitIssueResult.failed(
                     "BUCKET_BUDGET_EXCEEDED", "资金桶占用意图集合在加锁期间发生变化");
@@ -332,6 +345,14 @@ public class RealExecutionPermitService {
         StrategyAllocation effectiveAllocation = effectiveAllocationId == null
                 ? null
                 : allocationsById.get(effectiveAllocationId);
+        StrategyAllocation lockedBucketRow = effectiveAllocation != null
+                ? effectiveAllocation
+                : fallbackBucket;
+        List<Long> bucketAfterLocked = openBudgetIntentIds(lockedBucketRow, bucketIdHint, intentId);
+        if (!new LinkedHashSet<>(bucketBefore).equals(new LinkedHashSet<>(bucketAfterLocked))) {
+            return PermitIssueResult.failed(
+                    "BUCKET_BUDGET_EXCEEDED", "资金桶占用意图集合在加锁期间发生变化");
+        }
 
         // position_allocations FOR SHARE（F-30）
         PositionAllocation positionAllocation = accountId == null
@@ -341,16 +362,14 @@ public class RealExecutionPermitService {
                 ? AllocationConfig.defaults(2, RiskTier.MEDIUM)
                 : positionAllocation.toConfig();
 
-        // execution_modes FOR SHARE
-        ExecutionMode executionMode = accountId == null
-                || task.getStrategyId() == null
-                || task.getInstrumentId() == null
-                ? null
-                : executionModeRepository
-                        .findForShare(accountId, task.getStrategyId(), task.getInstrumentId())
-                        .orElse(null);
+        // execution_modes FOR SHARE（F-29：锁定账户全部行后重建完整解析链）
+        List<ExecutionMode> modeRows = accountId == null
+                ? List.of()
+                : executionModeRepository.findByAccountIdForShare(accountId);
+        ExecutionModeResolution executionModeResolution = ExecutionModeResolution.resolve(
+                accountId, task.getStrategyId(), task.getInstrumentId(), modeRows);
 
-        // positions FOR SHARE：账户×标的全部正数量交易持仓 与 按资金桶的持仓合并一条按 id 排序的语句
+        // positions FOR SHARE：账户×标的全部正数量交易持仓 与 按资金桶（含 NULL allocation 归属）的持仓合并
         Set<Long> positionAllocationIds = new TreeSet<>();
         if (effectiveAllocation != null) {
             positionAllocationIds.add(effectiveAllocation.getId());
@@ -359,7 +378,7 @@ public class RealExecutionPermitService {
             positionAllocationIds.add(fallbackBucket.getId());
         }
         List<Position> positions = loadGatePositionsForShare(
-                accountId, task.getInstrumentId(), positionAllocationIds);
+                accountId, task.getInstrumentId(), positionAllocationIds, lockedBucketRow);
 
         LockedInputs lockedInputs = new LockedInputs(
                 task,
@@ -375,21 +394,21 @@ public class RealExecutionPermitService {
                 fallbackBucket,
                 positionAllocation,
                 positionConfig,
-                executionMode,
+                executionModeResolution,
                 positions,
                 lockedIntents);
         List<OrderSubmitIntent> taskIntents = lockedIntents.stream()
                 .filter(row -> Objects.equals(taskId, row.getTradeTaskId()))
                 .toList();
 
-        // 执行模式在阶段 A 与签发之间变化：evaluate 不校验执行模式，但短许可必须基于同一事实
+        // 执行模式解析链在阶段 A 与签发之间变化：evaluate 不校验执行模式，但短许可必须基于同一事实。
+        // CLOSE 为减仓路径，不因执行模式变化误杀。
         if (!context.executionModeRecorded()) {
             return PermitIssueResult.failed(
                     CODE_ADMISSION_CONTEXT_MISSING, "准入上下文缺失（缺少阶段 A 执行模式录制）");
         }
-        if (!sameExecutionMode(
-                context.executionModeSnapshot(),
-                AdmissionEvalContext.ExecutionModeSnapshot.of(executionMode))) {
+        if (!isClose(intent)
+                && !Objects.equals(context.executionModeResolution(), executionModeResolution)) {
             return PermitIssueResult.failed("EXECUTION_MODE_CHANGED", "执行模式配置在授权签发前发生变化");
         }
 
@@ -431,13 +450,8 @@ public class RealExecutionPermitService {
                     CODE_ADMISSION_CONTEXT_MISSING, "准入上下文缺失（缺少风控快照）");
         }
 
-        Long effectiveBucketId = effectiveAllocation != null
-                ? effectiveAllocation.getId()
-                : (effectiveAllocationId == null && fallbackBucket != null
-                        ? fallbackBucket.getId()
-                        : null);
         BigDecimal bucketUsedMargin = admissionService.bucketUsedMarginLocked(
-                lockedInputs, effectiveBucketId, orderId);
+                lockedInputs, lockedBucketRow, orderId);
         Instant ordersDayStart = ordersDayStart(issuedAt);
         long ordersToday = accountId == null
                 ? 0L
@@ -460,7 +474,7 @@ public class RealExecutionPermitService {
                 positionAllocation,
                 positionConfig,
                 bucketUsedMargin,
-                executionMode,
+                executionModeResolution,
                 priceInfo,
                 positions,
                 lockedIntents,
@@ -524,6 +538,10 @@ public class RealExecutionPermitService {
             return PermitConsumeResult.failed("TASK_CHANGED", "交易不存在或已删除");
         }
         Long accountId = task.getAccountId();
+        // F-29：trade_tasks FOR SHARE 之后、锁定意图/其他门禁行之前，取账户级执行模式共享咨询锁
+        if (accountId != null) {
+            executionModeLock.lockShared(accountId);
+        }
         Long hintAllocationId = identityAllocationId != null
                 ? identityAllocationId
                 : task.getAllocationId();
@@ -534,17 +552,19 @@ public class RealExecutionPermitService {
                         .findByAccountIdAndStrategyId(accountId, task.getStrategyId())
                         .orElse(null)
                 : null;
-        Long bucketIdHint = hintAllocationId != null
-                ? hintAllocationId
-                : (fallbackHint == null ? null : fallbackHint.getId());
+        StrategyAllocation bucketHintRow = hintAllocationId != null
+                ? allocationRepository.findById(hintAllocationId).orElse(null)
+                : fallbackHint;
+        Long bucketIdHint = bucketHintRow != null
+                ? bucketHintRow.getId()
+                : hintAllocationId;
 
         // 加锁前先确定 occupancy / bucket / 本交易非终态意图候选 id 集合
         List<Long> occupancyBefore = accountId == null || instId == null
                 ? List.of()
                 : intentRepository.findOtherActiveIntentIds(accountId, instId, taskId);
-        List<Long> bucketBefore = bucketIdHint == null
-                ? List.of()
-                : intentRepository.findOpenBudgetIntentIds(bucketIdHint, intentId);
+        List<Long> bucketBefore = openBudgetIntentIds(
+                bucketHintRow, hintAllocationId, intentId);
         List<Long> nonTerminalTaskIntentIds =
                 intentRepository.findNonTerminalIdsByTradeTaskId(taskId);
 
@@ -565,11 +585,11 @@ public class RealExecutionPermitService {
             return PermitConsumeResult.failed(CODE_INTENT_MISSING, "真实执行提交意图不存在");
         }
 
-        Instant now = Instant.now(clock);
-        // 令牌/状态/撤销/消费/过期校验
-        PermitConsumeResult permitFailure = validatePermit(intent, token, now);
-        if (permitFailure != null) {
-            return permitFailure;
+        // 锁前只做不依赖时间的结构校验（令牌/撤销/消费/状态），保持既有拒绝码优先级；
+        // 过期判定必须等所有门禁行锁取完之后用最新时钟执行（F-36）。
+        PermitConsumeResult structuralFailure = validatePermitStructure(intent, token);
+        if (structuralFailure != null) {
+            return structuralFailure;
         }
 
         // 加锁后复核候选集合未变
@@ -580,9 +600,8 @@ public class RealExecutionPermitService {
             return PermitConsumeResult.failed(
                     "D3_TRADE_OCCUPIED", "门禁占用意图集合在加锁期间发生变化");
         }
-        List<Long> bucketAfter = bucketIdHint == null
-                ? List.of()
-                : intentRepository.findOpenBudgetIntentIds(bucketIdHint, intentId);
+        List<Long> bucketAfter = openBudgetIntentIds(
+                bucketHintRow, hintAllocationId, intentId);
         if (!new LinkedHashSet<>(bucketBefore).equals(new LinkedHashSet<>(bucketAfter))) {
             return PermitConsumeResult.failed(
                     "BUCKET_BUDGET_EXCEEDED", "资金桶占用意图集合在加锁期间发生变化");
@@ -643,6 +662,14 @@ public class RealExecutionPermitService {
         StrategyAllocation allocation = actualAllocationId == null
                 ? null
                 : allocationsById.get(actualAllocationId);
+        StrategyAllocation lockedBucketRow = allocation != null
+                ? allocation
+                : fallbackBucket;
+        List<Long> bucketAfterLocked = openBudgetIntentIds(lockedBucketRow, bucketIdHint, intentId);
+        if (!new LinkedHashSet<>(bucketBefore).equals(new LinkedHashSet<>(bucketAfterLocked))) {
+            return PermitConsumeResult.failed(
+                    "BUCKET_BUDGET_EXCEEDED", "资金桶占用意图集合在加锁期间发生变化");
+        }
 
         PositionAllocation positionAllocation = accountId == null
                 ? null
@@ -651,13 +678,12 @@ public class RealExecutionPermitService {
                 ? AllocationConfig.defaults(2, RiskTier.MEDIUM)
                 : positionAllocation.toConfig();
 
-        ExecutionMode executionMode = accountId == null
-                || task.getStrategyId() == null
-                || task.getInstrumentId() == null
-                ? null
-                : executionModeRepository
-                        .findForShare(accountId, task.getStrategyId(), task.getInstrumentId())
-                        .orElse(null);
+        // execution_modes FOR SHARE（F-29：锁定账户全部行后重建完整解析链）
+        List<ExecutionMode> modeRows = accountId == null
+                ? List.of()
+                : executionModeRepository.findByAccountIdForShare(accountId);
+        ExecutionModeResolution executionModeResolution = ExecutionModeResolution.resolve(
+                accountId, task.getStrategyId(), task.getInstrumentId(), modeRows);
 
         Set<Long> positionAllocationIds = new TreeSet<>();
         if (allocation != null) {
@@ -667,7 +693,15 @@ public class RealExecutionPermitService {
             positionAllocationIds.add(fallbackBucket.getId());
         }
         List<Position> positions = loadGatePositionsForShare(
-                accountId, task.getInstrumentId(), positionAllocationIds);
+                accountId, task.getInstrumentId(), positionAllocationIds, lockedBucketRow);
+
+        // F-36：所有门禁行锁（accounts→...→execution_modes→positions）取完后才取最新时钟并做
+        // 令牌/过期校验；后续行情新鲜度、ordersDayStart、claim 全部使用同一 now。
+        Instant now = Instant.now(clock);
+        PermitConsumeResult permitFailure = validatePermit(intent, token, now);
+        if (permitFailure != null) {
+            return permitFailure;
+        }
 
         // 解析签发时落库的 gate v3 快照
         if (intent.getAdmissionSnapshot() == null || intent.getAdmissionSnapshot().isBlank()) {
@@ -712,19 +746,14 @@ public class RealExecutionPermitService {
                 fallbackBucket,
                 positionAllocation,
                 positionConfig,
-                executionMode,
+                executionModeResolution,
                 positions,
                 lockedIntents);
         List<OrderSubmitIntent> taskIntents = lockedIntents.stream()
                 .filter(row -> Objects.equals(taskId, row.getTradeTaskId()))
                 .toList();
-        Long effectiveBucketId = allocation != null
-                ? allocation.getId()
-                : (actualAllocationId == null && fallbackBucket != null
-                        ? fallbackBucket.getId()
-                        : null);
         BigDecimal liveBucketUsedMargin = admissionService.bucketUsedMarginLocked(
-                lockedInputs, effectiveBucketId, intent.getOrderId());
+                lockedInputs, lockedBucketRow, intent.getOrderId());
         Instant ordersDayStart = ordersDayStart(now);
         long ordersToday = accountId == null
                 ? 0L
@@ -746,7 +775,7 @@ public class RealExecutionPermitService {
                 positionAllocation,
                 positionConfig,
                 liveBucketUsedMargin,
-                executionMode,
+                executionModeResolution,
                 livePrice,
                 positions,
                 lockedIntents,
@@ -783,8 +812,9 @@ public class RealExecutionPermitService {
         return PermitConsumeResult.success();
     }
 
-    private PermitConsumeResult validatePermit(
-            OrderSubmitIntent intent, String token, Instant now) {
+    /** 不依赖时钟的令牌/状态结构校验（锁前最小检查与锁后完整校验共用）。 */
+    private PermitConsumeResult validatePermitStructure(
+            OrderSubmitIntent intent, String token) {
         String storedToken = intent.getAdmissionToken();
         if (token == null || token.isBlank()
                 || storedToken == null || storedToken.isBlank()
@@ -808,6 +838,15 @@ public class RealExecutionPermitService {
             return PermitConsumeResult.failed(
                     CODE_PERMIT_INVALID,
                     "真实执行提交意图状态不是 PENDING（当前 " + intent.getState() + "）");
+        }
+        return null;
+    }
+
+    private PermitConsumeResult validatePermit(
+            OrderSubmitIntent intent, String token, Instant now) {
+        PermitConsumeResult structural = validatePermitStructure(intent, token);
+        if (structural != null) {
+            return structural;
         }
         if (intent.getAdmissionExpiresAt() == null) {
             return PermitConsumeResult.failed(CODE_PERMIT_INVALID, "短期授权缺少过期时间");
@@ -892,7 +931,7 @@ public class RealExecutionPermitService {
             return PermitConsumeResult.failed(
                     "LOCAL_POSITION_CHANGED", "本交易本地持仓在授权签发后发生变化");
         }
-        // OPEN 只关心本交易其它待核对意图（SENDING/UNKNOWN/BOOKING_HELD）；签发时必为空，
+        // OPEN 只关心本交易其它待核对意图（SENDING/UNKNOWN/BOOKING_HELD/MANUAL_REVIEW）；签发时必为空，
         // 实时集合非空且与签发时不一致即返回既有准入码 UNKNOWN_ORDER_PENDING。
         JsonNode liveUnknownPending = live.get("unknownPendingIntents");
         boolean liveUnknownPendingNonEmpty = liveUnknownPending != null
@@ -902,7 +941,7 @@ public class RealExecutionPermitService {
                 && !same(liveUnknownPending, stored.get("unknownPendingIntents"))) {
             return PermitConsumeResult.failed(
                     "UNKNOWN_ORDER_PENDING",
-                    "本交易存在待核对（SENDING/UNKNOWN/BOOKING_HELD）的真实执行意图");
+                    "本交易存在待核对（SENDING/UNKNOWN/BOOKING_HELD/MANUAL_REVIEW）的真实执行意图");
         }
         PermitConsumeResult ordersFailure = ordersTodayMismatch(
                 live.get("ordersToday"), stored.get("ordersToday"));
@@ -1056,8 +1095,26 @@ public class RealExecutionPermitService {
         return candle;
     }
 
+    /** F-34：按当前资金桶口径确定桶内至候选 OPEN 意图 id（日志/集合比较用）。 */
+    private List<Long> openBudgetIntentIds(
+            StrategyAllocation bucketRow, Long explicitFallbackId, Long excludeIntentId) {
+        if (bucketRow != null) {
+            return intentRepository.findOpenBudgetIntentIds(
+                    bucketRow.getId(), bucketRow.getAccountId(),
+                    bucketRow.getStrategyId(), excludeIntentId);
+        }
+        if (explicitFallbackId != null) {
+            return intentRepository.findOpenBudgetIntentIds(
+                    explicitFallbackId, null, null, excludeIntentId);
+        }
+        return List.of();
+    }
+
     private List<Position> loadGatePositionsForShare(
-            Long accountId, String instrumentId, Collection<Long> allocationIds) {
+            Long accountId,
+            String instrumentId,
+            Collection<Long> allocationIds,
+            StrategyAllocation bucketRow) {
         if (accountId == null || instrumentId == null || instrumentId.isBlank()) {
             return List.of();
         }
@@ -1072,7 +1129,12 @@ public class RealExecutionPermitService {
         if (ids.isEmpty()) {
             ids.add(-1L);
         }
-        return positionRepository.findGatePositionsForShare(accountId, instrumentId, ids);
+        if (bucketRow == null) {
+            return positionRepository.findGatePositionsForShare(accountId, instrumentId, ids);
+        }
+        return positionRepository.findGatePositionsForShareWithBucket(
+                accountId, instrumentId, ids, bucketRow.getId(),
+                bucketRow.getAccountId(), bucketRow.getStrategyId());
     }
 
     private static Instant ordersDayStart(Instant now) {
@@ -1081,28 +1143,6 @@ public class RealExecutionPermitService {
                 .toInstant(ZoneOffset.UTC);
     }
 
-    private static boolean sameExecutionMode(
-            AdmissionEvalContext.ExecutionModeSnapshot left,
-            AdmissionEvalContext.ExecutionModeSnapshot right) {
-        if (left == null || right == null) {
-            return left == right;
-        }
-        return Objects.equals(left.id(), right.id())
-                && Objects.equals(left.mode(), right.mode())
-                && decimalEquals(left.maxNotionalPerOrder(), right.maxNotionalPerOrder())
-                && Objects.equals(left.maxAutoOrdersPerDay(), right.maxAutoOrdersPerDay())
-                && left.acknowledgedRisk() == right.acknowledgedRisk()
-                && Objects.equals(left.accountId(), right.accountId())
-                && Objects.equals(left.strategyId(), right.strategyId())
-                && Objects.equals(left.instrumentId(), right.instrumentId());
-    }
-
-    private static boolean decimalEquals(BigDecimal left, BigDecimal right) {
-        if (left == null || right == null) {
-            return left == right;
-        }
-        return left.compareTo(right) == 0;
-    }
 
     // ------------------------------------------------------------------
     // gate v3 构建
@@ -1123,7 +1163,7 @@ public class RealExecutionPermitService {
             PositionAllocation positionAllocation,
             AllocationConfig positionConfig,
             BigDecimal bucketUsedMargin,
-            ExecutionMode executionMode,
+            ExecutionModeResolution executionModeResolution,
             PriceInfo price,
             List<Position> positions,
             List<OrderSubmitIntent> occupancyIntents,
@@ -1335,21 +1375,32 @@ public class RealExecutionPermitService {
             gate.put("bucket", bucketMap);
         }
 
-        ExecutionMode executionMode = in.executionMode();
-        if (executionMode == null) {
+        ExecutionModeResolution executionModeResolution = in.executionModeResolution();
+        if (executionModeResolution == null) {
             gate.put("executionMode", null);
         } else {
             Map<String, Object> modeMap = new LinkedHashMap<>();
-            modeMap.put("mode", executionMode.getMode());
-            modeMap.put("maxNotionalPerOrder", decimal(executionMode.getMaxNotionalPerOrder()));
-            modeMap.put("maxAutoOrdersPerDay", executionMode.getMaxAutoOrdersPerDay());
-            modeMap.put("acknowledgedRisk", executionMode.isAcknowledgedRisk());
-            Map<String, Object> modeValues = new LinkedHashMap<>();
-            modeValues.put("id", executionMode.getId());
-            modeValues.put("accountId", executionMode.getAccountId());
-            modeValues.put("strategyId", executionMode.getStrategyId());
-            modeValues.put("instrumentId", executionMode.getInstrumentId());
-            modeMap.put("values", modeValues);
+            Map<String, Object> effective = new LinkedHashMap<>();
+            effective.put("scope", executionModeResolution.scope());
+            effective.put("mode", executionModeResolution.mode());
+            effective.put("maxNotionalPerOrder", executionModeResolution.maxNotionalPerOrder());
+            effective.put("maxAutoOrdersPerDay", executionModeResolution.maxAutoOrdersPerDay());
+            effective.put("acknowledgedRisk", executionModeResolution.acknowledgedRisk());
+            modeMap.put("effective", effective);
+            List<Map<String, Object>> chain = new ArrayList<>();
+            for (ExecutionModeLayer layer : executionModeResolution.chain()) {
+                Map<String, Object> layerMap = new LinkedHashMap<>();
+                layerMap.put("scope", layer.scope());
+                layerMap.put("present", layer.present());
+                if (layer.present()) {
+                    layerMap.put("mode", layer.mode());
+                    layerMap.put("maxNotionalPerOrder", layer.maxNotionalPerOrder());
+                    layerMap.put("maxAutoOrdersPerDay", layer.maxAutoOrdersPerDay());
+                    layerMap.put("acknowledgedRisk", layer.acknowledgedRisk());
+                }
+                chain.add(layerMap);
+            }
+            modeMap.put("chain", chain);
             gate.put("executionMode", modeMap);
         }
 
@@ -1438,7 +1489,7 @@ public class RealExecutionPermitService {
         occupancy.put("otherActiveIntents", otherActiveIntents);
         gate.put("occupancy", occupancy);
 
-        // C.2：本交易其它待核对意图 id（SENDING/UNKNOWN/BOOKING_HELD，按 id 升序；
+        // C.2：本交易其它待核对意图 id（SENDING/UNKNOWN/BOOKING_HELD/MANUAL_REVIEW，按 id 升序；
         // OPEN consume 比较 -> UNKNOWN_ORDER_PENDING）
         List<Long> unknownPending = new ArrayList<>();
         Long currentIntentId = intent == null ? null : intent.getId();

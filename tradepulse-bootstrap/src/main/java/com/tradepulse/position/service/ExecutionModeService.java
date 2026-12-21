@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.tradepulse.execution.ExecutionModeLock;
 import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.position.domain.ExecutionAudit;
@@ -32,6 +33,7 @@ public class ExecutionModeService {
     private final AccountRepository accountRepository;
     private final ExecutionModeRepository modeRepository;
     private final ExecutionAuditRepository auditRepository;
+    private final ExecutionModeLock executionModeLock;
 
     @Transactional(readOnly = true)
     public ExecutionMode resolve(Long accountId, Long strategyId, String instrumentId) {
@@ -82,6 +84,8 @@ public class ExecutionModeService {
             String maxNotionalPerOrder,
             Integer maxAutoOrdersPerDay,
             Boolean acknowledgedRisk) {
+        // F-29：与签发/消费共享账户级执行模式咨询锁，写者排他
+        executionModeLock.lockExclusive(account.getId());
         ExecutionMode.Mode parsed;
         try {
             parsed = ExecutionMode.Mode.valueOf(mode == null ? "" : mode.trim().toUpperCase());

@@ -57,6 +57,7 @@ export type SubmitIntentState =
   | 'PENDING'
   | 'SENDING'
   | 'UNKNOWN'
+  | 'MANUAL_REVIEW'
   | 'OPEN'
   | 'PARTIAL'
   | 'FILLED'

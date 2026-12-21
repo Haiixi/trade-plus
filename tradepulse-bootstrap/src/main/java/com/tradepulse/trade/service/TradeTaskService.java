@@ -99,7 +99,8 @@ public class TradeTaskService {
     private static final java.util.Set<String> UNKNOWN_INTENT_STATES = java.util.Set.of(
             OrderSubmitIntent.STATE_SENDING,
             OrderSubmitIntent.STATE_UNKNOWN,
-            OrderSubmitIntent.STATE_BOOKING_HELD);
+            OrderSubmitIntent.STATE_BOOKING_HELD,
+            OrderSubmitIntent.STATE_MANUAL_REVIEW);
 
     /** 仍在交易所挂着或撤单尚未确认的意图：停用并平仓前必须先拒绝，避免挂单成交后仓位变大。 */
     private static final java.util.Set<String> RESTING_INTENT_STATES = java.util.Set.of(
@@ -720,7 +721,7 @@ public class TradeTaskService {
             if (unknownPending) {
                 throw new ApiException(
                         ErrorCode.CONFLICT, HttpStatus.CONFLICT, "UNKNOWN_ORDER_PENDING")
-                        .withMessageZh("本交易存在待核对（SENDING/UNKNOWN/BOOKING_HELD）的真实执行意图，"
+                        .withMessageZh("本交易存在待核对（SENDING/UNKNOWN/BOOKING_HELD/MANUAL_REVIEW）的真实执行意图，"
                                 + "无法停用并平仓（UNKNOWN_ORDER_PENDING）");
             }
             if (!taskPositions.isEmpty()) {
@@ -808,7 +809,7 @@ public class TradeTaskService {
                         realOpenLeft++;
                     }
                 } else if (UNKNOWN_INTENT_STATES.contains(state)) {
-                    // SENDING/UNKNOWN/BOOKING_HELD：状态不动，由对账恢复；令牌仍按上撤销
+                    // SENDING/UNKNOWN/BOOKING_HELD/MANUAL_REVIEW：状态不动，由对账/人工处置恢复；令牌仍按上撤销
                     realUnknownLeft++;
                 }
                 if (dirty) {
@@ -852,7 +853,7 @@ public class TradeTaskService {
                 realNote.append("；真实撤单未开启，挂单仍在交易所 ").append(realOpenLeft).append(" 笔");
             }
             if (realUnknownLeft > 0) {
-                realNote.append("；待核对（SENDING/UNKNOWN/BOOKING_HELD）")
+                realNote.append("；待核对（SENDING/UNKNOWN/BOOKING_HELD/MANUAL_REVIEW）")
                         .append(realUnknownLeft).append(" 笔未改动，交由对账恢复");
             }
         }
