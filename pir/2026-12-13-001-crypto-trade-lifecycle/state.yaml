@@ -1,9 +1,9 @@
 task_id: 2026-12-13-001-crypto-trade-lifecycle
 bundle: pir/2026-12-13-001-crypto-trade-lifecycle
 pir_version: "2.3.0"
-phase: READY_FOR_REVIEW
-status: IMPLEMENTING
-iteration: 23
+phase: ITERATING
+status: CHANGES_REQUESTED
+iteration: 24
 planning_source: PIR
 acp_source: null
 objective: 让用户从账户、指标、策略和新建交易的正常入口启停数字货币交易，验证模拟成交并接通经对账验证的实盘执行。
@@ -30,7 +30,7 @@ excluded_paths:
   - gui-test-screenshots-r2/
   - gui-test-screenshots/
 constraints:
-  - 当前分支内推进。P0（AC-1 至 AC-4）保持 PASS（4/4）；第 21 轮 A 评审为 CHANGES_REQUESTED，R21-1（AC-5）与 R21-2（AC-6）均 FAIL，P1 仍 0/3，整体 4/7。第 22 轮修复范围以 iterations/022/repair-prompt.md 为准；AC-7 继续按用户决定暂停。
+  - 当前分支内推进。P0（AC-1 至 AC-4）保持 PASS（4/4）；第 23 轮 A 评审为 CHANGES_REQUESTED，R23-1（AC-5）通过、R23-2（AC-6）因 F-38 未通过，P1 1/3，整体 5/7。第 24 轮修复范围以 iterations/024/repair-prompt.md 为准；AC-7 继续按用户决定暂停。
   - D3 裁决（2026-12-18）：仅本交易。反向信号只可读取、平掉本交易自身持仓；不得以同账户、同标的、同策略、同订阅或同资金桶推定归属，也不得复用或关闭其他交易的待成交平仓单。交易详情持仓与停用并平仓按同一作用域；原归属不明的存量持仓不追认，账户级人工平仓保留并须安全消歧。
   - 通过隔离库、正式业务入口与默认计划路由验证。沿用现有风控与资金桶口径，保留此前的用户文件。
   - 用户于 2026-12-20 选择“暂不做真实下单”：AC-7 保持 UNVERIFIED，不为 AC-7 使用真实凭据或发送真实订单。用户提供的 Deepcoin 凭据仅用于后续授权阶段，不得回显或写入仓库、报告、证据、日志；本轮验收只用测试凭据、加密替身和本地回环 HTTP 替身。
@@ -69,9 +69,9 @@ artifacts:
   plan: plan.md
   implementation_prompt: implementation-prompt.md
   acp_plan: null
-  repair_prompt: iterations/023/repair-prompt.md
+  repair_prompt: iterations/024/repair-prompt.md
   implementation_report: iterations/023/implementation-report.md
-  review_report: iterations/022/review-report.md
+  review_report: iterations/023/review-report.md
 history:
   - iteration: 1
     conclusion: CHANGES_REQUESTED
@@ -319,7 +319,19 @@ history:
     closed_findings: [F-26, F-30, F-31, F-32]
     open_findings: [F-29, F-33, F-34, F-35, F-36, F-37]
     executor_score: 80
-next_action: 第 23 轮实施报告已提交并推送（源码 c43528f1002ea0f11b16b4eb4c2e3a1b00a5ccdd，R23-1/R23-2 B 自验均 PASS，详见 iterations/023/implementation-report.md）；等待独立 A 评审第 23 轮交付并给出正式结论。AC-7 保持 UNVERIFIED，不真实下单、不使用真实凭据。
+  - iteration: 23
+    conclusion: CHANGES_REQUESTED
+    repair_prompt: iterations/024/repair-prompt.md
+    implementation_report: iterations/023/implementation-report.md
+    review_report: iterations/023/review-report.md
+    passed_criteria: [AC-1, AC-2, AC-3, AC-4, AC-5]
+    failed_criteria: [AC-6]
+    passed_round_items: [R23-1]
+    failed_round_items: [R23-2]
+    closed_findings: [F-29, F-33, F-35, F-36, F-37]
+    open_findings: [F-34, F-38, F-39]
+    executor_score: 86
+next_action: 第 23 轮 A 评审完成，结论 CHANGES_REQUESTED：R23-1（AC-5）通过，F-29/F-33/F-35/F-36/F-37 与 O-7 关闭；R23-2（AC-6）因 F-38 仍 FAIL。F-38 为 P1——history 按 ordId 倒序翻页却按页内 cTime 提前停止，会反复跳过后续页真实匹配并使订单约 1 小时后误转 MANUAL_REVIEW；同时收口 F-34 残余（P2，复核后新增回退桶贡献者快照）与 F-39（P2，唯一冲突 fallback 无 CAS 覆盖）。由 B 按 iterations/024/repair-prompt.md 完成第 24 轮修复，源码基线 c43528f，评审报告 iterations/023/review-report.md。AC-7 保持 UNVERIFIED，不真实下单、不使用真实凭据，真实执行开关保持关闭。
 open_questions:
   - 工作区 runtime/python/tradepulse_runtime/chart_compute.py 于 2026-12-14 17:24 被外部同步（与 trade-pulse-deploy 克隆 merge/track-ab-20261212 的同名文件一致），同次操作替换了仓库 target 下 jar 并启动了新的 Java 进程；不属本批，未回退，合并本批前需用户确认该文件的处置。
 blocker: null
