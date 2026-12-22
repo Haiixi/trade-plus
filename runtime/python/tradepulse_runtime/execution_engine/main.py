@@ -189,6 +189,16 @@ def main() -> None:
                     except Exception:  # noqa: BLE001
                         logger.exception("order %s crashed", order["id"])
                         conn.rollback()
+                    finally:
+                        # 会话级认领租约不随 commit/rollback 释放；订单仍为 NEW
+                        # （如 consume busy 回滚）时也必须释放，避免同一 session
+                        # 重复重入或阻塞其他 worker。
+                        try:
+                            db.release_order_claim(conn, int(order["id"]))
+                        except Exception:  # noqa: BLE001
+                            logger.exception(
+                                "order %s claim lease release failed", order["id"]
+                            )
                     order = db.claim_one(conn, runner_id)
 
                 # 强平扫描：订单处理完之后、等待通知之前。用 LIQUIDATION_SCAN_SEC

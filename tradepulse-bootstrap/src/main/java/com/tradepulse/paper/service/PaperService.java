@@ -3,9 +3,12 @@ package com.tradepulse.paper.service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.TreeSet;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -21,10 +24,15 @@ import com.tradepulse.exchange.domain.Connection;
 import com.tradepulse.exchange.repo.ConnectionRepository;
 import com.tradepulse.exchange.service.ExchangeConnectionService;
 import com.tradepulse.execution.AdmissionCheck;
+import com.tradepulse.execution.AdmissionEvalContext;
 import com.tradepulse.execution.AdmissionRequest;
 import com.tradepulse.execution.AdmissionResult;
 import com.tradepulse.execution.AdmissionSnapshot;
+import com.tradepulse.execution.ExecutionBucketGate;
+import com.tradepulse.execution.ExecutionBucketKeyResolver;
 import com.tradepulse.execution.RealExecutionAdmissionService;
+import com.tradepulse.execution.RealExecutionLockedInputsLoader;
+import com.tradepulse.execution.RealExecutionPreflightService;
 import com.tradepulse.execution.domain.OrderSubmitIntent;
 import com.tradepulse.execution.repo.OrderSubmitIntentRepository;
 import com.tradepulse.marketdata.domain.AssetClass;
@@ -70,6 +78,8 @@ import com.tradepulse.trade.repo.TradeTaskRepository;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -118,6 +128,13 @@ public class PaperService {
     private final TradeTaskRepository tradeTaskRepository;
     private final RealExecutionAdmissionService realExecutionAdmissionService;
     private final OrderSubmitIntentRepository orderSubmitIntentRepository;
+    private final ExecutionBucketGate bucketGate;
+    private final ExecutionBucketKeyResolver bucketKeyResolver;
+    private final RealExecutionPreflightService preflightService;
+    private final RealExecutionLockedInputsLoader lockedInputsLoader;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     @Value("${tradepulse.exchange.allow-mainnet:false}")
     private boolean allowMainnet;
@@ -172,6 +189,23 @@ public class PaperService {
     @Transactional
     public void deleteAccount(AuthUserPrincipal principal, String publicId, boolean force) {
         Account account = requireOwnedAccount(principal, publicId);
+        // F-34：账户级联删除持仓/资金桶会移除桶占用贡献，先取全部相关规范桶门，
+        // 门后清除持久化上下文并重读最新账户状态与桶键集合。
+        List<ExecutionBucketGate.BucketKey> gateKeys =
+                bucketKeyResolver.resolveAccountKeys(account.getId());
+        bucketGate.lockAll(gateKeys);
+        entityManager.flush();
+        entityManager.clear();
+        account = requireOwnedAccount(principal, publicId);
+        List<ExecutionBucketGate.BucketKey> freshKeys =
+                bucketKeyResolver.resolveAccountKeys(account.getId());
+        if (!new TreeSet<>(gateKeys).containsAll(freshKeys)) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT,
+                    HttpStatus.CONFLICT,
+                    "ACCOUNT_BUCKET_CHANGED")
+                    .withMessageZh("账户资金桶归属在等待期间发生变化，请重试");
+        }
         // 需求 §4.6：冻结中的账户不能删除
         if (Account.STATUS_FROZEN.equals(account.getStatus())) {
             throw new ApiException(
@@ -300,7 +334,7 @@ public class PaperService {
     public OrderResponse createOrder(AuthUserPrincipal principal, CreateOrderRequest request) {
         return doCreateOrder(
                 principal, request, null, null, null, null,
-                OrderRiskEvaluationRequest.SOURCE_DIRECT, false, null, null, null);
+                OrderRiskEvaluationRequest.SOURCE_DIRECT, false, null, null, null, null);
     }
 
     /**
@@ -381,7 +415,7 @@ public class PaperService {
             Long tradeTaskId) {
         return doCreateOrder(
                 principal, request, planStop, planLeverage, planPeriod, planStrategyId,
-                OrderRiskEvaluationRequest.SOURCE_PLAN, autoExecuted, allocationId, tradeTaskId, null);
+                OrderRiskEvaluationRequest.SOURCE_PLAN, autoExecuted, allocationId, tradeTaskId, null, null);
     }
 
     /**
@@ -394,7 +428,19 @@ public class PaperService {
             AuthUserPrincipal principal, CreateOrderRequest request, Long targetPositionId) {
         return doCreateOrder(
                 principal, request, null, null, null, null,
-                OrderRiskEvaluationRequest.SOURCE_DIRECT, false, null, null, targetPositionId);
+                OrderRiskEvaluationRequest.SOURCE_DIRECT, false, null, null, targetPositionId, null);
+    }
+
+    /** 内部入口（F-34）：调用方已在同事务取门并预检录制，直接复用预检上下文，不再在门内发起 HTTP。 */
+    @Transactional
+    OrderResponse createCloseOrderWithPreflight(
+            AuthUserPrincipal principal,
+            CreateOrderRequest request,
+            Long targetPositionId,
+            RealExecutionPreflightService.RealExecutionPreflight preflight) {
+        return doCreateOrder(
+                principal, request, null, null, null, null,
+                OrderRiskEvaluationRequest.SOURCE_DIRECT, false, null, null, targetPositionId, preflight);
     }
 
     /**
@@ -426,7 +472,8 @@ public class PaperService {
             boolean autoExecuted,
             Long allocationId,
             Long tradeTaskId,
-            Long targetPositionId) {
+            Long targetPositionId,
+            RealExecutionPreflightService.RealExecutionPreflight suppliedPreflight) {
         UUID accountPublicId = parseUuid(request.accountPublicId(), "accountPublicId");
         Account account =
                 accountRepository
@@ -537,6 +584,30 @@ public class PaperService {
             realOrder = true;
             mode = MODE_LIVE;
         }
+        if (realOrder) {
+            // F-34（第 25 轮）：真实单特化路径——先门后读、门后重评、同事务同门落单/意图。
+            // 非 REAL 路径保持下面原有逻辑不变。
+            return createRealOrder(
+                    principal,
+                    account.getId(),
+                    account.getPublicId(),
+                    instrument.getInstrumentId(),
+                    side,
+                    quantity,
+                    price,
+                    orderType,
+                    limitPrice,
+                    autoExecuted,
+                    planStrategyId,
+                    riskSource,
+                    intent,
+                    effectiveAllocationId,
+                    effectiveTradeTaskId,
+                    resolved.closeTarget() == null ? targetPositionId : resolved.closeTarget().getId(),
+                    clientOrderId,
+                    effectiveTask,
+                    suppliedPreflight);
+        }
         if (!realOrder) {
             // 熔断 / 冷静期闸门：PAPER 与 LIVE 都要过；开仓被拦时拒绝下单
             String blockReason =
@@ -631,35 +702,281 @@ public class PaperService {
             order.setConnectionId(liveConnection.getId());
             order.setVenue(normalizeLiveVenue(liveConnection.getVenue()));
         }
-        AdmissionResult admissionResult = null;
-        if (realOrder) {
-            // 唯一 REAL 下单入口：订单首次落库前跑订单口径准入；通过后与订单同一事务创建 PENDING 意图
-            order.setMode(MODE_LIVE);
-            order.setConnectionId(effectiveTask == null ? null : effectiveTask.getExecutionConnectionId());
-            order.setVenue("DEEPCOIN");
-            AdmissionRequest admissionRequest =
-                    realExecutionAdmissionService.orderRequest(order, effectiveTask);
-            admissionResult = realExecutionAdmissionService.evaluate(admissionRequest);
-            if (!admissionResult.allowed()) {
-                AdmissionCheck failed = admissionResult.firstFailedCheck();
-                String code = failed == null ? "UNKNOWN" : failed.code();
-                String messageZh = failed == null ? "真实执行准入未通过" : failed.messageZh();
-                throw new ApiException(
-                        ErrorCode.VALIDATION_ERROR,
-                        HttpStatus.UNPROCESSABLE_ENTITY,
-                        "REAL_ADMISSION_FAILED: " + code)
-                        .withMessageZh(messageZh);
-            }
-        }
-        if (realOrder) {
-            Order saved = orderRepository.saveAndFlush(order);
-            createRealSubmitIntent(saved, effectiveTask, admissionResult);
-            notifyPublisher.publishOrderCreated(saved.getPublicId());
-            return toOrderResponse(saved, account.getPublicId());
-        }
         orderRepository.save(order);
         notifyPublisher.publishOrderCreated(order.getPublicId());
         return toOrderResponse(order, account.getPublicId());
+    }
+
+    /**
+     * F-34（第 25 轮）：真实订单唯一落库路径。
+     *
+     * <p>顺序：无锁解析桶键 → 仅预检（录制交易所事实，无门/无行锁）→ 取得全部规范桶门 →
+     * flush/clear → 门后重读任务/持仓并核对键未变化 → 固定锁序锁定门禁行（桶行普通读）→
+     * 用最新事实 replay 重评 → 通过后同事务同门保存订单与 PENDING 意图。任何失败无副作用。
+     */
+    private OrderResponse createRealOrder(
+            AuthUserPrincipal principal,
+            Long accountId,
+            UUID accountPublicId,
+            String instrumentId,
+            String side,
+            BigDecimal quantity,
+            BigDecimal price,
+            String orderType,
+            BigDecimal limitPrice,
+            boolean autoExecuted,
+            Long planStrategyId,
+            String riskSource,
+            OrderIntent intent,
+            Long effectiveAllocationId,
+            Long effectiveTradeTaskId,
+            Long closeTargetPositionId,
+            String clientOrderId,
+            TradeTask initialTask,
+            RealExecutionPreflightService.RealExecutionPreflight suppliedPreflight) {
+        if (effectiveTradeTaskId == null) {
+            throw realAdmissionFailure("TASK_CHANGED", "真实执行订单缺少交易归属");
+        }
+        long taskId = effectiveTradeTaskId;
+
+        // 1) 门前仅解析参数/归属与规范桶键（无业务行锁、无写）。
+        List<ExecutionBucketGate.BucketKey> gateKeys;
+        try {
+            ExecutionBucketKeyResolver.TaskScope taskScope = bucketKeyResolver.findTaskScope(taskId)
+                    .orElseThrow(() -> new ExecutionBucketKeyResolver.KeyResolutionException(
+                            "TASK_CHANGED", "交易不存在或已删除"));
+            gateKeys = bucketKeyResolver.resolveKeys(
+                    taskScope,
+                    explicitAllocationIds(effectiveAllocationId, taskScope.allocationId()),
+                    "BUCKET_BUDGET_EXCEEDED",
+                    null);
+        } catch (ExecutionBucketKeyResolver.KeyResolutionException ex) {
+            throw realAdmissionFailure(ex.code(), ex.messageZh());
+        }
+
+        // 2) 外部交易所只读评估放到独立 REQUIRES_NEW 预检事务，录制 venue facts；成功不作为最终放行依据。
+        RealExecutionPreflightService.RealExecutionPreflight preflight = suppliedPreflight;
+        if (preflight == null) {
+            Order preflightOrder = buildRealOrder(
+                    UUID.randomUUID(),
+                    accountId,
+                    instrumentId,
+                    side,
+                    quantity,
+                    price,
+                    orderType,
+                    limitPrice,
+                    autoExecuted,
+                    planStrategyId,
+                    riskSource,
+                    intent,
+                    effectiveAllocationId,
+                    taskId,
+                    initialTask == null ? null : initialTask.getExecutionConnectionId(),
+                    clientOrderId,
+                    Instant.now());
+            preflight = preflightService.preflightOrder(taskId, preflightOrder);
+        }
+        if (preflight == null || preflight.result() == null) {
+            throw realAdmissionFailure("UNKNOWN", "真实执行准入预检失败");
+        }
+        if (!preflight.result().allowed()) {
+            AdmissionCheck failed = preflight.result().firstFailedCheck();
+            throw realAdmissionFailure(
+                    failed == null ? "UNKNOWN" : failed.code(),
+                    failed == null ? "真实执行准入未通过" : failed.messageZh());
+        }
+
+        // 3) 先门：必须在保存订单 / 锁任何业务行之前取得全部门键（全序去重）。
+        bucketGate.lockAll(gateKeys);
+        // 4) flush 保留调用方外层未提交修改，再 clear 丢弃门前一级缓存/旧实体。
+        entityManager.flush();
+        entityManager.clear();
+
+        // 5) 门后重新解析桶键与平仓目标归属，核对未变成未持门的键。
+        ExecutionBucketKeyResolver.TaskScope freshTaskScope;
+        try {
+            freshTaskScope = bucketKeyResolver.findTaskScope(taskId)
+                    .orElseThrow(() -> new ExecutionBucketKeyResolver.KeyResolutionException(
+                            "TASK_CHANGED", "交易不存在或已删除"));
+        } catch (ExecutionBucketKeyResolver.KeyResolutionException ex) {
+            throw realAdmissionFailure(ex.code(), ex.messageZh());
+        }
+        Long freshOrderAllocationId = effectiveAllocationId;
+        if (EFFECT_CLOSE.equals(intent.positionEffect()) && closeTargetPositionId != null) {
+            Position target = positionRepository.findById(closeTargetPositionId).orElse(null);
+            if (target == null
+                    || !Objects.equals(accountId, target.getAccountId())
+                    || target.getQuantity() == null
+                    || target.getQuantity().signum() <= 0) {
+                throw realAdmissionFailure("POSITION_NOT_OWNED", "平仓目标持仓不存在或已变化");
+            }
+            String targetDirection = target.getDirection() == null || target.getDirection().isBlank()
+                    ? DIRECTION_LONG
+                    : target.getDirection().trim().toUpperCase(Locale.ROOT);
+            if (!intent.direction().equals(targetDirection)) {
+                throw realAdmissionFailure("POSITION_NOT_OWNED", "平仓目标持仓方向已变化");
+            }
+            if (!Objects.equals(taskId, target.getTradeTaskId())) {
+                throw realAdmissionFailure("TASK_CHANGED", "平仓目标交易归属在等待期间发生变化");
+            }
+            freshOrderAllocationId = target.getAllocationId();
+        }
+        List<ExecutionBucketGate.BucketKey> freshKeys;
+        try {
+            freshKeys = bucketKeyResolver.resolveKeys(
+                    freshTaskScope,
+                    explicitAllocationIds(freshOrderAllocationId, freshTaskScope.allocationId()),
+                    "BUCKET_BUDGET_EXCEEDED",
+                    null);
+        } catch (ExecutionBucketKeyResolver.KeyResolutionException ex) {
+            throw realAdmissionFailure(ex.code(), ex.messageZh());
+        }
+        if (!new TreeSet<>(gateKeys).containsAll(freshKeys)) {
+            throw realAdmissionFailure("BUCKET_BUDGET_EXCEEDED", "资金桶归属在等待期间发生变化");
+        }
+
+        // 门后再次检查 clientOrderId 幂等（另一同 clientOrderId 请求可能先提交）。
+        var existingAfterGate = orderRepository.findByClientOrderId(clientOrderId);
+        if (existingAfterGate.isPresent()) {
+            Order order = existingAfterGate.get();
+            if (!order.getAccountId().equals(accountId)) {
+                throw new ApiException(
+                        ErrorCode.CONFLICT,
+                        HttpStatus.CONFLICT,
+                        "clientOrderId already used")
+                        .withMessageZh("clientOrderId 已被使用");
+            }
+            return toOrderResponse(order, accountPublicId);
+        }
+
+        // 6) 固定锁序装载门禁行（task FOR SHARE → executionModeLock → 候选意图 FOR UPDATE → ...）。
+        String mappedInstId = RealExecutionAdmissionService.INSTRUMENT_MAP.get(instrumentId);
+        RealExecutionLockedInputsLoader.LoadedInputs loaded;
+        try {
+            RealExecutionLockedInputsLoader.IntentLockResult lock =
+                    lockedInputsLoader.lockIntentRows(new RealExecutionLockedInputsLoader.LoadSpec(
+                            RealExecutionLockedInputsLoader.Mode.PAPER_NEW,
+                            taskId,
+                            null,
+                            null,
+                            freshOrderAllocationId,
+                            mappedInstId,
+                            new LinkedHashSet<>(lockedInputsLoader.pendingOrderIntentIds(
+                                    preflight.context(), mappedInstId)),
+                            "BUCKET_BUDGET_EXCEEDED"));
+            lockedInputsLoader.verifyOccupancyUnchanged(lock);
+            lockedInputsLoader.verifyBucketIntentIdsUnchanged(lock, lock.bucketHintRow());
+            loaded = lockedInputsLoader.loadRemainingRows(lock, "BUCKET_BUDGET_EXCEEDED");
+            lockedInputsLoader.verifyBucketIntentIdsUnchanged(lock, loaded.lockedBucketRow());
+        } catch (RealExecutionLockedInputsLoader.AdmissionLoadException ex) {
+            throw realAdmissionFailure(ex.code(), ex.messageZh());
+        }
+
+        // 7) 用门后最新 DB 实体 + 预检录制的交易所事实做最终重评（无 HTTP、无旧 snapshot）。
+        Order order = buildRealOrder(
+                UUID.randomUUID(),
+                accountId,
+                instrumentId,
+                side,
+                quantity,
+                price,
+                orderType,
+                limitPrice,
+                autoExecuted,
+                planStrategyId,
+                riskSource,
+                intent,
+                freshOrderAllocationId,
+                taskId,
+                loaded.task().getExecutionConnectionId(),
+                clientOrderId,
+                Instant.now());
+        AdmissionRequest admissionRequest =
+                realExecutionAdmissionService.orderRequest(order, loaded.task());
+        AdmissionEvalContext replayContext = preflight.context().replayWith(loaded.lockedInputs());
+        AdmissionResult admissionResult = realExecutionAdmissionService.evaluate(
+                admissionRequest, replayContext);
+        if (!admissionResult.allowed()) {
+            AdmissionCheck failed = admissionResult.firstFailedCheck();
+            throw realAdmissionFailure(
+                    failed == null ? "UNKNOWN" : failed.code(),
+                    failed == null ? "真实执行准入未通过" : failed.messageZh());
+        }
+
+        // 8) 最终通过：订单与 PENDING 意图同事务同门落库，门持有到 commit。
+        Order saved = orderRepository.saveAndFlush(order);
+        createRealSubmitIntent(saved, loaded.task(), admissionResult);
+        notifyPublisher.publishOrderCreated(saved.getPublicId());
+        return toOrderResponse(saved, accountPublicId);
+    }
+
+    private Order buildRealOrder(
+            UUID publicId,
+            Long accountId,
+            String instrumentId,
+            String side,
+            BigDecimal quantity,
+            BigDecimal price,
+            String orderType,
+            BigDecimal limitPrice,
+            boolean autoExecuted,
+            Long planStrategyId,
+            String riskSource,
+            OrderIntent intent,
+            Long allocationId,
+            Long taskId,
+            Long connectionId,
+            String clientOrderId,
+            Instant now) {
+        Order order = new Order(
+                publicId,
+                accountId,
+                instrumentId,
+                side,
+                quantity,
+                price,
+                STATUS_NEW,
+                MODE_LIVE,
+                clientOrderId,
+                now,
+                now);
+        order.setOrderType(orderType);
+        order.setLimitPrice(limitPrice);
+        order.setAutoExecuted(autoExecuted);
+        order.setStrategyId(planStrategyId);
+        order.setDirection(intent.direction());
+        order.setPositionEffect(intent.positionEffect());
+        order.setLeverage(intent.leverage());
+        order.setOrderSource(
+                OrderRiskEvaluationRequest.SOURCE_PLAN.equals(riskSource)
+                        ? ORDER_SOURCE_PLAN
+                        : ORDER_SOURCE_MANUAL);
+        order.setAllocationId(allocationId);
+        order.setTradeTaskId(taskId);
+        order.setConnectionId(connectionId);
+        order.setVenue("DEEPCOIN");
+        return order;
+    }
+
+    private static ApiException realAdmissionFailure(String code, String messageZh) {
+        return new ApiException(
+                        ErrorCode.VALIDATION_ERROR,
+                        HttpStatus.UNPROCESSABLE_ENTITY,
+                        "REAL_ADMISSION_FAILED: " + code)
+                .withMessageZh(messageZh == null || messageZh.isBlank() ? "真实执行准入未通过" : messageZh);
+    }
+
+    private static List<Long> explicitAllocationIds(Long... ids) {
+        List<Long> result = new ArrayList<>();
+        if (ids != null) {
+            for (Long id : ids) {
+                if (id != null) {
+                    result.add(id);
+                }
+            }
+        }
+        return result;
     }
 
     private TradeTask resolveHintedTask(Long tradeTaskId, Long targetPositionId) {
@@ -682,9 +999,8 @@ public class PaperService {
         if (orderSubmitIntentRepository.findByOrderId(order.getId()).isPresent()) {
             return;
         }
-        // F-34 R24-2：与 issue/consume 共用资金桶桶级串行化。必须在意图落库前锁桶行，
-        // 否则目标事务完成最终复核后、本写者提交前可插入新意图/持仓，使已签发许可绕过预算复算。
-        lockBucketForRealIntent(order, task);
+        // F-34（第 25 轮）：调用方已在保存订单前取得规范桶串行门并基于门后权威状态重评；
+        // 订单与意图同事务同门落库，门持有到 commit；不再在意图前用桶行 FOR UPDATE 补锁。
         AdmissionSnapshot snapshot = admissionResult.snapshot();
         BigDecimal contracts = new BigDecimal(snapshot.contracts());
         BigDecimal contractValue = new BigDecimal(snapshot.ctVal());
@@ -722,35 +1038,6 @@ public class PaperService {
         intent.setRefPrice(refPrice);
         intent.setEstMargin(estMargin);
         orderSubmitIntentRepository.save(intent);
-    }
-
-    /**
-     * F-34 R24-2：按与准入完全一致的优先级解析并锁定真实意图归属的资金桶行
-     * （{@code PESSIMISTIC_WRITE} / {@code SELECT ... FOR UPDATE}）：
-     * {@code order.allocationId} → {@code task.allocationId} → 同账户同策略回退桶。
-     * 只锁定已存在的桶行，不存在时不凭空建桶（与准入 bucketRow=null 口径一致）。
-     *
-     * <p>锁域/锁序：调用点位于订单 {@code saveAndFlush} 之后、意图插入之前；订单插入的
-     * {@code trade_tasks} 外键校验只取 {@code KEY SHARE}（与 {@code FOR SHARE} 兼容），
-     * 本方法只新增桶行排他锁，不反向锁定交易行或既有意图行。issue/consume 为
-     * {@code trade_tasks FOR SHARE → 意图行 FOR UPDATE → ... → strategy_allocations FOR SHARE}；
-     * {@code TradeTaskService.disable} 为 {@code trade_tasks FOR NO KEY UPDATE → 本交易意图
-     * FOR UPDATE → （平仓）本方法桶行 FOR UPDATE}；写者为
-     * {@code trade_tasks 外键 KEY SHARE → 桶行 FOR UPDATE → 新意图 INSERT}，均同向，无环等待。
-     */
-    private void lockBucketForRealIntent(Order order, TradeTask task) {
-        if (order.getAllocationId() != null) {
-            allocationRepository.findByIdForUpdate(order.getAllocationId());
-            return;
-        }
-        if (task.getAllocationId() != null) {
-            allocationRepository.findByIdForUpdate(task.getAllocationId());
-            return;
-        }
-        if (task.getAccountId() != null && task.getStrategyId() != null) {
-            allocationRepository.findByAccountIdAndStrategyIdForUpdate(
-                    task.getAccountId(), task.getStrategyId());
-        }
     }
 
     private static String padBase36(long value) {

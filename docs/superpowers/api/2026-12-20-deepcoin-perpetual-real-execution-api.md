@@ -1,7 +1,7 @@
 # Deepcoin USDT 永续真实执行 API 契约
 
 > 日期：2026-12-20（第 20 轮，PIR `2026-12-13-001-crypto-trade-lifecycle`）
-> 状态：R20 统一契约，已合入第 21/22 轮增量、第 23 轮契约变更（§12）与第 24 轮契约修正（§13）。J-A（基础）已落地连接校验响应扩展、交易保存/视图的 REAL 路由字段、迁移 V67/V68、`DeepcoinSigner`/`DeepcoinClient`；J-B 已落地资格接口、内部准入接口、提交意图列表接口、统一准入服务、enable/disable REAL 语义、订单落库钩子、信号计划轮询器与只读 `listPendingOrders`。以下字段与实现逐项对齐；AC-7 保持 UNVERIFIED，真实提交总开关默认关闭。
+> 状态：R20 统一契约，已合入第 21/22 轮增量、第 23 轮契约变更（§12）、第 24 轮契约修正（§13，其中 §13.2 桶级写者串行化已由第 25 轮 §14 撤销并取代）与第 25 轮契约修正（§14，单一资金桶串行门 / F-40）。J-A（基础）已落地连接校验响应扩展、交易保存/视图的 REAL 路由字段、迁移 V67/V68、`DeepcoinSigner`/`DeepcoinClient`；J-B 已落地资格接口、内部准入接口、提交意图列表接口、统一准入服务、enable/disable REAL 语义、订单落库钩子、信号计划轮询器与只读 `listPendingOrders`。以下字段与实现逐项对齐；AC-7 保持 UNVERIFIED，真实提交总开关默认关闭。
 > 关联设计：[Deepcoin 永续真实执行设计](../specs/2026-12-20-deepcoin-perpetual-real-execution-design.md)
 > 约束：真实提交总开关默认关闭（`tradepulse.deepcoin.real-submit-armed=false`）；本轮不产生任何真实网络写请求；凭据、签名原文、Passphrase、完整请求头不进入日志、响应、异常消息或文档示例；所有示例中的值均为占位/测试值。
 
@@ -121,8 +121,8 @@ REAL 保存时的结构校验（失败返回 **422**，`code=VALIDATION_ERROR`�
 
 实现位置：`TradeTaskService#disable`。
 
-- `closePositions=false`：REAL 交易在已持有 `trade_tasks` 行锁后，以 `FOR UPDATE` 锁定本交易全部 `order_submit_intents` 行（F-22，与 Java consume 的 `PENDING→SENDING` CAS 串行化）并在行锁内复核状态：`PENDING` 意图本地取消（`CANCELED`，零外写）；`OPEN/PARTIAL` 仅在部署开关开启且路由可用时置 `CANCEL_PENDING`（由 Python 发一次撤单），否则保持原状并记日志「真实撤单未开启，挂单仍在交易所」；`SENDING/UNKNOWN/BOOKING_HELD/MANUAL_REVIEW` 状态不动，交由对账恢复/人工处置。本交易任一意图若绑定了短期授权令牌（`admission_token` 非空），停用时先写 `admission_revoked_at=now`、`admission_revoked_reason=TASK_DISABLED`（所有状态均撤销令牌）；不触碰其它交易/来源不明订单。
-- `closePositions=true`：先完成全部校验再变更；若本交易存在 `OPEN/PARTIAL/CANCEL_PENDING/CANCEL_SENDING` 意图，返回 409（`code=CONFLICT`、`message=RESTING_ORDER_PENDING`），`messageZh` 为「本交易仍有 N 笔挂单或撤单处理中的真实执行订单，请先停用（不勾平仓）并等待撤单确认后再平仓（RESTING_ORDER_PENDING）」，任务保持开启且不新增平仓单/意图；若存在 `SENDING/UNKNOWN/BOOKING_HELD/MANUAL_REVIEW` 意图返回 409 `UNKNOWN_ORDER_PENDING`；本地 REAL 持仓与交易所持仓方向/张数不能完全证明一致返回 409 `VENUE_POSITION_MISMATCH`；全部通过后为本交易每个持仓份额行创建市价平仓单 + `PENDING` 意图，由 Python 执行。
+- `closePositions=false`：REAL 交易入口先按设计 §20.1 取得规范键 `(account_id, strategy_id)` 的资金桶串行门（按 §14.1 规范解析：任务身份/回退键 `(task.accountId, task.strategyId)` 与全部显式 `allocationId` 对应桶键同时纳入；多键按 `(accountId, strategyId)` 固定升序、同键幂等；门必须先于首个业务行锁；取门期间临时 `SET LOCAL lock_timeout='3s'`（取得本次全部新门键后恢复事务原有设置）失败关闭），持门到提交/回滚；随后才持 `trade_tasks` 行锁，并以 `FOR UPDATE` 锁定本交易全部 `order_submit_intents` 行（F-22，与 Java consume 的 `PENDING→SENDING` CAS 串行化），门后重读归属/任务/桶与最新意图状态后复核：`PENDING` 意图本地取消（`CANCELED`，零外写）；`OPEN/PARTIAL` 仅在部署开关开启且路由可用时置 `CANCEL_PENDING`（由 Python 发一次撤单），否则保持原状并记日志「真实撤单未开启，挂单仍在交易所」；`SENDING/UNKNOWN/BOOKING_HELD/MANUAL_REVIEW` 状态不动，交由对账恢复/人工处置。本交易任一意图若绑定了短期授权令牌（`admission_token` 非空），停用时先写 `admission_revoked_at=now`、`admission_revoked_reason=TASK_DISABLED`（所有状态均撤销令牌）；不触碰其它交易/来源不明订单。
+- `closePositions=true`：先完成全部校验再变更；若本交易存在 `OPEN/PARTIAL/CANCEL_PENDING/CANCEL_SENDING` 意图，返回 409（`code=CONFLICT`、`message=RESTING_ORDER_PENDING`），`messageZh` 为「本交易仍有 N 笔挂单或撤单处理中的真实执行订单，请先停用（不勾平仓）并等待撤单确认后再平仓（RESTING_ORDER_PENDING）」，任务保持开启且不新增平仓单/意图；若存在 `SENDING/UNKNOWN/BOOKING_HELD/MANUAL_REVIEW` 意图返回 409 `UNKNOWN_ORDER_PENDING`；本地 REAL 持仓与交易所持仓方向/张数不能完全证明一致返回 409 `VENUE_POSITION_MISMATCH`；全部通过后为本交易每个持仓份额行创建市价平仓单 + `PENDING` 意图，由 Python 执行。若同一停用事务为多个持仓份额/多个桶生成平仓单与意图，须在首个业务行锁前按固定全序取得全部涉及桶键，并在同一门事务内完成写入；交易所持仓只读证明在取门前完成或与门内本地重读分离，不在门内发 HTTP。
 - D3：只处理 `trade_task_id` 归属本交易的订单/意图/持仓；不撤销其它交易或来源不明订单；停用并平仓遇到本交易仍挂着或撤单处理中的订单按 409 `RESTING_ORDER_PENDING` 拒绝，不自动全平。
 
 ## 3. 资格评估接口
@@ -210,7 +210,7 @@ REAL 保存时的结构校验（失败返回 **422**，`code=VALIDATION_ERROR`�
 ```
 
 - `snapshot` 为 `AdmissionSnapshot{instId, ctVal, ctValCcy, lotSz, minSz, tickSz, maxMktSz, maxLmtSz, contracts, leverage, refPrice, initialMargin, feeBuffer, safety, required}`；在尚未完成规格/价格/保证金计算即失败的检查（如 `REAL_SUBMIT_DISARMED`、路由、风险、规格、杠杆）中为 `null`；进入金额计算后的失败（如 `MARGIN_INSUFFICIENT`、`BUCKET_BUDGET_EXCEEDED`、D3/持仓/未成交单校验）仍返回已计算的 `snapshot`。非 REAL 订单响应 422 不进入准入，不返回 snapshot。
-- **短期授权（F-26，gate v2；第 22 轮已升为 gate v3，第 23 轮 executionMode 形状与锁序见 §11/§12）**：仅当准入 `allowed=true` 时签发。服务在事务内 `SELECT … FOR UPDATE` 锁定该订单的 `order_submit_intents` 行：意图不存在 → `allowed=false` 并追加 `INTENT_MISSING`；状态非 `PENDING` → `allowed=false` 并追加 `INTENT_NOT_PENDING`（`authorization=null`，不写意图）；缺少风控快照等上下文 → `ADMISSION_CONTEXT_MISSING`。成功时 token 为 32 位大写 hex，`expiresAt = issuedAt + 30s`（第 22 轮起 `min(issuedAt+30s, freshUntil)`，见 §11.1），gate JSON 落库到 `admission_token/admission_issued_at/admission_expires_at/admission_snapshot`（清空 `admission_consumed_at/admission_revoked_at/admission_revoked_reason`）；重复调用会替换 token，旧 token 失效。
+- **短期授权（F-26，gate v2；第 22 轮已升为 gate v3，第 23 轮 executionMode 形状与锁序见 §11/§12；第 25 轮资金桶串行门见 §14.1）**：阶段 A 评估可提前拒绝；仅当准入重评 `allowed=true` 时签发。签发服务先取得规范资金桶串行门（门先于首个业务行锁，多键升序、同键幂等，持门到提交/回滚），门后从权威表重读预算输入并在事务内 `SELECT … FOR UPDATE` 锁定该订单的 `order_submit_intents` 行：意图不存在 → `allowed=false` 并追加 `INTENT_MISSING`；状态非 `PENDING` → `allowed=false` 并追加 `INTENT_NOT_PENDING`（`authorization=null`，不写意图）；缺少风控快照等上下文 → `ADMISSION_CONTEXT_MISSING`。成功时 token 为 32 位大写 hex，`expiresAt = issuedAt + 30s`（第 22 轮起 `min(issuedAt+30s, freshUntil)`，见 §11.1），gate JSON 落库到 `admission_token/admission_issued_at/admission_expires_at/admission_snapshot`（清空 `admission_consumed_at/admission_revoked_at/admission_revoked_reason`）；重复调用会替换 token，旧 token 失效。签发与决定同事务同门；门/行锁超时返回可重试 `ADMISSION_ISSUE_BUSY` 且无副作用。
 - **gate v2 分段与字段（以下为第 20/21 轮基线，全部为语义字段，不含 `updatedAtMicros`；第 22 轮升 gate v3 见 §11，第 23 轮 executionMode/状态集合更新见 §12）**：
   - `task`：`id,userId,accountId,strategyId,subscriptionId,instrumentId,interval,amount,executionMode,enabled,suspendedReason,archived,executionChannel,executionConnectionId,allocationId,origin,sharedBucket,riskPct,maxNotionalPerOrder,maxAutoOrdersPerDay`（排除 `public_id/name/notes/created_at/updated_at` 与计划时间列）；
   - `account`：`id,status,mode,assetClass`（不含本地 `cash`）；
@@ -225,7 +225,7 @@ REAL 保存时的结构校验（失败返回 **422**，`code=VALIDATION_ERROR`�
   - `occupancy`：`{otherTradePositions:[{tradeTaskId,direction,quantity}], otherActiveIntents:[{id,tradeTaskId,state,direction,positionEffect}]}`；持仓取同账户+市场标的 `quantity>0` 的其他交易；意图仅取同账户+`instId`、非终态、**其他交易**的意图（本交易自己的其他意图不计入）；
   - `exchange`：来自 F-23 交易所只读快照（零仓持仓/零名义挂单行不入快照），Java consume 不重建/不比较，仅由 Python 做交易所状态容忍比较。
 - 请求体 `orderId` 缺失或非正整数返回 **400**；订单不存在：**404**；非 REAL 订单（交易非 REAL、订单 mode≠LIVE、venue≠DEEPCOIN 或 connection_id 为空）：**422**，`code=VALIDATION_ERROR`，`message=ORDER_NOT_REAL`。
-- 200 响应 `allowed` / `checks`（`[{code,passed,messageZh}]`）/ `snapshot` / `authorization` 与订单口径准入一致；本接口只读，零交易所写请求。失败时 `authorization` 为 `null`；准入通过但授权签发失败时在 `checks` 末尾追加 `{code,passed:false,messageZh}`。
+- 200 响应 `allowed` / `checks`（`[{code,passed,messageZh}]`）/ `snapshot` / `authorization` 与订单口径准入一致；本接口不发起任何交易所写请求（阶段 A 仅只读交易所，阶段 B 门内零 HTTP），仅在本地事务内重评并签发授权。失败时 `authorization` 为 `null`；准入通过但授权签发失败时在 `checks` 末尾追加 `{code,passed:false,messageZh}`；取门/行锁超时返回可重试 `ADMISSION_ISSUE_BUSY`，事务回滚且无许可/状态写入副作用。
 - Python 调用失败/超时/非 200/不可解析一律按不允许（fail-closed，`ADMISSION_UNAVAILABLE`），零外部写请求；授权缺失/过期/被撤销/快照对比失败同样不得发送。
 
 ### 4.1 消费短期授权（Java 原子复核 + CAS）
@@ -236,13 +236,13 @@ REAL 保存时的结构校验（失败返回 **422**，`code=VALIDATION_ERROR`�
 
 - 认证头与 `/internal/v1/execution/admission` 完全一致：`X-Internal-Token`；未配置令牌 404，缺失/错误 401。请求体：`{"orderId": 123, "token": "32位大写HEX"}`；`orderId` 非正整数或 `token` 为空返回 **400**，订单不存在返回 **404**。
 - 响应 `200`：成功仅 `{"allowed": true}`；拒绝为 `{"allowed": false, "code": "...", "messageZh": "..."}`。成功表示意图已由 Java 在同一事务内从 `PENDING` 置为 `SENDING`、`send_attempts+1`、`last_submitted_at=now`、`admission_consumed_at=now`；**不修改 `orders` 表**（由 Python 在成功后自行推进 `NEW→SUBMITTED` 并发送），事务内无任何交易所 HTTP 调用。
-- 固定锁序（全部在 Java 应用角色事务内，行锁毫秒级）：`trade_tasks FOR SHARE` → **账户级执行模式共享咨询锁**（`pg_advisory_xact_lock_shared`，key = `0x545045584D4F0000 + accountId`；写者 `ExecutionModeService.upsert` / `ExecutionModeGuard.forceManualForAccount` / `forceManualForScope` 在各自事务最前面取排他锁）→ `order_submit_intents FOR UPDATE`（**本意图 + occupancy.otherActiveIntents + bucket.usedMargin 候选意图合并成一条 `SELECT … WHERE id IN (…) ORDER BY id FOR UPDATE`**；F-34 后 bucket 候选包含显式 `allocation_id = bucketId` 或 `allocation_id IS NULL` 且归属本桶的 OPEN 意图；加锁前先用普通查询取候选 id 集合，加锁后复核集合未变，变了分别按 `D3_TRADE_OCCUPIED` / `BUCKET_BUDGET_EXCEEDED` 拒绝）→ `accounts` → `exchange_connections` → `strategy_subscriptions` → `strategies` → `risk_states` → `risk_limits`（适用集合与 `risk_limit_items`）→ `strategy_allocations`（目标桶行 `FOR SHARE`；第 24 轮起写者 `createRealSubmitIntent`/`apply_perp_fill` 对同一桶行 `FOR UPDATE`，见 §13.2）→ `position_allocations` → `execution_modes`（账户全部行，按 id 升序 `FOR SHARE`）→ `positions`（本交易 localPositions 行 + occupancy 其他交易持仓行 + F-34 NULL allocation 但归属当前桶的持仓行）均 `FOR SHARE`。整体锁序为 `trade_tasks → 执行模式咨询锁 → 意图/其余门禁行`。单条按 id 升序锁定同一资金桶的两笔并发 consume，避免相互等待意图行锁形成环。**调用方在 consume 期间不得持有任何门禁表行锁**（如 `accounts`/`positions FOR UPDATE`），否则会阻塞 consume 并可能与其意图行锁形成死锁；Java consume 事务开始处执行 `SET LOCAL lock_timeout = '3s'`，任何门禁行锁等待超过 3 秒即失败。
+- 固定锁序（全部在 Java 应用角色事务内，毫秒级短事务）：`SET LOCAL lock_timeout = '3s'` → **资金桶串行门**（事务级 `pg_advisory_xact_lock(hashtextextended('tradepulse:execution-bucket:v1:<accountId>:<strategyId>', 0))`；规范键按 §14.1（始终同时纳入任务身份/回退键 `(task.accountId, task.strategyId)` 与全部显式 `allocationId` 对应桶键；有效桶与身份桶不同时按全序同时取门；显式桶行缺失/账户归属不一致失败关闭）；无桶行同样用该键不建桶；多键按 `(accountId, strategyId)` 固定升序、同键幂等；门必须先于首个业务行锁并持有到提交/回滚；详见设计 §20.1）→ `trade_tasks FOR SHARE` → **账户级执行模式共享咨询锁**（`pg_advisory_xact_lock_shared`，key = `0x545045584D4F0000 + accountId`；写者 `ExecutionModeService.upsert` / `ExecutionModeGuard.forceManualForAccount` / `forceManualForScope` 在各自事务最前面取排他锁）→ `order_submit_intents FOR UPDATE`（**本意图 + occupancy.otherActiveIntents + bucket.usedMargin 候选意图合并成一条 `SELECT … WHERE id IN (…) ORDER BY id FOR UPDATE`**；F-34 后 bucket 候选包含显式 `allocation_id = bucketId` 或 `allocation_id IS NULL` 且归属本桶的 OPEN 意图；加锁前先用普通查询取候选 id 集合，加锁后复核集合未变，变了分别按 `D3_TRADE_OCCUPIED` / `BUCKET_BUDGET_EXCEEDED` 拒绝）→ `accounts` → `exchange_connections` → `strategy_subscriptions` → `strategies` → `risk_states` → `risk_limits`（适用集合与 `risk_limit_items`）→ `strategy_allocations`（门内读取最新桶行；不再以桶行 `FOR SHARE`/`FOR UPDATE` 作为桶门，见 §14.1）→ `position_allocations` → `execution_modes`（账户全部行，按 id 升序 `FOR SHARE`）→ `positions`（本交易 localPositions 行 + occupancy 其他交易持仓行 + F-34 NULL allocation 但归属当前桶的持仓行）均 `FOR SHARE`。整体锁序为 `资金桶门 → trade_tasks → 执行模式咨询锁 → 意图/其余门禁行`。门后必须重读最新已提交的预算输入（桶 `allocated_amount`/状态、REAL 持仓 `margin`、非终态 OPEN 意图 `est_margin`、归属/任务/持仓集合），不得复用门前 `AdmissionResult.snapshot()`、旧候选集合或 JPA 缓存实体。单条按 id 升序锁定同一资金桶的两笔并发 consume，避免相互等待意图行锁形成环。**调用方在 consume 期间不得持有任何门禁表行锁**（如 `accounts`/`positions FOR UPDATE`），否则会阻塞 consume 并可能与其意图行锁形成死锁；`lock_timeout` 覆盖资金桶门与任何门禁行锁，等待超过 3 秒即失败关闭。
 - 令牌与时钟校验（F-36）：取得意图行锁后先做时间无关结构校验：token 必须等于 `admission_token`（`ADMISSION_PERMIT_INVALID`）→ 未撤销（`ADMISSION_PERMIT_REVOKED`）→ 未消费（`ADMISSION_PERMIT_CONSUMED`）→ `state=PENDING`（`ADMISSION_PERMIT_INVALID`），保持既有拒绝码优先级。**所有门禁行锁（`accounts → … → execution_modes → positions`）取完后统一获取最新 `now`**，再校验未过期（`expires_at <= now` 即 `ADMISSION_PERMIT_EXPIRED`）；后续实时行情新鲜度、`ordersDayStart`、当日订单计数与 `claimPermitForSending` CAS 全部使用同一最新 `now`，不使用锁前捕获的时间。
-- **锁冲突重试（`ADMISSION_CONSUME_BUSY`）**：控制器在事务代理之外捕获 `PessimisticLockingFailureException`（含 `CannotAcquireLockException`，对应 PostgreSQL 55P03 `lock_timeout` 与 40P01 `deadlock_detected`）以及 `ConcurrencyFailureException`；此时事务已回滚，返回 HTTP 200 `{"allowed":false,"code":"ADMISSION_CONSUME_BUSY","messageZh":"门禁行锁忙，请稍后重试"}`。该码可重试，Python 不得据此拒绝或取消订单，应稍后重试 consume；拒绝时意图仍 `PENDING`、`admission_consumed_at` 为空、零交易所写。其它异常保持 500，Python 按 fail-closed 处理。
+- **锁冲突重试（`ADMISSION_CONSUME_BUSY`）**：控制器在事务代理之外捕获 `PessimisticLockingFailureException`（含 `CannotAcquireLockException`，对应 PostgreSQL 55P03 `lock_timeout` 与 40P01 `deadlock_detected`）以及 `ConcurrencyFailureException`；资金桶门取得超时/死锁与门禁行锁超时/死锁同样走此分支。此时事务已回滚，返回 HTTP 200 `{"allowed":false,"code":"ADMISSION_CONSUME_BUSY","messageZh":"门禁行锁忙，请稍后重试"}`。该码可重试，Python 不得据此拒绝或取消订单，应稍后重试 consume；拒绝时意图仍 `PENDING`、`admission_consumed_at` 为空、无许可消费、无桶写入副作用、零交易所写。其它异常保持 500，Python 按 fail-closed 处理。
 - 分段比较与拒绝码（**OPEN** 全部分段，任一段不等即拒绝且不写库）：`task`→`TASK_CHANGED`（**仅 OPEN** 且 `enabled` 变化 → `TASK_DISABLED`；`archived` 变为 true → `TASK_ARCHIVED`）；`account`→`ACCOUNT_FROZEN`；`connection`→`ROUTE_INVALID`；`subscription`→`SUBSCRIPTION_MISMATCH`；`strategy`→`STRATEGY_MISMATCH`；`riskState`→`RISK_KILL_SWITCH`/`RISK_COOLDOWN`/`RISK_STATE_CHANGED`；`riskLimits`→`RISK_LIMIT_CHANGED`；`positionAllocation`→`POSITION_ALLOCATION_CHANGED`（只比较 `effective`）；`allocation`→`ALLOCATION_CHANGED`；`bucket`→`BUCKET_BUDGET_EXCEEDED`；`executionMode`→`EXECUTION_MODE_CHANGED`（第 23 轮比较整条解析 resolution：`effective` + `chain`）；`price`→`PRICE_CHANGED`（实时行情过期→`PRICE_STALE`）；`localPositions`→`LOCAL_POSITION_CHANGED`；`unknownPendingIntents`→`UNKNOWN_ORDER_PENDING`（状态集合 `SENDING/UNKNOWN/BOOKING_HELD/MANUAL_REVIEW`）；`ordersToday`→`ORDERS_PER_DAY_CHANGED`；`occupancy`→`D3_TRADE_OCCUPIED`；`exchange` 段不比较。
-- **bucket 比较例外（预算不等式，不做 usedMargin 精确相等）**：`allocationId/allocatedAmount/status` 与快照精确相等；`usedMargin` 在锁内重算后必须满足 `usedMargin + 本意图 est_margin ≤ allocatedAmount`（与准入 `checkBucket` 同口径；F-34 归属包含显式 `allocation_id = bucketId` 以及 `allocation_id IS NULL` 且 task 归属本桶的行，仅 `trade_task_id` 非空；排除终态与非 OPEN 意图、排除本意图），不满足才返回 `BUCKET_BUDGET_EXCEEDED`。签发后同桶被另一笔新意图正常占用且未超预算时，不应误拒先到的订单。F-34 归属细节见 §12.3；第 24 轮补齐桶级写者串行化，见 §13.2。
+- **bucket 比较例外（预算不等式，不做 usedMargin 精确相等）**：`allocationId/allocatedAmount/status` 与快照精确相等；`usedMargin` 在门内重算后必须满足 `usedMargin + 本意图 est_margin ≤ allocatedAmount`（与准入 `checkBucket` 同口径；F-34 归属包含显式 `allocation_id = bucketId` 以及 `allocation_id IS NULL` 且 task 归属本桶的行，仅 `trade_task_id` 非空；排除终态与非 OPEN 意图、排除本意图），不满足才返回 `BUCKET_BUDGET_EXCEEDED`。签发后同桶被另一笔新意图正常占用且未超预算时，不应误拒先到的订单。F-34 归属细节见 §12.3；第 25 轮单一资金桶串行门见 §14.1（§13.2 旧方案已撤销）。
 - **CLOSE 减仓豁免（按 `intent.position_effect` 区分）**：CLOSE 只比较 `task`、`account`、`connection`、`price`、`localPositions`；跳过 `subscription`、`strategy`、`riskState`、`riskLimits`、`allocation`、`bucket`、`executionMode`（含第 23 轮整条解析链）、`positionAllocation`、`unknownPendingIntents`、`ordersToday`、`occupancy`。其中 `task` 比较对 CLOSE 忽略 `enabled` 与 `suspendedReason`（停用/暂停不阻止平仓），`archived` 由 false 变 true 仍返回 `TASK_ARCHIVED`，其它任务字段变化仍返回 `TASK_CHANGED`；`account` 变化→`ACCOUNT_FROZEN`，`connection` 变化→`ROUTE_INVALID`，`price` 变化→`PRICE_CHANGED`，`localPositions` 变化→`LOCAL_POSITION_CHANGED`。因此签发后触发熔断、任务停用、桶超预算、执行模式变化或出现其它交易同标的持仓/意图均不阻止 CLOSE 发送，与准入时「平仓只减仓不受限」一致；所有拒绝路径仍零交易所写、不修改意图。
-- **设计原因**：`runtime_executor` 角色遵循最小权限，仅对 `trade_tasks`/`risk_states` 有 SELECT，对 `risk_limits`/`strategy_allocations`/`execution_modes` 无任何权限；PostgreSQL 的 `SELECT … FOR SHARE` 需要 UPDATE 权限，旧方案让 Python 对门禁表加 `FOR SHARE` 会在生产角色下 `permission denied`，导致所有真实订单被拒。现改为 Java 在自己的事务/行锁下完成原子复核与 CAS，Python 不再对门禁表加锁或读取这些表，只调用本接口并在 `allowed=true` 后才发送；角色脚本与最小权限不变（第 24 轮 F-34 残余例外见下）。**第 24 轮 F-34 残余例外**：`db.apply_perp_fill` 入账前对 `strategy_allocations` 目标桶行 `FOR UPDATE`（见 §13.2），需在角色授权中为 `runtime_executor` 补齐该表 `SELECT, UPDATE`；不授予 `risk_limits`/`execution_modes` 权限，不新增 Flyway 迁移。
+- **设计原因（角色最小权限）**：第 21 轮时点 `runtime_executor` 角色仅对 `trade_tasks`/`risk_states` 有 SELECT，对 `risk_limits`/`strategy_allocations`/`execution_modes` 无任何权限；PostgreSQL 的 `SELECT … FOR SHARE` 需要 UPDATE 权限，旧方案让 Python 对门禁表加 `FOR SHARE` 会在生产角色下 `permission denied`，导致所有真实订单被拒。现改为 Java 在自己的事务/行锁下完成原子复核与 CAS，Python 不再对门禁表加 `FOR SHARE` 锁，也不读取 `risk_limits`/`execution_modes`，只调用本接口并在 `allowed=true` 后才发送。**第 24 轮 F-34 残余方案及临时授权已撤销**：第 24 轮曾因 Python 对 `strategy_allocations` 目标桶行 `FOR UPDATE` 而临时授予 `SELECT, UPDATE`；第 25 轮 F-34 改为事务级 advisory 资金桶串行门（§14.1）后，不再依赖桶行锁，该 `UPDATE` 授权已撤销。角色脚本最终仅保留 `strategy_allocations` 的 `SELECT` 权限，用于读取显式 `allocation_id` 对应桶行的 `(account_id, strategy_id)` 规范桶键；不授予 `UPDATE`；`risk_limits`/`execution_modes` 仍不授予任何权限；不新增 Flyway 迁移。
 
 ## 5. 提交意图列表
 
@@ -329,13 +329,13 @@ REAL 保存时的结构校验（失败返回 **422**，`code=VALIDATION_ERROR`�
 
 界面将未知原因码回退显示原码；Web 侧 `REAL_ADMISSION_REASON_LABELS` 覆盖上表全部码，并经 `ORDER_REJECT_REASON_LABELS` 展开同时覆盖意图 `lastReason`、订单 `rejectReason` 与 `ADMISSION_DENIED:` 前缀。第 23 轮已同步新增原因码 `SUBMIT_IN_FLIGHT`（正在确认外部提交结果）、`SUBMIT_NOT_STARTED`（未开始外部提交，已本地拒绝）、`SUBMIT_UNCERTAIN_MANUAL_REVIEW`（提交结果不明，转人工处置）、`MANUAL_REVIEW_NOT_SUBMITTED`（人工确认未提交）与 `MANUAL_REVIEW` 状态标签（zh「待人工处置」/en「Manual review required」，tone=danger），以及既有 O-7 原因码 `ADMISSION_CONSUME_UNAVAILABLE`（「短期授权服务暂不可用」）、`PERMIT_CONSUMED_NOT_SENT`（「授权已消费但订单未发送」）；组件（`TradeDetail`）无需改动，只需标签表同步。
 
-**F-34 桶归属口径简述（影响 `BUCKET_BUDGET_EXCEEDED` 判定）**：意图/持仓仅 `trade_task_id IS NOT NULL` 计入；显式 `allocation_id = bucketId` 计入；`allocation_id IS NULL` 时仅当其 task 与桶同账户且（`task.allocationId == bucketId` 或（`task.allocationId IS NULL` 且 `task.strategyId == bucket.strategyId`））才计入；非本桶/非本任务/无任务不猜、不计入，含跨合约共享同一回退桶的 NULL 归属 OPEN 意图与 REAL 持仓。详见设计 §18.3 与本文档 §12.3。第 24 轮 F-34 残余补齐桶级写者串行化：Java `PaperService.createRealSubmitIntent` 保存新意图前、Python `db.apply_perp_fill` 入账写 REAL 持仓前分别按 `order.allocationId → task.allocationId → (accountId, strategyId)` / `intent.allocationId → task.allocationId → (task.accountId, task.strategyId)` 回退桶解析目标桶并以 `FOR UPDATE` 锁同一 `strategy_allocations` 桶行（锁序 `intents→accounts→orders→strategy_allocations→positions`），与 issue/consume 目标桶行 `FOR SHARE` 互斥；覆盖 NULL allocation、显式分仓与跨合约共享回退桶，等待写者提交后重新加载候选/持仓重算，无需新迁移；详见 §13.2 与设计 §19.2。
+**F-34 桶归属口径简述（影响 `BUCKET_BUDGET_EXCEEDED` 判定）**：意图/持仓仅 `trade_task_id IS NOT NULL` 计入；显式 `allocation_id = bucketId` 计入；`allocation_id IS NULL` 时仅当其 task 与桶同账户且（`task.allocationId == bucketId` 或（`task.allocationId IS NULL` 且 `task.strategyId == bucket.strategyId`））才计入；非本桶/非本任务/无任务不猜、不计入，含跨合约共享同一回退桶的 NULL 归属 OPEN 意图与 REAL 持仓。详见设计 §18.3 与本文档 §12.3。第 25 轮 F-34 改为单一资金桶串行门（§14.1）：所有资金桶评估/最终复核、放行/拒绝决定与桶占用写入（Java `PaperService.createOrder` 真实建单、`issue`/`consume`、`TradeTaskService.enable/disable/patch/delete`、`StrategyAllocationService.create/update/delete`、Python `db.apply_perp_fill` 及人工处置/终态/超时恢复/撤单/对账/清理等改变桶贡献或映射的路径）先按规范键 `(account_id, strategy_id)` 取得事务级 advisory 门（`pg_advisory_xact_lock(hashtextextended('tradepulse:execution-bucket:v1:<accountId>:<strategyId>', 0))`），门后重读权威预算输入并持门到提交/回滚；无桶行不建桶仍用同键互斥；第 24 轮旧的写者桶行排他锁 + 目标桶行共享锁方案已撤销（§13.2 仅作历史记录），无需新迁移。
 
 ### 6.2 订单落库准入失败与 REAL 路径说明
 
 实现位置：`PaperService#doCreateOrder` 钩子与 `PaperService#createRealSubmitIntent`。REAL 交易的订单由钩子强制 `mode=LIVE`、`connection_id=execution_connection_id`、`venue=DEEPCOIN`，绕过旧版 LIVE 现货限制（`requireLiveSpotInstrument`、`requireLiveConnection`、legacy `enforceRiskLimits`、LIVE 限价/做空/杠杆拒绝、LIVE 地址/订单现货语义）与旧公共闸门（`orderOpeningGate`、保证金预检、`orderRiskGate.evaluate`），改由统一订单口径准入裁决；非 REAL 订单路径不变。
 
-订单一侧准入失败返回 422：`ErrorCode.VALIDATION_ERROR`，`message="REAL_ADMISSION_FAILED: <code>"`，`messageZh` 为该检查的 `messageZh`；订单与意图均不落库，零交易所写请求。订单一侧的 `BUCKET_BUDGET_EXCEEDED` 与签发/消费使用同一 F-34 桶归属口径（含 NULL allocation 归属回退桶的 OPEN 意图与 REAL 持仓，见 §6.1/§12.3）。通过后同事务创建 `PENDING` 意图（`client_order_id` 匹配 `^TP[A-Z0-9]{18}$`，`ref_price` 取最新收盘价、`est_margin=contracts×ctVal×ref_price/leverage`、`spec_json` 含 11 个原始规格键）。
+订单一侧准入失败返回 422：`ErrorCode.VALIDATION_ERROR`，`message="REAL_ADMISSION_FAILED: <code>"`，`messageZh` 为该检查的 `messageZh`；订单与意图均不落库，零交易所写请求。真实订单入口先按 §14.1 解析规范桶键并取得资金桶串行门，门后重读任务/归属/桶/持仓/非终态 OPEN 意图等权威输入再做最终评估，订单与意图在同一事务、同一门内落库，持门到提交/回滚；不得复用门前 `AdmissionResult.snapshot()`、旧候选或缓存实体。订单一侧的 `BUCKET_BUDGET_EXCEEDED` 与签发/消费使用同一 F-34 桶归属口径（含 NULL allocation 归属回退桶的 OPEN 意图与 REAL 持仓，见 §6.1/§12.3）。通过后同事务创建 `PENDING` 意图（`client_order_id` 匹配 `^TP[A-Z0-9]{18}$`，`ref_price` 取最新收盘价、`est_margin=contracts×ctVal×ref_price/leverage`、`spec_json` 含 11 个原始规格键）。
 
 ## 7. 配置与环境变量
 
@@ -383,9 +383,9 @@ REAL 保存时的结构校验（失败返回 **422**，`code=VALIDATION_ERROR`�
 
 `POST /internal/v1/execution/admission` 响应形状不变（`{allowed, checks, snapshot, authorization}`），但签发语义更新：
 
-- 阶段 A 评估通过后，服务在固定锁序下锁定门禁行（`trade_tasks FOR SHARE` → **账户级执行模式共享咨询锁**（第 23 轮）→ 合并意图 `FOR UPDATE`：本意图 + occupancy/bucket 候选（含 F-34 NULL allocation 归属回退桶候选项）+ 本交易非终态兄弟意图 + 阶段 A 挂单 `clOrdId` 对应意图，终态意图不锁 → `accounts` → `exchange_connections` → `strategy_subscriptions` → `strategies` → `risk_states` → `risk_limits`(+items) → `strategy_allocations`（目标桶行 `FOR SHARE`；写者 `FOR UPDATE` 见 §13.2）→ `position_allocations` → `execution_modes`（账户全部行）→ `positions`（含 F-34 NULL allocation 归属桶持仓），均 `FOR SHARE`；事务级 `lock_timeout=3s`；第 23 轮锁序/时钟/归属更新以 §12 为准，第 24 轮写者锁见 §13.2）并**重新执行完整评估**（交易所读取只回放阶段 A 录制，缺失按 `VENUE_READ_FAILED` fail-closed；风险评估纯模式跳过已执行的三项写副作用），只对重评通过且行情仍新鲜的结果签发。
+- 阶段 A 评估通过后，服务先按 §14.1 取得资金桶串行门（规范键 `(account_id, strategy_id)`；多键按 `(accountId, strategyId)` 固定升序、同键幂等；门必须先于首个业务行锁；持门到提交/回滚），再在固定锁序下锁定门禁行：`trade_tasks FOR SHARE` → **账户级执行模式共享咨询锁**（第 23 轮）→ 合并意图 `FOR UPDATE`：本意图 + occupancy/bucket 候选（含 F-34 NULL allocation 归属回退桶候选项）+ 本交易非终态兄弟意图 + 阶段 A 挂单 `clOrdId` 对应意图，终态意图不锁 → `accounts` → `exchange_connections` → `strategy_subscriptions` → `strategies` → `risk_states` → `risk_limits`(+items) → `strategy_allocations`（门内读取最新桶行；不再作为桶门取 `FOR SHARE`/`FOR UPDATE`，见 §14.1）→ `position_allocations` → `execution_modes`（账户全部行）→ `positions`（含 F-34 NULL allocation 归属桶持仓），除合并意图外均 `FOR SHARE`；事务级 `lock_timeout=3s` 覆盖资金桶门与门禁行锁；第 23 轮时钟/归属更新以 §12 为准，第 25 轮门协议见 §14.1。门后重读权威预算输入，不得复用阶段 A 的 `AdmissionResult.snapshot()`/旧候选/缓存实体；并**重新执行完整评估**（交易所读取只回放阶段 A 录制，缺失按 `VENUE_READ_FAILED` fail-closed；风险评估纯模式跳过已执行的三项写副作用），只对重评通过且行情仍新鲜的结果签发。签发与决定同事务同门，持门到提交/回滚。
 - 重评失败时 HTTP 仍为 200，`allowed=false`，`authorization=null`，`checks` 末尾追加 `{code, passed:false, messageZh}`（`code` 为本次重评的首个失败原因码；意图保持 `PENDING`、未写令牌）。阶段 A 与签发之间 `execution_modes` 变化返回 `EXECUTION_MODE_CHANGED`（第 23 轮比较整条解析链 `EXACT→STRATEGY→INSTRUMENT→ACCOUNT_DEFAULT→DEFAULT`，见 §12.1/§12.2）；行情在签发时已到/超过新鲜截止返回 `PRICE_STALE`。
-- **签发锁冲突**：issue 行锁超时/死锁返回 HTTP 200：
+- **签发锁冲突**：issue 的资金桶门取得超时/死锁或门禁行锁超时/死锁返回 HTTP 200（事务已回滚，无许可写入、意图保持 `PENDING`、零交易所写、无桶写入副作用）：
 
 ```json
 {"allowed":false,"checks":[…,{"code":"ADMISSION_ISSUE_BUSY","passed":false,"messageZh":"短期授权签发遇到行锁冲突，请重试"}],"snapshot":{…},"authorization":null}
@@ -425,7 +425,7 @@ REAL 保存时的结构校验（失败返回 **422**，`code=VALIDATION_ERROR`�
 
 ### 11.4 `PUT /api/v1/positions/allocation` 加锁协议
 
-请求/响应字段不变。服务端先对账户行加排他锁（`accounts FOR UPDATE`），再读取/写入 `position_allocations`，使分仓更新与内部准入签发/消费的 `accounts FOR SHARE → … → position_allocations FOR SHARE` 按同一锁序串行；更新提交后，旧短期授权的 consume 在 OPEN 路径返回 `POSITION_ALLOCATION_CHANGED`，重新准入按新配置计算。CLOSE 许可不受分仓配置变更影响。
+请求/响应字段不变。服务端先对账户行加排他锁（`accounts FOR UPDATE`），再读取/写入 `position_allocations`，使分仓更新与内部准入签发/消费在资金桶串行门（§14.1）之后的 `accounts FOR SHARE → … → position_allocations FOR SHARE` 按同一锁序串行；更新提交后，旧短期授权的 consume 在 OPEN 路径返回 `POSITION_ALLOCATION_CHANGED`，重新准入按新配置计算。CLOSE 许可不受分仓配置变更影响。分仓配置更新不改变桶贡献/映射，不替代资金桶门。
 
 ### 11.5 O-7 原因码语义与客户端行为（`ADMISSION_CONSUME_UNAVAILABLE` / `PERMIT_CONSUMED_NOT_SENT`）
 
@@ -438,7 +438,7 @@ REAL 保存时的结构校验（失败返回 **422**，`code=VALIDATION_ERROR`�
 
 ## 12. 第 23 轮契约变更（F-29 残余/F-34/F-35/F-36/F-37）
 
-本节为第 23 轮对外/跨模块契约的完整增量；与 §4/§11 旧描述冲突处以本节为准；第 24 轮契约修正见 §13，冲突处以 §13 为准。AC-7 保持 `UNVERIFIED`，真实提交总开关默认关闭；本轮证据均为 B 自验，不构成 A 独立验证，不声明可上线或真实成交。
+本节为第 23 轮对外/跨模块契约的完整增量；与 §4/§11 旧描述冲突处以本节为准；第 24 轮契约修正见 §13，第 25 轮契约修正见 §14，冲突处以 §14 为准。AC-7 保持 `UNVERIFIED`，真实提交总开关默认关闭；本轮证据均为 B 自验，不构成 A 独立验证，不声明可上线或真实成交。
 
 ### 12.1 gate v3 `executionMode` 形状（F-29 残余）
 
@@ -472,7 +472,7 @@ REAL 保存时的结构校验（失败返回 **422**，`code=VALIDATION_ERROR`�
 
 - 咨询锁：`ExecutionModeLock`，命名空间 key = `0x545045584D4F0000 + accountId`（64 位正数；写者 `pg_advisory_xact_lock` 排他，签发/消费 `pg_advisory_xact_lock_shared` 共享，事务结束自动释放；`accountId` 为空不加锁）。
 - 写者排他：`ExecutionModeService.upsert`、`ExecutionModeGuard.forceManualForAccount`、`ExecutionModeGuard.forceManualForScope` 在各自事务最前面取排他锁。
-- 读者共享：issue 与 consume 在取得 `trade_tasks FOR SHARE` 之后、锁定意图/其它门禁行之前取共享锁。锁序：`trade_tasks FOR SHARE → 账户级执行模式咨询锁 → 合并意图 FOR UPDATE → accounts → exchange_connections → strategy_subscriptions → strategies → risk_states → risk_limits(+items) → strategy_allocations（目标桶行 FOR SHARE；写者 FOR UPDATE 见 §13.2）→ position_allocations → execution_modes（账户全部行，按 id 升序）→ positions FOR SHARE`。
+- 读者共享：issue 与 consume 先取得资金桶串行门（§14.1，门先于首个业务行锁；多键按 `(accountId, strategyId)` 升序、同键幂等；持门到提交/回滚），再在取得 `trade_tasks FOR SHARE` 之后、锁定意图/其它门禁行之前取共享锁。锁序：`资金桶门 → trade_tasks FOR SHARE → 账户级执行模式咨询锁 → 合并意图 FOR UPDATE → accounts → exchange_connections → strategy_subscriptions → strategies → risk_states → risk_limits(+items) → strategy_allocations（门内读取最新桶行；不再作为桶门取 FOR SHARE/FOR UPDATE，见 §14.1）→ position_allocations → execution_modes（账户全部行，按 id 升序）→ positions FOR SHARE`。
 - `execution_modes` 锁定账户全部行后重建完整解析链；阶段 A 录制、签发与消费基于同一份已提交事实。
 
 ### 12.3 F-34 回退资金桶 NULL allocation 归属
@@ -484,18 +484,18 @@ REAL 保存时的结构校验（失败返回 **422**，`code=VALIDATION_ERROR`�
 - 桶内占用 = 符合归属的 REAL 交易正数量持仓 `position.margin` 之和 + 非终态 `OPEN` 意图（排除本意图；排除终态与 CLOSE）`est_margin` 之和；NULL 归属 OPEN 意图与 REAL 持仓（含两个不同合约共享同一回退桶）计入。
 - issue/consume 加锁前候选集合与 `positions FOR SHARE` 均包含 NULL 归属行（跨合约共享回退桶也锁定到），加锁后复核候选集合未变（变化返回 `D3_TRADE_OCCUPIED` / `BUCKET_BUDGET_EXCEEDED`）；`bucket` gate 形状不变（`allocationId,allocatedAmount,status,usedMargin`），consume 按 `usedMargin + 本意图 est_margin ≤ allocatedAmount` 判定。
 - 影响：`BUCKET_BUDGET_EXCEEDED` 不再遗漏 NULL 归属占用，也不把非本桶/非本任务误算入；同步影响准入/签发/消费与订单落库钩子。
-- 第 24 轮 F-34 残余（桶级写者串行化，见 §13.2）：Java `PaperService.createRealSubmitIntent` 保存新意图前、Python `db.apply_perp_fill` 入账写 REAL 持仓前，分别按 `order.allocationId → task.allocationId → (accountId, strategyId)` / `intent.allocationId → task.allocationId → (task.accountId, task.strategyId)` 回退桶解析目标桶（含 NULL allocation 回退桶/显式桶/跨合约共享回退桶）并以 `FOR UPDATE` 锁定同一 `strategy_allocations` 桶行；与 issue/consume 目标桶行 `FOR SHARE` 互斥，等待写者提交后重新加载候选/持仓重算，拒绝或放行与最新快照一致；锁序 `intents→accounts→orders→strategy_allocations→positions`，无需新迁移。
+- 第 25 轮 F-34 单一资金桶串行门（见 §14.1；第 24 轮桶行写者锁已撤销，§13.2 仅作历史记录）：Java `PaperService.createOrder`/`createRealSubmitIntent`、`issue`/`consume`、`TradeTaskService.enable/disable/patch/delete`、`StrategyAllocationService.create/update/delete`、Python `db.apply_perp_fill` 及人工处置/终态/超时恢复/撤单/对账/清理等改变桶贡献或映射的路径，均先按规范键 `(account_id, strategy_id)` 取得事务级 advisory 门（`pg_advisory_xact_lock(hashtextextended('tradepulse:execution-bucket:v1:<accountId>:<strategyId>', 0))`；无桶行同键不建桶；多键固定升序；同键幂等；取门期间临时 `lock_timeout='3s'`（取得本次全部新门键后恢复事务原有设置）失败关闭），门后重读桶 `allocated_amount`/状态、REAL 持仓 `margin`、非终态 OPEN 意图 `est_margin`、归属/任务/持仓集合，再决定与写入，持门到提交/回滚；归属规则与 `bucketUsedMarginLocked` 口径不变，无需新迁移。
 
 ### 12.4 F-36 锁后时钟
 
-- consume 先做时间无关结构校验（令牌匹配、未撤销、未消费、状态 `PENDING`），保持既有拒绝码优先级；所有门禁行锁（`accounts → … → execution_modes → positions`）取完后统一获取最新 `now`，随后 `expires_at <= now` 即 `ADMISSION_PERMIT_EXPIRED`，实时行情新鲜度、`ordersDayStart(now)`、当日订单计数与 `PENDING→SENDING` CAS 全部使用同一最新 `now`；锁前捕获的时间不再用于过期判定。临界到期与锁等待测试使用可注入时钟。
+- consume 先做时间无关结构校验（令牌匹配、未撤销、未消费、状态 `PENDING`），保持既有拒绝码优先级；取得资金桶串行门（§14.1）并按固定锁序取完所有门禁行锁（`trade_tasks → 账户级咨询锁 → 合并意图 FOR UPDATE → accounts → … → execution_modes → positions`）后统一获取最新 `now`，随后 `expires_at <= now` 即 `ADMISSION_PERMIT_EXPIRED`，实时行情新鲜度、`ordersDayStart(now)`、当日订单计数与 `PENDING→SENDING` CAS 全部使用同一最新 `now`；锁/门前捕获的时间不再用于过期判定。临界到期与锁等待测试使用可注入时钟。
 
 ### 12.5 V70 迁移与提交阶段字段（F-37）
 
 - `V70__real_execution_submit_phase_manual_review.sql`：`ck_osi_state` 增加 `MANUAL_REVIEW`；新增 `submit_prepared_at`（本地准备提交时间，尚未证明已开始外部 POST）与 `submit_started_at`（开始外部 POST 的持久标记，非空表示交易所可能已受理）。
 - 兼容回填：旧 `UNKNOWN` 及订单状态非 `NEW` 的旧 `SENDING` 行，两列均回填 `COALESCE(last_submitted_at, updated_at)`（视为已开始外部提交，永不重发、只读恢复）；旧 `SENDING` 且订单仍 `NEW` 保留两列 `NULL`（F-32 可证明未发送路径）。
 - 提交顺序：同事务 `orders NEW→SUBMITTED` + `submit_prepared_at` 提交 → 独立事务 CAS `SENDING（已准备）→ UNKNOWN` + `submit_started_at`（`last_reason=SUBMIT_IN_FLIGHT`）提交 → 唯一一次 POST；Accepted/Rejected/Unknown 仅在意图仍 `UNKNOWN` 时落库。prepared 后未开始 POST 满 60 秒本地收敛 `REJECTED/SUBMIT_NOT_STARTED`（订单同步 `REJECTED`）；已开始/旧 `SENDING` 满 60 秒 → `UNKNOWN/SENDING_TIMEOUT`。详见设计 §4.4。
-- 结果落库 `_persist_place_result` 与对账/恢复绑定 `_bind_venue_order` 均要求 `expected_state='UNKNOWN'`；捕获 `venue_order_id` 唯一约束冲突并回滚后仅执行 `UNKNOWN → BOOKING_HELD` 条件 CAS（`expected_state='UNKNOWN'`，`last_reason=VENUE_ORDER_ID_CONFLICT`）；正常路径 `UNKNOWN` 时置 `BOOKING_HELD`/`VENUE_ORDER_ID_CONFLICT`，若并发已推进为 `MANUAL_REVIEW`/`REJECTED`/已绑定 `OPEN` 等（0 行命中）则回滚返回失败，不覆盖人工终态/绑定/原因（见 §13.3）。
+- 结果落库 `_persist_place_result` 与对账/恢复绑定 `_bind_venue_order` 均要求 `expected_state='UNKNOWN'`；捕获 `venue_order_id` 唯一约束冲突并回滚后仅执行 `UNKNOWN → BOOKING_HELD` 条件 CAS（`expected_state='UNKNOWN'`，`last_reason=VENUE_ORDER_ID_CONFLICT`）；正常路径 `UNKNOWN` 时置 `BOOKING_HELD`/`VENUE_ORDER_ID_CONFLICT`，若并发已推进为 `MANUAL_REVIEW`/`REJECTED`/已绑定 `OPEN` 等（0 行命中）则回滚返回失败，不覆盖人工终态/绑定/原因（见 §13.3）。第 25 轮 F-40 将此条件 CAS 原则扩展到全部 `BOOKING_HELD` 写入，见 §14.2。
 
 ### 12.6 `MANUAL_REVIEW` 状态与人工处置 `resolve_manual_review_intent`（F-37）
 
@@ -506,9 +506,10 @@ REAL 保存时的结构校验（失败返回 **422**，`code=VALIDATION_ERROR`�
 resolve_manual_review_intent(conn, intent_id, *, decision, venue_order_id=None, detail=None, http_client=None) -> str
 ```
 
-  - `decision="not_submitted"`：要求 `state=MANUAL_REVIEW`、`venue_order_id IS NULL`、`filled_contracts == 0`；CAS `MANUAL_REVIEW→REJECTED`（`last_reason=MANUAL_REVIEW_NOT_SUBMITTED`）并置订单 `REJECTED`（`reject_reason=MANUAL_REVIEW_NOT_SUBMITTED`）；返回 `"REJECTED"`。
-  - `decision="bind"`：要求非空 `venue_order_id`（`ValueError`）；只读 `get_order(instId, ordId)` 并校验 `ordId` 回显、`instId`、`clOrdId`、`side/posSide`、`ordType`、`sz` 身份；通过后 CAS `MANUAL_REVIEW→OPEN` 绑定 `venue_order_id`、`raw_last_response=订单行`（清空 `last_reason/last_detail`），订单绑定 `venue_order_id`/venue 并条件推进 `NEW→SUBMITTED`；返回 `"OPEN"`，后续由对账吸收成交。
-  - 错误类型：不支持 decision、意图不存在、状态非 `MANUAL_REVIEW`、绑定/未成交前置条件不满足 → 回滚并抛 `ValueError`；无可用凭据、读失败、交易所无该单、身份不匹配、并发 CAS 0 行、`venue_order_id` 唯一约束冲突 → 回滚并抛 `RuntimeError`（人工路径不触发 `_bind_venue_order` 的 `UNKNOWN→BOOKING_HELD` fallback，不覆盖人工终态/绑定/原因）；任何异常均不改状态、零外部写。
+  - 入口先解析规范桶键并取得资金桶串行门（§14.1；门先于首个业务行锁，多键升序、同键幂等、持门到提交/回滚），门内以 `FOR UPDATE` 重读意图；bind 的外部只读查单在取得门/行锁之前完成（门内零 HTTP），门内只做本地重读、身份/状态复核与 CAS 写库。
+  - `decision="not_submitted"`：要求 `state=MANUAL_REVIEW`、`venue_order_id IS NULL`、`filled_contracts == 0`；门内 CAS `MANUAL_REVIEW→REJECTED`（`last_reason=MANUAL_REVIEW_NOT_SUBMITTED`）并置订单 `REJECTED`（`reject_reason=MANUAL_REVIEW_NOT_SUBMITTED`）；返回 `"REJECTED"`。
+  - `decision="bind"`：要求非空 `venue_order_id`（`ValueError`）；先只读解析意图/凭据并调用 `get_order(instId, ordId)`，校验 `ordId` 回显、`instId`、`clOrdId`、`side/posSide`、`ordType`、`sz` 身份；取得门并在门内重读意图后复核状态仍为 `MANUAL_REVIEW` 且身份一致，再 CAS `MANUAL_REVIEW→OPEN` 绑定 `venue_order_id`、`raw_last_response=订单行`（清空 `last_reason/last_detail`），订单绑定 `venue_order_id`/venue 并条件推进 `NEW→SUBMITTED`；返回 `"OPEN"`，后续由对账吸收成交。
+  - 错误类型：不支持 decision、意图不存在、状态非 `MANUAL_REVIEW`、绑定/未成交前置条件不满足 → 回滚并抛 `ValueError`；无可用凭据、读失败、交易所无该单、身份不匹配、并发 CAS 0 行、`venue_order_id` 唯一约束冲突、取门超时/失败 → 回滚并抛 `RuntimeError`（人工路径不触发 `_bind_venue_order` 的 `UNKNOWN→BOOKING_HELD` fallback，不覆盖人工终态/绑定/原因）；任何异常均不改状态、零外部写。
 
 ### 12.7 第 23 轮原因码与 Web 映射
 
@@ -519,7 +520,7 @@ resolve_manual_review_intent(conn, intent_id, *, decision, venue_order_id=None, 
 
 - `unknown_scan.scan_version=2`：fills 阶段满页父窗只拆分、不计入 `rows_scanned`；叶子窗口（非满页）按 `tradeId` 去重累计唯一成交，缺失/空 `tradeId` 用确定性行键（整行 `json.dumps(..., sort_keys=True)`）；真实唯一成交累计超过 `MAX_FILL_ROWS`（100000，测试可缩小）仍 fail-closed（`PAGINATION_INCOMPLETE` 并退避）。
 - 旧版 scan（`scan_version<2` 或缺失）读取时清零 `rows_scanned`，保留窗口栈/游标/分页/`read_failures` 并升级为 `scan_version=2`，避免旧版重复计页导致永久失败。
-- history 分页契约（第 24 轮 F-38 修正，见 §13.1）：`GET /deepcoin/trade/orders-history` 的 `after` 是上一页最后一条 `ordId`，接口按 **`ordId` 倒序**返回；客户端 `deepcoin.history_page(inst_id, after)` 以此游标请求并返回本页行、是否满页与末条 `ordId`（`next_after`）。不能用页内或跨页 `cTime` 推定下一页安全/不会含目标；删除第 23 轮 `cTime` 提前停止（`HISTORY_EARLY_STOP_SKEW_MS` 等旧条件不再参与翻页决策）。满页一律沿持久化 `after` 游标继续请求下一页，直到非满页（含空页）正常结束无匹配，或达到 `MAX_HISTORY_PAGES`/单轮页预算（保存 `history_after/history_pages` 续扫）；`next_after` 缺失或与当前 `after` 相同/循环转 `PAGINATION_INCOMPLETE` 读失败并退避；`cTime` 缺失/0/负数/非数字/布尔/乱序/时钟偏差均不影响翻页决策（不是停止条件）。
+- history 分页契约（第 24 轮 F-38 修正，见 §13.1）：`GET /deepcoin/trade/orders-history` 的 `after` 是上一页最后一条 `ordId`，接口按 **`ordId` 倒序**返回；客户端 `deepcoin.history_page(inst_id, after)` 以此游标请求并返回本页行、是否满页与末条 `ordId`（`next_after`）。不能用页内或跨页 `cTime` 推定下一页安全/不会含目标；删除第 23 轮 `cTime` 提前停止（`HISTORY_EARLY_STOP_SKEW_MS` 等旧条件不再参与翻页决策）。满页一律沿持久化 `after` 游标继续请求下一页，直到非满页（含空页）正常结束无匹配，或达到 `MAX_HISTORY_PAGES`/单轮页预算（保存 `history_after/history_pages` 续扫）；`next_after` 缺失或与当前 `after` 相同（无进展）转 `PAGINATION_INCOMPLETE` 读失败并退避；`cTime` 缺失/0/负数/非数字/布尔/乱序/时钟偏差均不影响翻页决策（不是停止条件）。
 - 延迟实测口径与数字（第 23 轮 B 自验确定性慢客户端单次测量，非生产 SLO；第 24 轮取消 cTime 提前停止后未重新测量，页预算/时间预算约束不变）：单意图慢满页单测 `0.0967s/4 请求`；真实隔离 PostgreSQL 集成 `0.0909s/4 请求`；`limit=4` 满轮（4 意图×4 页）`0.3297s/16 请求`。持续 `ReadFailed` 退避阶梯 `5/15/60/300/900/3600s`（成功一页清零、从 5s 重新起算），1 小时窗口单意图最多 6 次只读请求；`TRADEPULSE_UNKNOWN_MANUAL_REVIEW_AFTER_SEC` 期限检查优先于退避与扫描，到期即转 `MANUAL_REVIEW`。
 
 ### 12.9 验证边界
@@ -528,28 +529,64 @@ resolve_manual_review_intent(conn, intent_id, *, decision, venue_order_id=None, 
 
 ## 13. 第 24 轮契约修正（F-38/F-34 残余/F-39）
 
-本节为第 24 轮契约修正，与前述章节冲突处以本节为准。不扩大范围；AC-7 保持 `UNVERIFIED`，真实提交总开关默认关闭。
+本节为第 24 轮契约修正，与前述章节冲突处以本节为准；第 25 轮修正见 §14，且 §13.2 已被 §14.1 撤销（仅作历史记录）。不扩大范围；AC-7 保持 `UNVERIFIED`，真实提交总开关默认关闭。
 
 ### 13.1 F-38：UNKNOWN 只读扫描 history 分页契约修正
 
 - `GET /deepcoin/trade/orders-history` 的 `after` 是上一页最后一条 `ordId`，接口按 **`ordId` 倒序**返回；客户端 `deepcoin.history_page(inst_id, after)` 以此游标请求并返回本页行、是否满页与末条 `ordId`（`next_after`）。页内或跨页 `cTime` 不能保证与 `ordId` 同序或未来页不含目标，不能用于推定下一页安全。
 - 第 23 轮「满页且 `cTime` 有效有序、最老早于 `created_at - 300000ms` 可提前停止」的结论已证明不安全，已被取代并删除（`HISTORY_EARLY_STOP_SKEW_MS` 等旧条件不再参与翻页决策）。
-- 现行行为：满页一律沿持久化 `after` 游标继续请求下一页，直到非满页（含空页）正常结束无匹配，或达到 `MAX_HISTORY_PAGES`/单轮页预算（保存 `history_after/history_pages` 续扫）；`next_after` 缺失或与当前 `after` 相同/循环转 `PAGINATION_INCOMPLETE` 读失败并退避；`cTime` 缺失/0/负数/非数字/布尔/乱序/时钟偏差均不影响翻页决策（不是停止条件）。
+- 现行行为：满页一律沿持久化 `after` 游标继续请求下一页，直到非满页（含空页）正常结束无匹配，或达到 `MAX_HISTORY_PAGES`/单轮页预算（保存 `history_after/history_pages` 续扫）；`next_after` 缺失或与当前 `after` 相同（无进展）转 `PAGINATION_INCOMPLETE` 读失败并退避；`cTime` 缺失/0/负数/非数字/布尔/乱序/时钟偏差均不影响翻页决策（不是停止条件）。
 - F-35 其余契约不变：fills 唯一 `tradeId` 计量、`scan_version=2`、旧 scan 兼容、满页父窗不计数、`MAX_FILL_ROWS` fail-closed、退避/人工处置期限优先级（设计 §16.3、§19.1）。
 
-### 13.2 F-34 残余：桶级写者串行化
+### 13.2 F-34 残余：桶级写者串行化（已撤销，仅历史记录）
 
-- 回退桶与显式桶的新意图/持仓写者与 `issue`/`consume` 共用目标桶行锁（既有 `strategy_allocations` 行，无需新迁移）：
-  - `issue`/`consume` 对目标桶行 `FOR SHARE`；
-  - Java `PaperService.createRealSubmitIntent` 在保存新意图前按 `order.allocationId → task.allocationId → (accountId, strategyId)` 回退桶解析并 `FOR UPDATE` 锁桶行；
-  - Python `db.apply_perp_fill` 在入账写 REAL 持仓前按 `intent.allocationId → task.allocationId → (task.accountId, task.strategyId)` 回退桶解析并 `FOR UPDATE` 锁同一桶行；锁序 `intents→accounts→orders→strategy_allocations→positions`。
-- 覆盖 NULL allocation、显式分仓与跨合约共享回退桶：目标等待写者提交后重新加载候选/持仓重算，拒绝或放行与最新快照一致；F-34 归属规则（`trade_task_id` 非空、task/account/strategy 判定）不变；详见设计 §18.3/§19.2。
+- 本节旧的桶级写者串行化方案（`issue`/`consume` 对 `strategy_allocations` 目标桶行共享锁 + Java/Python 写者在写入前对同一桶行排他锁）已撤销，不得作为现行契约或关闭依据：它未覆盖目标先持锁、写者先按旧快照评估再等锁的反向时序（第 24 轮评审重开 F-34 的原因）。现行方案见 §14.1（单一资金桶串行门），F-34 归属规则与 `bucketUsedMarginLocked` 口径不变（设计 §18.3）。
 
 ### 13.3 F-39：唯一冲突 fallback 条件 CAS
 
 - `_bind_venue_order` 捕获 `UniqueViolation`（`venue_order_id` 与其它意图唯一索引冲突）并回滚后，仅执行 `UNKNOWN → BOOKING_HELD` 条件 CAS（`expected_state='UNKNOWN'`）；正常路径意图仍为 `UNKNOWN` 时置 `BOOKING_HELD`、`last_reason=VENUE_ORDER_ID_CONFLICT`；若并发已将意图推进为 `MANUAL_REVIEW`/`REJECTED`/已绑定 `OPEN` 等（0 行命中），回滚返回失败，绝不覆盖人工终态、既有绑定或原因。
-- `_persist_place_result` 的 `Accepted` 唯一冲突分支沿用同一语义（`expected_state='UNKNOWN'`；0 行命中即回滚忽略）；人工处置 `resolve_manual_review_intent(decision='bind')` 的唯一约束冲突仍回滚抛 `RuntimeError`、不改状态，不触发该 fallback。
+- `_persist_place_result` 的 `Accepted` 唯一冲突分支沿用同一语义（`expected_state='UNKNOWN'`；0 行命中即回滚忽略）；人工处置 `resolve_manual_review_intent(decision='bind')` 的唯一约束冲突仍回滚抛 `RuntimeError`、不改状态，不触发该 fallback。第 25 轮 F-40 要求全部 `BOOKING_HELD` 写入均为明确允许来源状态的条件 CAS，见 §14.2。
 
 ### 13.4 验证边界
 
 - AC-7 保持 `UNVERIFIED`；真实提交总开关默认关闭；本轮 Java/Python 测试与只读文档核对均为 B 自验，不构成 A 独立验证；不声明可上线或真实成交；不使用真实凭据，不访问真实交易所/测试网。
+
+## 14. 第 25 轮契约修正（F-34 单一资金桶串行门 / F-40）
+
+本节为第 25 轮契约修正，与前述章节及 §13.2（已撤销）冲突处以本节为准。**不改变任何 HTTP/JSON 契约字段、不扩大范围、不暗示已授权真实下单或 AC-7**；AC-7 保持 `UNVERIFIED`，真实提交总开关默认关闭；本节只定义合同，不声明测试通过或本轮完成。
+
+### 14.1 F-34：单一资金桶串行门与内部准入/consume 语义
+
+- **门与规范键**：有效资金桶的规范键为 `(account_id, strategy_id)`。Java `resolveKeys` 与 Python 对应解析始终同时纳入任务身份/回退键 `(task.accountId, task.strategyId)` 与全部显式 `allocationId`（`order.allocationId`/`task.allocationId`/`intent.allocation_id` 等）对应桶行的 `(account_id, strategy_id)`；有效桶与身份桶不同时按 `(accountId, strategyId)` 固定全序在同一事务同时取得全部门键；显式 allocation 桶行不存在或账户归属与任务不一致失败关闭，不猜键、不改用回退桶（关闭状态等按既有准入规则拒绝）；NULL 归属按任务 `(accountId, strategyId)`；无桶行同样用该键且不建桶。门为事务级 PostgreSQL advisory lock（排他）：
+  `SELECT pg_advisory_xact_lock(hashtextextended('tradepulse:execution-bucket:v1:' || :accountId || ':' || :strategyId, 0))`
+  Java/Python 使用同一门键空间、同一规范化与参数类型；多键按 `(accountId, strategyId)` 固定升序在首个业务行锁前取得，同键幂等；资金桶门只使用 `pg_advisory_xact_lock`（提交/回滚自动释放，不以会话级锁作为桶门；同事务重复取得同键幂等，不得持门/行锁后增量取未持有的新键；Python 订单认领租约使用独立命名空间的会话级 advisory lock，不属于桶门，见下）；资金桶门取得时临时 `SET LOCAL lock_timeout='3s'`，仅覆盖门获取（多键循环），成功取得本次全部新门键后恢复事务原有 `lock_timeout` 设置；`RealExecutionPermitService.issue`/`consume` 自身在事务开始设置 `SET LOCAL lock_timeout='3s'`，覆盖其门与后续门禁行锁；取门超时、死锁、失败关闭、事务回滚无副作用。
+- **先门后读、门后重读**：门前只允许参数校验、只读桶键候选解析、外部只读预检/阶段 A 录制等可丢弃预检；门前不得产出最终准入/许可决定或写入订单/意图/持仓/成交/桶行。门后重新解析有效桶键/归属（与取得门时不一致则回滚失败），并从权威表重读最新已提交的预算相关事实（桶 `allocated_amount`/状态、REAL 持仓 `margin`、非终态 OPEN 意图 `est_margin`/状态/归属、任务/归属/持仓集合）；不得复用门前 `AdmissionResult.snapshot()`、旧候选集合或 JPA 缓存旧实体。最终评估/复核、放行/拒绝决定、许可签发/消费与写入均基于门后同一组事实，持门到提交/回滚。门内不得调用交易所 HTTP 等阻塞 I/O；外部只读查询在取得门之前完成（或回滚释放门后重取门并按最新状态重验）。
+- **入口与锁边界**：Java `PaperService.createOrder` 真实建单（订单 + `PENDING` 意图同事务同门，门先于最终评估/保存）、`RealExecutionPermitService.issue` 与 `consume`、`TradeTaskService.enable/disable/patch/delete`、`StrategyAllocationService.create/update/delete`、Python `db.apply_perp_fill`、人工处置 `resolve_manual_review_intent`，以及 `reconcile_real_intents`/`_reconcile_one`、超时/终态/重开/撤单/清理等所有改变桶贡献或映射的路径，均须门先于首个业务行锁；不得只在内部方法补门而外层已持任务/账户/意图/订单行锁。锁序摘要：`资金桶门（可多键升序）→ trade_tasks FOR SHARE/行锁 → 账户级执行模式咨询锁（相关路径）→ 合并意图/订单等业务行 → accounts → exchange_connections → strategy_subscriptions → strategies → risk_states → risk_limits(+items) → strategy_allocations（门内读取最新桶行；不再以桶行 FOR SHARE/FOR UPDATE 作为门）→ position_allocations → execution_modes → positions`；具体行锁按入口裁剪，但门必须先于该入口第一个业务行锁，持门到提交/回滚。
+- **Python worker 认领与发送锁边界**：`db.claim_one`/`claim_public_id` 已移除 `orders FOR UPDATE SKIP LOCKED`，改用独立命名空间的会话级认领租约 `tradepulse:execution-order-claim:v1:<orderId>`（`pg_try_advisory_lock`）；该租约不属于桶门，认领只读候选且不持 `orders` 行锁。`process_real_order` 的交易所快照/下单 HTTP 与 Java 准入/consume 在门外完成，写阶段 block d 在 `mark_submitted`/任何订单或意图写锁前取得事务级桶门并持到提交/回滚；`main.py` 在每次处理结束（含异常回滚）释放租约，消除“先持 `orders` 行锁再等桶门”的锁序缺陷。
+- **无桶行与桶占用口径**：无桶行不凭空建桶、不以无行跳过互斥；新增/修改/删除桶行与任务映射也取同门，消除“无行评估后建桶”/“删桶后写意图”竞态。桶占用口径不变（`bucketUsedMarginLocked`）：桶内 REAL 交易正数量持仓 `margin` + 桶内非终态（排除 `FILLED/CANCELED/REJECTED`）OPEN 意图 `est_margin`；归属按 `trade_task_id` 非空与显式/NULL allocation 既有规则，D3 仅本交易；不改变预算不等式 `usedMargin + 本意图 est_margin ≤ allocatedAmount`。
+- **内部准入/consume 语义**：
+  - `POST /internal/v1/execution/admission`：阶段 A `evaluate` 可在门外独立事务提前拒绝（响应形状不变，`allowed=false`、`checks` 等字段不变）；阶段 A 通过不等于最终授权。阶段 B 在资金桶门内仅回放阶段 A 录制（零外部 HTTP，缺失按 `VENUE_READ_FAILED` fail-closed），重做完整评估与整条执行模式解析链，只对通过且行情新鲜的结果签发；许可签发与决定同事务同门，持门到提交/回滚。门/行锁超时/死锁或过载返回 HTTP 200 且含可重试 `ADMISSION_ISSUE_BUSY`（`allowed=false`、`authorization=null`），事务已回滚，无许可/状态/桶/交易所写入副作用。
+  - `POST /internal/v1/execution/admission/consume`：先做时间无关结构校验；取得资金桶门后按固定锁序重算 gate v3、逐段复核，并做 `PENDING→SENDING` CAS；许可消费与决定同事务同门，持门到提交/回滚；不修改 `orders`、不发起交易所 HTTP。门/行锁超时/死锁或过载返回 HTTP 200 `ADMISSION_CONSUME_BUSY`（可重试），事务回滚、意图仍 `PENDING`、`admission_consumed_at` 为空、无许可消费/桶写入/交易所副作用；Python 不得据此拒绝或取消订单。其它异常保持 500，Python fail-closed。
+  - 既有 `ADMISSION_CONSUME_UNAVAILABLE` 与 `PERMIT_CONSUMED_NOT_SENT` 语义、gate v3 字段/拒绝码与 HTTP/JSON 契约字段不变；上述修正仅调整门/事务边界与锁序，不新增或删除字段。
+- **F-36 保持**：consume 在取得资金桶门与全部门禁行锁后统一获取最新 `now`，用于 `ADMISSION_PERMIT_EXPIRED`（`expires_at <= now`）、行情新鲜度、当日计数与 CAS；锁/门前时间不参与过期判定；许可 TTL 与 `freshUntil` 规则不变。
+
+### 14.2 F-40：所有 BOOKING_HELD 写入条件 CAS
+
+- 所有会写入 `BOOKING_HELD` 的分支（至少 `_mark_intent_booking_held`、`_persist_place_result` 的 Accepted 唯一冲突分支、`_bind_venue_order` 唯一冲突 fallback、`_sync_bound_intent`/`_reconcile_one` 的 `FILLS_INCOMPLETE` 分支及其它成交/对账/恢复/人工路径）必须使用**带明确允许来源状态的条件 CAS**（`expected_state`/`expected_states`），影响 0 行即回滚或返回失败：
+  - 允许来源状态按分支显式列出（门/锁内读取且仍有效的普通非人工、非终态状态；并发已推进或绑定与预期不符的结果由条件 CAS 0 行拒绝；例如按分支允许 `UNKNOWN` 或 `PENDING/SENDING/UNKNOWN/OPEN/PARTIAL/CANCEL_PENDING/CANCEL_SENDING` 中的相应集合），不得使用“非终态即允许”的宽泛分支。
+  - 排除 `MANUAL_REVIEW`、`BOOKING_HELD`、`FILLED`、`CANCELED`、`REJECTED` 等人工终态/已绑定结果；并发已推进或绑定与预期不符时 0 行命中，不得降级为 `BOOKING_HELD`，不得覆盖其状态、绑定、原因或原始回执。
+  - 唯一约束冲突回滚后不得用回滚前缓存的 `current_state` 做分支/无条件覆盖；分支判断与更新必须是同一条件 CAS（或门/行锁内重读权威状态后以其作为预期状态）；合法普通非终态仍按设计进入 `BOOKING_HELD` 并保留原始回执与审计信息。
+  - 终态/人工态（`BOOKING_HELD`/`MANUAL_REVIEW`/`FILLED`/`CANCELED`/`REJECTED` 等）的审计字段更新（`last_reason`/`last_detail`/`raw_last_response` 等）也必须按权威当前状态条件 CAS，0 行不得覆盖，也不得借审计更新改终态/绑定。
+- 保留 F-39：`_bind_venue_order` 仅执行 `UNKNOWN → BOOKING_HELD` 条件 CAS（`expected_state='UNKNOWN'`，`last_reason=VENUE_ORDER_ID_CONFLICT`）；`_persist_place_result` Accepted 唯一冲突分支同语义；人工 `resolve_manual_review_intent(decision='bind')` 的唯一约束冲突仍回滚抛 `RuntimeError`、不触发 fallback。
+- 不自动重发、不重复入账、不丢原始回执：CAS 失败不得回退发送/重提/重复入账；`venue_trade_id` 唯一去重与 `fills` 去重语义不变；成功写入 `BOOKING_HELD` 保留本次原始回执与原因；并发后到 0 行忽略/失败但保留先到证据。写 `BOOKING_HELD` 且改变桶贡献/映射时按 §14.1 先门后写。
+
+### 14.3 既有合同保持与文档精度
+
+- F-29 全解析链与两阶段准入保持（阶段 A 门外录制/提前拒绝、阶段 B 门内仅回放且零 HTTP 重评签发；执行模式解析链与 gate v3 形状、许可 TTL/价格新鲜度规则不变）。
+- F-35 唯一成交计量保持（`venue_trade_id` 唯一去重、`scan_version=2`、满页父窗不计数、`MAX_FILL_ROWS` fail-closed、旧 scan 兼容与退避/人工处置期限优先级）。
+- F-38 history 按 `ordId` 游标翻页保持：`after` 为上一页最后一条 `ordId`，接口按 `ordId` 倒序；`cTime` 早停已撤销且不参与决策。文档精度按实现修正：`next_after` 缺失或与当前 `after` 相同（无进展）转 `PAGINATION_INCOMPLETE` 并退避。
+- F-39 条件 CAS 行为保持；F-40 覆盖其余 `BOOKING_HELD` 写入。
+
+### 14.4 验证边界
+
+- AC-7 保持 `UNVERIFIED`；真实提交总开关默认关闭；不访问真实交易所/测试网，不使用真实凭据或真实资金；本节不声明测试通过、不声明可上线或真实成交；验证结果由实施报告与独立评审记录。

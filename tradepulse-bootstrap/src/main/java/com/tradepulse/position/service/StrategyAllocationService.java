@@ -15,6 +15,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.tradepulse.execution.ExecutionBucketGate;
 import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.domain.Fill;
 import com.tradepulse.paper.repo.AccountRepository;
@@ -35,6 +36,8 @@ import com.tradepulse.strategy.repo.StrategyRepository;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -58,6 +61,10 @@ public class StrategyAllocationService {
     private final OrderRepository orderRepository;
     private final FillRepository fillRepository;
     private final PositionPlanRepository planRepository;
+    private final ExecutionBucketGate bucketGate;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     @Transactional(readOnly = true)
     public AccountAllocationsResponse list(Long userId, String accountPublicId) {
@@ -96,6 +103,21 @@ public class StrategyAllocationService {
                 ? null
                 : dec(request.maxPositionNotional(), "maxPositionNotional");
 
+        // F-34：先取规范桶门（无任何业务行锁/写），门后清缓存重读最新账户/桶，再做唯一性与总额校验。
+        long gatedAccountId = account.getId();
+        long gatedStrategyId = strategy.getId();
+        bucketGate.lockAll(List.of(new ExecutionBucketGate.BucketKey(
+                gatedAccountId, gatedStrategyId)));
+        entityManager.flush();
+        entityManager.clear();
+        account = requireAccount(userId, request.accountPublicId());
+        strategy = requireOwnedStrategy(userId, request.strategyPublicId());
+        requireSameAssetClass(account, strategy);
+        if (account.getId() != gatedAccountId || strategy.getId() != gatedStrategyId) {
+            throw new ApiException(ErrorCode.CONFLICT, HttpStatus.CONFLICT, "BUCKET_CHANGED")
+                    .withMessageZh("资金桶归属在等待期间发生变化，请重试");
+        }
+
         allocationRepository.findByAccountIdAndStrategyId(account.getId(), strategy.getId())
                 .ifPresent(existing -> {
                     throw new ApiException(ErrorCode.CONFLICT, HttpStatus.CONFLICT,
@@ -118,6 +140,22 @@ public class StrategyAllocationService {
     @Transactional
     public AllocationView update(Long userId, String publicId, UpdateStrategyAllocationRequest request) {
         StrategyAllocation allocation = requireOwned(userId, publicId);
+        // F-34：金额/状态变更必须先取规范桶门，门后清缓存重读最新桶/账户/敞口。
+        Long allocationId = allocation.getId();
+        Long gatedAccountId = allocation.getAccountId();
+        Long gatedStrategyId = allocation.getStrategyId();
+        bucketGate.lockAll(List.of(new ExecutionBucketGate.BucketKey(
+                gatedAccountId, gatedStrategyId)));
+        entityManager.flush();
+        entityManager.clear();
+        allocation = allocationRepository.findById(allocationId)
+                .filter(fresh -> userId.equals(fresh.getUserId()))
+                .orElseThrow(() -> notFound("资金桶不存在"));
+        if (!java.util.Objects.equals(allocation.getAccountId(), gatedAccountId)
+                || !java.util.Objects.equals(allocation.getStrategyId(), gatedStrategyId)) {
+            throw new ApiException(ErrorCode.CONFLICT, HttpStatus.CONFLICT, "BUCKET_CHANGED")
+                    .withMessageZh("资金桶归属在等待期间发生变化，请重试");
+        }
         Account account = accountRepository.findById(allocation.getAccountId())
                 .orElseThrow(() -> notFound("账户不存在"));
 
@@ -159,6 +197,22 @@ public class StrategyAllocationService {
     @Transactional
     public void delete(Long userId, String publicId) {
         StrategyAllocation allocation = requireOwned(userId, publicId);
+        // F-34：删除桶行改变桶占用贡献，先取规范桶门，门后重读最新敞口再删除。
+        Long allocationId = allocation.getId();
+        Long gatedAccountId = allocation.getAccountId();
+        Long gatedStrategyId = allocation.getStrategyId();
+        bucketGate.lockAll(List.of(new ExecutionBucketGate.BucketKey(
+                gatedAccountId, gatedStrategyId)));
+        entityManager.flush();
+        entityManager.clear();
+        allocation = allocationRepository.findById(allocationId)
+                .filter(fresh -> userId.equals(fresh.getUserId()))
+                .orElseThrow(() -> notFound("资金桶不存在"));
+        if (!java.util.Objects.equals(allocation.getAccountId(), gatedAccountId)
+                || !java.util.Objects.equals(allocation.getStrategyId(), gatedStrategyId)) {
+            throw new ApiException(ErrorCode.CONFLICT, HttpStatus.CONFLICT, "BUCKET_CHANGED")
+                    .withMessageZh("资金桶归属在等待期间发生变化，请重试");
+        }
         requireNoExposure(allocation, "有持仓或在途计划，不能删除资金桶");
         allocationRepository.delete(allocation);
     }

@@ -106,6 +106,8 @@ class RealExecutionPermitInterleavingIntegrationTest {
     private ExecutionModeLock executionModeLock;
     @Autowired
     private PaperService paperService;
+    @Autowired
+    private ExecutionBucketGate bucketGate;
 
     @BeforeEach
     void resetServer() {
@@ -115,6 +117,7 @@ class RealExecutionPermitInterleavingIntegrationTest {
     @AfterEach
     void restoreSystemClock() {
         DEEPCOIN.reset();
+        ExecutionBucketGate.testHook = null;
     }
 
     // ------------------------------------------------------------------
@@ -298,13 +301,24 @@ class RealExecutionPermitInterleavingIntegrationTest {
             String token,
             String waitReason)
             throws Exception {
-        Future<JsonNode> consumeFuture = pool.submit(() -> consume(pending.getOrderId(), token));
-        Thread.sleep(500);
-        assertThat(consumeFuture.isDone()).as(waitReason).isFalse();
-        release.countDown();
-        writer.get(15, TimeUnit.SECONDS);
-        assertThat(writerError.get()).as("持锁写者事务应成功提交").isNull();
-        return consumeFuture.get(25, TimeUnit.SECONDS);
+        CountDownLatch gateAttempted = new CountDownLatch(1);
+        ExecutionBucketGate.testHook = (phase, key) -> {
+            if (phase == ExecutionBucketGate.GatePhase.BEFORE_ACQUIRE) {
+                gateAttempted.countDown();
+            }
+        };
+        Future<JsonNode> consumeFuture;
+        try {
+            consumeFuture = pool.submit(() -> consume(pending.getOrderId(), token));
+            assertThat(gateAttempted.await(15, TimeUnit.SECONDS)).as(waitReason).isTrue();
+            assertThat(consumeFuture.isDone()).as(waitReason).isFalse();
+            release.countDown();
+            writer.get(15, TimeUnit.SECONDS);
+            assertThat(writerError.get()).as("持锁写者事务应成功提交").isNull();
+            return consumeFuture.get(25, TimeUnit.SECONDS);
+        } finally {
+            ExecutionBucketGate.testHook = null;
+        }
     }
 
     @FunctionalInterface
@@ -1289,10 +1303,7 @@ class RealExecutionPermitInterleavingIntegrationTest {
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
             Future<?> holder = pool.submit(() -> transactionTemplate.executeWithoutResult(status -> {
-                entityManager.createNativeQuery(
-                                "select id from strategy_allocations where id = :id for update")
-                        .setParameter("id", s.bucket().getId())
-                        .getResultList();
+                bucketGate.lock(f.account().getId(), f.strategy().getId());
                 fixtures.seedOrderAndIntent(
                         f, "PENDING", "LONG", "OPEN", "MARKET",
                         new BigDecimal("0.01"), new BigDecimal("100000"),
@@ -1301,11 +1312,18 @@ class RealExecutionPermitInterleavingIntegrationTest {
                 awaitLatch(release);
             }));
             assertThat(locked.await(15, TimeUnit.SECONDS)).isTrue();
+            CountDownLatch gateAttempted = new CountDownLatch(1);
+            ExecutionBucketGate.testHook = (phase, key) -> {
+                if (phase == ExecutionBucketGate.GatePhase.BEFORE_ACQUIRE) {
+                    gateAttempted.countDown();
+                }
+            };
             Future<JsonNode> consumeFuture = pool.submit(
                     () -> consume(pending.getOrderId(), token));
-            Thread.sleep(500);
+            assertThat(gateAttempted.await(15, TimeUnit.SECONDS))
+                    .as("consume 必须先到达规范桶串行门").isTrue();
             assertThat(consumeFuture.isDone())
-                    .as("consume 必须在资金桶行 FOR SHARE 上等待持锁事务").isFalse();
+                    .as("consume 必须在规范桶串行门上等待持门事务").isFalse();
             release.countDown();
             holder.get(15, TimeUnit.SECONDS);
             JsonNode result = consumeFuture.get(25, TimeUnit.SECONDS);
@@ -1343,8 +1361,8 @@ class RealExecutionPermitInterleavingIntegrationTest {
             assertThat(writerError.get()).as("生产写者建单应成功").isNull();
             JsonNode result = runConsumeWhileWriterPaused(
                     pool, writer, release, writerError, pending, token,
-                    "consume 必须在回退桶行 FOR SHARE 上等待持桶行锁的生产写者事务");
-            assertRejectedPendingNoWrite(pending, result, "BUCKET_BUDGET_EXCEEDED");
+                    "consume 必须在规范桶串行门上等待持门生产写者事务");
+            assertRejectedPendingNoWrite(pending, result, "ORDERS_PER_DAY_CHANGED");
         } finally {
             release.countDown();
             pool.shutdownNow();
@@ -1372,8 +1390,8 @@ class RealExecutionPermitInterleavingIntegrationTest {
             assertThat(writerError.get()).as("生产写者建单应成功").isNull();
             JsonNode result = runConsumeWhileWriterPaused(
                     pool, writer, release, writerError, pending, token,
-                    "consume 必须在显式桶行 FOR SHARE 上等待持桶行锁的生产写者事务");
-            assertRejectedPendingNoWrite(pending, result, "BUCKET_BUDGET_EXCEEDED");
+                    "consume 必须在规范桶串行门上等待持门生产写者事务");
+            assertRejectedPendingNoWrite(pending, result, "ORDERS_PER_DAY_CHANGED");
         } finally {
             release.countDown();
             pool.shutdownNow();
@@ -1402,7 +1420,7 @@ class RealExecutionPermitInterleavingIntegrationTest {
             JsonNode result = runConsumeWhileWriterPaused(
                     pool, writer, release, writerError, pending, token,
                     "consume 必须在订单显式桶行 FOR SHARE 上等待持桶行锁的生产写者事务");
-            assertRejectedPendingNoWrite(pending, result, "BUCKET_BUDGET_EXCEEDED");
+            assertRejectedPendingNoWrite(pending, result, "ORDERS_PER_DAY_CHANGED");
         } finally {
             release.countDown();
             pool.shutdownNow();
@@ -1423,12 +1441,9 @@ class RealExecutionPermitInterleavingIntegrationTest {
         AtomicReference<Throwable> writerError = new AtomicReference<>();
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
-            // 持仓写者（真实 SQL 桶行 FOR UPDATE）先持回退桶锁，再提交跨合约 ETH 高保证金持仓
+            // 持仓写者（与生产同口径先取规范桶门）持门后提交跨合约 ETH 高保证金持仓
             Future<?> writer = submitPausedWriter(pool, locked, release, writerError, () -> {
-                entityManager.createNativeQuery(
-                                "select id from strategy_allocations where id = :id for update")
-                        .setParameter("id", s.bucket().getId())
-                        .getResultList();
+                bucketGate.lock(f.account().getId(), f.strategy().getId());
                 fixtures.seedPositionForTask(
                         f, ethTask, null, "LONG", "0.01", "100000", 5, "59900");
             });
@@ -1437,7 +1452,7 @@ class RealExecutionPermitInterleavingIntegrationTest {
             assertThat(writerError.get()).as("持仓写者插入应成功").isNull();
             JsonNode result = runConsumeWhileWriterPaused(
                     pool, writer, release, writerError, pending, token,
-                    "consume 必须在回退桶行 FOR SHARE 上等待跨合约持仓写者事务");
+                    "consume 必须在规范桶串行门上等待持门跨合约持仓写者事务");
             assertRejectedPendingNoWrite(pending, result, "BUCKET_BUDGET_EXCEEDED");
         } finally {
             release.countDown();

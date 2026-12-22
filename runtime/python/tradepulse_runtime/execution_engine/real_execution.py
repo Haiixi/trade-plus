@@ -1196,6 +1196,13 @@ def process_real_order(
     #    2. 独立事务 CAS start（SENDING->UNKNOWN + submit_started_at），影响
     #       1 行才允许发唯一一次 POST；CAS 失败说明已被恢复/其它路径收敛，
     #       回滚且绝不 POST。
+    # 门必须先于本事务的第一个业务行锁：mark_submitted 会 UPDATE orders 行锁，
+    # 因此先取得意图规范桶门并持有到本次 commit（mark_submit_* 自身幂等取同门）。
+    try:
+        db.acquire_intent_bucket_gate(conn, intent_id)
+    except Exception:
+        conn.rollback()
+        raise
     if not db.mark_submitted(conn, order_id):
         logger.warning(
             "order %s mark_submitted failed (status changed); rollback no send",
@@ -1534,7 +1541,7 @@ def _apply_fills_for_intent(
         result = db.apply_perp_fill(conn, intent_id, row)
         if result == "APPLIED":
             applied = True
-        elif result == "HELD":
+        elif result in ("HELD", "HELD_CONFLICT"):
             return applied, True
     return applied, False
 
@@ -2324,11 +2331,17 @@ def resolve_manual_review_intent(
     （``decision='bind'``）。输入/状态/绑定前置条件不满足抛 ``ValueError``；
     读失败、交易所无该单、身份不匹配、并发 CAS 失败或唯一约束冲突抛
     ``RuntimeError``，均回滚且不改状态/不发送任何下单请求。
+
+    锁边界：先无锁读取并做形状校验；bind 的只读交易所 ``get_order`` 在没有
+    行锁、没有桶门的阶段完成（门内严禁 HTTP）；随后取得意图规范桶门，门后
+    ``SELECT ... FOR UPDATE`` 重读最新意图并复核 ``MANUAL_REVIEW``/无绑定/
+    无成交前提与身份，再执行条件 CAS 写意图与订单并 commit。
     """
     decision_text = str(decision or "").strip().lower()
     if decision_text not in ("not_submitted", "bind"):
         raise ValueError(f"unsupported manual review decision: {decision!r}")
-    intent = db.load_submit_intent_by_id(conn, int(intent_id), for_update=True)
+    # 1) 门前 unlocked 读取 + 形状校验（不持有任何行锁/桶门）。
+    intent = db.load_submit_intent_by_id(conn, int(intent_id))
     if intent is None:
         conn.rollback()
         raise ValueError(f"submit intent {intent_id} not found")
@@ -2347,6 +2360,24 @@ def resolve_manual_review_intent(
         if _dec_or_zero(intent.get("filled_contracts")) != 0:
             conn.rollback()
             raise ValueError("manual review intent already has booked fills")
+        # 结束只读事务，门必须从全新事务开始且先于任何行锁。
+        conn.rollback()
+        db.acquire_intent_bucket_gate(conn, int(intent_id))
+        fresh = db.load_submit_intent_by_id(conn, int(intent_id), for_update=True)
+        if fresh is None:
+            conn.rollback()
+            raise RuntimeError("manual review intent changed concurrently")
+        fresh_state = str(fresh.get("state") or "").upper()
+        if fresh_state != "MANUAL_REVIEW":
+            conn.rollback()
+            raise RuntimeError("manual review intent changed concurrently")
+        if (
+            fresh.get("venue_order_id") is not None
+            or _dec_or_zero(fresh.get("filled_contracts")) != 0
+        ):
+            conn.rollback()
+            raise RuntimeError("manual review intent changed concurrently")
+        order_id = int(fresh.get("order_id") or order_id)
         changed = db.reject_manual_review_intent(
             conn, int(intent_id), "MANUAL_REVIEW_NOT_SUBMITTED", detail
         )
@@ -2365,6 +2396,8 @@ def resolve_manual_review_intent(
     if not ord_id:
         conn.rollback()
         raise ValueError("decision='bind' requires non-empty venue_order_id")
+    # 2) 交易所只读 I/O 必须在无行锁、无桶门阶段完成。
+    conn.rollback()
     client, owned = _client_for_intent(conn, intent, http_client)
     if client is None:
         conn.rollback()
@@ -2397,10 +2430,28 @@ def resolve_manual_review_intent(
         raise RuntimeError(
             f"order ordId={row_ord!r} != requested venue_order_id={ord_id!r}"
         )
-    problem = _order_identity_problem(intent, row)
+    # 3) HTTP 后关闭事务重新开始：门在最前，门后 FOR UPDATE 重读并复核前提。
+    conn.rollback()
+    db.acquire_intent_bucket_gate(conn, int(intent_id))
+    fresh = db.load_submit_intent_by_id(conn, int(intent_id), for_update=True)
+    if fresh is None:
+        conn.rollback()
+        raise RuntimeError("manual review intent changed concurrently")
+    fresh_state = str(fresh.get("state") or "").upper()
+    if fresh_state != "MANUAL_REVIEW":
+        conn.rollback()
+        raise RuntimeError("manual review intent changed concurrently")
+    if (
+        fresh.get("venue_order_id") is not None
+        or _dec_or_zero(fresh.get("filled_contracts")) != 0
+    ):
+        conn.rollback()
+        raise RuntimeError("manual review intent changed concurrently")
+    problem = _order_identity_problem(fresh, row)
     if problem:
         conn.rollback()
         raise RuntimeError(f"order identity mismatch: {problem}")
+    order_id = int(fresh.get("order_id") or order_id)
     try:
         changed = db.bind_manual_review_intent(
             conn, int(intent_id), ord_id, row
@@ -2522,6 +2573,12 @@ def _sync_bound_intent(
         acc_fill = _dec_or_zero(row.get("accFillSz"))
         current_state = str(fresh.get("state") or state_before).upper()
 
+        if (
+            current_state
+            in ("MANUAL_REVIEW", "BOOKING_HELD", "FILLED", "CANCELED", "REJECTED")
+        ):
+            # 门后/同步期间已被人工或其它路径终结：绝不自动降级或回退状态。
+            return bool(applied)
         if raw_state in ("live", "partially_filled") and current_state in (
             "CANCEL_PENDING",
             "CANCEL_SENDING",
@@ -2532,6 +2589,8 @@ def _sync_bound_intent(
             if total > 0 and filled >= total:
                 new_state = "FILLED"
             else:
+                if current_state not in db.BOOKING_HELD_SOURCE_STATES:
+                    return bool(applied)
                 changed = db.update_submit_intent(
                     conn,
                     int(fresh["id"]),
@@ -2546,6 +2605,8 @@ def _sync_bound_intent(
                 return bool(changed or applied)
         elif raw_state == "canceled":
             if acc_fill > filled:
+                if current_state not in db.BOOKING_HELD_SOURCE_STATES:
+                    return bool(applied)
                 changed = db.update_submit_intent(
                     conn,
                     int(fresh["id"]),

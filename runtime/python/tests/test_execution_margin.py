@@ -1248,8 +1248,12 @@ def test_claim_one_skips_attributed_paper_orders_when_v66_absent():
         order = db.claim_one(conn, "runner-1")
 
     probe.assert_called_once()
-    sql, _ = conn.statements[0]
+    sql, params = conn.statements[0]
     assert "AND (o.mode <> 'PAPER' OR o.trade_task_id IS NULL)" in sql
+    assert "pg_try_advisory_lock" in sql
+    assert "FOR UPDATE" not in sql
+    assert "SKIP LOCKED" not in sql
+    assert params == (db.ORDER_CLAIM_LEASE_PREFIX,)
     assert order == {"id": 7, "public_id": "legacy-order"}
     assert conn.commits == 0
 
@@ -1263,6 +1267,10 @@ def test_claim_one_returns_none_and_commits_when_only_attributed_orders_wait():
     ):
         assert db.claim_one(conn, "runner-1") is None
 
+    sql, params = conn.statements[0]
+    assert "pg_try_advisory_lock" in sql
+    assert "FOR UPDATE" not in sql
+    assert params == (db.ORDER_CLAIM_LEASE_PREFIX,)
     assert conn.commits == 1
 
 
@@ -1275,8 +1283,11 @@ def test_claim_one_without_orders_column_adds_no_predicate():
         assert db.claim_one(conn, "runner-1") is None
 
     probe.assert_called_once()
-    sql, _ = conn.statements[0]
+    sql, params = conn.statements[0]
     assert "o.trade_task_id" not in sql
+    assert "pg_try_advisory_lock" in sql
+    assert "FOR UPDATE" not in sql
+    assert params == (db.ORDER_CLAIM_LEASE_PREFIX,)
 
 
 def test_claim_one_fresh_probe_ready_confirms_without_predicate():
@@ -1288,8 +1299,11 @@ def test_claim_one_fresh_probe_ready_confirms_without_predicate():
         assert db.claim_one(conn, "runner-1") is None
 
     probe.assert_called_once()
-    sql, _ = conn.statements[0]
+    sql, params = conn.statements[0]
     assert "o.trade_task_id" not in sql
+    assert "pg_try_advisory_lock" in sql
+    assert "FOR UPDATE" not in sql
+    assert params == (db.ORDER_CLAIM_LEASE_PREFIX,)
     assert db._trade_task_schema_cache["ready"] is True
 
 
@@ -1316,8 +1330,291 @@ def test_claim_one_ready_skips_probe_and_adds_no_predicate():
 
     assert order == {"id": 5}
     probe.assert_not_called()
-    sql, _ = conn.statements[0]
+    sql, params = conn.statements[0]
     assert "o.trade_task_id" not in sql
+    assert "pg_try_advisory_lock" in sql
+    assert "FOR UPDATE" not in sql
+    assert "SKIP LOCKED" not in sql
+    assert params == (db.ORDER_CLAIM_LEASE_PREFIX,)
+
+
+def test_claim_one_fetch_order_error_releases_session_claim_lease():
+    conn = _RecordingConn(
+        fetchone_values=[{"id": 7}, None, {"released": True}]
+    )
+    _set_trade_task_cache(known=True, ready=True, checked_at=0.0)
+
+    with pytest.raises(RuntimeError, match="order id=7 not found"):
+        db.claim_one(conn, "runner-1")
+
+    assert conn.commits == 0
+    assert conn.rollbacks == 1
+    assert len(conn.statements) == 3
+    claim_sql, claim_params = conn.statements[0]
+    assert "pg_try_advisory_lock" in claim_sql
+    assert claim_params == (db.ORDER_CLAIM_LEASE_PREFIX,)
+    assert "FROM orders o" in conn.statements[1][0]
+    release_sql, release_params = conn.statements[2]
+    assert "pg_advisory_unlock(hashtextextended(%s::text, 0))" in release_sql
+    assert release_params == (db.order_claim_key(7),)
+
+
+def test_claim_public_id_uses_session_lease_without_order_row_lock():
+    public_id = "00000000-0000-0000-0000-000000000009"
+    conn = _RecordingConn(
+        fetchone_values=[{"id": 9}, {"id": 9, "public_id": public_id}]
+    )
+
+    order = db.claim_public_id(conn, public_id)
+
+    assert order == {"id": 9, "public_id": public_id}
+    assert conn.commits == 0
+    sql, params = conn.statements[0]
+    assert "pg_try_advisory_lock" in sql
+    assert "o.status = 'NEW'" in sql
+    assert "FOR UPDATE" not in sql
+    assert "SKIP LOCKED" not in sql
+    assert params == (public_id, db.ORDER_CLAIM_LEASE_PREFIX)
+
+
+def test_claim_public_id_returns_none_and_commits_when_lease_is_held():
+    public_id = "00000000-0000-0000-0000-000000000009"
+    conn = _RecordingConn(fetchone_values=[None])
+
+    assert db.claim_public_id(conn, public_id) is None
+
+    assert conn.commits == 1
+    sql, params = conn.statements[0]
+    assert "pg_try_advisory_lock" in sql
+    assert "FOR UPDATE" not in sql
+    assert params == (public_id, db.ORDER_CLAIM_LEASE_PREFIX)
+
+
+def test_release_order_claim_unlocks_claim_key_and_never_raises():
+    conn = _RecordingConn(fetchone_values=[{"released": True}])
+
+    assert db.release_order_claim(conn, 7) is True
+
+    sql, params = conn.statements[0]
+    assert "SELECT pg_advisory_unlock(hashtextextended(%s::text, 0))" in sql
+    assert params == (db.order_claim_key(7),)
+    assert db.order_claim_key(7) == "tradepulse:execution-order-claim:v1:7"
+    assert db.ORDER_CLAIM_LEASE_PREFIX != db.BUCKET_GATE_PREFIX
+    assert db.order_claim_key(7) not in db.bucket_gate_key(7, 7)
+
+    missing = _RecordingConn(fetchone_values=[None])
+    assert db.release_order_claim(missing, 7) is False
+
+    class _BrokenCursor:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def execute(self, *args, **kwargs):
+            raise RuntimeError("connection lost")
+
+    class _BrokenConn:
+        def cursor(self, *args, **kwargs):
+            return _BrokenCursor()
+
+    assert db.release_order_claim(_BrokenConn(), 7) is False
+
+
+def test_resolve_intent_bucket_keys_includes_task_identity_and_all_explicit_buckets():
+    conn = _RecordingConn(
+        fetchone_values=[
+            {"allocation_id": 30, "account_id": 5, "strategy_id": 11},
+            {"account_id": 5, "strategy_id": 12},
+            {"account_id": 5, "strategy_id": 13},
+        ]
+    )
+    intent = {
+        "id": 1,
+        "account_id": 5,
+        "allocation_id": 20,
+        "trade_task_id": 7,
+    }
+
+    keys = db.resolve_intent_bucket_keys(conn, intent)
+
+    assert keys == ((5, 11), (5, 12), (5, 13))
+    assert len(conn.statements) == 3
+    assert "FROM trade_tasks" in conn.statements[0][0]
+    assert conn.statements[0][1] == (7,)
+    assert "strategy_allocations" in conn.statements[1][0]
+    assert conn.statements[1][1] == (20,)
+    assert "strategy_allocations" in conn.statements[2][0]
+    assert conn.statements[2][1] == (30,)
+
+
+def test_resolve_intent_bucket_keys_prefers_task_account_for_identity_and_owner_check():
+    conn = _RecordingConn(
+        fetchone_values=[
+            {"allocation_id": 30, "account_id": 5, "strategy_id": 11},
+            {"account_id": 5, "strategy_id": 12},
+            {"account_id": 5, "strategy_id": 13},
+        ]
+    )
+    intent = {
+        "id": 1,
+        "account_id": 9,
+        "allocation_id": 20,
+        "trade_task_id": 7,
+    }
+
+    assert db.resolve_intent_bucket_keys(conn, intent) == (
+        (5, 11),
+        (5, 12),
+        (5, 13),
+    )
+
+
+def test_resolve_intent_bucket_keys_task_identity_falls_back_to_intent_account():
+    conn = _RecordingConn(
+        fetchone_values=[
+            {"allocation_id": None, "account_id": None, "strategy_id": 11},
+        ]
+    )
+    intent = {
+        "id": 1,
+        "account_id": 5,
+        "allocation_id": None,
+        "trade_task_id": 7,
+    }
+
+    assert db.resolve_intent_bucket_keys(conn, intent) == ((5, 11),)
+    assert len(conn.statements) == 1
+
+
+@pytest.mark.parametrize(
+    "intent_account, task_row",
+    [
+        (None, {"allocation_id": 30, "account_id": None, "strategy_id": 11}),
+        (5, {"allocation_id": 30, "account_id": 5, "strategy_id": None}),
+        (5, {"allocation_id": 30, "account_id": 5, "strategy_id": 0}),
+    ],
+)
+def test_resolve_intent_bucket_keys_fails_closed_when_task_lacks_identity(
+    intent_account, task_row
+):
+    conn = _RecordingConn(fetchone_values=[task_row])
+    intent = {
+        "id": 1,
+        "account_id": intent_account,
+        "allocation_id": None,
+        "trade_task_id": 7,
+    }
+
+    with pytest.raises(db.BucketGateError):
+        db.resolve_intent_bucket_keys(conn, intent)
+
+
+def test_resolve_intent_bucket_keys_fails_closed_for_missing_explicit_allocation():
+    conn = _RecordingConn(fetchone_values=[None])
+    intent = {
+        "id": 1,
+        "account_id": 5,
+        "allocation_id": 99,
+        "trade_task_id": None,
+    }
+    with pytest.raises(db.BucketGateError, match="not found in strategy_allocations"):
+        db.resolve_intent_bucket_keys(conn, intent)
+
+    task_conn = _RecordingConn(
+        fetchone_values=[
+            {"allocation_id": 99, "account_id": 5, "strategy_id": 11},
+            None,
+        ]
+    )
+    intent_task = {
+        "id": 2,
+        "account_id": 5,
+        "allocation_id": None,
+        "trade_task_id": 7,
+    }
+    with pytest.raises(db.BucketGateError, match="not found in strategy_allocations"):
+        db.resolve_intent_bucket_keys(task_conn, intent_task)
+
+
+def test_resolve_intent_bucket_keys_fails_closed_for_cross_account_allocation():
+    intent_conn = _RecordingConn(
+        fetchone_values=[{"account_id": 6, "strategy_id": 12}]
+    )
+    intent = {
+        "id": 1,
+        "account_id": 5,
+        "allocation_id": 20,
+        "trade_task_id": None,
+    }
+    with pytest.raises(db.BucketGateError, match="belongs to account"):
+        db.resolve_intent_bucket_keys(intent_conn, intent)
+
+    task_conn = _RecordingConn(
+        fetchone_values=[
+            {"allocation_id": 30, "account_id": 5, "strategy_id": 11},
+            {"account_id": 6, "strategy_id": 13},
+        ]
+    )
+    intent_task = {
+        "id": 2,
+        "account_id": 5,
+        "allocation_id": None,
+        "trade_task_id": 7,
+    }
+    with pytest.raises(db.BucketGateError, match="belongs to account"):
+        db.resolve_intent_bucket_keys(task_conn, intent_task)
+
+
+def test_resolve_intent_bucket_keys_legacy_without_allocation_or_task_returns_empty():
+    conn = _RecordingConn()
+
+    assert (
+        db.resolve_intent_bucket_keys(
+            conn,
+            {
+                "id": 1,
+                "account_id": 5,
+                "allocation_id": None,
+                "trade_task_id": None,
+            },
+        )
+        == ()
+    )
+    assert conn.statements == []
+
+
+@pytest.mark.parametrize(
+    "owner_row, match",
+    [
+        (None, "not found in strategy_allocations"),
+        ({"account_id": 6, "strategy_id": 12}, "belongs to account"),
+    ],
+)
+def test_acquire_intent_bucket_gate_fails_closed_on_bad_explicit_allocation(
+    owner_row, match
+):
+    conn = _RecordingConn(
+        fetchone_values=[
+            {"reg": "order_submit_intents"},
+            {
+                "id": 1,
+                "account_id": 5,
+                "allocation_id": 20,
+                "trade_task_id": None,
+            },
+            owner_row,
+        ]
+    )
+
+    with pytest.raises(db.BucketGateError, match=match):
+        db.acquire_intent_bucket_gate(conn, 1)
+
+    assert conn.rollbacks == 1
+    assert not any(
+        "pg_advisory_xact_lock" in sql for sql, _ in conn.statements
+    )
 
 
 def test_ready_cache_apply_margin_fill_uses_trade_key_without_probe():

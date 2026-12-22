@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeSet;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -12,6 +13,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.tradepulse.auth.security.AuthUserPrincipal;
+import com.tradepulse.execution.ExecutionBucketGate;
+import com.tradepulse.execution.ExecutionBucketKeyResolver;
+import com.tradepulse.execution.RealExecutionPreflightService;
 import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.domain.Order;
 import com.tradepulse.paper.domain.Position;
@@ -26,6 +30,8 @@ import com.tradepulse.position.service.AccountValuationService;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -67,6 +73,11 @@ public class PaperPositionService {
     private final AccountValuationService valuationService;
     private final PaperService paperService;
     private final PaperAuditService auditService;
+    private final ExecutionBucketGate bucketGate;
+    private final ExecutionBucketKeyResolver bucketKeyResolver;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     /**
      * 平仓：quantity 缺省为全部持仓；price 缺省为现价（candles 最新收盘，取不到则 400）。
@@ -112,12 +123,42 @@ public class PaperPositionService {
                 null);
     }
 
+    /** 内部入口（F-34）：disable 等外层已持门并完成预检录制时复用预检上下文建真实平仓单。 */
+    @Transactional
+    public OrderResponse closePositionShareWithPreflight(
+            AuthUserPrincipal principal,
+            String accountPublicId,
+            Position share,
+            BigDecimal quantity,
+            RealExecutionPreflightService.RealExecutionPreflight preflight) {
+        Account account = requireAccessibleAccount(principal, accountPublicId);
+        String direction = directionOf(share);
+        requireCnNotShort(account, direction);
+        Position target = paperService.requireCloseTarget(
+                account.getId(), share.getInstrumentId(), direction, share.getAllocationId(), share.getId());
+        return executeClose(
+                principal, account, target,
+                quantity == null ? null : decimalString(quantity),
+                null,
+                preflight);
+    }
+
     private OrderResponse executeClose(
             AuthUserPrincipal principal,
             Account account,
             Position position,
             String quantityRaw,
             String priceRaw) {
+        return executeClose(principal, account, position, quantityRaw, priceRaw, null);
+    }
+
+    private OrderResponse executeClose(
+            AuthUserPrincipal principal,
+            Account account,
+            Position position,
+            String quantityRaw,
+            String priceRaw,
+            RealExecutionPreflightService.RealExecutionPreflight preflight) {
         String direction = directionOf(position);
         String instrumentId = position.getInstrumentId();
         BigDecimal held = position.getQuantity();
@@ -153,23 +194,26 @@ public class PaperPositionService {
         // 多头平仓 SELL、空头平仓 BUY；方向 / 开平 / 杠杆显式传给下单链路。
         // V66 D3：createCloseOrder 以目标份额行 id 落库桶与交易归属，不再事后补写。
         String side = DIRECTION_SHORT.equals(direction) ? SIDE_BUY : SIDE_SELL;
+        CreateOrderRequest closeRequest = new CreateOrderRequest(
+                account.getPublicId().toString(),
+                instrumentId,
+                side,
+                decimalString(quantity),
+                decimalString(price),
+                "MARKET",
+                null,
+                null,
+                "PAPER",
+                null,
+                direction,
+                EFFECT_CLOSE,
+                position.getLeverage());
+        if (preflight != null) {
+            return paperService.createCloseOrderWithPreflight(
+                    principal, closeRequest, position.getId(), preflight);
+        }
         return paperService.createCloseOrder(
-                principal,
-                new CreateOrderRequest(
-                        account.getPublicId().toString(),
-                        instrumentId,
-                        side,
-                        decimalString(quantity),
-                        decimalString(price),
-                        "MARKET",
-                        null,
-                        null,
-                        "PAPER",
-                        null,
-                        direction,
-                        EFFECT_CLOSE,
-                        position.getLeverage()),
-                position.getId());
+                principal, closeRequest, position.getId());
     }
 
     /**
@@ -200,6 +244,39 @@ public class PaperPositionService {
         Long allocationId = resolveAllocationId(account, allocationPublicId);
         Position position = paperService.requireCloseTarget(
                 account.getId(), instrumentId, direction, allocationId, positionId);
+        Long targetPositionId = position.getId();
+        List<ExecutionBucketGate.BucketKey> gateKeys;
+        try {
+            gateKeys = bucketKeyResolver.resolvePositionKeys(
+                    new ExecutionBucketKeyResolver.PositionRef(
+                            position.getAllocationId(), position.getTradeTaskId()),
+                    account.getId());
+        } catch (ExecutionBucketKeyResolver.KeyResolutionException ex) {
+            throw new ApiException(ErrorCode.CONFLICT, HttpStatus.CONFLICT, ex.code())
+                    .withMessageZh(ex.messageZh());
+        }
+        // F-34：删除 REAL 持仓会移除桶 margin 贡献，必须先取规范桶门再重读后删除。
+        bucketGate.lockAll(gateKeys);
+        entityManager.flush();
+        entityManager.clear();
+        account = requireAccessibleAccount(principal, publicId);
+        requireTestAccount(account);
+        position = paperService.requireCloseTarget(
+                account.getId(), instrumentId, direction, allocationId, targetPositionId);
+        List<ExecutionBucketGate.BucketKey> freshKeys;
+        try {
+            freshKeys = bucketKeyResolver.resolvePositionKeys(
+                    new ExecutionBucketKeyResolver.PositionRef(
+                            position.getAllocationId(), position.getTradeTaskId()),
+                    account.getId());
+        } catch (ExecutionBucketKeyResolver.KeyResolutionException ex) {
+            throw new ApiException(ErrorCode.CONFLICT, HttpStatus.CONFLICT, ex.code())
+                    .withMessageZh(ex.messageZh());
+        }
+        if (!new TreeSet<>(gateKeys).containsAll(freshKeys)) {
+            throw new ApiException(ErrorCode.CONFLICT, HttpStatus.CONFLICT, "BUCKET_CHANGED")
+                    .withMessageZh("持仓资金桶归属在等待期间发生变化，请重试");
+        }
         auditService.recordPositionForceDelete(account, position);
         positionRepository.delete(position);
     }

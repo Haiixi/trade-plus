@@ -582,7 +582,10 @@ def _claim_and_process(conn, order_id: int) -> dict[str, Any]:
     claimed = db.claim_one(conn, "r20-test-runner")
     assert claimed is not None, "order was not claimable as NEW"
     assert int(claimed["id"]) == int(order_id)
-    engine.process_order(conn, claimed)
+    try:
+        engine.process_order(conn, claimed)
+    finally:
+        db.release_order_claim(conn, int(claimed["id"]))
     return claimed
 
 
@@ -600,14 +603,15 @@ def _pg_connect():
 
 
 def _consume_via_pg(order_id: int, token: str) -> dict[str, Any]:
-    """集成假准入 consume：模拟 Java 的 FOR SHARE 锁序并在同一事务内 CAS。"""
+    """集成假准入 consume：与真实 Java 一致先取规范桶 advisory gate，再锁行/CAS。"""
     conn = _pg_connect()
     try:
         try:
             with conn.cursor() as cur:
                 cur.execute(
                     """
-                    SELECT id, account_id, market_instrument_id
+                    SELECT id, account_id, market_instrument_id,
+                           allocation_id, trade_task_id
                     FROM order_submit_intents
                     WHERE order_id = %s
                     """,
@@ -622,9 +626,11 @@ def _consume_via_pg(order_id: int, token: str) -> dict[str, Any]:
                         "messageZh": "submit intent missing",
                     }
                 intent_id = int(row["id"])
-                # 与 Java consume 一致：先拿门禁读锁，再 CAS 意图。若 Python 在
-                # claim 事务内仍持有 accounts/positions 行锁，这里会等到锁超时。
+                # 与 Java consume 一致：先按规范桶键取得事务级 advisory gate，
+                # 再锁 accounts/positions 行并 CAS 意图；冲突全部按 BUSY 失败关闭。
                 cur.execute("SET LOCAL lock_timeout = '3s'")
+                keys = db.resolve_intent_bucket_keys(conn, dict(row))
+                db.lock_execution_buckets(conn, keys)
                 cur.execute(
                     "SELECT id FROM accounts WHERE id = %s FOR SHARE",
                     (int(row["account_id"]),),
@@ -676,7 +682,11 @@ def _consume_via_pg(order_id: int, token: str) -> dict[str, Any]:
             else:
                 code = "ADMISSION_PERMIT_INVALID"
             return {"allowed": False, "code": code, "messageZh": "consume CAS rowcount=0"}
-        except (psycopg.errors.LockNotAvailable, psycopg.errors.DeadlockDetected):
+        except (
+            db.BucketGateError,
+            psycopg.errors.LockNotAvailable,
+            psycopg.errors.DeadlockDetected,
+        ):
             conn.rollback()
             return {
                 "allowed": False,
@@ -1507,9 +1517,9 @@ def test_apply_perp_fill_books_held_for_non_usdt_and_overfill(fx: _Fixture):
 def test_apply_perp_fill_waits_for_bucket_lock_and_books_cross_contract_pg(
     fx: _Fixture, allocation_mode
 ):
-    """F-34：apply_perp_fill 在 intent→accounts→orders 之后锁桶行（显式
-    allocation 或 task allocation NULL 回退同账户同策略桶），跨合约共享同桶；
-    持锁期间阻塞，释放后入账且不重复。"""
+    """F-34：apply_perp_fill 在第一条业务行锁前等待规范桶 advisory gate
+    （显式 allocation 或 task allocation NULL 回退同账户同策略桶），跨合约共享
+    同桶；持门期间阻塞且不占 intent/account/order 行锁，释放后重读并入账不重复。"""
     conn = fx.conn
     with conn.cursor() as cur:
         cur.execute(
@@ -1616,22 +1626,39 @@ def test_apply_perp_fill_waits_for_bucket_lock_and_books_cross_contract_pg(
                 done.set()
 
         thread = threading.Thread(target=run_apply, daemon=True)
-        with blocker_conn.cursor() as cur:
-            cur.execute(
-                "SELECT id FROM strategy_allocations WHERE id = %s FOR UPDATE",
-                (bucket_id,),
-            )
-            assert cur.fetchone() is not None
+        held_keys = db.lock_execution_buckets(
+            blocker_conn, [(fx.account_id, task_strategy_id)]
+        )
+        assert held_keys == ((fx.account_id, task_strategy_id),)
         thread.start()
         assert started.wait(timeout=5.0)
         _wait_for_pg_lock_wait(
             fx.conn,
             pid=worker_pid,
-            query_like="%strategy_allocations%",
+            query_like="%pg_advisory_xact_lock%",
             timeout=5.0,
         )
         assert not done.is_set()
         assert thread.is_alive()
+        # 门先于首个业务行锁：worker 等待 advisory gate 时仍可 NOWAIT 独占
+        # intent/account/order 行，证明这些行锁尚未取得。
+        with fx.conn.cursor() as cur:
+            cur.execute(
+                "SELECT id FROM order_submit_intents WHERE id = %s FOR UPDATE NOWAIT",
+                (intent_id,),
+            )
+            assert int(cur.fetchone()["id"]) == intent_id
+            cur.execute(
+                "SELECT id FROM accounts WHERE id = %s FOR UPDATE NOWAIT",
+                (fx.account_id,),
+            )
+            assert int(cur.fetchone()["id"]) == fx.account_id
+            cur.execute(
+                "SELECT id FROM orders WHERE id = %s FOR UPDATE NOWAIT",
+                (order_id,),
+            )
+            assert int(cur.fetchone()["id"]) == order_id
+        fx.conn.rollback()
 
         blocker_conn.rollback()
         assert done.wait(timeout=10.0)
@@ -2628,6 +2655,7 @@ def test_extreme_concurrent_consume_and_processing_exactly_one_send_attempt(
 
     def worker(idx: int) -> None:
         conn_t = _pg_connect()
+        claimed: dict[str, Any] | None = None
         try:
             barrier.wait(timeout=5.0)
             try:
@@ -2651,6 +2679,11 @@ def test_extreme_concurrent_consume_and_processing_exactly_one_send_attempt(
                         errors.append(ex)
         finally:
             if not conn_t.closed:
+                if claimed is not None:
+                    try:
+                        db.release_order_claim(conn_t, int(claimed["id"]))
+                    except Exception:  # noqa: BLE001
+                        pass
                 try:
                     conn_t.rollback()
                 except Exception:  # noqa: BLE001
@@ -4282,3 +4315,1382 @@ def test_r23_reconcile_round_latency_bounded_slow_full_pages_pg(
         f"{elapsed:.4f}s calls=4; limit=4 round={elapsed2:.4f}s calls={calls['n']}"
     )
     real_execution._reset_reconcile_rotation()
+
+
+# ---------------------------------------------------------------------------
+# 13. 第 25 轮：F-34 桶级 advisory gate 与 F-40 BOOKING_HELD 条件 CAS
+# ---------------------------------------------------------------------------
+
+
+def _fixture_bucket_key(fx: _Fixture) -> tuple[int, int]:
+    conn = fx.conn
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT strategy_id FROM trade_tasks WHERE id = %s",
+            (fx.trade_task_id,),
+        )
+        row = cur.fetchone()
+    assert row is not None
+    conn.commit()
+    return int(fx.account_id), int(row["strategy_id"])
+
+
+def _fixture_allocation_id(fx: _Fixture) -> int:
+    conn = fx.conn
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT id FROM strategy_allocations WHERE account_id = %s ORDER BY id LIMIT 1",
+            (fx.account_id,),
+        )
+        row = cur.fetchone()
+    assert row is not None
+    conn.commit()
+    return int(row["id"])
+
+
+def _assert_waits_on_bucket_gate(
+    fx: _Fixture,
+    operation,
+    *,
+    gate_keys: list[tuple[int, int]] | None = None,
+    while_blocked=None,
+    timeout: float = 5.0,
+):
+    """持门阻塞：确定性证明操作在取得 advisory gate 前等待（非固定延时）。"""
+    keys = gate_keys if gate_keys is not None else [_fixture_bucket_key(fx)]
+    blocker = _pg_connect()
+    worker = _pg_connect()
+    started = threading.Event()
+    done = threading.Event()
+    outcome: dict[str, Any] = {}
+    thread: threading.Thread | None = None
+    try:
+        with worker.cursor() as cur:
+            cur.execute("SET statement_timeout = '15s'")
+        worker.commit()
+        worker_pid = _backend_pid(worker)
+        held = db.lock_execution_buckets(blocker, keys)
+        assert held == tuple(sorted(set(keys)))
+
+        def run_operation() -> None:
+            started.set()
+            try:
+                outcome["result"] = operation(worker)
+            except BaseException as ex:  # noqa: BLE001
+                outcome["error"] = ex
+            finally:
+                done.set()
+
+        thread = threading.Thread(target=run_operation, daemon=True)
+        thread.start()
+        assert started.wait(timeout=5.0)
+        _wait_for_pg_lock_wait(
+            fx.conn,
+            pid=worker_pid,
+            query_like="%pg_advisory_xact_lock%",
+            timeout=timeout,
+        )
+        assert not done.is_set()
+        assert thread.is_alive()
+        extra = (
+            while_blocked(blocker, worker_pid)
+            if while_blocked is not None
+            else None
+        )
+        if not blocker.closed:
+            blocker.rollback()
+        assert done.wait(timeout=10.0)
+        thread.join(timeout=5.0)
+        assert not thread.is_alive()
+        if "error" in outcome:
+            raise outcome["error"]
+        return outcome.get("result"), extra
+    finally:
+        if not blocker.closed:
+            try:
+                blocker.rollback()
+            except Exception:  # noqa: BLE001
+                pass
+        if thread is not None:
+            thread.join(timeout=5.0)
+        for conn in (blocker, worker):
+            if not conn.closed:
+                try:
+                    conn.rollback()
+                except Exception:  # noqa: BLE001
+                    pass
+                conn.close()
+
+
+def test_apply_perp_fill_gate_post_reread_uses_latest_position_pg(fx: _Fixture):
+    """门先于 intent/account/order/position 行锁；等待门期间另一事务提交
+    新持仓，释放门后必须重读最新持仓并累加保证金（新开+增仓数值断言）。"""
+    conn = fx.conn
+    bucket_key = _fixture_bucket_key(fx)
+    bucket_id = _fixture_allocation_id(fx)
+    task_strategy_id = bucket_key[1]
+    order_id, intent_id, cl_id = fx.insert_order_intent(
+        conn,
+        contracts="3",
+        planned_base_qty="0.003",
+        state="OPEN",
+        order_status="SUBMITTED",
+        venue_order_id="ord-reread-pos",
+    )
+    fill = {
+        "tradeId": f"{fx.suffix}-reread-pos",
+        "ordId": "ord-reread-pos",
+        "clOrdId": cl_id,
+        "fillPx": "100000",
+        "fillSz": "3",
+        "feeCcy": "USDT",
+        "fee": "0.09",
+        "side": "buy",
+        "posSide": "long",
+        "instId": DEEPCOIN_INST,
+    }
+
+    def commit_competing_position(_blocker, _pid) -> None:
+        # 与 worker 同桶的新持仓在 worker 等门期间提交；worker 无障碍写入说明
+        # 它尚未持有 intent/account/order/position 业务行锁。
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO positions (
+                    account_id, instrument_id, allocation_id, quantity,
+                    avg_price, strategy_id, direction, leverage, margin,
+                    trade_task_id
+                ) VALUES (%s, %s, %s, 0.001, 100000, %s, 'LONG', 5, 20, %s)
+                """,
+                (
+                    fx.account_id,
+                    MARKET_INSTRUMENT,
+                    bucket_id,
+                    task_strategy_id,
+                    fx.trade_task_id,
+                ),
+            )
+        conn.commit()
+
+    result, _ = _assert_waits_on_bucket_gate(
+        fx,
+        lambda worker: db.apply_perp_fill(worker, intent_id, fill),
+        while_blocked=commit_competing_position,
+    )
+    assert result == "APPLIED"
+    positions = _positions(conn, fx.account_id)
+    assert len(positions) == 1
+    assert positions[0]["quantity"] == D("0.004")
+    assert positions[0]["margin"] == D("80")
+    assert _cash(conn, fx.account_id) == D("939.91")
+    assert len(_fills(conn, order_id)) == 1
+
+
+def test_apply_perp_fill_gate_post_reread_close_removes_latest_margin_pg(
+    fx: _Fixture,
+):
+    """CLOSE 成交在等门期间的持仓 margin 变化必须门后重读：按最新 margin
+    释放并删除持仓（桶贡献移除）。"""
+    conn = fx.conn
+    bucket_key = _fixture_bucket_key(fx)
+    bucket_id = _fixture_allocation_id(fx)
+    task_strategy_id = bucket_key[1]
+    order_id, intent_id, cl_id = fx.insert_order_intent(
+        conn,
+        direction="LONG",
+        position_effect="CLOSE",
+        contracts="3",
+        planned_base_qty="0.003",
+        state="OPEN",
+        order_status="SUBMITTED",
+        venue_order_id="ord-reread-close",
+    )
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO positions (
+                account_id, instrument_id, allocation_id, quantity, avg_price,
+                strategy_id, direction, leverage, margin, trade_task_id
+            ) VALUES (%s, %s, %s, 0.003, 100000, %s, 'LONG', 5, 60, %s)
+            """,
+            (
+                fx.account_id,
+                MARKET_INSTRUMENT,
+                bucket_id,
+                task_strategy_id,
+                fx.trade_task_id,
+            ),
+        )
+    conn.commit()
+    fill = {
+        "tradeId": f"{fx.suffix}-reread-close",
+        "ordId": "ord-reread-close",
+        "clOrdId": cl_id,
+        "fillPx": "110000",
+        "fillSz": "3",
+        "feeCcy": "USDT",
+        "fee": "0.099",
+        "side": "sell",
+        "posSide": "long",
+        "instId": DEEPCOIN_INST,
+    }
+
+    def reduce_position(_blocker, _pid) -> None:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE positions SET margin = 30 WHERE account_id = %s AND instrument_id = %s",
+                (fx.account_id, MARKET_INSTRUMENT),
+            )
+            assert cur.rowcount == 1
+        conn.commit()
+
+    result, _ = _assert_waits_on_bucket_gate(
+        fx,
+        lambda worker: db.apply_perp_fill(worker, intent_id, fill),
+        while_blocked=reduce_position,
+    )
+    assert result == "APPLIED"
+    assert _positions(conn, fx.account_id) == []
+    assert _cash(conn, fx.account_id) == D("1059.901")
+    intent = _fetch_intent(conn, intent_id)
+    assert D(str(intent["realized_pnl"])) == D("30")
+    assert D(str(intent["fee_total"])) == D("0.099")
+    assert len(_fills(conn, order_id)) == 1
+
+
+def test_apply_perp_fill_null_fallback_without_bucket_row_still_takes_gate_pg(
+    fx: _Fixture,
+):
+    """任务 allocation_id 为 NULL 且桶行不存在时仍按 (account,strategy) 规范
+    键取门，不凭空创建桶行。"""
+    conn = fx.conn
+    bucket_key = _fixture_bucket_key(fx)
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE trade_tasks SET allocation_id = NULL WHERE id = %s",
+            (fx.trade_task_id,),
+        )
+    conn.commit()
+    order_id, intent_id, cl_id = fx.insert_order_intent(
+        conn,
+        contracts="3",
+        planned_base_qty="0.003",
+        state="OPEN",
+        order_status="SUBMITTED",
+        venue_order_id="ord-nobucketrow",
+    )
+    with conn.cursor() as cur:
+        cur.execute(
+            "DELETE FROM strategy_allocations WHERE account_id = %s",
+            (fx.account_id,),
+        )
+        cur.execute(
+            "SELECT COUNT(*) AS n FROM strategy_allocations WHERE account_id = %s",
+            (fx.account_id,),
+        )
+        assert int(cur.fetchone()["n"]) == 0
+    conn.commit()
+    fill = {
+        "tradeId": f"{fx.suffix}-nobucketrow",
+        "ordId": "ord-nobucketrow",
+        "clOrdId": cl_id,
+        "fillPx": "100000",
+        "fillSz": "3",
+        "feeCcy": "USDT",
+        "fee": "0.09",
+        "side": "buy",
+        "posSide": "long",
+        "instId": DEEPCOIN_INST,
+    }
+    result, _ = _assert_waits_on_bucket_gate(
+        fx,
+        lambda worker: db.apply_perp_fill(worker, intent_id, fill),
+        gate_keys=[bucket_key],
+    )
+    assert result == "APPLIED"
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT COUNT(*) AS n FROM strategy_allocations WHERE account_id = %s",
+            (fx.account_id,),
+        )
+        assert int(cur.fetchone()["n"]) == 0
+    conn.commit()
+    positions = _positions(conn, fx.account_id)
+    assert len(positions) == 1
+    assert positions[0]["allocation_id"] is None
+    assert positions[0]["trade_task_id"] == fx.trade_task_id
+    assert positions[0]["margin"] == D("60")
+    assert len(_fills(conn, order_id)) == 1
+
+
+def test_apply_perp_fill_multi_bucket_keys_sorted_and_gated_pg(fx: _Fixture):
+    """任务显式 allocation 指向与任务身份键不同的桶，且意图显式 allocation
+    另指第三个桶时：身份键 + 全部显式桶键都纳入、去重并按 (account, strategy)
+    全序取门。"""
+    conn = fx.conn
+    task1_key = _fixture_bucket_key(fx)
+    bucket1 = _fixture_allocation_id(fx)
+    new_buckets: list[tuple[int, int]] = []
+    for _ in range(2):
+        extra_task_id = fx.add_trade_task(conn)
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT strategy_id FROM trade_tasks WHERE id = %s",
+                (extra_task_id,),
+            )
+            strategy_id = int(cur.fetchone()["strategy_id"])
+            cur.execute(
+                "SELECT id FROM strategy_allocations WHERE account_id = %s AND strategy_id = %s",
+                (fx.account_id, strategy_id),
+            )
+            allocation_id = int(cur.fetchone()["id"])
+        conn.commit()
+        new_buckets.append((strategy_id, allocation_id))
+    (strategy2, bucket2), (strategy3, bucket3) = new_buckets
+    assert len({bucket1, bucket2, bucket3}) == 3
+    # 任务自身显式 allocation 指向同账户另一策略桶 bucket2（与任务身份键
+    # strategy1 不同），证明身份键不会因为有任务显式桶而被省略。
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE trade_tasks SET allocation_id = %s WHERE id = %s",
+            (bucket2, fx.trade_task_id),
+        )
+    conn.commit()
+    order_id, intent_id, cl_id = fx.insert_order_intent(
+        conn,
+        contracts="3",
+        planned_base_qty="0.003",
+        state="OPEN",
+        order_status="SUBMITTED",
+        venue_order_id="ord-multikey",
+    )
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE order_submit_intents SET allocation_id = %s WHERE id = %s",
+            (bucket3, intent_id),
+        )
+    conn.commit()
+    expected_keys = tuple(
+        sorted(
+            {
+                task1_key,
+                (int(fx.account_id), strategy2),
+                (int(fx.account_id), strategy3),
+            }
+        )
+    )
+    assert len(expected_keys) == 3
+    assert task1_key in expected_keys
+    assert (int(fx.account_id), strategy2) in expected_keys
+    assert (int(fx.account_id), strategy3) in expected_keys
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT id, account_id, allocation_id, trade_task_id
+            FROM order_submit_intents WHERE id = %s
+            """,
+            (intent_id,),
+        )
+        intent_row = dict(cur.fetchone())
+    assert intent_row["allocation_id"] == bucket3
+    assert db.resolve_intent_bucket_keys(conn, intent_row) == expected_keys
+    conn.commit()
+    probe_conn = _pg_connect()
+    try:
+        assert (
+            db.lock_execution_buckets(
+                probe_conn, list(reversed(expected_keys))
+            )
+            == expected_keys
+        )
+        probe_conn.rollback()
+    finally:
+        if not probe_conn.closed:
+            probe_conn.rollback()
+            probe_conn.close()
+    fill = {
+        "tradeId": f"{fx.suffix}-multikey",
+        "ordId": "ord-multikey",
+        "clOrdId": cl_id,
+        "fillPx": "100000",
+        "fillSz": "3",
+        "feeCcy": "USDT",
+        "fee": "0.09",
+        "side": "buy",
+        "posSide": "long",
+        "instId": DEEPCOIN_INST,
+    }
+    # 只持最大键：worker 必须先取得较小键再等待大键，最终三键齐全。
+    result, _ = _assert_waits_on_bucket_gate(
+        fx,
+        lambda worker: db.apply_perp_fill(worker, intent_id, fill),
+        gate_keys=[expected_keys[-1]],
+    )
+    assert result == "APPLIED"
+    positions = _positions(conn, fx.account_id)
+    assert len(positions) == 1
+    assert positions[0]["allocation_id"] == bucket3
+    assert positions[0]["margin"] == D("60")
+    assert len(_fills(conn, order_id)) == 1
+
+
+def test_resolve_intent_bucket_keys_fails_closed_for_missing_or_cross_account_allocation_pg(
+    fx: _Fixture,
+):
+    """显式 allocation 行不存在或跨账户归属不一致时解析/取门均失败关闭。"""
+    conn = fx.conn
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT allocation_id FROM trade_tasks WHERE id = %s",
+            (fx.trade_task_id,),
+        )
+        original_task_allocation = int(cur.fetchone()["allocation_id"])
+    conn.commit()
+    _order_id, intent_id, _cl_id = fx.insert_order_intent(
+        conn,
+        state="OPEN",
+        order_status="SUBMITTED",
+        venue_order_id="ord-fail-closed",
+    )
+
+    # 1) 显式 allocation 行不存在。
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE order_submit_intents SET allocation_id = %s WHERE id = %s",
+            (999_999_999_999, intent_id),
+        )
+    conn.commit()
+    with pytest.raises(
+        db.BucketGateError, match="not found in strategy_allocations"
+    ):
+        db.resolve_intent_bucket_keys(conn, intent_id)
+    conn.rollback()
+    with pytest.raises(
+        db.BucketGateError, match="not found in strategy_allocations"
+    ):
+        db.acquire_intent_bucket_gate(conn, intent_id)
+    conn.rollback()
+
+    other_account_id: int | None = None
+    other_strategy_id: int | None = None
+    other_allocation_id: int | None = None
+    try:
+        # 2) 跨账户显式桶：意图/任务账户为 fx.account_id，桶行属于另一账户。
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO accounts (
+                    public_id, user_id, mode, asset_class, currency, cash,
+                    category, venue, status
+                ) VALUES (
+                    %s::uuid, %s, 'LIVE', 'CRYPTO', 'USDT', 1000,
+                    'CRYPTO', 'DEEPCOIN', 'ACTIVE'
+                )
+                RETURNING id
+                """,
+                (str(uuid.uuid4()), fx.user_id),
+            )
+            other_account_id = int(cur.fetchone()["id"])
+            cur.execute(
+                """
+                INSERT INTO strategies (
+                    public_id, user_id, name, asset_class, instrument_id, interval,
+                    status, created_at, updated_at
+                ) VALUES (
+                    %s::uuid, %s, %s, 'CRYPTO', %s, '1h', 'ACTIVE', NOW(), NOW()
+                )
+                RETURNING id
+                """,
+                (
+                    str(uuid.uuid4()),
+                    fx.user_id,
+                    f"r25-other-strategy-{fx.suffix}-{uuid.uuid4().hex[:8]}",
+                    MARKET_INSTRUMENT,
+                ),
+            )
+            other_strategy_id = int(cur.fetchone()["id"])
+            cur.execute(
+                """
+                INSERT INTO strategy_allocations (
+                    public_id, user_id, account_id, strategy_id,
+                    allocated_amount, status, origin
+                ) VALUES (
+                    %s::uuid, %s, %s, %s, 1000, 'ACTIVE', 'MANUAL'
+                )
+                RETURNING id
+                """,
+                (
+                    str(uuid.uuid4()),
+                    fx.user_id,
+                    other_account_id,
+                    other_strategy_id,
+                ),
+            )
+            other_allocation_id = int(cur.fetchone()["id"])
+            cur.execute(
+                "UPDATE order_submit_intents SET allocation_id = %s WHERE id = %s",
+                (other_allocation_id, intent_id),
+            )
+        conn.commit()
+
+        with pytest.raises(db.BucketGateError, match="belongs to account"):
+            db.resolve_intent_bucket_keys(conn, intent_id)
+        conn.rollback()
+        with pytest.raises(db.BucketGateError, match="belongs to account"):
+            db.acquire_intent_bucket_gate(conn, intent_id)
+        conn.rollback()
+
+        # 3) task.allocation_id 指向跨账户桶同样失败关闭。
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE order_submit_intents SET allocation_id = %s WHERE id = %s",
+                (original_task_allocation, intent_id),
+            )
+            cur.execute(
+                "UPDATE trade_tasks SET allocation_id = %s WHERE id = %s",
+                (other_allocation_id, fx.trade_task_id),
+            )
+        conn.commit()
+        with pytest.raises(db.BucketGateError, match="trade_task .* belongs to account"):
+            db.resolve_intent_bucket_keys(conn, intent_id)
+        conn.rollback()
+        with pytest.raises(db.BucketGateError, match="trade_task .* belongs to account"):
+            db.acquire_intent_bucket_gate(conn, intent_id)
+        conn.rollback()
+    finally:
+        if not conn.closed:
+            try:
+                conn.rollback()
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "UPDATE trade_tasks SET allocation_id = %s WHERE id = %s",
+                        (original_task_allocation, fx.trade_task_id),
+                    )
+                    cur.execute(
+                        "UPDATE order_submit_intents SET allocation_id = %s WHERE id = %s",
+                        (original_task_allocation, intent_id),
+                    )
+                    if other_allocation_id is not None:
+                        cur.execute(
+                            "DELETE FROM strategy_allocations WHERE id = %s",
+                            (other_allocation_id,),
+                        )
+                    if other_strategy_id is not None:
+                        cur.execute(
+                            "DELETE FROM strategies WHERE id = %s",
+                            (other_strategy_id,),
+                        )
+                    if other_account_id is not None:
+                        cur.execute(
+                            "DELETE FROM accounts WHERE id = %s",
+                            (other_account_id,),
+                        )
+                conn.commit()
+            except Exception:  # noqa: BLE001
+                conn.rollback()
+                raise
+
+
+def test_two_concurrent_apply_perp_fill_writers_same_bucket_sum_margin_pg(
+    fx: _Fixture,
+):
+    """同桶两个真实成交写者并发：由 gate 串行，最终持仓 margin 与未终结
+    OPEN 意图 est_margin 数值准确，无丢更新/死锁。"""
+    conn = fx.conn
+    bucket_id = _fixture_allocation_id(fx)
+    order_a, intent_a, cl_a = fx.insert_order_intent(
+        conn,
+        contracts="3",
+        planned_base_qty="0.003",
+        state="OPEN",
+        order_status="SUBMITTED",
+        venue_order_id="ord-writer-a",
+    )
+    order_b, intent_b, cl_b = fx.insert_order_intent(
+        conn,
+        contracts="2",
+        planned_base_qty="0.002",
+        state="OPEN",
+        order_status="SUBMITTED",
+        venue_order_id="ord-writer-b",
+    )
+    fill_a = {
+        "tradeId": f"{fx.suffix}-writer-a",
+        "ordId": "ord-writer-a",
+        "clOrdId": cl_a,
+        "fillPx": "100000",
+        "fillSz": "3",
+        "feeCcy": "USDT",
+        "fee": "0.09",
+        "side": "buy",
+        "posSide": "long",
+        "instId": DEEPCOIN_INST,
+    }
+    fill_b = {
+        "tradeId": f"{fx.suffix}-writer-b",
+        "ordId": "ord-writer-b",
+        "clOrdId": cl_b,
+        "fillPx": "100000",
+        "fillSz": "2",
+        "feeCcy": "USDT",
+        "fee": "0.06",
+        "side": "buy",
+        "posSide": "long",
+        "instId": DEEPCOIN_INST,
+    }
+    barrier = threading.Barrier(2)
+    errors: list[BaseException] = []
+
+    def worker(intent_id: int, fill: dict[str, Any]) -> str:
+        c = _pg_connect()
+        try:
+            with c.cursor() as cur:
+                cur.execute("SET statement_timeout = '15s'")
+            c.commit()
+            barrier.wait(timeout=5.0)
+            return db.apply_perp_fill(c, intent_id, fill)
+        except BaseException as ex:  # noqa: BLE001
+            errors.append(ex)
+            raise
+        finally:
+            if not c.closed:
+                try:
+                    c.rollback()
+                except Exception:  # noqa: BLE001
+                    pass
+                c.close()
+
+    pool = ThreadPoolExecutor(max_workers=2)
+    try:
+        futures = [
+            pool.submit(worker, intent_a, fill_a),
+            pool.submit(worker, intent_b, fill_b),
+        ]
+        results = [future.result(timeout=20.0) for future in futures]
+    finally:
+        pool.shutdown(wait=True)
+    assert errors == []
+    assert results == ["APPLIED", "APPLIED"]
+    positions = _positions(conn, fx.account_id)
+    assert len(positions) == 1
+    assert positions[0]["quantity"] == D("0.005")
+    assert positions[0]["margin"] == D("100")
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT COALESCE(SUM(margin), 0) AS total
+            FROM positions WHERE account_id = %s AND allocation_id = %s
+            """,
+            (fx.account_id, bucket_id),
+        )
+        position_margin = D(str(cur.fetchone()["total"]))
+        cur.execute(
+            """
+            SELECT COALESCE(SUM(est_margin), 0) AS total
+            FROM order_submit_intents
+            WHERE account_id = %s
+              AND allocation_id = %s
+              AND position_effect = 'OPEN'
+              AND state NOT IN ('FILLED', 'CANCELED', 'REJECTED', 'MANUAL_REVIEW')
+            """,
+            (fx.account_id, bucket_id),
+        )
+        est_margin = D(str(cur.fetchone()["total"]))
+        cur.execute(
+            "SELECT id, margin FROM orders WHERE id IN (%s, %s) ORDER BY id",
+            (order_a, order_b),
+        )
+        order_margins = {int(row["id"]): D(str(row["margin"])) for row in cur.fetchall()}
+    conn.commit()
+    assert position_margin == D("100")
+    assert est_margin == D("100")
+    assert position_margin + est_margin == D("200")
+    assert order_margins[order_a] == D("60")
+    assert order_margins[order_b] == D("40")
+    assert _cash(conn, fx.account_id) == D("899.85")
+    assert len(_fills(conn, order_a)) == 1
+    assert len(_fills(conn, order_b)) == 1
+
+
+def test_java_decision_waits_for_python_gate_and_uses_committed_occupancy_pg(
+    fx: _Fixture, monkeypatch
+):
+    """Python 写者持门提交后 Java 语义决定者才进门：基于新占用重算并拒绝，
+    不使用门前的旧占用（旧实现无此门会按旧占用放行）。"""
+    conn = fx.conn
+    bucket_key = _fixture_bucket_key(fx)
+    bucket_id = _fixture_allocation_id(fx)
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE strategy_allocations SET allocated_amount = 90 WHERE id = %s",
+            (bucket_id,),
+        )
+    conn.commit()
+    order_id, intent_id, cl_id = fx.insert_order_intent(
+        conn,
+        contracts="3",
+        planned_base_qty="0.003",
+        state="OPEN",
+        order_status="SUBMITTED",
+        venue_order_id="ord-java-decide",
+    )
+    fill = {
+        "tradeId": f"{fx.suffix}-java-decide",
+        "ordId": "ord-java-decide",
+        "clOrdId": cl_id,
+        "fillPx": "100000",
+        "fillSz": "3",
+        "feeCcy": "USDT",
+        "fee": "0.09",
+        "side": "buy",
+        "posSide": "long",
+        "instId": DEEPCOIN_INST,
+    }
+    original_compute = db.perp_ledger.compute_perp_fill
+    writer_in_gate = threading.Event()
+    release_writer = threading.Event()
+
+    def paused_compute(**kwargs):
+        writer_in_gate.set()
+        assert release_writer.wait(timeout=10.0)
+        return original_compute(**kwargs)
+
+    monkeypatch.setattr(db.perp_ledger, "compute_perp_fill", paused_compute)
+    writer_conn = _pg_connect()
+    decider_conn = _pg_connect()
+    writer_done = threading.Event()
+    decider_done = threading.Event()
+    writer_outcome: dict[str, Any] = {}
+    decider_outcome: dict[str, Any] = {}
+    writer_thread: threading.Thread | None = None
+    decider_thread: threading.Thread | None = None
+    try:
+        with writer_conn.cursor() as cur:
+            cur.execute("SET statement_timeout = '15s'")
+        writer_conn.commit()
+        with decider_conn.cursor() as cur:
+            cur.execute("SET statement_timeout = '15s'")
+        decider_conn.commit()
+        decider_pid = _backend_pid(decider_conn)
+
+        def run_writer() -> None:
+            try:
+                writer_outcome["result"] = db.apply_perp_fill(
+                    writer_conn, intent_id, fill
+                )
+            except BaseException as ex:  # noqa: BLE001
+                writer_outcome["error"] = ex
+            finally:
+                writer_done.set()
+
+        writer_thread = threading.Thread(target=run_writer, daemon=True)
+        writer_thread.start()
+        assert writer_in_gate.wait(timeout=5.0)
+
+        def run_decider() -> None:
+            try:
+                db.lock_execution_buckets(decider_conn, [bucket_key])
+                with decider_conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        SELECT
+                          COALESCE((
+                            SELECT SUM(margin) FROM positions
+                            WHERE account_id = %s AND allocation_id = %s
+                          ), 0)
+                          + COALESCE((
+                            SELECT SUM(est_margin) FROM order_submit_intents
+                            WHERE account_id = %s AND allocation_id = %s
+                              AND position_effect = 'OPEN'
+                              AND state NOT IN
+                                ('FILLED', 'CANCELED', 'REJECTED', 'MANUAL_REVIEW')
+                          ), 0) AS used
+                        """,
+                        (fx.account_id, bucket_id, fx.account_id, bucket_id),
+                    )
+                    used = D(str(cur.fetchone()["used"]))
+                prospective = D("20")
+                decider_outcome["used"] = used
+                decider_outcome["decision"] = (
+                    "REJECT" if used + prospective > D("90") else "ALLOW"
+                )
+                decider_conn.commit()
+            except BaseException as ex:  # noqa: BLE001
+                decider_outcome["error"] = ex
+            finally:
+                decider_done.set()
+
+        decider_thread = threading.Thread(target=run_decider, daemon=True)
+        decider_thread.start()
+        _wait_for_pg_lock_wait(
+            fx.conn,
+            pid=decider_pid,
+            query_like="%pg_advisory_xact_lock%",
+            timeout=5.0,
+        )
+        assert not decider_done.is_set()
+        release_writer.set()
+        assert writer_done.wait(timeout=10.0)
+        writer_thread.join(timeout=5.0)
+        assert "error" not in writer_outcome, writer_outcome.get("error")
+        assert writer_outcome["result"] == "APPLIED"
+        assert decider_done.wait(timeout=10.0)
+        decider_thread.join(timeout=5.0)
+        assert "error" not in decider_outcome, decider_outcome.get("error")
+        assert decider_outcome["used"] == D("120")
+        assert decider_outcome["decision"] == "REJECT"
+    finally:
+        release_writer.set()
+        for c in (writer_conn, decider_conn):
+            if not c.closed:
+                try:
+                    c.rollback()
+                except Exception:  # noqa: BLE001
+                    pass
+                c.close()
+        for t in (writer_thread, decider_thread):
+            if t is not None:
+                t.join(timeout=5.0)
+
+
+@pytest.mark.parametrize(
+    "target_state,expect_result,expect_state",
+    [
+        ("MANUAL_REVIEW", "HELD_CONFLICT", "MANUAL_REVIEW"),
+        ("REJECTED", "HELD_CONFLICT", "REJECTED"),
+        ("FILLED", "HELD_CONFLICT", "FILLED"),
+        ("CANCELED", "HELD_CONFLICT", "CANCELED"),
+        (None, "HELD", "BOOKING_HELD"),
+    ],
+)
+def test_booking_held_cas_race_preserves_manual_and_terminal_states_pg(
+    fx: _Fixture,
+    stack: _Stack,
+    monkeypatch,
+    target_state,
+    expect_result,
+    expect_state,
+):
+    """F-40：BookingError 回滚后、_mark_intent_booking_held 写入前另一事务推进
+    人工/终态，新实现条件 CAS 0 行/仅条件审计，绝不覆盖；普通非终态仍进入
+    BOOKING_HELD 并保留原始回执。"""
+    conn = fx.conn
+    order_id, intent_id, cl_id = fx.insert_order_intent(
+        conn,
+        state="OPEN",
+        order_status="SUBMITTED",
+        venue_order_id="ord-f40",
+    )
+    fill = {
+        "tradeId": f"{fx.suffix}-f40",
+        "ordId": "ord-f40",
+        "clOrdId": cl_id,
+        "fillPx": "100000",
+        "fillSz": "3",
+        "feeCcy": "BTC",
+        "fee": "0.000001",
+        "side": "buy",
+        "posSide": "long",
+        "instId": DEEPCOIN_INST,
+    }
+    original_mark = db._mark_intent_booking_held
+    paused = threading.Event()
+    release = threading.Event()
+
+    def paused_mark(conn_, intent_id_, code_, detail_, raw_fill_, **kwargs):
+        paused.set()
+        assert release.wait(timeout=10.0)
+        return original_mark(conn_, intent_id_, code_, detail_, raw_fill_, **kwargs)
+
+    monkeypatch.setattr(db, "_mark_intent_booking_held", paused_mark)
+    worker_conn = _pg_connect()
+    done = threading.Event()
+    outcome: dict[str, Any] = {}
+    thread: threading.Thread | None = None
+    try:
+        with worker_conn.cursor() as cur:
+            cur.execute("SET statement_timeout = '15s'")
+        worker_conn.commit()
+
+        def run_apply() -> None:
+            try:
+                outcome["result"] = db.apply_perp_fill(worker_conn, intent_id, fill)
+            except BaseException as ex:  # noqa: BLE001
+                outcome["error"] = ex
+            finally:
+                done.set()
+
+        thread = threading.Thread(target=run_apply, daemon=True)
+        thread.start()
+        assert paused.wait(timeout=5.0)
+        # 此时 apply_perp_fill 已回滚原事务（无锁/无门），另一事务提交人工终态。
+        if target_state is not None:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE order_submit_intents
+                    SET state = %s,
+                        last_reason = 'CONCURRENT_EVENT',
+                        last_detail = 'concurrent advancement',
+                        updated_at = NOW()
+                    WHERE id = %s
+                    """,
+                    (target_state, intent_id),
+                )
+                assert cur.rowcount == 1
+            conn.commit()
+        release.set()
+        assert done.wait(timeout=10.0)
+        thread.join(timeout=5.0)
+        assert not thread.is_alive()
+        assert "error" not in outcome, outcome.get("error")
+    finally:
+        release.set()
+        if not worker_conn.closed:
+            try:
+                worker_conn.rollback()
+            except Exception:  # noqa: BLE001
+                pass
+            worker_conn.close()
+        if thread is not None:
+            thread.join(timeout=5.0)
+
+    # 先断言落库的最终状态与原始审计字段，再做 result 断言：旧实现覆盖
+    # MANUAL_REVIEW/REJECTED/FILLED/CANCELED 时这里直接暴露状态被改成
+    # BOOKING_HELD，而不是只看到 HELD vs HELD_CONFLICT。
+    intent = _fetch_intent(conn, intent_id)
+    assert intent["state"] == expect_state
+    assert intent["last_reason"] == "FEE_CCY_UNSUPPORTED"
+    assert "feeCcy" in (intent["last_detail"] or "")
+    raw = intent["raw_last_response"]
+    assert raw is not None and raw.get("feeCcy") == "BTC"
+    assert int(raw.get("fillSz")) == 3
+    assert outcome.get("result") == expect_result
+    assert _fills(conn, order_id) == []
+    assert _positions(conn, fx.account_id) == []
+    assert _cash(conn, fx.account_id) == D("1000")
+    assert _post_count(stack) == 0
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "update_submit_intent",
+        "reject_unsent_sending_intent",
+        "mark_submit_prepared",
+        "mark_submit_started",
+        "reject_prepared_sending_intent",
+        "escalate_unknown_to_manual_review",
+        "reject_manual_review_intent",
+        "bind_manual_review_intent",
+        "mark_intent_cancel_sending",
+        "resolve_not_submitted",
+        "resolve_bind",
+    ],
+)
+def test_intent_write_entries_wait_on_bucket_gate_pg(
+    fx: _Fixture, stack: _Stack, monkeypatch, entry
+):
+    """代表性 Python 写入口全部在第一个 UPDATE/行锁前等待规范桶 gate；
+    持门释放后完成门后重读与 CAS。"""
+    conn = fx.conn
+    order_id = intent_id = cl_id = None
+
+    def commit_helper(worker, changed):
+        if changed:
+            worker.commit()
+        else:
+            worker.rollback()
+        return changed
+
+    if entry == "update_submit_intent":
+        order_id, intent_id, cl_id = fx.insert_order_intent(
+            conn,
+            state="OPEN",
+            order_status="SUBMITTED",
+            venue_order_id="ord-gate-update",
+        )
+
+        def operation(worker):
+            return commit_helper(
+                worker,
+                db.update_submit_intent(
+                    worker,
+                    intent_id,
+                    state="PARTIAL",
+                    last_reason="GATE_TEST",
+                    expected_state="OPEN",
+                ),
+            )
+    elif entry == "reject_unsent_sending_intent":
+        order_id, intent_id, cl_id = fx.insert_order_intent(
+            conn, state="SENDING", order_status="SUBMITTED"
+        )
+
+        def operation(worker):
+            return commit_helper(
+                worker,
+                db.reject_unsent_sending_intent(
+                    worker, intent_id, "GATE_CONVERGE", "detail"
+                ),
+            )
+    elif entry == "mark_submit_prepared":
+        order_id, intent_id, cl_id = fx.insert_order_intent(
+            conn, state="SENDING", order_status="SUBMITTED"
+        )
+
+        def operation(worker):
+            return commit_helper(
+                worker, db.mark_submit_prepared(worker, intent_id)
+            )
+    elif entry == "mark_submit_started":
+        order_id, intent_id, cl_id = fx.insert_order_intent(
+            conn, state="SENDING", order_status="SUBMITTED"
+        )
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE order_submit_intents SET submit_prepared_at = NOW() WHERE id = %s",
+                (intent_id,),
+            )
+        conn.commit()
+
+        def operation(worker):
+            return commit_helper(
+                worker, db.mark_submit_started(worker, intent_id)
+            )
+    elif entry == "reject_prepared_sending_intent":
+        order_id, intent_id, cl_id = fx.insert_order_intent(
+            conn, state="SENDING", order_status="SUBMITTED"
+        )
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE order_submit_intents SET submit_prepared_at = NOW() WHERE id = %s",
+                (intent_id,),
+            )
+        conn.commit()
+
+        def operation(worker):
+            return commit_helper(
+                worker,
+                db.reject_prepared_sending_intent(
+                    worker, intent_id, "GATE_NOT_STARTED", "detail"
+                ),
+            )
+    elif entry == "escalate_unknown_to_manual_review":
+        order_id, intent_id, cl_id = fx.insert_order_intent(
+            conn, state="UNKNOWN", order_status="SUBMITTED"
+        )
+
+        def operation(worker):
+            return commit_helper(
+                worker,
+                db.escalate_unknown_to_manual_review(
+                    worker, intent_id, "GATE_MANUAL", "detail", {"gate": True}
+                ),
+            )
+    elif entry == "reject_manual_review_intent":
+        order_id, intent_id, cl_id = fx.insert_order_intent(
+            conn, state="MANUAL_REVIEW", order_status="SUBMITTED"
+        )
+
+        def operation(worker):
+            return commit_helper(
+                worker,
+                db.reject_manual_review_intent(
+                    worker, intent_id, "GATE_REJECT", "detail"
+                ),
+            )
+    elif entry == "bind_manual_review_intent":
+        order_id, intent_id, cl_id = fx.insert_order_intent(
+            conn, state="MANUAL_REVIEW", order_status="SUBMITTED"
+        )
+        ord_id = f"bind-gate-{fx.suffix}"
+
+        def operation(worker):
+            return commit_helper(
+                worker,
+                db.bind_manual_review_intent(
+                    worker, intent_id, ord_id, {"ordId": ord_id}
+                ),
+            )
+    elif entry == "mark_intent_cancel_sending":
+        order_id, intent_id, cl_id = fx.insert_order_intent(
+            conn,
+            state="CANCEL_PENDING",
+            order_status="SUBMITTED",
+            venue_order_id="ord-gate-cancel",
+        )
+
+        def operation(worker):
+            return commit_helper(
+                worker, db.mark_intent_cancel_sending(worker, intent_id)
+            )
+    elif entry in ("resolve_not_submitted", "resolve_bind"):
+        order_id, intent_id, cl_id = fx.insert_order_intent(
+            conn, state="MANUAL_REVIEW", order_status="SUBMITTED"
+        )
+        if entry == "resolve_not_submitted":
+            operation = lambda worker: real_execution.resolve_manual_review_intent(
+                worker, intent_id, decision="not_submitted", detail="gate resolve"
+            )
+        else:
+            ord_id = f"bind-resolve-{fx.suffix}"
+            row = _history_order_row(
+                ord_id,
+                cl_id,
+                c_time=int(time.time() * 1000),
+                state="live",
+                contracts="3",
+            )
+            monkeypatch.setattr(
+                deepcoin.DeepcoinClient,
+                "get_order",
+                lambda self, inst_id, ord_arg: deepcoin.ReadResult([row]),
+            )
+            operation = lambda worker: real_execution.resolve_manual_review_intent(
+                worker,
+                intent_id,
+                decision="bind",
+                venue_order_id=ord_id,
+            )
+    else:  # pragma: no cover
+        raise AssertionError(entry)
+
+    result, _ = _assert_waits_on_bucket_gate(fx, operation)
+    intent = _fetch_intent(conn, intent_id)
+    if entry == "update_submit_intent":
+        assert result is True
+        assert intent["state"] == "PARTIAL"
+        assert intent["last_reason"] == "GATE_TEST"
+    elif entry == "reject_unsent_sending_intent":
+        assert result is True
+        assert intent["state"] == "REJECTED"
+        assert intent["last_reason"] == "GATE_CONVERGE"
+    elif entry == "mark_submit_prepared":
+        assert result is True
+        assert intent["submit_prepared_at"] is not None
+    elif entry == "mark_submit_started":
+        assert result is True
+        assert intent["state"] == "UNKNOWN"
+        assert intent["submit_started_at"] is not None
+    elif entry == "reject_prepared_sending_intent":
+        assert result is True
+        assert intent["state"] == "REJECTED"
+        assert intent["last_reason"] == "GATE_NOT_STARTED"
+    elif entry == "escalate_unknown_to_manual_review":
+        assert result is True
+        assert intent["state"] == "MANUAL_REVIEW"
+        assert intent["last_reason"] == "GATE_MANUAL"
+    elif entry == "reject_manual_review_intent":
+        assert result is True
+        assert intent["state"] == "REJECTED"
+        assert intent["last_reason"] == "GATE_REJECT"
+    elif entry == "bind_manual_review_intent":
+        assert result is True
+        assert intent["state"] == "OPEN"
+        assert intent["venue_order_id"] == f"bind-gate-{fx.suffix}"
+    elif entry == "mark_intent_cancel_sending":
+        assert result is True
+        assert intent["state"] == "CANCEL_SENDING"
+        assert intent["cancel_sent_at"] is not None
+    elif entry == "resolve_not_submitted":
+        assert result == "REJECTED"
+        assert intent["state"] == "REJECTED"
+        assert _fetch_order(conn, order_id)["status"] == "REJECTED"
+    elif entry == "resolve_bind":
+        assert result == "OPEN"
+        assert intent["state"] == "OPEN"
+        assert intent["venue_order_id"] == f"bind-resolve-{fx.suffix}"
+    assert _post_count(stack) == 0
+
+
+def test_resolve_manual_review_bind_http_runs_outside_gate_and_locks_pg(
+    fx: _Fixture, stack: _Stack, monkeypatch
+):
+    """bind 的只读交易所 get_order 必须在无门/无行锁阶段完成：回调内从
+    另一连接可立即取得同桶 gate 并 FOR UPDATE NOWAIT 意图/订单。"""
+    conn = fx.conn
+    bucket_key = _fixture_bucket_key(fx)
+    order_id, intent_id, cl_id = fx.insert_order_intent(
+        conn, state="MANUAL_REVIEW", order_status="SUBMITTED"
+    )
+    ord_id = f"bind-http-{fx.suffix}"
+    row = _history_order_row(
+        ord_id,
+        cl_id,
+        c_time=int(time.time() * 1000),
+        state="live",
+        contracts="3",
+    )
+    probes: list[str] = []
+
+    def fake_get_order(self, inst_id, ord_arg):
+        assert ord_arg == ord_id
+        probe_conn = _pg_connect()
+        try:
+            with probe_conn.cursor() as cur:
+                cur.execute("SET LOCAL lock_timeout = '200ms'")
+                cur.execute(
+                    "SELECT pg_advisory_xact_lock(hashtextextended(%s::text, 0))",
+                    (db.bucket_gate_key(*bucket_key),),
+                )
+                cur.execute(
+                    "SELECT id FROM order_submit_intents WHERE id = %s FOR UPDATE NOWAIT",
+                    (int(intent_id),),
+                )
+                assert int(cur.fetchone()["id"]) == int(intent_id)
+                cur.execute(
+                    "SELECT id FROM orders WHERE id = %s FOR UPDATE NOWAIT",
+                    (int(order_id),),
+                )
+                assert int(cur.fetchone()["id"]) == int(order_id)
+            probes.append("free")
+        finally:
+            if not probe_conn.closed:
+                probe_conn.rollback()
+                probe_conn.close()
+        return deepcoin.ReadResult([row])
+
+    monkeypatch.setattr(deepcoin.DeepcoinClient, "get_order", fake_get_order)
+    result = real_execution.resolve_manual_review_intent(
+        conn,
+        intent_id,
+        decision="bind",
+        venue_order_id=ord_id,
+    )
+    assert result == "OPEN"
+    assert probes == ["free"]
+    intent = _fetch_intent(conn, intent_id)
+    assert intent["state"] == "OPEN"
+    assert intent["venue_order_id"] == ord_id
+    assert _post_count(stack) == 0
+
+
+def test_process_real_order_converge_waits_on_bucket_gate_pg(
+    fx: _Fixture, stack: _Stack
+):
+    """process_real_order 本地收敛路径（SENDING/未发送）在写意图前取门等待。"""
+    conn = fx.conn
+    order_id, intent_id, cl_id = fx.insert_order_intent(
+        conn, state="SENDING", order_status="NEW"
+    )
+
+    def operation(worker) -> str:
+        claimed = db.claim_one(worker, "r25-converge")
+        assert claimed is not None and int(claimed["id"]) == int(order_id)
+        try:
+            engine.process_order(worker, claimed)
+        finally:
+            db.release_order_claim(worker, int(claimed["id"]))
+        return "DONE"
+
+    result, _ = _assert_waits_on_bucket_gate(fx, operation)
+    assert result == "DONE"
+    intent = _fetch_intent(conn, intent_id)
+    order = _fetch_order(conn, order_id)
+    assert intent["state"] == "REJECTED"
+    assert intent["last_reason"] == "PERMIT_CONSUMED_NOT_SENT"
+    assert order["status"] == "REJECTED"
+    assert order["reject_reason"] == "PERMIT_CONSUMED_NOT_SENT"
+    assert _post_count(stack) == 0
+
+
+def test_process_real_order_reject_waits_on_bucket_gate_pg(
+    fx: _Fixture, stack: _Stack
+):
+    """process_real_order 准入拒绝路径在写意图/订单前等待规范桶 gate。"""
+    conn = fx.conn
+    order_id, intent_id, cl_id = fx.insert_order_intent(
+        conn, state="PENDING", order_status="NEW"
+    )
+    stack.admission.deny(order_id, "RISK_LIMIT_BREACH", "测试准入拒绝")
+
+    def operation(worker) -> str:
+        claimed = db.claim_one(worker, "r25-reject")
+        assert claimed is not None and int(claimed["id"]) == int(order_id)
+        try:
+            engine.process_order(worker, claimed)
+        finally:
+            db.release_order_claim(worker, int(claimed["id"]))
+        return "DONE"
+
+    result, _ = _assert_waits_on_bucket_gate(fx, operation)
+    assert result == "DONE"
+    intent = _fetch_intent(conn, intent_id)
+    order = _fetch_order(conn, order_id)
+    assert intent["state"] == "REJECTED"
+    assert intent["last_reason"] == "RISK_LIMIT_BREACH"
+    assert order["status"] == "REJECTED"
+    assert order["reject_reason"] == "ADMISSION_DENIED:RISK_LIMIT_BREACH"
+    assert _post_count(stack) == 0
+    assert stack.fake.requests_seen == []
+
+
+def test_claim_one_session_lease_blocks_other_connection_without_order_row_lock_pg(
+    fx: _Fixture,
+):
+    """claim_one 用会话级 advisory 租约而非 orders 行锁串行化同一 NEW 订单。
+
+    连接1 认领后：订单仍 NEW 且无 orders 行锁（第三方连接可 FOR UPDATE
+    NOWAIT）；连接2 claim 返回 None；插入更高 id 的 NEW 订单后被占候选被
+    跳过；连接1 显式 release 后连接2 可重新认领原订单。
+    """
+    conn = fx.conn
+    order_a_id, _intent_a_id, _cl_a = fx.insert_order_intent(conn)
+    conn.commit()
+    conn1 = _pg_connect()
+    conn2 = _pg_connect()
+    probe = _pg_connect()
+    claimed_b: dict[str, Any] | None = None
+    claimed_again: dict[str, Any] | None = None
+    try:
+        claimed_a = db.claim_one(conn1, "lease-test-1")
+        assert claimed_a is not None
+        assert int(claimed_a["id"]) == int(order_a_id)
+        assert db.order_claim_key(order_a_id) == (
+            f"tradepulse:execution-order-claim:v1:{int(order_a_id)}"
+        )
+
+        # 会话租约不是行锁：另一连接可立即 NOWAIT 取得 orders 行锁。
+        with probe.cursor() as cur:
+            cur.execute(
+                "SELECT status FROM orders WHERE id = %s FOR UPDATE NOWAIT",
+                (int(order_a_id),),
+            )
+            assert cur.fetchone()["status"] == "NEW"
+        probe.rollback()
+
+        # 会话租约挡住连接2：订单仍 NEW，但本次 claim 返回 None 并 commit。
+        assert db.claim_one(conn2, "lease-test-2") is None
+        assert _fetch_order(conn, order_a_id)["status"] == "NEW"
+
+        # 被占用的候选被跳过，下一张 NEW 订单可被连接2 认领。
+        order_b_id, _intent_b_id, _cl_b = fx.insert_order_intent(conn)
+        conn.commit()
+        claimed_b = db.claim_one(conn2, "lease-test-2")
+        assert claimed_b is not None
+        assert int(claimed_b["id"]) == int(order_b_id)
+        assert int(claimed_b["id"]) != int(order_a_id)
+        assert db.release_order_claim(conn2, int(claimed_b["id"])) is True
+        claimed_b = None
+
+        # 显式释放连接1 的租约后，原订单可被另一连接重新认领。
+        assert db.release_order_claim(conn1, int(order_a_id)) is True
+        conn2.rollback()
+        claimed_again = db.claim_one(conn2, "lease-test-2")
+        assert claimed_again is not None
+        assert int(claimed_again["id"]) == int(order_a_id)
+        assert db.release_order_claim(conn2, int(claimed_again["id"])) is True
+        claimed_again = None
+    finally:
+        if claimed_b is not None and not conn2.closed:
+            db.release_order_claim(conn2, int(claimed_b["id"]))
+        if claimed_again is not None and not conn2.closed:
+            db.release_order_claim(conn2, int(claimed_again["id"]))
+        for c in (conn1, conn2, probe):
+            if not c.closed:
+                try:
+                    c.rollback()
+                except Exception:  # noqa: BLE001
+                    pass
+                c.close()

@@ -822,8 +822,10 @@ GRANT SELECT ON TABLE trade_tasks TO runtime_executor;
 GRANT SELECT, UPDATE ON TABLE order_submit_intents TO runtime_executor;
 GRANT USAGE, SELECT ON SEQUENCE order_submit_intents_id_seq TO runtime_executor;
 GRANT SELECT ON TABLE risk_states TO runtime_executor;
--- 第 24 轮 F-34：apply_perp_fill 入账前对 strategy_allocations 目标桶行 FOR UPDATE，需 SELECT/UPDATE。
-GRANT SELECT, UPDATE ON TABLE strategy_allocations TO runtime_executor;
+-- 第 25 轮 F-34：桶串行化改为事务级 advisory gate；Python 只需 SELECT 读取桶行身份解析规范门键，
+-- 不再对桶行 FOR UPDATE，并撤销旧部署遗留的 UPDATE 授权。
+REVOKE UPDATE ON TABLE strategy_allocations FROM runtime_executor;
+GRANT SELECT ON TABLE strategy_allocations TO runtime_executor;
 """
         supp = self.psql(supplementary, check=False)
         self.report.require(0, "执行引擎运行角色与 V67/V68/第 24 轮补授权限就绪",
@@ -841,8 +843,8 @@ GRANT SELECT, UPDATE ON TABLE strategy_allocations TO runtime_executor;
             "has_table_privilege('runtime_executor','strategy_allocations','SELECT'), "
             "has_table_privilege('runtime_executor','strategy_allocations','UPDATE');",
         ])
-        self.report.require(0, "运行角色权限探针通过（trade_tasks/order_submit_intents/orders/signals/risk_states/strategy_allocations）",
-                            priv.stdout.strip() == "t|t|t|t|t|t|t|t", f"actual={priv.stdout.strip()}")
+        self.report.require(0, "运行角色权限探针通过（trade_tasks/order_submit_intents/orders/signals/risk_states/strategy_allocations SELECT 且无 UPDATE）",
+                            priv.stdout.strip() == "t|t|t|t|t|t|t|f", f"actual={priv.stdout.strip()}")
 
     def _init_clients(self) -> None:
         self.db = Db(
@@ -2554,7 +2556,10 @@ class ChainCheck:
         self.record_expected_send(cl2, 3, "disconnect close")
         unk2 = wait_for(
             "断连变体意图进入 UNKNOWN",
-            lambda: (lambda r: r if r["state"] == "UNKNOWN" else None)(self.load_order_intent(order2_pub)),
+            lambda: (lambda r: r if r["state"] == "UNKNOWN"
+                     and isinstance(r.get("raw_last_response"), dict)
+                     and bool(r["raw_last_response"].get("unknown_reason"))
+                     and self.count_order_posts(cl2) == 1 else None)(self.load_order_intent(order2_pub)),
             timeout=20.0, interval=0.05,
         )
         self.fake.set_order_behavior("accept")

@@ -564,8 +564,10 @@ class TradeTaskOpeningInterleaveApiTest {
                 completionOrder.add("enable");
                 return result;
             });
-            assertStillWaiting(enable, "f-enable");
-            System.out.println("R8 f: enable waiting for execution lock (must-still-wait 3s)");
+            // disable 已持有资金桶门并等待交易行锁；enable 在门处等待。确认其仍在等待后立即放行执行，
+            // 避免 enable 等待累计达到门自身的 3s 超时（不扩大门超时）。
+            assertStillWaiting(enable, "f-enable", 1);
+            System.out.println("R8 f: enable waiting at bucket gate (release before gate timeout)");
             resume.countDown();
 
             int execStatus = execution.get(AWAIT_SECONDS, TimeUnit.SECONDS).getResponse().getStatus();
@@ -699,8 +701,12 @@ class TradeTaskOpeningInterleaveApiTest {
     }
 
     private void assertStillWaiting(Future<?> future, String label) throws Exception {
+        assertStillWaiting(future, label, MUST_STILL_WAIT_SECONDS);
+    }
+
+    private void assertStillWaiting(Future<?> future, String label, long seconds) throws Exception {
         try {
-            future.get(MUST_STILL_WAIT_SECONDS, TimeUnit.SECONDS);
+            future.get(seconds, TimeUnit.SECONDS);
         } catch (TimeoutException expected) {
             return;
         } catch (ExecutionException ex) {

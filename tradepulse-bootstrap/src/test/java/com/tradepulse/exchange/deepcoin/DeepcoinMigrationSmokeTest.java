@@ -254,14 +254,25 @@ class DeepcoinMigrationSmokeTest {
                 assertThat(rs.getLong(1)).isPositive();
             }
 
-            // F-34 桶级串行化：FOR UPDATE 需要 SELECT + UPDATE 表权限（Python 成交入账先锁桶行）
+            // F-34（第 25 轮）：桶串行化改为事务级 advisory gate，Python 只需 SELECT
+            // 读取显式 allocation 的 account_id/strategy_id 解析规范门键；旧版桶行 FOR UPDATE
+            // 所需 UPDATE 权限已撤销（升级幂等由角色脚本 REVOKE 保证）。
             try (PreparedStatement ps = jdbc.prepareStatement(
-                    "SELECT id FROM strategy_allocations WHERE id = ? FOR UPDATE")) {
+                    "SELECT account_id, strategy_id FROM strategy_allocations WHERE id = ?")) {
                 ps.setLong(1, roleAllocationId);
                 try (ResultSet rs = ps.executeQuery()) {
-                    assertThat(rs.next()).as("executor 可对资金桶行加 FOR UPDATE 锁").isTrue();
-                    assertThat(rs.getLong(1)).isEqualTo(roleAllocationId);
+                    assertThat(rs.next()).as("executor 可读取资金桶身份以解析规范门键").isTrue();
+                    assertThat(rs.getLong("account_id")).isEqualTo(accountId);
+                    assertThat(rs.getLong("strategy_id")).isPositive();
                 }
+            }
+            try (ResultSet rs = st.executeQuery(
+                    "SELECT has_table_privilege(current_user, 'strategy_allocations', 'SELECT'), "
+                            + "has_table_privilege(current_user, 'strategy_allocations', 'UPDATE')")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getBoolean(1)).as("executor 保留 strategy_allocations SELECT 权限").isTrue();
+                assertThat(rs.getBoolean(2)).as("executor 不应再有 strategy_allocations UPDATE 权限")
+                        .isFalse();
             }
 
             String venueTradeId = "mig-role-trade-1";

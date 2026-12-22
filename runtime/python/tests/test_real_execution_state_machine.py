@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import copy
+import inspect
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from typing import Any
 
 import pytest
 
 from tradepulse_runtime.execution_engine import (
     admission_api,
+    db,
     deepcoin,
     matching,
     real_execution,
@@ -292,9 +295,26 @@ class FakeDb:
         self.consume_effect = None
         self.lock_statements: list[str] = []
         self.locks_before_consume: list[str] | None = None
+        self.gate_calls: list[int] = []
 
     def record_lock(self, statement: str) -> None:
         self.lock_statements.append(statement)
+
+    def acquire_intent_bucket_gate(self, conn, intent_id):
+        intent_id = int(intent_id)
+        self.gate_calls.append(intent_id)
+        intent = self.intents.get(intent_id)
+        key = "unknown"
+        if intent is not None:
+            task = self.tasks.get(int(intent.get("trade_task_id") or 0))
+            account_id = intent.get("account_id")
+            strategy_id = task.get("strategy_id") if task else None
+            if account_id is not None and strategy_id is not None:
+                key = db.bucket_gate_key(account_id, strategy_id)
+        self.record_lock(
+            f"SELECT pg_advisory_xact_lock(hashtextextended('{key}', 0))"
+        )
+        return ()
 
     def authorization(self):
         expires = (REAL_NOW + timedelta(minutes=5)).isoformat()
@@ -461,6 +481,21 @@ class FakeDb:
         intent = self.intents.get(int(intent_id))
         if intent is None:
             return False
+        if str(fields.get("state") or "").upper() == "BOOKING_HELD":
+            sources: list[str] = []
+            if expected_state is not None:
+                sources.append(str(expected_state).upper())
+            if expected_states is not None:
+                sources.extend(str(state).upper() for state in expected_states)
+            if not sources:
+                raise ValueError(
+                    "state=BOOKING_HELD requires explicit expected_state/expected_states CAS"
+                )
+            if any(state not in db.BOOKING_HELD_SOURCE_STATES for state in sources):
+                raise ValueError(
+                    "state=BOOKING_HELD cannot transition from disallowed states: "
+                    f"{sources}"
+                )
         if expected_state is not None and intent["state"] != expected_state:
             return False
         if expected_states is not None and intent["state"] not in expected_states:
@@ -598,6 +633,9 @@ class FakeDb:
         order = self.orders.get(int(order_id))
         if order is None or order["status"] != "NEW":
             return False
+        self.record_lock(
+            "UPDATE orders SET status = 'SUBMITTED' WHERE id = %s AND status = 'NEW'"
+        )
         order["status"] = "SUBMITTED"
         return True
 
@@ -701,13 +739,11 @@ class FakeDb:
             self.apply_results.pop(trade_id, None)
             if scripted == "HELD":
                 intent = self.intents[int(intent_id)]
-                if str(intent.get("state") or "").upper() not in (
-                    "FILLED",
-                    "CANCELED",
-                    "REJECTED",
-                ):
+                current = str(intent.get("state") or "").upper()
+                if current in db.BOOKING_HELD_SOURCE_STATES:
                     intent["state"] = "BOOKING_HELD"
-                return "HELD"
+                    return "HELD"
+                return "HELD_CONFLICT"
         self.seen_trades.add(trade_id)
         intent = self.intents[int(intent_id)]
         fill_sz = D(str(fill.get("fillSz")))
@@ -735,6 +771,7 @@ def harness(monkeypatch):
     for name in (
         "load_submit_intent",
         "load_submit_intent_by_id",
+        "acquire_intent_bucket_gate",
         "update_submit_intent",
         "mark_intent_cancel_sending",
         "reject_unsent_sending_intent",
@@ -782,6 +819,7 @@ def harness(monkeypatch):
 _DB_FUNCTIONS = (
     "load_submit_intent",
     "load_submit_intent_by_id",
+    "acquire_intent_bucket_gate",
     "update_submit_intent",
     "mark_intent_cancel_sending",
     "reject_unsent_sending_intent",
@@ -891,25 +929,37 @@ def test_normal_consume_posts_once_send_attempts_one_and_no_claim_rollback(harne
     "position_effect,side",
     [("OPEN", "BUY"), ("CLOSE", "SELL")],
 )
-def test_consume_preceded_only_by_orders_claim_row_lock(
+def test_consume_preceded_only_by_bucket_gate_no_claim_row_lock(
     harness, position_effect, side
 ):
     fake = harness
     order = fake.add_order(side=side)
     fake.add_intent(position_effect=position_effect)
     fake.client.place_results.append(Accepted("9001", {}))
-    # claim_one 对 orders 的 FOR UPDATE SKIP LOCKED 是发单路径唯一保留的行锁。
-    fake.record_lock("SELECT id FROM orders WHERE id = 10 FOR UPDATE SKIP LOCKED")
+    # claim 只取独立命名空间的会话级租约，不再对 orders 取任何行锁。
+    for fn in (db.claim_one, db.claim_public_id):
+        source = inspect.getsource(fn)
+        assert "FOR UPDATE" not in source
+        assert "SKIP LOCKED" not in source
+        assert "pg_try_advisory_lock" in source
+        assert "ORDER_CLAIM_LEASE_PREFIX" in source
+    assert "pg_advisory_unlock" in db._ORDER_CLAIM_RELEASE_SQL
+    assert "hashtextextended(%s::text, 0)" in db._ORDER_CLAIM_RELEASE_SQL
+    assert db.ORDER_CLAIM_LEASE_PREFIX != db.BUCKET_GATE_PREFIX
+    assert db.order_claim_key(10) == "tradepulse:execution-order-claim:v1:10"
+
     real_execution.process_real_order(fake.conn, order)
     assert fake.consume_calls == [(10, PERMIT_TOKEN)]
-    assert fake.locks_before_consume == [
-        "SELECT id FROM orders WHERE id = 10 FOR UPDATE SKIP LOCKED"
+    # claim 阶段不留下任何业务行锁：consume 前 locks 记录为空。
+    assert fake.locks_before_consume == []
+    assert fake.gate_calls == [1]
+    # 写阶段第一个锁事件是桶 advisory gate；mark_submitted 的 orders 行锁
+    # 只能出现在 gate 之后。
+    assert fake.lock_statements == [
+        "SELECT pg_advisory_xact_lock("
+        "hashtextextended('tradepulse:execution-bucket:v1:2:4', 0))",
+        "UPDATE orders SET status = 'SUBMITTED' WHERE id = %s AND status = 'NEW'",
     ]
-    assert all(
-        "FROM orders" in stmt
-        for stmt in fake.locks_before_consume
-        if "FOR UPDATE" in stmt or "FOR SHARE" in stmt
-    )
 
 
 def test_consume_busy_rolls_back_keeps_new_pending_zero_place_then_retries(harness):
@@ -4048,3 +4098,179 @@ def test_reconcile_round_bounded_under_sustained_read_failures(harness, monkeypa
     )
     assert len(fake.client.calls) == immediate_calls  # 退避门内零请求
     real_execution._reset_reconcile_rotation()
+
+
+# ---------------------------------------------------------------------------
+# 第 25 轮：资金桶 advisory gate 契约与 F-40 CAS 静态约束
+# ---------------------------------------------------------------------------
+
+
+def test_bucket_gate_key_contract_matches_java():
+    assert db.bucket_gate_key(1, 2) == "tradepulse:execution-bucket:v1:1:2"
+    assert (
+        db.bucket_gate_key("12", "34")
+        == "tradepulse:execution-bucket:v1:12:34"
+    )
+    for account_id, strategy_id in (
+        (0, 1),
+        (1, 0),
+        (-1, 2),
+        (1, -2),
+        (None, 1),
+        (1, None),
+        (True, 1),
+        ("", 1),
+        ("abc", 1),
+    ):
+        with pytest.raises(db.BucketGateError):
+            db.bucket_gate_key(account_id, strategy_id)
+
+
+def test_lock_execution_buckets_sorts_dedups_and_uses_java_sql():
+    class _Cursor:
+        def __init__(self, conn):
+            self.conn = conn
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def execute(self, sql, params=None):
+            self.conn.statements.append((" ".join(str(sql).split()), params))
+
+        def fetchone(self):
+            if self.conn.fetchone_values:
+                return self.conn.fetchone_values.pop(0)
+            return None
+
+    class _Conn:
+        def __init__(self, fetchone_values=None):
+            self.statements: list[tuple[str, Any]] = []
+            self.fetchone_values = list(fetchone_values or [])
+            self.rollbacks = 0
+
+        def cursor(self, *args, **kwargs):
+            return _Cursor(self)
+
+        def rollback(self):
+            self.rollbacks += 1
+
+    conn = _Conn(fetchone_values=[{"previous_timeout": "17s"}])
+    keys = [(2, 3), (1, 2), (2, 3), "tradepulse:execution-bucket:v1:1:2"]
+    assert db.lock_execution_buckets(conn, keys) == ((1, 2), (2, 3))
+    assert conn.rollbacks == 0
+    assert conn.statements[0] == (
+        "SELECT current_setting('lock_timeout') AS previous_timeout",
+        None,
+    )
+    assert conn.statements[1] == ("SET LOCAL lock_timeout = '3s'", None)
+    assert [item[0] for item in conn.statements[2:4]] == [
+        "SELECT pg_advisory_xact_lock(hashtextextended(%s::text, 0))",
+        "SELECT pg_advisory_xact_lock(hashtextextended(%s::text, 0))",
+    ]
+    assert conn.statements[2][1] == ("tradepulse:execution-bucket:v1:1:2",)
+    assert conn.statements[3][1] == ("tradepulse:execution-bucket:v1:2:3",)
+    assert conn.statements[4] == (
+        "SELECT set_config('lock_timeout', %s, true)",
+        ("17s",),
+    )
+    assert len(conn.statements) == 5
+
+    tuple_conn = _Conn(fetchone_values=[("17s",)])
+    assert db.lock_execution_buckets(tuple_conn, [(1, 2)]) == ((1, 2),)
+    assert tuple_conn.statements[-1] == (
+        "SELECT set_config('lock_timeout', %s, true)",
+        ("17s",),
+    )
+
+    empty = _Conn()
+    assert db.lock_execution_buckets(empty, []) == ()
+    assert empty.statements == []
+    assert empty.rollbacks == 0
+
+    bad = _Conn()
+    with pytest.raises(db.BucketGateError):
+        db.lock_execution_buckets(bad, [(0, 1)])
+    assert bad.rollbacks == 1
+    with pytest.raises(db.BucketGateError):
+        db.lock_execution_buckets(_Conn(), ["not-a-key"])
+    missing_timeout = _Conn()
+    with pytest.raises(db.BucketGateError):
+        db.lock_execution_buckets(missing_timeout, [(1, 2)])
+    assert missing_timeout.rollbacks == 1
+    assert [sql for sql, _ in missing_timeout.statements] == [
+        "SELECT current_setting('lock_timeout') AS previous_timeout"
+    ]
+
+
+def test_intent_write_helpers_gate_before_update_source():
+    helpers = (
+        "update_submit_intent",
+        "reject_unsent_sending_intent",
+        "mark_submit_prepared",
+        "mark_submit_started",
+        "reject_prepared_sending_intent",
+        "escalate_unknown_to_manual_review",
+        "reject_manual_review_intent",
+        "bind_manual_review_intent",
+        "mark_intent_cancel_sending",
+        "_mark_intent_booking_held",
+    )
+    for name in helpers:
+        src = inspect.getsource(getattr(db, name))
+        gate_pos = src.find("acquire_intent_bucket_gate(")
+        update_pos = src.find("UPDATE order_submit_intents")
+        assert gate_pos != -1, name
+        assert update_pos != -1, name
+        assert gate_pos < update_pos, name
+
+    apply_src = inspect.getsource(db.apply_perp_fill)
+    hint_pos = apply_src.find(
+        "SELECT id, account_id, allocation_id, trade_task_id"
+    )
+    gate_pos = apply_src.find("lock_execution_buckets(conn, initial_keys)")
+    row_lock_pos = apply_src.find(
+        "FROM order_submit_intents WHERE id = %s FOR UPDATE"
+    )
+    assert hint_pos != -1 and gate_pos != -1 and row_lock_pos != -1
+    assert hint_pos < gate_pos < row_lock_pos
+    assert "_lock_intent_bucket" not in apply_src
+    assert not hasattr(db, "_lock_intent_bucket")
+    assert "current_state" not in apply_src
+    assert "current_state=" not in apply_src
+
+    process_src = inspect.getsource(real_execution.process_real_order)
+    block_gate = process_src.find("db.acquire_intent_bucket_gate(conn, intent_id)")
+    block_mark = process_src.find("if not db.mark_submitted(conn, order_id):")
+    assert 0 <= block_gate < block_mark
+
+
+def test_booking_held_update_requires_allowed_source_cas():
+    dummy_conn = object()
+    with pytest.raises(ValueError):
+        db.update_submit_intent(
+            dummy_conn, 1, state="BOOKING_HELD", last_reason="X"
+        )
+    for bad in (
+        "MANUAL_REVIEW",
+        "REJECTED",
+        "FILLED",
+        "CANCELED",
+        "BOOKING_HELD",
+    ):
+        with pytest.raises(ValueError):
+            db.update_submit_intent(
+                dummy_conn,
+                1,
+                state="BOOKING_HELD",
+                expected_state=bad,
+            )
+        with pytest.raises(ValueError):
+            db.update_submit_intent(
+                dummy_conn,
+                1,
+                state="BOOKING_HELD",
+                expected_states=("UNKNOWN", bad),
+            )

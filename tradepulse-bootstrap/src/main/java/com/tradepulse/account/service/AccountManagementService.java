@@ -347,7 +347,10 @@ public class AccountManagementService {
                     "Account is already frozen")
                     .withMessageZh("账户已处于冻结状态，无需重复冻结");
         }
-        // F-10：冻结清单查询与并发开启 / 恢复按账户串行（咨询锁永远是本事务第一把锁）。
+        // F-34：冻结会导入存量订阅并写 task.allocation_id 映射；必须在账户/交易行锁之前
+        // 先取得相关规范资金桶门（无锁标量扫描候选，候选键变化失败关闭）。
+        tradeTaskService.lockImportGatesForFreeze(account.getUserId(), account);
+        // F-10：冻结清单查询与并发开启 / 恢复按账户串行（咨询锁在桶门之后）。
         // 取锁后刷新账户并复核冻结，防止等待期间另一冻结事务已提交。
         accountMembershipLock.lock(account.getId());
         accountMembershipLock.refresh(account);

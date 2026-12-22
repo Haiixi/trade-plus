@@ -5,51 +5,20 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import jakarta.persistence.LockModeType;
-
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.tradepulse.position.domain.StrategyAllocation;
 
+/**
+ * 策略资金桶仓储。
+ *
+ * <p>F-34（第 25 轮）：资金桶行不再作为串行门（原 {@code FOR SHARE} / {@code FOR UPDATE}
+ * 方法已移除）；所有参与者统一通过 {@code ExecutionBucketGate} 按规范键 {@code (accountId,
+ * strategyId)} 取得事务级咨询门后再做门内普通读取/短写。
+ */
 public interface StrategyAllocationRepository extends JpaRepository<StrategyAllocation, Long> {
-
-    @Lock(LockModeType.PESSIMISTIC_READ)
-    @Query("select a from StrategyAllocation a where a.id = :id")
-    Optional<StrategyAllocation> findByIdForShare(@Param("id") Long id);
-
-    @Lock(LockModeType.PESSIMISTIC_READ)
-    @Query("select a from StrategyAllocation a where a.id in :ids order by a.id asc")
-    List<StrategyAllocation> findByIdInForShare(@Param("ids") java.util.Collection<Long> ids);
-
-    /** 任务没有 allocationId 时的回退桶：同账户同策略的既有资金桶 FOR SHARE。 */
-    @Lock(LockModeType.PESSIMISTIC_READ)
-    @Query("select a from StrategyAllocation a where a.accountId = :accountId "
-            + "and a.strategyId = :strategyId")
-    Optional<StrategyAllocation> findByAccountIdAndStrategyIdForShare(
-            @Param("accountId") Long accountId, @Param("strategyId") Long strategyId);
-
-    /**
-     * F-34 R24-2：新意图写者在落库意图前排他锁定显式 allocationId 对应的资金桶行
-     * （{@code SELECT ... FOR UPDATE}），与 issue/consume 的 {@code FOR SHARE} 串行，
-     * 防止「目标复核完成 → 写者提交」窗口内绕过桶预算复算。
-     */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select a from StrategyAllocation a where a.id = :id")
-    Optional<StrategyAllocation> findByIdForUpdate(@Param("id") Long id);
-
-    /**
-     * F-34 R24-2：任务没有显式 allocationId 时，新意图写者排他锁定同账户同策略的回退桶行
-     * （{@code SELECT ... FOR UPDATE}），锁域与 issue/consume 的
-     * {@link #findByAccountIdAndStrategyIdForShare} 相同。
-     */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select a from StrategyAllocation a where a.accountId = :accountId "
-            + "and a.strategyId = :strategyId")
-    Optional<StrategyAllocation> findByAccountIdAndStrategyIdForUpdate(
-            @Param("accountId") Long accountId, @Param("strategyId") Long strategyId);
 
     List<StrategyAllocation> findByUserIdOrderByCreatedAtDesc(Long userId);
 

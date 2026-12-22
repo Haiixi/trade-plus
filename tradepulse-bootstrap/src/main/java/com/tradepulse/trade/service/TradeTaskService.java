@@ -26,7 +26,13 @@ import com.tradepulse.config.DeepcoinProperties;
 import com.tradepulse.exchange.domain.Connection;
 import com.tradepulse.exchange.repo.ConnectionRepository;
 import com.tradepulse.execution.AdmissionCheck;
+import com.tradepulse.execution.AdmissionEvalContext;
+import com.tradepulse.execution.AdmissionRequest;
 import com.tradepulse.execution.AdmissionResult;
+import com.tradepulse.execution.ExecutionBucketGate;
+import com.tradepulse.execution.ExecutionBucketKeyResolver;
+import com.tradepulse.execution.RealExecutionLockedInputsLoader;
+import com.tradepulse.execution.RealExecutionPreflightService;
 import com.tradepulse.execution.domain.OrderSubmitIntent;
 import com.tradepulse.execution.RealExecutionAdmissionService;
 import com.tradepulse.execution.RealExecutionRouteService;
@@ -73,6 +79,8 @@ import com.tradepulse.trade.repo.TradeTaskRepository;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -146,6 +154,13 @@ public class TradeTaskService {
     private final RealExecutionRouteService realExecutionRouteService;
     private final OrderSubmitIntentRepository orderSubmitIntentRepository;
     private final DeepcoinProperties deepcoinProperties;
+    private final ExecutionBucketGate bucketGate;
+    private final ExecutionBucketKeyResolver bucketKeyResolver;
+    private final RealExecutionLockedInputsLoader lockedInputsLoader;
+    private final RealExecutionPreflightService preflightService;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     // —— 保存（需求 §5.3 / §5.6） ——
 
@@ -221,9 +236,38 @@ public class TradeTaskService {
     @Transactional
     public TradeTaskView patch(AuthUserPrincipal principal, String publicId, Map<String, Object> body) {
         Long userId = principal.getUserId();
-        TradeTask task = queryService.requireOwned(userId, publicId);
-        // F-07：先锁交易行（第一处争用资源）。开启中改金额会先写订阅 / 执行模式行、提交时才写交易行；
-        // 不先锁交易行会与已持有交易行的关闭 / 开启 / 执行事务互相等待而死锁。
+        TradeTask initial = queryService.requireOwned(userId, publicId);
+        long taskId = initial.getId();
+        // F-34：门前只读解析旧键与 body 可能的新账户/策略键，先取全部规范桶门再锁交易行。
+        Long preNewAccountId = initial.getAccountId();
+        if (body.containsKey("accountPublicId")) {
+            preNewAccountId = accountRepository
+                    .findByPublicIdAndUserId(parseUuid(text(body.get("accountPublicId")), "accountPublicId"), userId)
+                    .orElseThrow(() -> notFound("账户不存在"))
+                    .getId();
+        }
+        Long preNewStrategyId = initial.getStrategyId();
+        if (body.containsKey("strategyPublicId")) {
+            preNewStrategyId = requireOwnedStrategy(userId, text(body.get("strategyPublicId"))).getId();
+        }
+        List<ExecutionBucketGate.BucketKey> gateKeys;
+        try {
+            ExecutionBucketKeyResolver.TaskScope initialScope = bucketKeyResolver.findTaskScope(taskId)
+                    .orElseThrow(() -> new ExecutionBucketKeyResolver.KeyResolutionException(
+                            "TASK_CHANGED", "交易不存在或已删除"));
+            gateKeys = bucketKeyResolver.resolveTaskConcernKeys(
+                    initialScope, preNewAccountId, preNewStrategyId, List.of());
+        } catch (ExecutionBucketKeyResolver.KeyResolutionException ex) {
+            throw new ApiException(ErrorCode.CONFLICT, HttpStatus.CONFLICT, ex.code())
+                    .withMessageZh(ex.messageZh());
+        }
+        bucketGate.lockAll(gateKeys);
+        entityManager.flush();
+        entityManager.clear();
+        TradeTask task = taskRepository.findById(taskId)
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException(
+                        "trade_task " + taskId + " 不存在或已被删除"));
+        // F-07：取得资金桶门后再锁交易行（第一处业务行锁）。
         tradeTaskLock.lock(task);
         Strategy strategy = strategyRepository.findById(task.getStrategyId()).orElseThrow(() -> notFound("策略不存在"));
         Account account = accountRepository.findById(task.getAccountId()).orElseThrow(() -> notFound("账户不存在"));
@@ -265,6 +309,21 @@ public class TradeTaskService {
             if (!targetAccount.getAssetClass().equals(strategy.getAssetClass())) {
                 throw validation("账户的市场与策略不一致");
             }
+        }
+        // F-34：门后核对实际旧/新桶归属键均在已持有的门键集合内（未取门的新键失败关闭）。
+        try {
+            ExecutionBucketKeyResolver.TaskScope lockedScope = bucketKeyResolver.findTaskScope(task.getId())
+                    .orElseThrow(() -> new ExecutionBucketKeyResolver.KeyResolutionException(
+                            "TASK_CHANGED", "交易不存在或已删除"));
+            List<ExecutionBucketGate.BucketKey> actualKeys = bucketKeyResolver.resolveTaskConcernKeys(
+                    lockedScope, targetAccount.getId(), newStrategyId, List.of());
+            if (!new java.util.TreeSet<>(gateKeys).containsAll(actualKeys)) {
+                throw new ApiException(ErrorCode.CONFLICT, HttpStatus.CONFLICT, "BUCKET_CHANGED")
+                        .withMessageZh("交易资金桶归属在等待期间发生变化，请重试");
+            }
+        } catch (ExecutionBucketKeyResolver.KeyResolutionException ex) {
+            throw new ApiException(ErrorCode.CONFLICT, HttpStatus.CONFLICT, ex.code())
+                    .withMessageZh(ex.messageZh());
         }
 
         // 1b) 真实执行路由（R20）：开启中改执行方式/执行连接要先关闭；REAL 保存即做结构校验
@@ -454,25 +513,91 @@ public class TradeTaskService {
     Optional<EnableTradeTaskResponse> doEnable(
             AuthUserPrincipal principal, String publicId, Boolean acknowledgedRisk, String resumeOnlyIfReason) {
         Long userId = principal.getUserId();
-        TradeTask task = queryService.requireOwned(userId, publicId);
-        // F-10：与同账户冻结按账户串行（咨询锁永远是本事务第一把锁），随后由交易行锁保持行内顺序。
+        TradeTask initial = queryService.requireOwned(userId, publicId);
+        long taskId = initial.getId();
+        // F-11：显而易见已失效的批量恢复候选在预检/取门前直接跳过，不产生外部只读请求或锁。
+        if (resumeOnlyIfReason != null
+                && (!initial.isEnabled() || !resumeOnlyIfReason.equals(initial.getSuspendedReason()))) {
+            return Optional.empty();
+        }
+        boolean initialReal = TradeTask.EXECUTION_CHANNEL_REAL.equals(initial.getExecutionChannel());
+
+        // F-34：门前无锁解析规范桶键（task 回退键 + 旧显式桶键），在任何业务行锁之前取门。
+        List<ExecutionBucketGate.BucketKey> gateKeys;
+        ExecutionBucketKeyResolver.TaskScope initialScope;
+        try {
+            initialScope = bucketKeyResolver.findTaskScope(taskId)
+                    .orElseThrow(() -> new ExecutionBucketKeyResolver.KeyResolutionException(
+                            "TASK_CHANGED", "交易不存在或已删除"));
+            if (!initialScope.hasFallbackAttribution()) {
+                throw new ExecutionBucketKeyResolver.KeyResolutionException(
+                        "TASK_CHANGED", "交易缺少账户或策略归属");
+            }
+            gateKeys = bucketKeyResolver.resolveTaskConcernKeys(initialScope, null, null, List.of());
+        } catch (ExecutionBucketKeyResolver.KeyResolutionException ex) {
+            if (resumeOnlyIfReason != null) {
+                return Optional.empty();
+            }
+            throw new ApiException(ErrorCode.CONFLICT, HttpStatus.CONFLICT, ex.code())
+                    .withMessageZh(ex.messageZh());
+        }
+
+        // 真实执行资格口径预检在门外的独立 REQUIRES_NEW 事务中录制交易所事实；失败不得在门内重发 HTTP。
+        RealExecutionPreflightService.RealExecutionPreflight preflight = null;
+        if (initialReal) {
+            preflight = preflightService.preflightTaskEligibility(taskId, "LONG", true);
+        }
+
+        bucketGate.lockAll(gateKeys);
+        entityManager.flush();
+        entityManager.clear();
+
+        TradeTask task = taskRepository.findById(taskId).orElse(null);
+        if (task == null) {
+            if (resumeOnlyIfReason != null) {
+                return Optional.empty();
+            }
+            throw new jakarta.persistence.EntityNotFoundException("trade_task " + taskId + " 不存在或已被删除");
+        }
+        boolean freshReal = TradeTask.EXECUTION_CHANNEL_REAL.equals(task.getExecutionChannel());
+        if (freshReal != initialReal) {
+            return Optional.of(EnableTradeTaskResponse.failure(
+                    queryService.viewOf(task),
+                    List.of(failure("TRADE_TASK_CHANGED", "交易执行方式在等待期间发生变化", "请重试"))));
+        }
+
+        // F-10：与同账户冻结按账户串行（门之后、交易行锁之前）；随后由交易行锁保持行内顺序。
         accountMembershipLock.lock(task.getAccountId());
-        // F-07：先锁交易行（第一处争用资源）。开启后续会更新资金桶 / 订阅 / 执行模式行；
-        // 若不先锁，可能与持有交易行的执行事务因争用这些行而死锁。
+        // F-07：先锁交易行；开启后续会更新资金桶 / 订阅 / 执行模式行。
         try {
             tradeTaskLock.lock(task);
         } catch (jakarta.persistence.EntityNotFoundException ex) {
             if (resumeOnlyIfReason != null) {
-                // F-11 / F-12：批量恢复的候选在取锁前已被删除：按跳过处理，不写任何状态或日志。
                 return Optional.empty();
             }
             throw ex;
+        }
+        // 门后重读实际归属键，若出现未持有的新键则失败关闭（不得在已锁业务行后增量取门）。
+        try {
+            ExecutionBucketKeyResolver.TaskScope freshScope = bucketKeyResolver.findTaskScope(taskId)
+                    .orElseThrow(() -> new ExecutionBucketKeyResolver.KeyResolutionException(
+                            "TASK_CHANGED", "交易不存在或已删除"));
+            List<ExecutionBucketGate.BucketKey> freshKeys = bucketKeyResolver
+                    .resolveTaskConcernKeys(freshScope, null, null, List.of());
+            if (!new java.util.TreeSet<>(gateKeys).containsAll(freshKeys)) {
+                return Optional.of(EnableTradeTaskResponse.failure(
+                        queryService.viewOf(task),
+                        List.of(failure("TRADE_TASK_CHANGED", "交易归属在等待期间发生变化", "请重试"))));
+            }
+        } catch (ExecutionBucketKeyResolver.KeyResolutionException ex) {
+            return Optional.of(EnableTradeTaskResponse.failure(
+                    queryService.viewOf(task),
+                    List.of(failure(ex.code(), ex.messageZh(), "请重试"))));
         }
         Account account = accountRepository.findById(task.getAccountId()).orElseThrow(() -> notFound("账户不存在"));
         // F-10：取锁后刷新账户，让「账户冻结」检查读到最新已提交状态（而非持久化上下文旧副本）。
         accountMembershipLock.refresh(account);
         // F-11：批量恢复在行锁内按最新实体状态复核资格（候选清单在逐笔事务之前选取，可能已过期）。
-        // 关闭先提交 → enabled=false、原因空；已恢复 → 原因空；都按跳过处理，不重新开启。
         if (resumeOnlyIfReason != null
                 && (!task.isEnabled() || !resumeOnlyIfReason.equals(task.getSuspendedReason()))) {
             return Optional.empty();
@@ -520,8 +645,7 @@ public class TradeTaskService {
             failures.add(failure("NO_CANDLE_DATA",
                     "该标的在 " + task.getBarInterval() + " 周期没有 K 线数据", "换周期或换标的"));
         }
-        // 8) 资金桶（需求 §5.3 占额模型）：无桶 → 建桶（整桶型）；已有桶 → 本交易若是
-        //    挂在该桶上的整桶型只查桶未 CLOSED，否则按子额度型校验剩余额度（桶不自动变大）
+        // 8) 资金桶（门后重读最新桶/现金，不使用门前缓存实体）
         StrategyAllocation bucket = allocationRepository
                 .findByAccountIdAndStrategyId(account.getId(), strategy.getId())
                 .orElse(null);
@@ -553,14 +677,48 @@ public class TradeTaskService {
             failures.add(failure("RISK_ACK_REQUIRED",
                     "实盘账户自动执行需要勾选风险声明", "勾选风险声明"));
         }
-        // 11) R20：REAL 交易在现有校验之后追加资格口径准入（最小量；失败项并入同一 failures 列表）
+        // 11) R20 / F-34：REAL 交易资格口径最终决定——门内固定锁序重读权威输入并回放预检记录的
+        // 交易所事实重评（不再在门内发起任何 HTTP；预检失败则按失败项拒绝）。
         boolean realTask = TradeTask.EXECUTION_CHANNEL_REAL.equals(task.getExecutionChannel());
         if (realTask) {
-            AdmissionResult admission =
-                    realExecutionAdmissionService.evaluateTaskEligibility(task, "LONG", true);
-            for (AdmissionCheck check : admission.checks()) {
-                if (!check.passed()) {
-                    failures.add(failure(check.code(), check.messageZh(), admissionHint(check.code())));
+            if (preflight == null || preflight.result() == null) {
+                failures.add(failure("ADMISSION_CONTEXT_MISSING", "缺少真实执行资格预检上下文", "重试"));
+            } else if (!preflight.result().allowed()) {
+                for (AdmissionCheck check : preflight.result().checks()) {
+                    if (!check.passed()) {
+                        failures.add(failure(check.code(), check.messageZh(), admissionHint(check.code())));
+                    }
+                }
+            } else {
+                try {
+                    String mappedInstId = RealExecutionAdmissionService.INSTRUMENT_MAP.get(task.getInstrumentId());
+                    RealExecutionLockedInputsLoader.IntentLockResult lock =
+                            lockedInputsLoader.lockIntentRows(new RealExecutionLockedInputsLoader.LoadSpec(
+                                    RealExecutionLockedInputsLoader.Mode.ELIGIBILITY,
+                                    task.getId(),
+                                    null,
+                                    null,
+                                    null,
+                                    mappedInstId,
+                                    new java.util.LinkedHashSet<>(
+                                            lockedInputsLoader.pendingOrderIntentIds(
+                                                    preflight.context(), mappedInstId)),
+                                    "BUCKET_BUDGET_EXCEEDED"));
+                    lockedInputsLoader.verifyOccupancyUnchanged(lock);
+                    lockedInputsLoader.verifyBucketIntentIdsUnchanged(lock, lock.bucketHintRow());
+                    RealExecutionLockedInputsLoader.LoadedInputs loaded =
+                            lockedInputsLoader.loadRemainingRows(lock, "BUCKET_BUDGET_EXCEEDED");
+                    lockedInputsLoader.verifyBucketIntentIdsUnchanged(lock, loaded.lockedBucketRow());
+                    AdmissionRequest request = eligibilityRequest(loaded.task(), "LONG", true);
+                    AdmissionResult admission = realExecutionAdmissionService.evaluate(
+                            request, preflight.context().replayWith(loaded.lockedInputs()));
+                    for (AdmissionCheck check : admission.checks()) {
+                        if (!check.passed()) {
+                            failures.add(failure(check.code(), check.messageZh(), admissionHint(check.code())));
+                        }
+                    }
+                } catch (RealExecutionLockedInputsLoader.AdmissionLoadException ex) {
+                    failures.add(failure(ex.code(), ex.messageZh(), admissionHint(ex.code())));
                 }
             }
         }
@@ -569,9 +727,8 @@ public class TradeTaskService {
             return Optional.of(EnableTradeTaskResponse.failure(queryService.viewOf(task), failures));
         }
 
-        // —— 通过后：同一事务里完成四步 ——
-        // 1) 资金桶：不存在 → 用本交易金额建桶（整桶型）；存在 → 复用（PAUSED 重新激活）：
-        //    本来就挂在该桶上的整桶型保持整桶型，否则按子额度型落库（校验见第 8 步）
+        // —— 通过后：同一事务（同一资金桶门内）完成四步 ——
+        // 1) 资金桶：不存在 → 用本交易金额建桶（整桶型）；存在 → 复用（PAUSED 重新激活）
         boolean attachedSharedBucket = bucket != null
                 && task.isSharedBucket()
                 && bucket.getId().equals(task.getAllocationId());
@@ -592,10 +749,7 @@ public class TradeTaskService {
         }
         task.setAllocationId(bucket.getId());
 
-        // 2) 订阅执行配置：整桶型不写 maxNotional（存量订阅恢复后不新增名义上限）；
-        //    子额度型写 maxNotional=amount。模拟账户走工厂复用其校验；实盘账户直接构造
-        //    （不带 connectionPublicId，不要求连接 ACTIVE，也不让旧链路拿它下真单——
-        //    轮询器对实盘账户只记影子订单）
+        // 2) 订阅执行配置
         Map<String, Object> executionJson = buildExecutionJson(
                 principal, account, strategy, bucket,
                 task.isSharedBucket() ? null : task.getAmount().stripTrailingZeros().toPlainString());
@@ -641,6 +795,28 @@ public class TradeTaskService {
         return Optional.of(EnableTradeTaskResponse.success(queryService.viewOf(task), noticeZh));
     }
 
+    private static AdmissionRequest eligibilityRequest(TradeTask task, String direction, boolean enableMode) {
+        return new AdmissionRequest(
+                task.getId(),
+                task.getAccountId(),
+                task.getStrategyId(),
+                task.getUserId(),
+                task.getExecutionConnectionId(),
+                task.getInstrumentId(),
+                task.getAllocationId(),
+                direction,
+                "OPEN",
+                "MARKET",
+                null,
+                null,
+                null,
+                null,
+                true,
+                false,
+                enableMode,
+                false);
+    }
+
     private static String admissionHint(String code) {
         if (code == null) {
             return "查看资格检查项";
@@ -671,15 +847,104 @@ public class TradeTaskService {
     @Transactional
     public TradeTaskView disable(AuthUserPrincipal principal, String publicId, boolean closePositions) {
         Long userId = principal.getUserId();
-        TradeTask task = queryService.requireOwned(userId, publicId);
+        TradeTask initial = queryService.requireOwned(userId, publicId);
+        long taskId = initial.getId();
+        boolean initialReal = TradeTask.EXECUTION_CHANNEL_REAL.equals(initial.getExecutionChannel());
+
+        // F-34：先无锁解析 task 与相关意图/持仓的规范桶键，在 tradeTaskLock/意图行锁之前取门。
+        List<ExecutionBucketGate.BucketKey> gateKeys;
+        try {
+            ExecutionBucketKeyResolver.TaskScope initialScope = bucketKeyResolver.findTaskScope(taskId)
+                    .orElseThrow(() -> new ExecutionBucketKeyResolver.KeyResolutionException(
+                            "TASK_CHANGED", "交易不存在或已删除"));
+            gateKeys = bucketKeyResolver.resolveDisableOrDeleteKeys(initialScope);
+        } catch (ExecutionBucketKeyResolver.KeyResolutionException ex) {
+            throw new ApiException(ErrorCode.CONFLICT, HttpStatus.CONFLICT, ex.code())
+                    .withMessageZh(ex.messageZh());
+        }
+
+        // 门外只做只读快照/预检：真实平仓的交易所只读 HTTP 必须在这里完成并录制，门内不得再发 HTTP。
+        Account preAccount = accountRepository.findById(initial.getAccountId()).orElse(null);
+        boolean prePaperAccount = preAccount != null && MODE_PAPER.equals(preAccount.getMode());
+        List<Position> prePositions = positionRepository
+                .findAllByAccountIdAndInstrumentId(initial.getAccountId(), initial.getInstrumentId()).stream()
+                .filter(p -> p.getQuantity() != null && p.getQuantity().signum() > 0)
+                .filter(p -> Objects.equals(taskId, p.getTradeTaskId()))
+                .sorted(Comparator.comparing(Position::getId))
+                .toList();
+        boolean preRealClose = initialReal && closePositions && !prePositions.isEmpty();
+        java.util.Map<Long, RealExecutionPreflightService.RealExecutionPreflight> closePreflights =
+                new java.util.LinkedHashMap<>();
+        if (preRealClose) {
+            List<OrderSubmitIntent> preIntents = orderSubmitIntentRepository.findByTradeTaskId(taskId);
+            long restingPending = preIntents.stream()
+                    .filter(intent -> RESTING_INTENT_STATES.contains(intent.getState()))
+                    .count();
+            boolean unknownPending = preIntents.stream()
+                    .anyMatch(intent -> UNKNOWN_INTENT_STATES.contains(intent.getState()));
+            if (restingPending == 0 && !unknownPending) {
+                var verification = realExecutionAdmissionService.verifyClosePositions(initial, prePositions);
+                if (!verification.ok()) {
+                    throw new ApiException(
+                            ErrorCode.CONFLICT, HttpStatus.CONFLICT, "VENUE_POSITION_MISMATCH")
+                            .withMessageZh("交易所持仓无法证明属于本交易："
+                                    + verification.messageZh()
+                                    + "（VENUE_POSITION_MISMATCH；不自动全平）");
+                }
+                for (Position position : prePositions) {
+                    BigDecimal price = resolveClosePreflightPrice(position.getInstrumentId());
+                    Order preflightOrder = buildClosePreflightOrder(position, price, initial);
+                    var preflight = preflightService.preflightOrder(taskId, preflightOrder);
+                    if (preflight == null || preflight.result() == null || !preflight.result().allowed()) {
+                        AdmissionCheck failed = preflight == null || preflight.result() == null
+                                ? null
+                                : preflight.result().firstFailedCheck();
+                        throw new ApiException(
+                                ErrorCode.VALIDATION_ERROR,
+                                HttpStatus.UNPROCESSABLE_ENTITY,
+                                "REAL_ADMISSION_FAILED: " + (failed == null ? "UNKNOWN" : failed.code()))
+                                .withMessageZh(failed == null
+                                        ? "真实执行准入未通过"
+                                        : failed.messageZh());
+                    }
+                    closePreflights.put(position.getId(), preflight);
+                }
+            }
+        }
+
+        bucketGate.lockAll(gateKeys);
+        entityManager.flush();
+        entityManager.clear();
+
+        TradeTask task = taskRepository.findById(taskId).orElse(null);
+        if (task == null) {
+            throw new jakarta.persistence.EntityNotFoundException("trade_task " + taskId + " 已不存在");
+        }
         // F-07：在任何决策读取（尤其撤单查询）之前先锁交易行——先提交的执行所建订单此时可见并被撤销
         tradeTaskLock.lock(task);
+        boolean realTask = TradeTask.EXECUTION_CHANNEL_REAL.equals(task.getExecutionChannel());
+        if (realTask != initialReal) {
+            throw new ApiException(ErrorCode.CONFLICT, HttpStatus.CONFLICT, "TRADE_TASK_CHANGED")
+                    .withMessageZh("交易执行方式在等待期间发生变化，请重试");
+        }
+        try {
+            ExecutionBucketKeyResolver.TaskScope freshScope = bucketKeyResolver.findTaskScope(taskId)
+                    .orElseThrow(() -> new ExecutionBucketKeyResolver.KeyResolutionException(
+                            "TASK_CHANGED", "交易不存在或已删除"));
+            List<ExecutionBucketGate.BucketKey> freshKeys =
+                    bucketKeyResolver.resolveDisableOrDeleteKeys(freshScope);
+            if (!new java.util.TreeSet<>(gateKeys).containsAll(freshKeys)) {
+                throw new ApiException(ErrorCode.CONFLICT, HttpStatus.CONFLICT, "BUCKET_CHANGED")
+                        .withMessageZh("交易资金桶归属在等待期间发生变化，请重试");
+            }
+        } catch (ExecutionBucketKeyResolver.KeyResolutionException ex) {
+            throw new ApiException(ErrorCode.CONFLICT, HttpStatus.CONFLICT, ex.code())
+                    .withMessageZh(ex.messageZh());
+        }
         Account account = accountRepository.findById(task.getAccountId()).orElseThrow(() -> notFound("账户不存在"));
         Strategy strategy = strategyRepository.findById(task.getStrategyId()).orElseThrow(() -> notFound("策略不存在"));
 
         boolean paperAccount = MODE_PAPER.equals(account.getMode());
-        // 本交易的持仓（V66 D3）：账户 × 本交易标的 × trade_task_id == task.getId()，数量 > 0，多空都算；
-        // 不再按资金桶相等选择（共享桶下别的交易份额不得被停用并平仓关闭）
         List<Position> taskPositions = positionRepository
                 .findAllByAccountIdAndInstrumentId(account.getId(), task.getInstrumentId()).stream()
                 .filter(p -> p.getQuantity() != null && p.getQuantity().signum() > 0)
@@ -688,7 +953,6 @@ public class TradeTaskService {
                 .toList();
         boolean willClosePosition = closePositions && paperAccount && !taskPositions.isEmpty();
         if (willClosePosition) {
-            // 平仓价格取最新收盘；先校验，避免「已停交易但平仓失败」的半程状态
             if (valuationService.latestClose(task.getInstrumentId()).isEmpty()) {
                 throw new ApiException(
                         ErrorCode.VALIDATION_ERROR,
@@ -697,11 +961,7 @@ public class TradeTaskService {
                         .withMessageZh("取不到最新行情，无法同时平仓；请稍后重试或取消勾选后再关闭");
             }
         }
-        // R20：REAL 交易的停用语义（规格 §4.4）。所有校验在任何变更之前完成，
-        // 校验失败整体回滚（保持「先校验再变更」）；绝不撤其它交易或来源不明的订单。
-        boolean realTask = TradeTask.EXECUTION_CHANNEL_REAL.equals(task.getExecutionChannel());
-        // F-22：已持有 trade_task 行锁后，再以 FOR UPDATE 锁定本交易全部意图行；
-        // 与 Python 侧 PENDING→SENDING CAS 串行化，行锁内读到的是最新已提交状态。
+        // R20：REAL 交易的停用语义（规格 §4.4）。所有校验在任何变更之前完成，校验失败整体回滚。
         List<OrderSubmitIntent> taskIntents = realTask
                 ? orderSubmitIntentRepository.findByTradeTaskIdForUpdate(task.getId())
                 : List.of();
@@ -725,13 +985,17 @@ public class TradeTaskService {
                                 + "无法停用并平仓（UNKNOWN_ORDER_PENDING）");
             }
             if (!taskPositions.isEmpty()) {
-                var verification = realExecutionAdmissionService.verifyClosePositions(task, taskPositions);
-                if (!verification.ok()) {
+                if (!samePositionSnapshot(prePositions, taskPositions)) {
                     throw new ApiException(
                             ErrorCode.CONFLICT, HttpStatus.CONFLICT, "VENUE_POSITION_MISMATCH")
-                            .withMessageZh("交易所持仓无法证明属于本交易："
-                                    + verification.messageZh()
-                                    + "（VENUE_POSITION_MISMATCH；不自动全平）");
+                            .withMessageZh("持仓在等待资金桶门期间发生变化，请重试（VENUE_POSITION_MISMATCH）");
+                }
+                for (Position position : taskPositions) {
+                    if (!closePreflights.containsKey(position.getId())) {
+                        throw new ApiException(
+                                ErrorCode.CONFLICT, HttpStatus.CONFLICT, "VENUE_POSITION_MISMATCH")
+                                .withMessageZh("持仓预检快照缺失，请重试（VENUE_POSITION_MISMATCH）");
+                    }
                 }
             }
         }
@@ -744,9 +1008,6 @@ public class TradeTaskService {
         subscriptionRepository.save(subscription);
         strategyNotifyPublisher.publish(strategy.getPublicId(), strategy.getStatus());
 
-        // 执行模式复位到该交易的精确作用域（账户 × 策略 × 标的）；同作用域仍有其它开启中的交易时
-        // 保持原值：execution_modes 按「账户 × 策略 × 标的」共享，复位 MANUAL 会连带把同共享桶的
-        // 另一笔交易推导为 PAUSED / EXECUTION_MODE_OFF（V66 D3：其它交易状态不受影响）。
         boolean siblingEnabled = taskRepository.findByAccountIdAndEnabledTrue(account.getId()).stream()
                 .anyMatch(other -> !Objects.equals(other.getId(), task.getId())
                         && Objects.equals(other.getStrategyId(), strategy.getId())
@@ -756,9 +1017,6 @@ public class TradeTaskService {
                     ExecutionMode.Mode.MANUAL.name(), null, null, true);
         }
 
-        // 该交易名下 NEW 模拟挂单撤销（V66 D3：只认 trade_task_id == task.getId() 的 NEW 模拟单）。
-        // D3 明确不得以同账户 / 同策略 / 同标的推定归属：旧式无交易归属（trade_task_id 为 NULL）的
-        // 存量挂单不撤销，兼容口径不能反过来让自动交易越过交易边界；已有持仓与 FILLED 订单不动。
         Instant now = Instant.now();
         int cancelled = 0;
         for (Order order : orderRepository.findByTradeTaskIdAndStatusAndMode(
@@ -778,16 +1036,13 @@ public class TradeTaskService {
             boolean canRequestCancel = deepcoinProperties.armed() && route.ok();
             for (OrderSubmitIntent intent : taskIntents) {
                 boolean dirty = false;
-                // F-22：本交易任一意图只要绑定了短期授权令牌，停用时先撤销（Python 发单前原子复核）
                 if (intent.getAdmissionToken() != null) {
                     intent.setAdmissionRevokedAt(now);
                     intent.setAdmissionRevokedReason("TASK_DISABLED");
                     dirty = true;
                 }
-                // 行锁后复核：只处理仍处于对应状态的意图行
                 String state = intent.getState();
                 if (OrderSubmitIntent.STATE_PENDING.equals(state)) {
-                    // PENDING 尚未发送：本地取消，零外写
                     Order order = orderRepository.findById(intent.getOrderId()).orElse(null);
                     if (order != null) {
                         order.setStatus(ORDER_STATUS_CANCELLED);
@@ -809,7 +1064,6 @@ public class TradeTaskService {
                         realOpenLeft++;
                     }
                 } else if (UNKNOWN_INTENT_STATES.contains(state)) {
-                    // SENDING/UNKNOWN/BOOKING_HELD/MANUAL_REVIEW：状态不动，由对账/人工处置恢复；令牌仍按上撤销
                     realUnknownLeft++;
                 }
                 if (dirty) {
@@ -823,22 +1077,30 @@ public class TradeTaskService {
         task.setSuspendedReason(null);
         task.touch();
 
-        // 同时平仓（§5.4 T10 / V66 D3）：模拟账户对本交易自己的每一行份额各生成一笔平仓单；
-        // 走按份额行的内部入口，订单落库即带该份额的 allocation_id 与 trade_task_id，不事后补写
         int closedPositions = 0;
         if (willClosePosition) {
             for (Position position : taskPositions) {
-                paperPositionService.closePositionShare(
-                        principal, account.getPublicId().toString(), position, null);
+                RealExecutionPreflightService.RealExecutionPreflight pf = closePreflights.get(position.getId());
+                if (pf != null) {
+                    paperPositionService.closePositionShareWithPreflight(
+                            principal, account.getPublicId().toString(), position, null, pf);
+                } else {
+                    paperPositionService.closePositionShare(
+                            principal, account.getPublicId().toString(), position, null);
+                }
                 closedPositions++;
             }
         }
-        // R20 REAL 停用并平仓：校验（未知单/交易所持仓证明）已在上方完成；逐行创建市价平仓单 + 意图。
-        // 平仓口径准入不依赖交易已开启（TASK_DISABLED）与执行配置，因此可在 enabled=false 之后创建。
         if (realTask && closePositions && !taskPositions.isEmpty()) {
             for (Position position : taskPositions) {
-                paperPositionService.closePositionShare(
-                        principal, account.getPublicId().toString(), position, null);
+                RealExecutionPreflightService.RealExecutionPreflight pf = closePreflights.get(position.getId());
+                if (pf == null) {
+                    throw new ApiException(
+                            ErrorCode.CONFLICT, HttpStatus.CONFLICT, "VENUE_POSITION_MISMATCH")
+                            .withMessageZh("持仓预检快照缺失，请重试（VENUE_POSITION_MISMATCH）");
+                }
+                paperPositionService.closePositionShareWithPreflight(
+                        principal, account.getPublicId().toString(), position, null, pf);
                 closedPositions++;
             }
         }
@@ -864,6 +1126,80 @@ public class TradeTaskService {
                         + (closedPositions > 0 ? "，同时平仓 " + closedPositions + " 笔" : "")
                         + realNote));
         return queryService.viewOf(task);
+    }
+
+    private BigDecimal resolveClosePreflightPrice(String instrumentId) {
+        java.util.Optional<BigDecimal> mark = valuationService.latestClose(instrumentId)
+                .or(() -> valuationService.markPrice(instrumentId));
+        if (mark.isEmpty()) {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    HttpStatus.BAD_REQUEST,
+                    "MARK_PRICE_UNAVAILABLE: no candle price for instrument")
+                    .withMessageZh("无法获取现价，请指定平仓价格");
+        }
+        return mark.get();
+    }
+
+    private static Order buildClosePreflightOrder(Position position, BigDecimal price, TradeTask task) {
+        String direction = position.getDirection() == null || position.getDirection().isBlank()
+                ? "LONG"
+                : position.getDirection().trim().toUpperCase(Locale.ROOT);
+        String side = "SHORT".equals(direction) ? "BUY" : "SELL";
+        Instant now = Instant.now();
+        Order order = new Order(
+                UUID.randomUUID(),
+                position.getAccountId(),
+                position.getInstrumentId(),
+                side,
+                position.getQuantity(),
+                price,
+                ORDER_STATUS_NEW,
+                MODE_LIVE,
+                "preflight-" + UUID.randomUUID(),
+                now,
+                now);
+        order.setOrderType("MARKET");
+        order.setAutoExecuted(false);
+        order.setDirection(direction);
+        order.setPositionEffect("CLOSE");
+        order.setLeverage(position.getLeverage());
+        order.setOrderSource("MANUAL");
+        order.setAllocationId(position.getAllocationId());
+        order.setTradeTaskId(position.getTradeTaskId());
+        order.setConnectionId(task.getExecutionConnectionId());
+        order.setVenue("DEEPCOIN");
+        return order;
+    }
+
+    private static boolean samePositionSnapshot(List<Position> left, List<Position> right) {
+        if (left.size() != right.size()) {
+            return false;
+        }
+        for (int i = 0; i < left.size(); i++) {
+            Position a = left.get(i);
+            Position b = right.get(i);
+            if (!Objects.equals(a.getId(), b.getId())
+                    || !Objects.equals(a.getAccountId(), b.getAccountId())
+                    || !Objects.equals(a.getInstrumentId(), b.getInstrumentId())
+                    || !Objects.equals(a.getTradeTaskId(), b.getTradeTaskId())
+                    || !Objects.equals(a.getAllocationId(), b.getAllocationId())
+                    || !Objects.equals(a.getLeverage(), b.getLeverage())
+                    || (a.getQuantity() == null ? b.getQuantity() != null
+                            : b.getQuantity() == null || a.getQuantity().compareTo(b.getQuantity()) != 0)) {
+                return false;
+            }
+            String dirA = a.getDirection() == null || a.getDirection().isBlank()
+                    ? "LONG"
+                    : a.getDirection().trim().toUpperCase(Locale.ROOT);
+            String dirB = b.getDirection() == null || b.getDirection().isBlank()
+                    ? "LONG"
+                    : b.getDirection().trim().toUpperCase(Locale.ROOT);
+            if (!dirA.equals(dirB)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     // —— 归档 / 删除（需求 §5.6） ——
@@ -898,10 +1234,40 @@ public class TradeTaskService {
     @Transactional
     public void delete(AuthUserPrincipal principal, String publicId, boolean releaseAllocation) {
         Long userId = principal.getUserId();
-        TradeTask task = queryService.requireOwned(userId, publicId);
-        // F-07：先锁交易行（第一处争用资源）。删除会先写订阅、删资金桶再删交易行；
-        // 与开启（先锁交易行再写订阅 / 资金桶）并发时按同一锁顺序排队。
+        TradeTask initial = queryService.requireOwned(userId, publicId);
+        long taskId = initial.getId();
+        List<ExecutionBucketGate.BucketKey> gateKeys;
+        try {
+            ExecutionBucketKeyResolver.TaskScope initialScope = bucketKeyResolver.findTaskScope(taskId)
+                    .orElseThrow(() -> new ExecutionBucketKeyResolver.KeyResolutionException(
+                            "TASK_CHANGED", "交易不存在或已删除"));
+            gateKeys = bucketKeyResolver.resolveDisableOrDeleteKeys(initialScope);
+        } catch (ExecutionBucketKeyResolver.KeyResolutionException ex) {
+            throw new ApiException(ErrorCode.CONFLICT, HttpStatus.CONFLICT, ex.code())
+                    .withMessageZh(ex.messageZh());
+        }
+        bucketGate.lockAll(gateKeys);
+        entityManager.flush();
+        entityManager.clear();
+        TradeTask task = taskRepository.findById(taskId)
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException(
+                        "trade_task " + taskId + " 不存在或已被删除"));
+        // F-07：取得资金桶门后再锁交易行（第一处业务行锁）。
         tradeTaskLock.lock(task);
+        try {
+            ExecutionBucketKeyResolver.TaskScope freshScope = bucketKeyResolver.findTaskScope(taskId)
+                    .orElseThrow(() -> new ExecutionBucketKeyResolver.KeyResolutionException(
+                            "TASK_CHANGED", "交易不存在或已删除"));
+            List<ExecutionBucketGate.BucketKey> freshKeys =
+                    bucketKeyResolver.resolveDisableOrDeleteKeys(freshScope);
+            if (!new java.util.TreeSet<>(gateKeys).containsAll(freshKeys)) {
+                throw new ApiException(ErrorCode.CONFLICT, HttpStatus.CONFLICT, "BUCKET_CHANGED")
+                        .withMessageZh("交易资金桶归属在等待期间发生变化，请重试");
+            }
+        } catch (ExecutionBucketKeyResolver.KeyResolutionException ex) {
+            throw new ApiException(ErrorCode.CONFLICT, HttpStatus.CONFLICT, ex.code())
+                    .withMessageZh(ex.messageZh());
+        }
         // 开启中的交易不能直接删：与「归档要先关闭」一致；直接删会留下
         // 仍显示「自动」的执行模式残留（删除不走 disable 的复位流程）
         if (task.isEnabled()) {
@@ -1037,6 +1403,89 @@ public class TradeTaskService {
      * 重试冻结」（与 {@code create} 的处理一致）；其它异常保持上抛。任一失败都由冻结事务整体回滚
      * （全有或全无）。必须在写事务中调用（{@code MANDATORY}）。
      */
+    /**
+     * F-34：冻结入口在取 accountMembershipLock / tradeTaskLock 之前预先取得所有可能导入订阅的
+     * 资金桶门（只做无锁标量扫描），并复核候选键集合未变化；内部 createImportedTask 只能使用
+     * 已持有的门键，出现新键失败关闭。
+     */
+    public void lockImportGatesForFreeze(Long userId, Account account) {
+        List<ExecutionBucketGate.BucketKey> gates = scanImportKeysForFreeze(userId, account.getId());
+        bucketGate.lockAll(gates);
+        List<ExecutionBucketGate.BucketKey> fresh = scanImportKeysForFreeze(userId, account.getId());
+        if (!new java.util.TreeSet<>(gates).containsAll(fresh)) {
+            throw conflict("交易导入归属在等待期间发生变化，请重试冻结");
+        }
+    }
+
+    private List<ExecutionBucketGate.BucketKey> scanImportKeysForFreeze(Long userId, long accountId) {
+        java.util.Set<ExecutionBucketGate.BucketKey> keys = new java.util.TreeSet<>();
+        for (ExecutionBucketKeyResolver.SubscriptionImportRow row
+                : bucketKeyResolver.findSubscriptionImportRows(userId)) {
+            if (row.existingTaskId() != null
+                    || row.accountPublicIdRaw() == null
+                    || row.accountPublicIdRaw().isBlank()) {
+                continue;
+            }
+            UUID accountPublicId;
+            try {
+                accountPublicId = UUID.fromString(row.accountPublicIdRaw().trim());
+            } catch (IllegalArgumentException ex) {
+                continue;
+            }
+            ExecutionBucketKeyResolver.AccountRef ref =
+                    bucketKeyResolver.findOwnedAccountRef(accountPublicId, userId).orElse(null);
+            if (ref == null || !Objects.equals(ref.id(), accountId)) {
+                continue;
+            }
+            String mode = row.mode() == null ? "" : row.mode().trim().toUpperCase(Locale.ROOT);
+            if (!"PAPER".equals(mode) && !"LIVE".equals(mode)) {
+                continue;
+            }
+            Long explicitAllocationId = allocationIdFromPublicIdRaw(
+                    userId, row.allocationPublicIdRaw());
+            keys.addAll(bucketKeyResolver.resolveImportKeys(
+                    accountId, row.strategyId(), explicitAllocationId));
+        }
+        // 仅当用户存在尚无 trade_task 的订阅时，才条件性并入这些订阅的规范键与该账户现有桶键，
+        // 以覆盖旧入口并发把 OFF/未绑定订阅改为可导入并补写 allocationPublicId 的情形；
+        // 所有订阅都已有 task（r9 等）时保持原候选键集合，不额外持有账户全部门。
+        List<Long> noTaskStrategyIds =
+                bucketKeyResolver.findNoTaskSubscriptionStrategyIds(userId);
+        if (!noTaskStrategyIds.isEmpty()) {
+            keys.addAll(bucketKeyResolver.resolveAccountKeys(accountId));
+            for (Long strategyId : noTaskStrategyIds) {
+                if (strategyId != null && strategyId > 0) {
+                    keys.add(new ExecutionBucketGate.BucketKey(accountId, strategyId));
+                }
+            }
+        }
+        return List.copyOf(keys);
+    }
+
+    private Long allocationIdFromPublicIdRaw(Long userId, String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            UUID publicId = UUID.fromString(raw.trim());
+            return bucketKeyResolver.findAllocationOwnerByPublicId(publicId, userId)
+                    .map(ExecutionBucketKeyResolver.AllocationOwner::id)
+                    .orElse(null);
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+    private List<ExecutionBucketGate.BucketKey> importKeysForCandidate(
+            Long userId, Account account, StrategySubscription subscription, Map<String, Object> execution) {
+        Long explicitAllocationId = allocationIdFromPublicIdRaw(
+                userId, execution == null || execution.get("allocationPublicId") == null
+                        ? null
+                        : String.valueOf(execution.get("allocationPublicId")));
+        return bucketKeyResolver.resolveImportKeys(
+                account.getId(), subscription.getStrategyId(), explicitAllocationId);
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     public int importRunningSubscriptionsOnFreeze(Long userId, Account account) {
         int created = 0;
@@ -1079,13 +1528,31 @@ public class TradeTaskService {
             return false;
         }
         Account account = candidate.account();
-        // F-10：账户咨询锁必须是本事务第一把锁（此前只有普通 SELECT）；取锁后刷新账户，
-        // 让冻结检查读到最新已提交状态，并复核并发首次导入（两个列表请求同时导入同一条订阅，
-        // 或冻结事务已把存量订阅导入为暂停交易）。
+        // F-34：导入写 task.allocation_id/启用状态前先取规范桶门（无业务行锁/写）。
+        List<ExecutionBucketGate.BucketKey> gateKeys =
+                importKeysForCandidate(userId, account, subscription, candidate.execution());
+        bucketGate.lockAll(gateKeys);
+        entityManager.flush();
+        entityManager.clear();
+        subscription = subscriptionRepository.findById(subscriptionId).orElse(null);
+        if (subscription == null || !userId.equals(subscription.getUserId())) {
+            return false;
+        }
+        candidate = resolveImportCandidate(userId, subscription);
+        if (candidate == null) {
+            return false;
+        }
+        account = candidate.account();
+        List<ExecutionBucketGate.BucketKey> freshKeys =
+                importKeysForCandidate(userId, account, subscription, candidate.execution());
+        if (!new java.util.TreeSet<>(gateKeys).containsAll(freshKeys)) {
+            throw conflict("交易导入归属在等待期间发生变化，请重试");
+        }
+        // F-10：账户咨询锁必须在业务行锁之前（门已先行取得）；取锁后刷新账户并复核幂等。
         accountMembershipLock.lock(account.getId());
         accountMembershipLock.refresh(account);
         if (taskRepository.existsBySubscriptionId(subscriptionId)) {
-            return false; // 等锁期间另一请求或冻结事务已导入该订阅：幂等跳过
+            return false;
         }
         boolean frozen = Account.STATUS_FROZEN.equals(account.getStatus());
         createImportedTask(userId, candidate, frozen);
@@ -1132,6 +1599,9 @@ public class TradeTaskService {
         StrategySubscription subscription = candidate.subscription();
         Map<String, Object> execution = candidate.execution();
         Account account = candidate.account();
+
+        // F-34：task.allocation_id 映射写入必须在已持有的规范桶门内（外层统一取门或懒导入先取门）。
+        bucketGate.assertHeld(importKeysForCandidate(userId, account, subscription, execution));
 
         // 金额与占额方式（需求 §5.3）：execution_json 有 maxNotional → 子额度型、amount=maxNotional；
         // 没有 → 整桶型（不占子额度、恢复后不新增名义上限），金额回退：桶金额 →（现金 − 已分配合计，

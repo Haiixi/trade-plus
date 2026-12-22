@@ -45,7 +45,8 @@ GRANT SELECT, UPDATE ON TABLE order_submit_intents TO runtime_executor;
 GRANT USAGE, SELECT ON SEQUENCE order_submit_intents_id_seq TO runtime_executor;
 -- risk_states: account-level kill switch / cooldown read for submission decisions.
 GRANT SELECT ON TABLE risk_states TO runtime_executor;
--- strategy_allocations: F-34 bucket-level serialization; Python locks the bucket row with
--- SELECT ... FOR UPDATE before booking a REAL fill, which requires SELECT + UPDATE privileges.
--- 仅用于资金桶桶级串行化，不授予其他门禁表权限。
-GRANT SELECT, UPDATE ON TABLE strategy_allocations TO runtime_executor;
+-- strategy_allocations: F-34（第 25 轮）桶串行化改为事务级 advisory gate
+-- （pg_advisory_xact_lock），Python 只需 SELECT 读取显式 allocation 的 account_id/strategy_id
+-- 解析规范门键，不再对桶行 FOR UPDATE；仅授予最小 SELECT，并撤销旧部署遗留的 UPDATE 授权。
+REVOKE UPDATE ON TABLE strategy_allocations FROM runtime_executor;
+GRANT SELECT ON TABLE strategy_allocations TO runtime_executor;

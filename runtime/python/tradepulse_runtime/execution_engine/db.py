@@ -328,6 +328,60 @@ def _fetch_order(cur: psycopg.Cursor, order_id: int) -> dict[str, Any]:
     return dict(row)
 
 
+# Worker claim lease: 会话级 advisory lock，只用于串行化同一 NEW 订单的
+# Python worker 认领。命名空间独立于事务级桶门（``tradepulse:execution-bucket``），
+# 且认领阶段绝不对 orders 取业务行锁，避免在取得桶门前持有订单行锁。
+ORDER_CLAIM_LEASE_PREFIX = "tradepulse:execution-order-claim:v1:"
+_ORDER_CLAIM_RELEASE_SQL = (
+    "SELECT pg_advisory_unlock(hashtextextended(%s::text, 0)) AS released"
+)
+
+
+def order_claim_key(order_id: Any) -> str:
+    """规范订单认领租约键：``tradepulse:execution-order-claim:v1:<orderId>``。"""
+    if order_id is None or isinstance(order_id, bool):
+        raise ValueError(f"order claim id invalid: {order_id!r}")
+    try:
+        parsed = int(order_id)
+    except (TypeError, ValueError) as ex:
+        raise ValueError(f"order claim id invalid: {order_id!r}") from ex
+    if parsed <= 0:
+        raise ValueError(f"order claim id must be positive: {order_id!r}")
+    return f"{ORDER_CLAIM_LEASE_PREFIX}{parsed}"
+
+
+def release_order_claim(conn: psycopg.Connection, order_id: int) -> bool:
+    """释放会话级订单认领租约；未持有时返回 False，失败不抛异常。
+
+    租约是会话级的（非事务级），commit/rollback 不会释放，必须显式调用本函数
+    或关闭连接。释放失败不得中断 worker 循环。
+    """
+    try:
+        key = order_claim_key(order_id)
+    except ValueError:
+        logger.warning("release order claim skipped invalid order_id=%r", order_id)
+        return False
+    try:
+        with conn.cursor() as cur:
+            cur.execute(_ORDER_CLAIM_RELEASE_SQL, (key,))
+            row = cur.fetchone()
+    except Exception:  # noqa: BLE001
+        logger.warning(
+            "release order claim failed order_id=%s", order_id, exc_info=True
+        )
+        return False
+    if row is None:
+        return False
+    if isinstance(row, dict):
+        return bool(row.get("released"))
+    if isinstance(row, (tuple, list)):
+        return bool(row[0]) if row else False
+    try:
+        return bool(row["released"])
+    except (TypeError, KeyError, IndexError):
+        return bool(row)
+
+
 def claim_one(conn: psycopg.Connection, runner_id: str) -> dict[str, Any] | None:
     del runner_id  # reserved for logging / future heartbeat columns
     restrict_attributed_paper = False
@@ -352,47 +406,87 @@ def claim_one(conn: psycopg.Connection, runner_id: str) -> dict[str, Any] | None
         if restrict_attributed_paper
         else ""
     )
-    with conn.cursor() as cur:
-        cur.execute(
-            f"""
-            SELECT o.id
-            FROM orders o
-            WHERE o.status = 'NEW' AND o.mode IN ('PAPER', 'LIVE')
-              AND (
-                COALESCE(o.order_type, 'MARKET') <> 'LIMIT'
-                OR o.updated_at <= NOW() - INTERVAL '2 seconds'
-              ){extra_predicate}
-            ORDER BY o.id
-            FOR UPDATE SKIP LOCKED
-            LIMIT 1
-            """
-        )
-        row = cur.fetchone()
-        if row is None:
-            conn.commit()
-            return None
-        return _fetch_order(cur, int(row["id"]))
+    order_id: int | None = None
+    try:
+        with conn.cursor() as cur:
+            # Candidates are materialized (ordered, no locks) before the outer
+            # filter evaluates pg_try_advisory_lock row by row; LIMIT 1 stops
+            # at the first successful lease, so later candidates never get
+            # locked and a held candidate is skipped for the next NEW order.
+            cur.execute(
+                f"""
+                WITH candidates AS MATERIALIZED (
+                    SELECT o.id
+                    FROM orders o
+                    WHERE o.status = 'NEW' AND o.mode IN ('PAPER', 'LIVE')
+                      AND (
+                        COALESCE(o.order_type, 'MARKET') <> 'LIMIT'
+                        OR o.updated_at <= NOW() - INTERVAL '2 seconds'
+                      ){extra_predicate}
+                    ORDER BY o.id
+                )
+                SELECT c.id
+                FROM candidates c
+                WHERE pg_try_advisory_lock(
+                    hashtextextended(%s::text || c.id::text, 0)
+                )
+                LIMIT 1
+                """,
+                (ORDER_CLAIM_LEASE_PREFIX,),
+            )
+            row = cur.fetchone()
+            if row is None:
+                conn.commit()
+                return None
+            order_id = int(row["id"])
+            return _fetch_order(cur, order_id)
+    except Exception:
+        if order_id is not None:
+            try:
+                conn.rollback()
+            except Exception:  # noqa: BLE001
+                pass
+            release_order_claim(conn, order_id)
+        raise
 
 
 def claim_public_id(conn: psycopg.Connection, public_id: str) -> dict[str, Any] | None:
-    """Claim a specific NEW order (smoke / tests)."""
-    with conn.cursor() as cur:
-        cur.execute(
-            """
-            SELECT o.id
-            FROM orders o
-            WHERE o.public_id = %s::uuid
-              AND o.status = 'NEW'
-              AND o.mode IN ('PAPER', 'LIVE')
-            FOR UPDATE
-            """,
-            (public_id,),
-        )
-        row = cur.fetchone()
-        if row is None:
-            conn.commit()
-            return None
-        return _fetch_order(cur, int(row["id"]))
+    """Claim a specific NEW order (smoke / tests) via session lease, no row lock."""
+    order_id: int | None = None
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                WITH candidate AS MATERIALIZED (
+                    SELECT o.id
+                    FROM orders o
+                    WHERE o.public_id = %s::uuid
+                      AND o.status = 'NEW'
+                      AND o.mode IN ('PAPER', 'LIVE')
+                )
+                SELECT c.id
+                FROM candidate c
+                WHERE pg_try_advisory_lock(
+                    hashtextextended(%s::text || c.id::text, 0)
+                )
+                LIMIT 1
+                """,
+                (public_id, ORDER_CLAIM_LEASE_PREFIX),
+            )
+            row = cur.fetchone()
+            if row is None:
+                conn.commit()
+                return None
+            order_id = int(row["id"])
+            return _fetch_order(cur, order_id)
+    except Exception:
+        if order_id is not None:
+            try:
+                conn.rollback()
+            except Exception:  # noqa: BLE001
+                pass
+            release_order_claim(conn, order_id)
+        raise
 
 
 def load_account_position(
@@ -869,9 +963,10 @@ def apply_fill(
 
     F-34 audit: legacy spot/PAPER/LIVE path only. DEEPCOIN REAL task orders
     are routed by ``engine.process_order`` to ``real_execution`` and booked
-    through ``apply_perp_fill`` (which takes the bucket-level lock); Java
-    forces REAL task orders to venue DEEPCOIN and live spot orders to
-    BINANCE/OKX. Real task positions are therefore never written here.
+    through ``apply_perp_fill`` (which takes the transaction-level bucket
+    advisory gate before any row lock); Java forces REAL task orders to venue
+    DEEPCOIN and live spot orders to BINANCE/OKX. Real task positions are
+    therefore never written here.
 
     Once V66 exists the position write is scoped to the order's trade task and
     direction LONG, so a legacy/spot fill can only touch its own share (never
@@ -1690,6 +1785,398 @@ def list_reconcile_intents(
         return [dict(row) for row in cur.fetchall()]
 
 
+# ---------------------------------------------------------------------------
+# F-34 资金桶串行门（跨 Java/Python 同一规范键空间）
+# ---------------------------------------------------------------------------
+#
+# 规范键：有效资金桶 ``(account_id, strategy_id)``。Java 与 Python 在进入任何
+# 桶相关评估/写入事务时，必须先对去重、按 ``(account_id, strategy_id)`` 全序
+# 排序后的键取得事务级 advisory gate，并持有到 commit/rollback：
+#
+#   SELECT pg_advisory_xact_lock(hashtextextended(%s::text, 0))
+#   -- 参数严格为 tradepulse:execution-bucket:v1:<accountId>:<strategyId>
+#
+# 门必须先于 intent/account/order/task/position 等任何业务行锁取得；门内只做
+# 短数据库读写，禁止外部 HTTP/阻塞 I/O；门后必须从权威表重读意图/归属/持仓，
+# 若桶键集合变化则回滚失败关闭。事务级 advisory lock 随事务结束自动释放。
+#
+# Python 入口清单（均先/在首个业务行锁前取同一门，门后重读，门内无 HTTP）：
+# - apply_perp_fill：unlocked 解析键 → 取门 → FOR UPDATE 重读意图并复核键
+#   → 去重/锁账户/订单/持仓/写入/commit；BookingError 在新事务经
+#   _mark_intent_booking_held 重新取门做条件 CAS。
+# - update_submit_intent 与直接 UPDATE helper：reject_unsent_sending_intent、
+#   mark_submit_prepared、mark_submit_started、reject_prepared_sending_intent、
+#   escalate_unknown_to_manual_review、reject_manual_review_intent、
+#   bind_manual_review_intent、mark_intent_cancel_sending（内部先取门再 UPDATE）。
+# - real_execution.process_real_order block d：mark_submitted 前取门并持有到
+#   commit；准入/交易所快照/下单 HTTP 均在无门阶段。
+# - real_execution.resolve_manual_review_intent：unlocked 读与形状校验 →
+#   bind 的只读 get_order HTTP（无门无行锁）→ 取门 → FOR UPDATE 重读复核 →
+#   条件 CAS reject/bind + 订单更新 commit。
+# - real_execution 对账/恢复/撤单/人工升级各写路径：所有意图写经上述 helper
+#   或 update_submit_intent 取门，成交写经 apply_perp_fill 取门；外部 HTTP 均
+#   在写 helper 之前/事务外完成，不跨门持有。
+# - apply_fill / apply_margin_fill：legacy spot/PAPER/liquidation 非 REAL 桶
+#   贡献路径（REAL 订单强制 DEEPCOIN 并由 apply_perp_fill 入账），不取门。
+
+BUCKET_GATE_PREFIX = "tradepulse:execution-bucket:v1:"
+_BUCKET_GATE_CURRENT_LOCK_TIMEOUT_SQL = (
+    "SELECT current_setting('lock_timeout') AS previous_timeout"
+)
+_BUCKET_GATE_LOCK_TIMEOUT_SQL = "SET LOCAL lock_timeout = '3s'"
+_BUCKET_GATE_RESTORE_LOCK_TIMEOUT_SQL = (
+    "SELECT set_config('lock_timeout', %s, true)"
+)
+_BUCKET_GATE_LOCK_SQL = (
+    "SELECT pg_advisory_xact_lock(hashtextextended(%s::text, 0))"
+)
+
+# 自动恢复路径允许写 BOOKING_HELD 的普通非人工非终态来源；绝不包含
+# MANUAL_REVIEW / BOOKING_HELD / FILLED / CANCELED / REJECTED。
+BOOKING_HELD_SOURCE_STATES = (
+    "PENDING",
+    "SENDING",
+    "UNKNOWN",
+    "OPEN",
+    "PARTIAL",
+    "CANCEL_PENDING",
+    "CANCEL_SENDING",
+)
+# 人工终态/终态只允许条件 CAS 更新审计字段，绝不修改 state。
+_BOOKING_HELD_AUDIT_ONLY_STATES = (
+    "FILLED",
+    "CANCELED",
+    "REJECTED",
+    "MANUAL_REVIEW",
+    "BOOKING_HELD",
+)
+
+
+class BucketGateError(RuntimeError):
+    """资金桶串行门取门/解析失败；失败关闭，调用方不得继续写入。"""
+
+
+def _bucket_gate_id(value: Any, name: str) -> int:
+    if value is None or isinstance(value, bool):
+        raise BucketGateError(f"bucket gate {name} invalid: {value!r}")
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError) as ex:
+        raise BucketGateError(f"bucket gate {name} invalid: {value!r}") from ex
+    if parsed <= 0:
+        raise BucketGateError(f"bucket gate {name} must be positive: {value!r}")
+    return parsed
+
+
+def bucket_gate_key(account_id: Any, strategy_id: Any) -> str:
+    """生成与 Java 逐字一致的规范桶门键。"""
+    account = _bucket_gate_id(account_id, "account_id")
+    strategy = _bucket_gate_id(strategy_id, "strategy_id")
+    return f"{BUCKET_GATE_PREFIX}{account}:{strategy}"
+
+
+def _normalize_bucket_gate_key(key: Any) -> tuple[int, int]:
+    if isinstance(key, str):
+        text = key.strip()
+        if not text.startswith(BUCKET_GATE_PREFIX):
+            raise BucketGateError(f"bucket gate key prefix invalid: {key!r}")
+        body = text[len(BUCKET_GATE_PREFIX) :]
+        parts = body.split(":")
+        if len(parts) != 2 or not parts[0].isdigit() or not parts[1].isdigit():
+            raise BucketGateError(f"bucket gate key format invalid: {key!r}")
+        account = _bucket_gate_id(parts[0], "account_id")
+        strategy = _bucket_gate_id(parts[1], "strategy_id")
+        return account, strategy
+    if isinstance(key, (tuple, list)) and len(key) == 2:
+        return (
+            _bucket_gate_id(key[0], "account_id"),
+            _bucket_gate_id(key[1], "strategy_id"),
+        )
+    raise BucketGateError(f"bucket gate key invalid: {key!r}")
+
+
+def _bucket_gate_previous_lock_timeout(cur: Any) -> str:
+    """读取当前事务 lock_timeout 原值，兼容 dict 行与普通 tuple 行。"""
+    cur.execute(_BUCKET_GATE_CURRENT_LOCK_TIMEOUT_SQL)
+    row = cur.fetchone()
+    if row is None:
+        raise BucketGateError(
+            "bucket gate lock_timeout current_setting returned no row"
+        )
+    if isinstance(row, dict):
+        value = row.get("previous_timeout")
+    elif isinstance(row, (tuple, list)):
+        value = row[0] if row else None
+    else:
+        try:
+            value = row["previous_timeout"]
+        except (TypeError, KeyError, IndexError):
+            value = None
+    if value is None:
+        raise BucketGateError(
+            "bucket gate lock_timeout current_setting missing value"
+        )
+    return str(value)
+
+
+def lock_execution_buckets(
+    conn: psycopg.Connection,
+    keys: Any,
+) -> tuple[tuple[int, int], ...]:
+    """按全序取得事务级资金桶 advisory gate；返回去重排序后的规范键对。
+
+    ``keys`` 的元素可以是 ``(account_id, strategy_id)`` 或规范键字符串。
+    空集合不取门。取门期间临时设置 3s 事务级 lock_timeout，全部新门取得后
+    在同一事务内恢复原值，不泄漏给后续业务行锁。取门超时/死锁/校验失败
+    一律回滚并抛 ``BucketGateError``。
+    """
+    try:
+        normalized = sorted(
+            {_normalize_bucket_gate_key(item) for item in keys},
+            key=lambda pair: (pair[0], pair[1]),
+        )
+    except (BucketGateError, TypeError) as ex:
+        try:
+            conn.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+        if isinstance(ex, BucketGateError):
+            raise
+        raise BucketGateError(f"bucket gate keys invalid: {ex}") from ex
+    if not normalized:
+        return ()
+    try:
+        with conn.cursor() as cur:
+            previous_lock_timeout = _bucket_gate_previous_lock_timeout(cur)
+            cur.execute(_BUCKET_GATE_LOCK_TIMEOUT_SQL)
+            for account_id, strategy_id in normalized:
+                cur.execute(
+                    _BUCKET_GATE_LOCK_SQL,
+                    (bucket_gate_key(account_id, strategy_id),),
+                )
+            cur.execute(
+                _BUCKET_GATE_RESTORE_LOCK_TIMEOUT_SQL,
+                (previous_lock_timeout,),
+            )
+    except BucketGateError:
+        try:
+            conn.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+        raise
+    except psycopg.Error as ex:
+        try:
+            conn.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+        raise BucketGateError(
+            f"bucket gate lock failed: {type(ex).__name__}"
+        ) from ex
+    return tuple(normalized)
+
+
+def _load_bucket_row_key(
+    conn: psycopg.Connection,
+    allocation_id: Any,
+    *,
+    source: str,
+    expected_account_id: Any = None,
+) -> tuple[int, int]:
+    allocation = _bucket_gate_id(allocation_id, "allocation_id")
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT account_id, strategy_id FROM strategy_allocations WHERE id = %s",
+            (allocation,),
+        )
+        row = cur.fetchone()
+    if row is None:
+        raise BucketGateError(
+            f"{source} allocation_id={allocation} not found in strategy_allocations"
+        )
+    if row.get("account_id") is None or row.get("strategy_id") is None:
+        raise BucketGateError(
+            f"strategy_allocations id={allocation} missing bucket identity"
+        )
+    owner_account_id = _bucket_gate_id(row["account_id"], "account_id")
+    owner_strategy_id = _bucket_gate_id(row["strategy_id"], "strategy_id")
+    if expected_account_id is not None:
+        expected = _bucket_gate_id(expected_account_id, "account_id")
+        if owner_account_id != expected:
+            raise BucketGateError(
+                f"{source} allocation_id={allocation} belongs to account "
+                f"{owner_account_id}, expected {expected}"
+            )
+    return owner_account_id, owner_strategy_id
+
+
+def resolve_intent_bucket_keys(
+    conn: psycopg.Connection,
+    intent_or_row: Any,
+) -> tuple[tuple[int, int], ...]:
+    """解析意图相关的规范桶键集合（只读，不加行锁）。
+
+    - 显式 ``intent.allocation_id``：读取对应 ``strategy_allocations`` 行的
+      ``(account_id, strategy_id)``；行缺失或账户归属与意图/任务账户不一致
+      时失败关闭。
+    - 另按 ``trade_task_id`` 解析任务归属：任务身份/回退键
+      ``(task.account_id 或 intent.account_id, task.strategy_id)`` **始终**
+      纳入（与 Java ``ExecutionBucketKeyResolver.resolveKeys`` 一致）；任务
+      显式 ``allocation_id`` 另取对应桶行键（行缺失/账户不一致失败关闭）。
+      任务行缺 account/strategy 无法形成规范键时失败关闭。
+    - 意图既无 allocation 也无 trade_task_id：legacy 非桶贡献者，返回空元组。
+    - 有效桶键与身份/显式桶键不同时全部纳入，去重并按
+      ``(account_id, strategy_id)`` 全序返回，调用方同事务取得全部门键。
+    """
+    if isinstance(intent_or_row, dict):
+        intent = intent_or_row
+    else:
+        intent_id = int(intent_or_row)
+        if not submit_intent_table_exists(conn):
+            return ()
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, account_id, allocation_id, trade_task_id
+                FROM order_submit_intents
+                WHERE id = %s
+                """,
+                (intent_id,),
+            )
+            row = cur.fetchone()
+        if row is None:
+            return ()
+        intent = dict(row)
+
+    keys: set[tuple[int, int]] = set()
+    intent_account_id = intent.get("account_id")
+    effective_account_id = intent_account_id
+    task: dict[str, Any] | None = None
+    task_id: int | None = None
+    trade_task_id = intent.get("trade_task_id")
+    if trade_task_id is not None:
+        task_id = _bucket_gate_id(trade_task_id, "trade_task_id")
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT allocation_id, account_id, strategy_id
+                FROM trade_tasks
+                WHERE id = %s
+                """,
+                (task_id,),
+            )
+            task_row = cur.fetchone()
+        if task_row is None:
+            raise BucketGateError(
+                f"trade_tasks id={task_id} not found for bucket gate"
+            )
+        task = dict(task_row)
+        task_account_id = task.get("account_id")
+        task_strategy_id = task.get("strategy_id")
+        if task_account_id is not None:
+            effective_account_id = task_account_id
+        elif intent_account_id is None:
+            effective_account_id = None
+        if effective_account_id is None or task_strategy_id is None:
+            raise BucketGateError(
+                f"trade_task id={task_id} missing account/strategy for bucket gate"
+            )
+        keys.add(
+            (
+                _bucket_gate_id(effective_account_id, "account_id"),
+                _bucket_gate_id(task_strategy_id, "strategy_id"),
+            )
+        )
+
+    allocation_id = intent.get("allocation_id")
+    if allocation_id is not None:
+        keys.add(
+            _load_bucket_row_key(
+                conn,
+                allocation_id,
+                source="intent",
+                expected_account_id=effective_account_id,
+            )
+        )
+    if task is not None:
+        task_allocation_id = task.get("allocation_id")
+        if task_allocation_id is not None:
+            keys.add(
+                _load_bucket_row_key(
+                    conn,
+                    task_allocation_id,
+                    source=f"trade_task {task_id}",
+                    expected_account_id=effective_account_id,
+                )
+            )
+    return tuple(sorted(keys, key=lambda pair: (pair[0], pair[1])))
+
+
+def acquire_intent_bucket_gate(
+    conn: psycopg.Connection, intent_id: int
+) -> tuple[tuple[int, int], ...]:
+    """在事务内先解析并取得意图规范桶门，门后重读核对键集合未变。
+
+    表不存在/意图不存在/无贡献键时安全退化为空元组（不抛异常）。取门超时、
+    解析失败或门后归属变化时回滚并抛 ``BucketGateError``（失败关闭）。调用方
+    必须确保调用前未持有业务行锁；返回后门持有到事务 commit/rollback。
+    """
+    intent_id = int(intent_id)
+    if not submit_intent_table_exists(conn):
+        return ()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, account_id, allocation_id, trade_task_id
+                FROM order_submit_intents
+                WHERE id = %s
+                """,
+                (intent_id,),
+            )
+            row = cur.fetchone()
+        if row is None:
+            return ()
+        keys = resolve_intent_bucket_keys(conn, dict(row))
+        if not keys:
+            return ()
+        acquired = lock_execution_buckets(conn, keys)
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, account_id, allocation_id, trade_task_id
+                FROM order_submit_intents
+                WHERE id = %s
+                """,
+                (intent_id,),
+            )
+            fresh_row = cur.fetchone()
+        if fresh_row is None:
+            raise BucketGateError(
+                f"submit intent id={intent_id} disappeared during bucket gate"
+            )
+        fresh_keys = resolve_intent_bucket_keys(conn, dict(fresh_row))
+        if fresh_keys != keys:
+            raise BucketGateError(
+                f"submit intent id={intent_id} bucket keys changed under gate: "
+                f"{keys} -> {fresh_keys}"
+            )
+        return acquired
+    except BucketGateError:
+        try:
+            conn.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+        raise
+    except psycopg.Error as ex:
+        try:
+            conn.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+        raise BucketGateError(
+            f"bucket gate acquisition failed: {type(ex).__name__}"
+        ) from ex
+
+
 def update_submit_intent(
     conn: psycopg.Connection,
     intent_id: int,
@@ -1698,10 +2185,33 @@ def update_submit_intent(
     expected_states: tuple[str, ...] | list[str] | None = None,
     **fields: Any,
 ) -> bool:
-    """条件更新意图字段；返回是否恰好更新 1 行（不 commit）。"""
+    """条件更新意图字段；返回是否恰好更新 1 行（不 commit）。
+
+    写前先取得意图规范桶门（表/意图/无贡献键时安全退化），门后重读并核对
+    桶键未变。若写入 ``BOOKING_HELD``，强制要求明确允许来源状态集合的 CAS，
+    绝不从人工终态/终态/已绑定结果降级。
+    """
     unknown = set(fields) - _INTENT_UPDATABLE_COLUMNS
     if unknown:
         raise ValueError(f"unsupported submit intent fields: {sorted(unknown)}")
+    if str(fields.get("state") or "").upper() == "BOOKING_HELD":
+        sources: list[str] = []
+        if expected_state is not None:
+            sources.append(str(expected_state).upper())
+        if expected_states is not None:
+            sources.extend(str(state).upper() for state in expected_states)
+        if not sources:
+            raise ValueError(
+                "state=BOOKING_HELD requires explicit expected_state/expected_states CAS"
+            )
+        disallowed = sorted(
+            {state for state in sources if state not in BOOKING_HELD_SOURCE_STATES}
+        )
+        if disallowed:
+            raise ValueError(
+                "state=BOOKING_HELD cannot transition from disallowed states: "
+                f"{disallowed}"
+            )
     sets: list[str] = []
     params: list[Any] = []
     for name, value in fields.items():
@@ -1715,6 +2225,7 @@ def update_submit_intent(
             params.append(value)
     if not sets:
         return False
+    acquire_intent_bucket_gate(conn, intent_id)
     sets.append("updated_at = NOW()")
     where = ["id = %s"]
     params.append(intent_id)
@@ -1748,6 +2259,7 @@ def reject_unsent_sending_intent(
     恰好 1 行才算成功；调用方在同一事务内把订单一起置为 REJECTED（零外写，
     不进入 SENDING 超时 -> UNKNOWN）。
     """
+    acquire_intent_bucket_gate(conn, intent_id)
     with conn.cursor() as cur:
         cur.execute(
             """
@@ -1771,6 +2283,7 @@ def mark_submit_prepared(conn: psycopg.Connection, intent_id: int) -> bool:
     与 ``mark_submit_started`` / ``reject_prepared_sending_intent`` 在同一意图
     行上互斥；调用方不 commit，失败时回滚且绝不发外部 POST。
     """
+    acquire_intent_bucket_gate(conn, intent_id)
     with conn.cursor() as cur:
         cur.execute(
             """
@@ -1794,6 +2307,7 @@ def mark_submit_started(conn: psycopg.Connection, intent_id: int) -> bool:
     ``submit_started_at`` 一旦写入即表示交易所可能已受理；此后永不重发，
     只允许只读恢复或期限后转人工处置。调用方不 commit。
     """
+    acquire_intent_bucket_gate(conn, intent_id)
     with conn.cursor() as cur:
         cur.execute(
             """
@@ -1825,6 +2339,7 @@ def reject_prepared_sending_intent(
     只有 ``submit_prepared_at IS NOT NULL AND submit_started_at IS NULL`` 的
     新路径允许本地收敛；旧版/未准备 SENDING 仍走既有 SENDING 超时语义。
     """
+    acquire_intent_bucket_gate(conn, intent_id)
     with conn.cursor() as cur:
         cur.execute(
             """
@@ -1852,6 +2367,7 @@ def escalate_unknown_to_manual_review(
     raw: Any,
 ) -> bool:
     """UNKNOWN 超过人工处置期限后的确定性终态 CAS：UNKNOWN -> MANUAL_REVIEW。"""
+    acquire_intent_bucket_gate(conn, intent_id)
     with conn.cursor() as cur:
         cur.execute(
             """
@@ -1881,6 +2397,7 @@ def reject_manual_review_intent(
     detail: str | None = None,
 ) -> bool:
     """人工确认未提交：MANUAL_REVIEW 且无绑定/无成交 -> REJECTED 的 CAS。"""
+    acquire_intent_bucket_gate(conn, intent_id)
     with conn.cursor() as cur:
         cur.execute(
             """
@@ -1909,6 +2426,7 @@ def bind_manual_review_intent(
 
     唯一约束冲突不在此吞掉，向上抛给调用方回滚并失败。调用方不 commit。
     """
+    acquire_intent_bucket_gate(conn, intent_id)
     with conn.cursor() as cur:
         cur.execute(
             """
@@ -1934,6 +2452,7 @@ def bind_manual_review_intent(
 
 def mark_intent_cancel_sending(conn: psycopg.Connection, intent_id: int) -> bool:
     """CANCEL_PENDING -> CANCEL_SENDING 的 CAS：影响 1 行才发唯一一次撤单。"""
+    acquire_intent_bucket_gate(conn, intent_id)
     with conn.cursor() as cur:
         cur.execute(
             """
@@ -2056,93 +2575,87 @@ def _mark_intent_booking_held(
     code: str,
     detail: str,
     raw_fill: Any,
-    *,
-    current_state: str = "",
-) -> None:
-    terminal = str(current_state or "").upper() in ("FILLED", "CANCELED", "REJECTED")
-    if terminal:
-        # 终态不可被迟到成交入账异常降级；保留告警原因与原始回执。
-        update_submit_intent(
-            conn,
-            intent_id,
-            last_reason=code[:64],
-            last_detail=(detail or code)[:4000],
-            raw_last_response=raw_fill,
-            expected_state=str(current_state),
-        )
-    else:
-        update_submit_intent(
-            conn,
-            intent_id,
-            state="BOOKING_HELD",
-            last_reason=code[:64],
-            last_detail=(detail or code)[:4000],
-            raw_last_response=raw_fill,
-        )
-    conn.commit()
+) -> str:
+    """BookingError 后置 BOOKING_HELD：门后条件 CAS，失败关闭不覆盖人工终态。
 
+    调用方必须先回滚原入账事务（释放门与行锁）；本函数在新事务中自行取得
+    意图规范桶门，绝不再使用回滚前缓存的 ``current_state``。所有写入
+    ``BOOKING_HELD`` 的更新只允许来自普通非人工非终态集合
+    ``BOOKING_HELD_SOURCE_STATES``；若最新状态是人工终态/终态，仅允许按明确
+    状态条件 CAS 更新审计字段（``last_reason/last_detail/raw_last_response``），
+    绝不改 ``state``。
 
-def _lock_intent_bucket(
-    cur: psycopg.Cursor,
-    intent: dict[str, Any],
-) -> None:
-    """F-34：按统一归属规则锁住本意图计入的资金桶行（不存在则无行可锁）。
-
-    桶解析与 Java issue/consume 一致：显式 ``intent.allocation_id`` 优先；
-    否则按 ``trade_task_id`` 读取任务的 ``allocation_id``；任务无
-    ``allocation_id`` 时按 ``(task.account_id, task.strategy_id)`` 回退同桶
-    （调用方已按 intents → accounts → orders → strategy_allocations → positions
-    的固定锁序进入本函数）。无 allocation 且无任务归属的意图不是 F-34
-    贡献者，不锁桶。
+    返回 ``"HELD"`` 表示已进入 BOOKING_HELD；``"HELD_CONFLICT"`` 表示未改状态
+    （人工终态/终态/并发变化），调用方不得误报 APPLIED，也不得重复入账。
     """
-    allocation_id = intent.get("allocation_id")
-    if allocation_id is not None:
-        cur.execute(
-            "SELECT id FROM strategy_allocations WHERE id = %s FOR UPDATE",
-            (int(allocation_id),),
-        )
-        cur.fetchone()
-        return
-    trade_task_id = intent.get("trade_task_id")
-    if trade_task_id is None:
-        return
-    cur.execute(
-        """
-        SELECT allocation_id, strategy_id, account_id
-        FROM trade_tasks
-        WHERE id = %s
-        """,
-        (int(trade_task_id),),
+    intent_id = int(intent_id)
+    reason = (code or "")[:64]
+    detail_text = ((detail or code or "")[:4000]) or None
+    raw_json = (
+        None
+        if raw_fill is None
+        else json.dumps(raw_fill, ensure_ascii=False, default=str)
     )
-    task = cur.fetchone()
-    if task is None:
-        return
-    task_allocation_id = task.get("allocation_id")
-    if task_allocation_id is not None:
+    acquire_intent_bucket_gate(conn, intent_id)
+    with conn.cursor() as cur:
         cur.execute(
-            "SELECT id FROM strategy_allocations WHERE id = %s FOR UPDATE",
-            (int(task_allocation_id),),
+            """
+            UPDATE order_submit_intents
+            SET state = %s,
+                last_reason = %s,
+                last_detail = %s,
+                raw_last_response = %s::jsonb,
+                updated_at = NOW()
+            WHERE id = %s
+              AND state = ANY(%s)
+            """,
+            (
+                "BOOKING_HELD",
+                reason,
+                detail_text,
+                raw_json,
+                intent_id,
+                list(BOOKING_HELD_SOURCE_STATES),
+            ),
         )
-        cur.fetchone()
-        return
-    strategy_id = task.get("strategy_id")
-    if strategy_id is None:
-        return
-    account_id = task.get("account_id")
-    if account_id is None:
-        account_id = intent.get("account_id")
-    if account_id is None:
-        return
-    cur.execute(
-        """
-        SELECT id
-        FROM strategy_allocations
-        WHERE account_id = %s AND strategy_id = %s
-        FOR UPDATE
-        """,
-        (int(account_id), int(strategy_id)),
-    )
-    cur.fetchone()
+        transitioned = cur.rowcount == 1
+    if transitioned:
+        conn.commit()
+        return "HELD"
+
+    # 未进入 BOOKING_HELD：门内读取最新状态（不是回滚前缓存），仅对人工终态/
+    # 终态做条件审计字段 CAS；0 行或意外状态均回滚失败关闭。
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT state FROM order_submit_intents WHERE id = %s",
+            (intent_id,),
+        )
+        row = cur.fetchone()
+    if row is None:
+        conn.rollback()
+        return "HELD_CONFLICT"
+    latest_state = str(row.get("state") or "").upper()
+    if latest_state not in _BOOKING_HELD_AUDIT_ONLY_STATES:
+        conn.rollback()
+        return "HELD_CONFLICT"
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE order_submit_intents
+            SET last_reason = %s,
+                last_detail = %s,
+                raw_last_response = %s::jsonb,
+                updated_at = NOW()
+            WHERE id = %s AND state = %s
+            """,
+            (reason, detail_text, raw_json, intent_id, latest_state),
+        )
+        audited = cur.rowcount == 1
+    if audited:
+        conn.commit()
+    else:
+        conn.rollback()
+    return "HELD_CONFLICT"
 
 
 def apply_perp_fill(
@@ -2150,24 +2663,60 @@ def apply_perp_fill(
     intent_id: int,
     fill: dict[str, Any],
 ) -> str:
-    """把一笔 Deepcoin 永续成交入账；返回 APPLIED / DUPLICATE / HELD。
+    """把一笔 Deepcoin 永续成交入账；返回 APPLIED / DUPLICATE / HELD / HELD_CONFLICT。
 
-    每笔成交一个事务：先锁意图行，再按 (venue, venue_trade_id) 去重；重复推送
-    直接回滚跳过。校验/计算失败回滚该笔并置意图为 BOOKING_HELD（保留原始回执）。
+    每笔成交一个事务，门序严格为：
+    1. 无锁 SELECT 读取意图提示并解析规范桶键；
+    2. 对去重、全序排序后的所有桶键取得事务级 advisory gate（``SET LOCAL
+       lock_timeout='3s'``）；历史无 allocation/task 的非贡献意图不取门；
+    3. 门后 ``SELECT ... FOR UPDATE`` 重读最新意图与归属并重新解析桶键，
+       若键集合变化则回滚抛 ``BucketGateError``（失败关闭）；
+    4. 门内按 ``(venue, venue_trade_id)`` 去重、锁账户/订单/持仓、计算并写入
+       成交/持仓/桶贡献，持有门直到 commit/rollback；
+    5. 校验/计算失败回滚该笔，再在新事务取门按条件 CAS 置 BOOKING_HELD；
+       若最新状态已人工终态/终态则保留状态，返回 ``HELD_CONFLICT``。
     """
     intent_id = int(intent_id)
     try:
+        # 1) 门前 unlocked 读取意图提示并解析规范桶键（不持有任何行锁）。
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, account_id, allocation_id, trade_task_id
+                FROM order_submit_intents
+                WHERE id = %s
+                """,
+                (intent_id,),
+            )
+            hint_row = cur.fetchone()
+        if hint_row is None:
+            conn.rollback()
+            raise IntentNotFound(f"submit intent id={intent_id} not found")
+        initial_keys = resolve_intent_bucket_keys(conn, dict(hint_row))
+        # 2) 先门后读/先门后写：多个相关桶键按全序全部取得，持到事务结束。
+        if initial_keys:
+            lock_execution_buckets(conn, initial_keys)
+
+        # 3) 门后重读最新意图行（此时才取得第一个业务行锁）并核对桶键未变。
         with conn.cursor() as cur:
             cur.execute(
                 f"SELECT {_SUBMIT_INTENT_COLUMNS} FROM order_submit_intents WHERE id = %s FOR UPDATE",
                 (intent_id,),
             )
             row = cur.fetchone()
-            if row is None:
-                conn.rollback()
-                raise IntentNotFound(f"submit intent id={intent_id} not found")
-            intent = dict(row)
+        if row is None:
+            conn.rollback()
+            raise IntentNotFound(f"submit intent id={intent_id} not found")
+        intent = dict(row)
+        fresh_keys = resolve_intent_bucket_keys(conn, intent)
+        if fresh_keys != initial_keys:
+            conn.rollback()
+            raise BucketGateError(
+                f"submit intent id={intent_id} bucket keys changed under gate: "
+                f"{initial_keys} -> {fresh_keys}"
+            )
 
+        with conn.cursor() as cur:
             trade_id = ""
             if isinstance(fill, dict):
                 trade_id = str(fill.get("tradeId") or "").strip()
@@ -2209,10 +2758,8 @@ def apply_perp_fill(
             order_row = cur.fetchone()
             strategy_id = order_row["strategy_id"] if order_row is not None else None
 
-            # F-34：桶级写者串行化，锁序 intents → accounts → orders →
-            # strategy_allocations → positions；与 Java issue/consume 的
-            # strategy_allocations FOR SHARE 冲突，防止旧快照新增贡献者。
-            _lock_intent_bucket(cur, intent)
+            # F-34：事务级 advisory 桶门已在第一条业务行锁前取得并持有到
+            # commit/rollback；此处不再按旧锁序对桶行取 FOR UPDATE。
 
             pos_params: list[Any] = [
                 intent["account_id"],
@@ -2256,15 +2803,14 @@ def apply_perp_fill(
                 )
             except perp_ledger.BookingError as ex:
                 conn.rollback()
-                _mark_intent_booking_held(
+                # 新事务重新取门并条件 CAS；不再使用回滚前缓存的状态。
+                return _mark_intent_booking_held(
                     conn,
                     intent_id,
                     ex.code,
                     ex.detail,
                     fill,
-                    current_state=str(intent.get("state") or ""),
                 )
-                return "HELD"
 
             data = result.fill
             cur.execute(

@@ -121,6 +121,38 @@ public interface OrderSubmitIntentRepository extends JpaRepository<OrderSubmitIn
             @Param("excludeIntentId") Long excludeIntentId);
 
     /**
+     * F-34（第 25 轮）：新写者/资格评估候选集合——桶内全部非终态 OPEN 意图（无排除意图）。
+     */
+    @Query(
+            value = """
+                    SELECT i.id FROM order_submit_intents i
+                    WHERE i.trade_task_id IS NOT NULL
+                      AND i.state NOT IN ('FILLED', 'CANCELED', 'REJECTED')
+                      AND UPPER(i.position_effect) = 'OPEN'
+                      AND (
+                            i.allocation_id = :bucketId
+                            OR (
+                                i.allocation_id IS NULL
+                                AND EXISTS (
+                                    SELECT t.id FROM trade_tasks t
+                                    WHERE t.id = i.trade_task_id
+                                      AND t.account_id = :bucketAccountId
+                                      AND (
+                                            t.allocation_id = :bucketId
+                                            OR (t.allocation_id IS NULL AND t.strategy_id = :bucketStrategyId)
+                                      )
+                                )
+                            )
+                      )
+                    ORDER BY i.id
+                    """,
+            nativeQuery = true)
+    List<Long> findOpenBudgetIntentIdsAll(
+            @Param("bucketId") Long bucketId,
+            @Param("bucketAccountId") Long bucketAccountId,
+            @Param("bucketStrategyId") Long bucketStrategyId);
+
+    /**
      * F-34 未锁路径（阶段 A checkBucket）：加载桶内非终态 OPEN 意图实体，口径与
      * {@link #findOpenBudgetIntentIds} 一致（显式 allocation_id 或 NULL allocation 且 task 归属于桶）。
      */

@@ -357,8 +357,8 @@ def test_duplicate_trade_id_is_skipped_before_booking():
     assert result == "DUPLICATE"
     assert conn.rollbacks == 1
     assert conn.commits == 0
-    # 仅锁定意图 + 重复检查，没有账户/持仓/成交流水写入
-    assert len(conn.statements) == 2
+    # 门前 unlocked 读意图 + 门后 FOR UPDATE 重读 + 重复检查；无账户/持仓/成交写入
+    assert len(conn.statements) == 3
     assert all("INSERT INTO fills" not in sql for sql, _ in conn.statements)
     assert all("UPDATE accounts" not in sql for sql, _ in conn.statements)
 

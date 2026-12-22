@@ -300,7 +300,10 @@ def _insert_order(
 def _process(conn, public_id: str) -> None:
     order = db.claim_public_id(conn, public_id)
     assert order is not None, "order was not claimable as NEW"
-    engine.process_order(conn, order)
+    try:
+        engine.process_order(conn, order)
+    finally:
+        db.release_order_claim(conn, int(order["id"]))
 
 
 def _account_cash(conn, account_id: int) -> Decimal:
@@ -1219,6 +1222,7 @@ def test_unmigrated_schema_drops_trade_task_column_and_falls_back(
         assert claimed is not None
         assert str(claimed["public_id"]) == legacy_1_pid
         assert int(claimed["id"]) == _order_id(wrapped, legacy_1_pid)
+        db.release_order_claim(wrapped, int(claimed["id"]))
         _process(wrapped, legacy_1_pid)
         legacy_2_pid = _insert_order(
             wrapped,
