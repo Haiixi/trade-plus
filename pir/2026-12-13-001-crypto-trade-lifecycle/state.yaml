@@ -1,8 +1,8 @@
 task_id: 2026-12-13-001-crypto-trade-lifecycle
 bundle: pir/2026-12-13-001-crypto-trade-lifecycle
 pir_version: "2.3.0"
-phase: READY_FOR_REVIEW
-status: IMPLEMENTING
+phase: REVIEWING
+status: BLOCKED
 iteration: 27
 planning_source: PIR
 acp_source: null
@@ -30,7 +30,7 @@ excluded_paths:
   - gui-test-screenshots-r2/
   - gui-test-screenshots/
 constraints:
-  - 当前分支内推进。P0（AC-1 至 AC-4）保持 PASS（4/4）；第 26 轮 A 评审为 CHANGES_REQUESTED（90/100）：R26-3 PASS（F-43 关闭），R26-1/R26-2 因强制验收证据缺口 FAIL（源码静态复核未发现残留生产缺陷），F-41/F-42 保持 open；AC-5/AC-6 FAIL，整体 4/7（P1 1/3）。下一轮范围以 iterations/027/repair-prompt.md 为准：仅补真实 enable 并发证据与分配 close/delete 对 create/update 的并发矩阵；AC-7 继续按用户 2026-12-20 决定暂停。
+  - 当前分支内推进。P0（AC-1 至 AC-4）保持 PASS（4/4）；第 27 轮 A 独立评审为 ROUND_ACCEPTED（98/100）：R27-1、R27-2 PASS，F-41/F-42 关闭，AC-5、AC-6 由 FAIL 转 PASS，整体 6/7（P1 2/3）；仅 AC-7 按用户 2026-12-20 决定保持 UNVERIFIED（未登记正式延期）。批次 REVIEWING / BLOCKED，等待用户决定是否恢复 AC-7；AC-5、AC-6 通过不等于可上线，也不授权真实使用。
   - D3 裁决（2026-12-18）：仅本交易。反向信号只可读取、平掉本交易自身持仓；不得以同账户、同标的、同策略、同订阅或同资金桶推定归属，也不得复用或关闭其他交易的待成交平仓单。交易详情持仓与停用并平仓按同一作用域；原归属不明的存量持仓不追认，账户级人工平仓保留并须安全消歧。
   - 通过隔离库、正式业务入口与默认计划路由验证。沿用现有风控与资金桶口径，保留此前的用户文件。
   - 用户于 2026-12-20 选择“暂不做真实下单”：AC-7 保持 UNVERIFIED，不为 AC-7 使用真实凭据或发送真实订单。用户提供的 Deepcoin 凭据仅用于后续授权阶段，不得回显或写入仓库、报告、证据、日志；本轮验收只用测试凭据、加密替身和本地回环 HTTP 替身。
@@ -71,7 +71,7 @@ artifacts:
   acp_plan: null
   repair_prompt: iterations/027/repair-prompt.md
   implementation_report: iterations/027/implementation-report.md
-  review_report: iterations/026/review-report.md
+  review_report: iterations/027/review-report.md
 history:
   - iteration: 1
     conclusion: CHANGES_REQUESTED
@@ -367,7 +367,19 @@ history:
     closed_findings: [F-43]
     open_findings: [F-41, F-42]
     executor_score: 90
-next_action: 第 27 轮 B 实施完成（R27-1/R27-2 自验 PASS），源码 b71a9906adb88d329df28540afafb7d04192db7c 已推送；本报告、5 个证据文件与 state 已就绪，随后由主会话单独提交文档，等待 A 独立复核。仅补测试与证据、未改生产代码；AC-7 保持 UNVERIFIED，真实执行开关默认关闭，不授权真实使用，不构成可上线。
+  - iteration: 27
+    conclusion: ROUND_ACCEPTED
+    repair_prompt: iterations/027/repair-prompt.md
+    implementation_report: iterations/027/implementation-report.md
+    review_report: iterations/027/review-report.md
+    passed_criteria: [AC-1, AC-2, AC-3, AC-4, AC-5, AC-6]
+    failed_criteria: []
+    passed_round_items: [R27-1, R27-2]
+    failed_round_items: []
+    closed_findings: [F-41, F-42]
+    open_findings: []
+    executor_score: 98
+next_action: 第 27 轮 A 独立评审完成（ROUND_ACCEPTED，98/100）：R27-1（F-41 真实 enable 并发证据）、R27-2（F-42 close/delete 并发矩阵）均 PASS，F-41、F-42 关闭；AC-5、AC-6 转 PASS，批次累计 6/7（P0 4/4、P1 2/3），评审报告见 iterations/027/review-report.md。仅剩 AC-7 按用户 2026-12-20「暂不做真实下单」决定保持 UNVERIFIED，原方案内无可派工交付，不新增第 28 轮；等待用户明确决定是否恢复 AC-7 并确认可用的 Testnet/Demo 环境与测试账户/资产后，A 再以当时代码基线生成 AC-7 专项派工。AC-5/AC-6 通过不等于可上线，真实执行开关默认关闭，不授权真实使用。
 open_questions:
   - 工作区 runtime/python/tradepulse_runtime/chart_compute.py 于 2026-12-14 17:24 被外部同步（与 trade-pulse-deploy 克隆 merge/track-ab-20261212 的同名文件一致），同次操作替换了仓库 target 下 jar 并启动了新的 Java 进程；不属本批，未回退，合并本批前需用户确认该文件的处置。
-blocker: null
+blocker: AC-7（P1，外部测试环境成交可核对）因用户 2026-12-20 选择「暂不做真实下单」暂停，且无已确认可用的 Testnet/Demo 环境与测试凭据；原方案仅余此项。解除条件：用户明确决定恢复 AC-7，并确认测试环境、测试账户与测试资产（凭据不得写入仓库、报告、证据或日志）。
