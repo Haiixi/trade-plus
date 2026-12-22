@@ -13,8 +13,11 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -22,6 +25,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -87,11 +91,11 @@ class PositionProtectionRegistrationIntegrationTest {
     private PositionPlanRepository planRepository;
     @Autowired
     private OrderRepository orderRepository;
-    @Autowired
+    @MockitoSpyBean
     private OrderSubmitIntentRepository intentRepository;
     @Autowired
     private PositionProtectionRepository protectionRepository;
-    @Autowired
+    @MockitoSpyBean
     private ProtectionEventRepository eventRepository;
     @Autowired
     private ProtectionLegRepository legRepository;
@@ -102,9 +106,20 @@ class PositionProtectionRegistrationIntegrationTest {
     @Autowired
     private JsonMapper jsonMapper;
 
+    private volatile boolean forgingContracts;
+    private volatile BigDecimal forgedContracts;
+
     @BeforeEach
     void resetServer() {
         DEEPCOIN.reset();
+        forgingContracts = false;
+    }
+
+    @AfterEach
+    void resetSpies() {
+        forgingContracts = false;
+        DEEPCOIN.reset();
+        Mockito.reset(intentRepository, eventRepository);
     }
 
     // ------------------------------------------------------------------
@@ -467,5 +482,121 @@ class PositionProtectionRegistrationIntegrationTest {
         assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
         assertThat(DEEPCOIN.nonGetRequests()).isZero();
         assertThat(DEEPCOIN.seenMethods()).allMatch("GET"::equals);
+    }
+
+    // ------------------------------------------------------------------
+    // R29 F-60：方向严格白名单与 intent contracts fail-closed
+
+    @Test
+    void d2_invalidSide_rejectedWith422ProtectionSideInvalid_andZeroResidue() {
+        String[] invalidSides = {null, "foo", "SELL", "BUY"};
+        for (String side : invalidSides) {
+            Fixture f = newFixture();
+            PositionPlan plan = approveRealPlan(f, side, "0.01", "90000", "120000");
+            String token = tokenStore.issue(
+                    f.user().getId(), f.account().getId(), BTC, String.valueOf(side),
+                    new BigDecimal("0.01"), new BigDecimal("100000"));
+            assertThatThrownBy(() -> positionPlanService.execute(
+                            f.principal(), plan.getPublicId().toString(), token))
+                    .as("side=%s 应拒绝", side)
+                    .isInstanceOfSatisfying(ApiException.class, ex -> {
+                        assertThat(ex.getHttpStatus().value()).isEqualTo(422);
+                        assertThat(ex.getCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
+                        assertThat(ex.getMessage()).startsWith("PROTECTION_SIDE_INVALID");
+                    });
+            assertThat(orderRepository.findByTradeTaskId(f.task().getId())).isEmpty();
+            assertThat(intentRepository.findByTradeTaskId(f.task().getId())).isEmpty();
+            assertThat(protectionRepository.findByTradeTaskIdOrderByIdDesc(f.task().getId())).isEmpty();
+            PositionPlan reloaded = planRepository.findById(plan.getId()).orElseThrow();
+            assertThat(reloaded.getStatus()).isNotEqualTo(PositionPlan.Status.EXECUTED.name());
+            assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+        }
+    }
+
+    private void stubForgedContracts(Fixture f, BigDecimal invalidContracts) {
+        forgingContracts = true;
+        java.util.concurrent.atomic.AtomicInteger lookups =
+                new java.util.concurrent.atomic.AtomicInteger();
+        Mockito.doAnswer(inv -> {
+            long orderId = ((Number) inv.getArgument(0)).longValue();
+            if (lookups.getAndIncrement() == 0) {
+                // PaperService.createRealSubmitIntent 的落库前幂等检查：真实意图尚未保存。
+                return java.util.Optional.empty();
+            }
+            if (!forgingContracts) {
+                return java.util.Optional.empty();
+            }
+            OrderSubmitIntent forged = new OrderSubmitIntent(
+                    orderId,
+                    "TP" + "0".repeat(18),
+                    f.account().getId(),
+                    f.task().getId(),
+                    f.allocation().getId(),
+                    f.connection().getId(),
+                    "DEEPCOIN",
+                    "BTC-USDT-SWAP",
+                    BTC,
+                    "LONG",
+                    "OPEN",
+                    "MARKET",
+                    5,
+                    forgedContracts,
+                    new BigDecimal("0.001"),
+                    new BigDecimal("0.01"),
+                    null,
+                    "{}");
+            forged.setState("PENDING");
+            return java.util.Optional.of(forged);
+        }).when(intentRepository).findByOrderId(ArgumentMatchers.anyLong());
+    }
+
+    @Test
+    void d3_invalidIntentContracts_rollsBackRealEntryWithZeroResidue() {
+        List<BigDecimal> invalidContracts = List.of(
+                BigDecimal.ZERO, new BigDecimal("-3"), new BigDecimal("1.5"));
+        for (BigDecimal invalid : invalidContracts) {
+            Fixture f = newFixture();
+            PositionPlan plan = approveRealPlan(f, "LONG", "0.01", "90000", "120000");
+            stubForgedContracts(f, invalid);
+            try {
+                BigDecimal finalInvalid = invalid;
+                assertThatThrownBy(() -> execute(f, plan, "LONG", "0.01"))
+                        .as("contracts=%s 应 fail-closed", finalInvalid)
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessageContaining("contracts");
+            } finally {
+                forgingContracts = false;
+            }
+            assertThat(orderRepository.findByTradeTaskId(f.task().getId())).isEmpty();
+            assertThat(intentRepository.findByTradeTaskId(f.task().getId())).isEmpty();
+            assertThat(protectionRepository.findByTradeTaskIdOrderByIdDesc(f.task().getId())).isEmpty();
+            PositionPlan reloaded = planRepository.findById(plan.getId()).orElseThrow();
+            assertThat(reloaded.getStatus()).isNotEqualTo(PositionPlan.Status.EXECUTED.name());
+            assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // R29 F-63：真实数据库失败回滚（订单、意图、保护行同事务原子回滚）
+
+    @Test
+    void d4_eventSaveFailureInTransaction_rollsBackOrderIntentAndProtectionAtomically() {
+        Fixture f = newFixture();
+        PositionPlan plan = approveRealPlan(f, "LONG", "0.01", "90000", "120000");
+        Mockito.doThrow(new RuntimeException("injected protection event failure"))
+                .when(eventRepository).save(ArgumentMatchers.any(ProtectionEvent.class));
+        try {
+            assertThatThrownBy(() -> execute(f, plan, "LONG", "0.01"))
+                    .isInstanceOf(RuntimeException.class)
+                    .hasMessageContaining("injected protection event failure");
+        } finally {
+            Mockito.reset(eventRepository);
+        }
+        assertThat(orderRepository.findByTradeTaskId(f.task().getId())).isEmpty();
+        assertThat(intentRepository.findByTradeTaskId(f.task().getId())).isEmpty();
+        assertThat(protectionRepository.findByTradeTaskIdOrderByIdDesc(f.task().getId())).isEmpty();
+        PositionPlan reloaded = planRepository.findById(plan.getId()).orElseThrow();
+        assertThat(reloaded.getStatus()).isNotEqualTo(PositionPlan.Status.EXECUTED.name());
+        assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
     }
 }

@@ -28,7 +28,11 @@ public class ProtectionEvent {
 
     public static final String TYPE_REGISTERED = "registered";
     public static final String TYPE_FALLBACK_SUBMITTED = "fallback_submitted";
+    public static final String TYPE_FALLBACK_EXISTING_CLOSE = "fallback_existing_close";
     public static final String TYPE_FALLBACK_FAILED = "fallback_failed";
+    public static final String TYPE_FALLBACK_NO_POSITION = "fallback_no_position";
+    public static final String TYPE_FALLBACK_ALREADY_CLOSED = "fallback_already_closed";
+    public static final String TYPE_LEG_MANUAL_RESOLVED = "leg_manual_resolved";
     public static final String TYPE_ALERT_ONLY_ACCEPTED = "alert_only_accepted";
     public static final String TYPE_CLOSED = "closed";
     public static final String TYPE_MANUAL_ACTION_APPLIED = "manual_action_applied";

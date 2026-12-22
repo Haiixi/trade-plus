@@ -96,11 +96,15 @@ public class PositionProtectionCloseSupport {
     }
 
     /**
-     * 任务已有在途平仓单：order_source <> 'PROTECTION'、position_effect = 'CLOSE'，
-     * 且 status = NEW 或其 intent 状态非终态。
+     * 任务全部在途平仓单：order_source <> 'PROTECTION'、position_effect = 'CLOSE'，
+     * 且 status = NEW 或其 intent 状态非终态（按 id 升序）。
      */
-    public Order findInFlightCloseOrder(TradeTask task) {
-        return orderRepository.findByTradeTaskId(task.getId()).stream()
+    public List<Order> findInFlightCloseOrders(TradeTask task) {
+        return findInFlightCloseOrders(task.getId());
+    }
+
+    public List<Order> findInFlightCloseOrders(Long tradeTaskId) {
+        return orderRepository.findByTradeTaskId(tradeTaskId).stream()
                 .filter(order -> {
                     String source = order.getOrderSource();
                     if (source != null && "PROTECTION".equalsIgnoreCase(source.trim())) {
@@ -114,8 +118,80 @@ public class PositionProtectionCloseSupport {
                 })
                 .sorted(Comparator.comparing(Order::getId))
                 .filter(this::isInFlight)
-                .findFirst()
-                .orElse(null);
+                .toList();
+    }
+
+    public Order findInFlightCloseOrder(TradeTask task) {
+        return findInFlightCloseOrders(task).stream().findFirst().orElse(null);
+    }
+
+    public boolean hasInFlightCloseOrder(TradeTask task) {
+        return !findInFlightCloseOrders(task).isEmpty();
+    }
+
+    public boolean hasInFlightCloseOrder(Long tradeTaskId) {
+        return !findInFlightCloseOrders(tradeTaskId).isEmpty();
+    }
+
+    /** 保护记录的兜底平仓单仍在途（intent 非终态）。 */
+    public boolean hasInFlightFallback(PositionProtection protection) {
+        if (protection == null || protection.getFallbackOrderId() == null) {
+            return false;
+        }
+        return intentRepository.findByOrderId(protection.getFallbackOrderId())
+                .map(intent -> !TERMINAL_INTENT_STATES.contains(intent.getState()))
+                .orElse(false);
+    }
+
+    /**
+     * 任务是否存在挂单/撤单处理中（RESTING）或待核对（UNKNOWN）的真实执行意图。
+     * 与 {@link #prepareClosePreflight} 复用同一组状态常量，供 GET allowedActions 静态预判。
+     */
+    public boolean hasRestingOrUnknownIntent(Long tradeTaskId) {
+        if (tradeTaskId == null) {
+            return false;
+        }
+        List<OrderSubmitIntent> intents = intentRepository.findByTradeTaskId(tradeTaskId);
+        return intents.stream().anyMatch(intent ->
+                RESTING_INTENT_STATES.contains(intent.getState())
+                        || UNKNOWN_INTENT_STATES.contains(intent.getState()));
+    }
+
+    /**
+     * 覆盖该任务当前该标的真实持仓合计的在途平仓单（R29 F-50）：
+     * 未成交数量（quantity − 已成交）≥ 持仓合计。没有则返回 null。
+     */
+    public Order findCoveringInFlightCloseOrder(TradeTask task) {
+        List<Order> candidates = findInFlightCloseOrders(task);
+        if (candidates.isEmpty()) {
+            return null;
+        }
+        BigDecimal positionTotal = positionQuantity(task);
+        if (positionTotal.signum() <= 0) {
+            return null;
+        }
+        for (Order order : candidates) {
+            if (remainingCloseQuantity(order).compareTo(positionTotal) >= 0) {
+                return order;
+            }
+        }
+        return null;
+    }
+
+    /** 平仓单未成交数量（基础币数量）：quantity − filledContracts × contractValue，下限 0。 */
+    public BigDecimal remainingCloseQuantity(Order order) {
+        BigDecimal quantity = order.getQuantity() == null ? BigDecimal.ZERO : order.getQuantity();
+        BigDecimal filledBase = BigDecimal.ZERO;
+        OrderSubmitIntent intent = intentRepository.findByOrderId(order.getId()).orElse(null);
+        if (intent != null
+                && intent.getFilledContracts() != null
+                && intent.getContractValue() != null
+                && intent.getFilledContracts().signum() > 0
+                && intent.getContractValue().signum() > 0) {
+            filledBase = intent.getFilledContracts().multiply(intent.getContractValue());
+        }
+        BigDecimal remaining = quantity.subtract(filledBase);
+        return remaining.signum() > 0 ? remaining : BigDecimal.ZERO;
     }
 
     private boolean isInFlight(Order order) {

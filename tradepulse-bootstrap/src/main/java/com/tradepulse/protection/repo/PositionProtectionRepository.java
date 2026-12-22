@@ -24,6 +24,12 @@ public interface PositionProtectionRepository extends JpaRepository<PositionProt
 
     List<PositionProtection> findByTradeTaskIdOrderByIdDesc(Long tradeTaskId);
 
+    boolean existsByTradeTaskId(Long tradeTaskId);
+
+    boolean existsByAccountId(Long accountId);
+
+    boolean existsByConnectionId(Long connectionId);
+
     List<PositionProtection> findByTradeTaskIdAndStatusIn(Long tradeTaskId, Collection<String> statuses);
 
     List<PositionProtection> findByTradeTaskIdAndStatusNotIn(Long tradeTaskId, Collection<String> statuses);

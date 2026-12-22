@@ -18,6 +18,8 @@ from tradepulse_runtime.execution_engine import db
 from tradepulse_runtime.execution_engine.engine import process_order
 from tradepulse_runtime.execution_engine.liquidation import run_liquidation_scan
 from tradepulse_runtime.execution_engine.protection import (
+    protection_auto_fallback_armed,
+    protection_scan_armed,
     protection_scan_interval,
     run_protection_scan,
 )
@@ -161,11 +163,15 @@ def main() -> None:
     last_liquidation = 0.0
     logger.info(
         "execution worker starting runner_id=%s live_reconcile_sec=%s "
-        "real_reconcile_sec=%s protection_scan_sec=%s listen=signal_created",
+        "real_reconcile_sec=%s protection_scan_sec=%s "
+        "protection_scan_armed=%s protection_auto_fallback_armed=%s "
+        "listen=signal_created",
         runner_id,
         reconcile_sec,
         real_reconcile_sec,
         protection_sec,
+        str(protection_scan_armed()).lower(),
+        str(protection_auto_fallback_armed()).lower(),
     )
     if signal_execution_route() == ROUTE_LEGACY:
         logger.warning(

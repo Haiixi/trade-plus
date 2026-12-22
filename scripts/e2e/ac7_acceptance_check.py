@@ -23,6 +23,7 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import copy
 import json
 import os
@@ -32,11 +33,37 @@ import tempfile
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
 
 SCHEMA_VERSION = 1
 EVIDENCE_KIND = "ac7_offline_evidence"
 
+SCRIPT_SOURCE_PATH = Path(__file__).resolve()
+APPLICATION_YML_PATH = (
+    Path(__file__).resolve().parents[2]
+    / "tradepulse-bootstrap"
+    / "src"
+    / "main"
+    / "resources"
+    / "application.yml"
+)
+# R29 F-57：静态分析脚本自身源码时，出现以下任一网络模块导入即 network.none FAIL。
+FORBIDDEN_NETWORK_MODULES = frozenset(
+    {
+        "socket",
+        "http",
+        "urllib",
+        "httpx",
+        "requests",
+        "ssl",
+        "aiohttp",
+        "ftplib",
+        "smtplib",
+        "telnetlib",
+        "xmlrpc",
+        "websockets",
+        "asyncio",
+    }
+)
 REQUIRED_ENV_NAMES = (
     "PG_DSN",
     "TRADEPULSE_DEEPCOIN_BASE_URL",
@@ -58,6 +85,8 @@ OPTIONAL_ENV_NAMES = (
     "TRADEPULSE_PROTECTION_SCAN_LIMIT",
     "TRADEPULSE_PROTECTION_SCAN_TIME_BUDGET_SEC",
     "TRADEPULSE_PROTECTION_DEFAULT_FALLBACK_MODE",
+    "TRADEPULSE_PROTECTION_SCAN_ARMED",
+    "TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED",
     "REAL_RECONCILE_SEC",
 )
 
@@ -145,8 +174,26 @@ def _env_set(name: str) -> bool:
     return bool(os.environ.get(name, "").strip())
 
 
+def _parse_bool_text(raw: Any, default: bool = False) -> bool:
+    if raw is None:
+        return default
+    text = str(raw).strip().lower()
+    if text in ("1", "true", "yes", "on"):
+        return True
+    if text in ("0", "false", "no", "off"):
+        return False
+    return default
+
+
 def _env_truthy(name: str) -> bool:
-    return os.environ.get(name, "").strip().lower() in ("1", "true", "yes", "on")
+    return _parse_bool_text(os.environ.get(name, ""), False)
+
+
+def _env_bool_or_default(name: str, default: bool) -> bool:
+    raw = os.environ.get(name)
+    if raw is None or not str(raw).strip():
+        return default
+    return _parse_bool_text(raw, False)
 
 
 def _env_allow_mainnet() -> bool:
@@ -154,15 +201,135 @@ def _env_allow_mainnet() -> bool:
     return os.environ.get("TRADEPULSE_ALLOW_MAINNET", "").strip() in ("1", "true", "TRUE")
 
 
+def _host_from_url(raw_url: str) -> str:
+    """手工解析 URL host（不导入 urllib 等网络模块）。"""
+    text = str(raw_url or "").strip()
+    if "://" in text:
+        text = text.split("://", 1)[1]
+    authority = re.split(r"[/?#]", text, maxsplit=1)[0]
+    if "@" in authority:
+        authority = authority.rsplit("@", 1)[1]
+    if authority.startswith("["):
+        end = authority.find("]")
+        return authority[1:end].lower() if end > 0 else ""
+    return authority.split(":", 1)[0].lower()
+
+
 def _base_url_loopback() -> bool:
     raw = os.environ.get("TRADEPULSE_DEEPCOIN_BASE_URL", "").strip()
     if not raw:
         return False
-    try:
-        host = (urlparse(raw).hostname or "").lower()
-    except ValueError:
-        return False
+    host = _host_from_url(raw)
     return host in ("127.0.0.1", "localhost", "::1")
+
+
+def _yaml_scalar(raw: str) -> str:
+    text = raw.strip()
+    if (text.startswith('"') and text.endswith('"')) or (
+        text.startswith("'") and text.endswith("'")
+    ):
+        text = text[1:-1]
+    if text.startswith("${") and text.endswith("}"):
+        inner = text[2:-1]
+        if ":" in inner:
+            return inner.split(":", 1)[1].strip()
+        return ""
+    return text
+
+
+def read_application_yaml_defaults(path: Path | None = None) -> dict[str, str]:
+    """读取 application.yml 的标量默认值（极简缩进解析，只用于读取已知键）。
+
+    不输出/记录任何秘密值；调用方只展示布尔或键名。
+    """
+    target = path if path is not None else APPLICATION_YML_PATH
+    try:
+        raw_text = target.read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    values: dict[str, str] = {}
+    stack: list[tuple[int, str]] = []
+    for raw_line in raw_text.splitlines():
+        line = raw_line.split("#", 1)[0].rstrip()
+        if not line.strip():
+            continue
+        stripped = line.strip()
+        if stripped.startswith("- ") or ":" not in stripped:
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        key, _, value = stripped.partition(":")
+        key = key.strip()
+        value = value.strip()
+        while stack and stack[-1][0] >= indent:
+            stack.pop()
+        dotted = ".".join([item[1] for item in stack] + [key])
+        if value == "":
+            stack.append((indent, key))
+        else:
+            values[dotted] = _yaml_scalar(value)
+    return values
+
+
+def _yaml_bool(values: dict[str, str], keys: tuple[str, ...]) -> bool:
+    for key in keys:
+        if key in values:
+            return _parse_bool_text(values[key], False)
+    return False
+
+
+def _yaml_protection_scan_default(values: dict[str, str]) -> bool:
+    if _yaml_bool(
+        values,
+        (
+            "tradepulse.protection.scan-armed",
+            "tradepulse.protection.scan_armed",
+        ),
+    ):
+        return True
+    for key, value in values.items():
+        if key.startswith("tradepulse.protection.") and key.endswith(
+            ("scan-armed", "scan_armed")
+        ):
+            return _parse_bool_text(value, False)
+    return False
+
+
+def _yaml_protection_auto_fallback_default(values: dict[str, str]) -> bool:
+    if _yaml_bool(
+        values,
+        (
+            "tradepulse.protection.auto-fallback-armed",
+            "tradepulse.protection.auto_fallback_armed",
+        ),
+    ):
+        return True
+    for key, value in values.items():
+        if key.startswith("tradepulse.protection.") and key.endswith(
+            ("auto-fallback-armed", "auto_fallback_armed")
+        ):
+            return _parse_bool_text(value, False)
+    return False
+
+
+def analyze_network_imports(source: str) -> list[str]:
+    """静态分析源码 import，返回命中的网络模块名列表（空列表表示通过）。"""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return ["<syntax-error>"]
+    found: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                root = str(alias.name).split(".", 1)[0].lower()
+                if root in FORBIDDEN_NETWORK_MODULES:
+                    found.add(str(alias.name))
+        elif isinstance(node, ast.ImportFrom):
+            module = str(node.module or "")
+            root = module.split(".", 1)[0].lower()
+            if root in FORBIDDEN_NETWORK_MODULES:
+                found.add(module)
+    return sorted(found)
 
 
 class Report:
@@ -279,12 +446,58 @@ def run_preflight(expect_armed: str) -> int:
         present = _env_set(name)
         print(f"[INFO] env.{name}: {'set' if present else 'unset or empty'}")
 
-    armed = _env_truthy("TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED")
+    yaml_values = read_application_yaml_defaults()
+    yaml_real_submit = _yaml_bool(
+        yaml_values, ("tradepulse.deepcoin.real-submit-armed",)
+    )
+    yaml_scan_armed = _yaml_protection_scan_default(yaml_values)
+    yaml_auto_fallback_armed = _yaml_protection_auto_fallback_default(yaml_values)
+    protection_cfg = {
+        key: value
+        for key, value in sorted(yaml_values.items())
+        if key.startswith("tradepulse.protection.")
+        and not any(
+            part in key.lower()
+            for part in ("secret", "token", "password", "credential")
+        )
+    }
+    print(
+        "[INFO] config.application_yml.protection: "
+        + (
+            ", ".join(f"{key}={value}" for key, value in protection_cfg.items())
+            if protection_cfg
+            else "none"
+        )
+    )
+    effective_real_submit = _env_bool_or_default(
+        "TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED", yaml_real_submit
+    )
+    effective_allow_mainnet = _env_allow_mainnet()
+    effective_scan_armed = _env_bool_or_default(
+        "TRADEPULSE_PROTECTION_SCAN_ARMED", yaml_scan_armed
+    )
+    effective_auto_fallback_armed = _env_bool_or_default(
+        "TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED", yaml_auto_fallback_armed
+    )
+    print(
+        "[INFO] config.switches: "
+        f"real_submit_armed={str(effective_real_submit).lower()} "
+        f"(env_set={str(_env_set('TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED')).lower()}, "
+        f"yaml_default={str(yaml_real_submit).lower()}), "
+        f"allow_mainnet={str(effective_allow_mainnet).lower()}, "
+        f"protection_scan_armed={str(effective_scan_armed).lower()} "
+        f"(yaml_default={str(yaml_scan_armed).lower()}), "
+        f"protection_auto_fallback_armed={str(effective_auto_fallback_armed).lower()} "
+        f"(yaml_default={str(yaml_auto_fallback_armed).lower()})"
+    )
+
     expected = expect_armed == "armed"
     report.add(
         f"armed.expect_{expect_armed}",
-        armed == expected,
-        f"python armed={str(armed).lower()} (value not printed)",
+        effective_real_submit == expected,
+        f"effective_armed={str(effective_real_submit).lower()} "
+        f"(env_set={str(_env_set('TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED')).lower()}, "
+        f"yaml_default={str(yaml_real_submit).lower()}; value not printed)",
     )
 
     base_present = _env_set("TRADEPULSE_DEEPCOIN_BASE_URL")
@@ -294,27 +507,71 @@ def run_preflight(expect_armed: str) -> int:
         f"{'set' if base_present else 'unset or empty'}, "
         f"loopback={str(loopback).lower()} (host value not printed)"
     )
+    internal_token_empty = not _env_set("TRADEPULSE_INTERNAL_TOKEN")
+    credential_env_present = _env_set("TRADEPULSE_SECRETS_AES_KEY")
+    print(
+        "[INFO] config.internal_token_empty: "
+        f"{str(internal_token_empty).lower()}"
+    )
+    print(
+        "[INFO] config.credentials_env: "
+        f"secrets_key_present={str(credential_env_present).lower()} "
+        "(name/boolean only, value not printed)"
+    )
 
-    write_allowed = armed and (loopback or _env_allow_mainnet())
-    if armed:
+    switches_detail = (
+        f"real_submit_armed={str(effective_real_submit).lower()}, "
+        f"allow_mainnet={str(effective_allow_mainnet).lower()}, "
+        f"protection_scan_armed={str(effective_scan_armed).lower()}, "
+        f"protection_auto_fallback_armed={str(effective_auto_fallback_armed).lower()}, "
+        f"loopback={str(loopback).lower()}, "
+        f"internal_token_empty={str(internal_token_empty).lower()}, "
+        f"credentials_env_present={str(credential_env_present).lower()}, "
+        f"yaml: real-submit-armed={str(yaml_real_submit).lower()}, "
+        f"scan-armed={str(yaml_scan_armed).lower()}, "
+        f"auto-fallback-armed={str(yaml_auto_fallback_armed).lower()}"
+    )
+    if expect_armed == "disarmed":
+        disarmed = not (
+            effective_real_submit
+            or effective_allow_mainnet
+            or effective_scan_armed
+            or effective_auto_fallback_armed
+        )
+        report.add(
+            "write_path.disarmed_by_design",
+            disarmed,
+            switches_detail
+            + (
+                "; all real write switches false"
+                if disarmed
+                else "; at least one real write switch/config is enabled"
+            ),
+        )
+    else:
+        write_allowed = effective_real_submit and (
+            loopback or effective_allow_mainnet
+        )
         report.add(
             "write_path.send_allowed",
             write_allowed,
-            f"armed=true, loopback={str(loopback).lower()}, "
-            f"allow_mainnet={str(_env_allow_mainnet()).lower()}, "
-            f"send_allowed_would_be={str(write_allowed).lower()}",
-        )
-    else:
-        report.add(
-            "write_path.disarmed_by_design",
-            not write_allowed,
-            "armed=false; real write path disabled by design",
+            switches_detail
+            + f", send_allowed_would_be={str(write_allowed).lower()}",
         )
 
+    try:
+        source_text = SCRIPT_SOURCE_PATH.read_text(encoding="utf-8")
+        network_imports = analyze_network_imports(source_text)
+    except OSError as ex:
+        network_imports = [f"<source-unreadable:{type(ex).__name__}>"]
     report.add(
         "network.none",
-        True,
-        "this script performs no network I/O; preflight only checks env names/booleans",
+        not network_imports,
+        (
+            "static analysis of this script source: no network modules imported"
+            if not network_imports
+            else f"forbidden network imports: {', '.join(network_imports)}"
+        ),
     )
     report.print()
     return 0 if not report.failed else 1

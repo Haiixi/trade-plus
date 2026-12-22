@@ -192,6 +192,38 @@ class DeepcoinMigrationSmokeTest {
     }
 
     // ------------------------------------------------------------------
+    // R29 F-61：保护与审计记录外键 ON DELETE RESTRICT（V72）
+
+    @Test
+    void v72_protectionForeignKeysRestrictDeletes() throws Exception {
+        assertThat(fkDeleteAction("position_protections", "trade_task_id")).isEqualTo('r');
+        assertThat(fkDeleteAction("position_protections", "entry_order_id")).isEqualTo('r');
+        assertThat(fkDeleteAction("protection_legs", "protection_id")).isEqualTo('r');
+        assertThat(fkDeleteAction("protection_events", "protection_id")).isEqualTo('r');
+        assertThat(fkDeleteAction("protection_actions", "protection_id")).isEqualTo('r');
+        // 保留既有 SET NULL 语义
+        assertThat(fkDeleteAction("position_protections", "allocation_id")).isEqualTo('n');
+        assertThat(fkDeleteAction("protection_events", "leg_id")).isEqualTo('n');
+    }
+
+    private char fkDeleteAction(String table, String column) throws Exception {
+        try (PreparedStatement ps = jdbc.prepareStatement(
+                "SELECT c.confdeltype FROM pg_constraint c"
+                        + " JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]"
+                        + " WHERE c.contype = 'f' AND c.conrelid = ?::regclass AND a.attname = ?"
+                        + " AND array_length(c.conkey, 1) = 1")) {
+            ps.setString(1, table);
+            ps.setString(2, column);
+            try (ResultSet rs = ps.executeQuery()) {
+                assertThat(rs.next()).as("FK %s.%s 应存在", table, column).isTrue();
+                char action = rs.getString(1).charAt(0);
+                assertThat(rs.next()).as("FK %s.%s 应唯一", table, column).isFalse();
+                return action;
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
     // R20：执行引擎 DB 角色授权
 
     @Test
@@ -273,6 +305,32 @@ class DeepcoinMigrationSmokeTest {
                 assertThat(rs.getBoolean(1)).as("executor 保留 strategy_allocations SELECT 权限").isTrue();
                 assertThat(rs.getBoolean(2)).as("executor 不应再有 strategy_allocations UPDATE 权限")
                         .isFalse();
+            }
+
+            // R29 F-61/C7：protection_events append-only；保护/腿/动作无 DELETE
+            try (ResultSet rs = st.executeQuery(
+                    "SELECT has_table_privilege(current_user, 'protection_events', 'SELECT'),"
+                            + " has_table_privilege(current_user, 'protection_events', 'INSERT'),"
+                            + " has_table_privilege(current_user, 'protection_events', 'UPDATE'),"
+                            + " has_table_privilege(current_user, 'protection_events', 'DELETE')")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getBoolean(1)).as("executor 可读 protection_events").isTrue();
+                assertThat(rs.getBoolean(2)).as("executor 可追加 protection_events").isTrue();
+                assertThat(rs.getBoolean(3)).as("protection_events 为 append-only，不应有 UPDATE").isFalse();
+                assertThat(rs.getBoolean(4)).as("protection_events 不应有 DELETE").isFalse();
+            }
+            for (String table : List.of("position_protections", "protection_legs", "protection_actions")) {
+                try (ResultSet rs = st.executeQuery(
+                        "SELECT has_table_privilege(current_user, '" + table + "', 'SELECT'),"
+                                + " has_table_privilege(current_user, '" + table + "', 'INSERT'),"
+                                + " has_table_privilege(current_user, '" + table + "', 'UPDATE'),"
+                                + " has_table_privilege(current_user, '" + table + "', 'DELETE')")) {
+                    assertThat(rs.next()).isTrue();
+                    assertThat(rs.getBoolean(1)).as("executor 可读 " + table).isTrue();
+                    assertThat(rs.getBoolean(2)).as("executor 可写入 " + table).isTrue();
+                    assertThat(rs.getBoolean(3)).as("executor 可更新 " + table).isTrue();
+                    assertThat(rs.getBoolean(4)).as("executor 不应有 " + table + " DELETE").isFalse();
+                }
             }
 
             String venueTradeId = "mig-role-trade-1";

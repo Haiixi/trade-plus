@@ -119,29 +119,62 @@ def _timeout_sec() -> float:
 
 @dataclass(frozen=True)
 class ProtectionActionOutcome:
-    """Java 保护动作接口结果；``unavailable`` 为真表示网络/超时/5xx/404/配置缺失。
+    """Java 保护动作接口结果（R29 C2/F-56）。
 
-    调用方按契约：applied=true → 动作 APPLIED；applied=false → 动作 FAILED 与
-    保护 MANUAL_REVIEW；unavailable → 动作保持 PENDING，保护保持 FALLBACK_CLOSE
-    并在后续轮次按退避重试。
+    - ``unavailable``：网络错误/超时/5xx，调用方保持动作 PENDING 退避重试；
+    - ``permanent_failure``：HTTP 4xx（400/401/403/404/409/422 等）、200 但
+      响应体不合约、或本地配置/入参错误，属于永久失败，不得无休止退避；
+    - ``is_contract_response``：收到合约 200 响应（``applied`` 与 ``retryable``
+      均为布尔）；此时按 ``applied``/``retryable``/``code`` 矩阵处理。
     """
 
     applied: bool
     code: str | None = None
+    retryable: bool = False
     status_before: str | None = None
     status_after: str | None = None
     order_public_id: str | None = None
     unavailable_reason: str | None = None
+    permanent_failure_reason: str | None = None
+    http_status: int | None = None
+    response_valid: bool = False
     raw: dict[str, Any] | None = None
 
     @property
     def unavailable(self) -> bool:
         return self.unavailable_reason is not None
 
+    @property
+    def permanent_failure(self) -> bool:
+        return self.permanent_failure_reason is not None
 
-def _action_unavailable(detail: str) -> ProtectionActionOutcome:
+    @property
+    def is_contract_response(self) -> bool:
+        return self.response_valid
+
+
+def _action_unavailable(
+    detail: str, *, http_status: int | None = None
+) -> ProtectionActionOutcome:
     return ProtectionActionOutcome(
-        applied=False, unavailable_reason=(detail or "UNAVAILABLE")[:200]
+        applied=False,
+        unavailable_reason=(detail or "UNAVAILABLE")[:200],
+        http_status=http_status,
+    )
+
+
+def _action_permanent(
+    detail: str,
+    *,
+    code: str | None = None,
+    http_status: int | None = None,
+) -> ProtectionActionOutcome:
+    return ProtectionActionOutcome(
+        applied=False,
+        code=code,
+        retryable=False,
+        permanent_failure_reason=(detail or "PERMANENT_FAILURE")[:200],
+        http_status=http_status,
     )
 
 
@@ -157,6 +190,17 @@ def _post_protection_action(
         return client.post(url, json=payload, headers=headers)
 
 
+def _response_code(body: Any) -> str | None:
+    if not isinstance(body, dict):
+        return None
+    raw = body.get("code")
+    if isinstance(raw, bool):
+        return None
+    if isinstance(raw, (str, int)) and str(raw).strip():
+        return str(raw)
+    return None
+
+
 def request_protection_action(
     protection_public_id: Any,
     action: str,
@@ -168,18 +212,28 @@ def request_protection_action(
     token: str | None = None,
     timeout: float | None = None,
 ) -> ProtectionActionOutcome:
-    """调用 Java 内部保护动作接口（fallback 等）；任何未明确拒绝的失败按 unavailable。"""
+    """调用 Java 内部保护动作接口。
+
+    HTTP 4xx 与 200 但响应体不合约是永久失败（``permanent_failure``）；
+    仅 5xx/超时/网络错误按 ``unavailable`` 返回以便调用方退避重试。
+    """
     internal_token = (
         str(token).strip()
         if token is not None
         else os.environ.get(TOKEN_ENV_VAR, "").strip()
     )
     if not internal_token:
-        return _action_unavailable(f"not configured: {TOKEN_ENV_VAR} is empty")
+        return _action_permanent(
+            f"not configured: {TOKEN_ENV_VAR} is empty",
+            code="NOT_CONFIGURED",
+        )
     protection_text = str(protection_public_id or "").strip()
     action_text = str(action or "").strip()
     if not protection_text or not action_text:
-        return _action_unavailable("invalid protectionPublicId or action")
+        return _action_permanent(
+            "invalid protectionPublicId or action",
+            code="REQUEST_INVALID",
+        )
     payload: dict[str, Any] = {
         "protectionPublicId": protection_text,
         "action": action_text,
@@ -203,21 +257,56 @@ def request_protection_action(
         return _action_unavailable(f"request failed: {type(ex).__name__}")
     except Exception as ex:  # noqa: BLE001
         return _action_unavailable(f"request error: {type(ex).__name__}")
-    if response.status_code != 200:
-        return _action_unavailable(f"HTTP {response.status_code}")
+    status_code = int(response.status_code)
+    if 400 <= status_code < 500:
+        body: Any = None
+        try:
+            body = response.json()
+        except ValueError:
+            body = None
+        body_code = _response_code(body)
+        return _action_permanent(
+            f"HTTP {status_code}",
+            code=body_code or f"HTTP_{status_code}",
+            http_status=status_code,
+        )
+    if 500 <= status_code < 600:
+        return _action_unavailable(
+            f"HTTP {status_code}", http_status=status_code
+        )
+    if status_code != 200:
+        # 仅 5xx/超时/网络错误可重试；其余非 200（如 3xx/204）按永久失败处理。
+        return _action_permanent(
+            f"unexpected HTTP {status_code}",
+            code=f"HTTP_{status_code}",
+            http_status=status_code,
+        )
     try:
         body = response.json()
     except ValueError:
-        return _action_unavailable("bad response: invalid JSON")
+        return _action_permanent(
+            "bad response: invalid JSON", http_status=status_code
+        )
     if not isinstance(body, dict) or not isinstance(body.get("applied"), bool):
-        return _action_unavailable("bad response: missing boolean 'applied'")
+        return _action_permanent(
+            "bad response: missing boolean 'applied'",
+            http_status=status_code,
+        )
+    if not isinstance(body.get("retryable"), bool):
+        return _action_permanent(
+            "bad response: missing boolean 'retryable'",
+            http_status=status_code,
+        )
     code_raw = body.get("code")
     status_before_raw = body.get("statusBefore")
     status_after_raw = body.get("statusAfter")
     order_public_raw = body.get("orderPublicId")
     return ProtectionActionOutcome(
         applied=bool(body["applied"]),
-        code=str(code_raw) if isinstance(code_raw, (str, int)) and code_raw is not None else None,
+        code=str(code_raw)
+        if isinstance(code_raw, (str, int)) and not isinstance(code_raw, bool)
+        else None,
+        retryable=bool(body["retryable"]),
         status_before=(
             str(status_before_raw) if status_before_raw is not None else None
         ),
@@ -227,6 +316,8 @@ def request_protection_action(
         order_public_id=(
             str(order_public_raw) if order_public_raw is not None else None
         ),
+        http_status=status_code,
+        response_valid=True,
         raw=body,
     )
 

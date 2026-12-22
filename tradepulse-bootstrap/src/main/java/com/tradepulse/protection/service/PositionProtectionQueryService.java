@@ -23,6 +23,7 @@ import com.tradepulse.protection.repo.PositionProtectionRepository;
 import com.tradepulse.protection.repo.ProtectionEventRepository;
 import com.tradepulse.protection.repo.ProtectionLegRepository;
 import com.tradepulse.trade.domain.TradeTask;
+import com.tradepulse.trade.repo.TradeTaskRepository;
 import com.tradepulse.trade.service.TradeTaskQueryService;
 
 import lombok.RequiredArgsConstructor;
@@ -45,6 +46,8 @@ public class PositionProtectionQueryService {
     private final PositionRepository positionRepository;
     private final OrderRepository orderRepository;
     private final TradeTaskQueryService tradeTaskQueryService;
+    private final TradeTaskRepository tradeTaskRepository;
+    private final PositionProtectionCloseSupport closeSupport;
     private final JsonMapper jsonMapper;
 
     @Transactional(readOnly = true)
@@ -131,7 +134,7 @@ public class PositionProtectionQueryService {
                 protection.getFallbackRequestedAt(),
                 protection.getLastError(),
                 protection.getLastDetail(),
-                allowedActions(protection, positionQty),
+                allowedActions(protection, positionQty, legs),
                 protection.getCreatedAt(),
                 protection.getUpdatedAt(),
                 protection.getClosedAt(),
@@ -170,21 +173,45 @@ public class PositionProtectionQueryService {
         }
     }
 
-    private static List<String> allowedActions(PositionProtection protection, BigDecimal positionQty) {
+    /** R29 F-58：与 POST 执行器共用 {@link PositionProtectionRules}，避免 GET 宣称可用而 POST 409。 */
+    private List<String> allowedActions(
+            PositionProtection protection, BigDecimal positionQty, List<ProtectionLeg> legs) {
         String status = protection.getStatus();
-        boolean terminal = PositionProtection.TERMINAL_STATUSES.contains(status);
         boolean hasPosition = positionQty != null && positionQty.signum() > 0;
+        boolean rearmCandidate = PositionProtection.REARMABLE_STATUSES.contains(status) && hasPosition;
+        boolean hasInFlightClose = rearmCandidate
+                && closeSupport.hasInFlightCloseOrder(protection.getTradeTaskId());
+        boolean hasInFlightFallback = rearmCandidate
+                && closeSupport.hasInFlightFallback(protection);
         List<String> actions = new ArrayList<>();
-        if (PositionProtection.REARMABLE_STATUSES.contains(status) && hasPosition) {
+        if (PositionProtectionRules.canRearm(
+                status, hasPosition, hasInFlightClose, hasInFlightFallback)) {
             actions.add(ACTION_REARM);
         }
-        if (!terminal && hasPosition) {
+        boolean fallbackBlockedByInFlightState = false;
+        if (!PositionProtection.TERMINAL_STATUSES.contains(status) && hasPosition) {
+            boolean taskHasInFlightClose =
+                    closeSupport.hasInFlightCloseOrder(protection.getTradeTaskId());
+            if (taskHasInFlightClose) {
+                // POST 先判在途平仓单：覆盖剩余全部持仓时返回 EXISTING_CLOSE（成功），
+                // 覆盖不足时返回 PARTIAL_CLOSE_IN_FLIGHT；此分支与 POST 判定顺序一致。
+                TradeTask task = tradeTaskRepository.findById(protection.getTradeTaskId()).orElse(null);
+                fallbackBlockedByInFlightState = task == null
+                        || closeSupport.findCoveringInFlightCloseOrder(task) == null;
+            } else {
+                // 无在途平仓单时，挂单/撤单中或待核对意图会在锁前预检触发 RESTING/UNKNOWN_ORDER_PENDING。
+                fallbackBlockedByInFlightState =
+                        closeSupport.hasRestingOrUnknownIntent(protection.getTradeTaskId());
+            }
+        }
+        if (PositionProtectionRules.canFallbackClose(
+                status, hasPosition, fallbackBlockedByInFlightState)) {
             actions.add(ACTION_FALLBACK_CLOSE);
         }
-        if (!terminal && !PositionProtection.STATUS_FALLBACK_CLOSE.equals(status)) {
+        if (PositionProtectionRules.canAcceptAlertOnly(status)) {
             actions.add(ACTION_ACCEPT_ALERT_ONLY);
         }
-        if (!terminal && !hasPosition) {
+        if (PositionProtectionRules.canMarkResolved(status, hasPosition, legs)) {
             actions.add(ACTION_MARK_RESOLVED);
         }
         return actions;

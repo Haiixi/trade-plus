@@ -57,6 +57,7 @@ import com.tradepulse.position.repo.ShadowOrderRepository;
 import com.tradepulse.position.repo.StrategyAllocationRepository;
 import com.tradepulse.position.service.AccountValuationService;
 import com.tradepulse.position.service.ExecutionModeService;
+import com.tradepulse.protection.repo.PositionProtectionRepository;
 import com.tradepulse.strategy.domain.Strategy;
 import com.tradepulse.strategy.dto.request.UpdateExecutionRequest;
 import com.tradepulse.strategy.repo.SignalRepository;
@@ -158,6 +159,7 @@ public class TradeTaskService {
     private final ExecutionBucketKeyResolver bucketKeyResolver;
     private final RealExecutionLockedInputsLoader lockedInputsLoader;
     private final RealExecutionPreflightService preflightService;
+    private final PositionProtectionRepository protectionRepository;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -1273,6 +1275,14 @@ public class TradeTaskService {
         } catch (ExecutionBucketKeyResolver.KeyResolutionException ex) {
             throw new ApiException(ErrorCode.CONFLICT, HttpStatus.CONFLICT, ex.code())
                     .withMessageZh(ex.messageZh());
+        }
+        // R29 F-61/C7：存在真实交易保护与审计记录时拒绝硬删（只能归档），不删任何行。
+        if (protectionRepository.existsByTradeTaskId(task.getId())) {
+            throw new ApiException(
+                            ErrorCode.CONFLICT,
+                            HttpStatus.CONFLICT,
+                            "PROTECTION_HISTORY_PRESENT")
+                    .withMessageZh("存在真实交易的保护与审计记录，只能归档不能删除");
         }
         // 开启中的交易不能直接删：与「归档要先关闭」一致；直接删会留下
         // 仍显示「自动」的执行模式残留（删除不走 disable 的复位流程）

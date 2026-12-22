@@ -70,8 +70,9 @@ public class PositionProtectionRegistrar {
         if (stop == null && target == null) {
             return;
         }
-        BigDecimal entry = parseOptionalDecimal(input.get("entry"), "entry");
+        // R29 F-60：严格白名单 LONG/SHORT（去空白、大小写不敏感），不隐式映射 BUY/SELL/null/其它。
         String direction = directionOf(input.get("side"));
+        BigDecimal entry = parseOptionalDecimal(input.get("entry"), "entry");
         if (entry == null || entry.signum() <= 0) {
             throw invalid("入场价缺失或非正数");
         }
@@ -128,6 +129,19 @@ public class PositionProtectionRegistrar {
         if (intent.getInstId() == null || intent.getInstId().isBlank() || intent.getContractValue() == null) {
             throw new IllegalStateException(
                     "REAL entry order " + entryOrder.getId() + " 的提交意图缺少 instId/contract_value");
+        }
+        // R29 F-60：contracts/contractValue 必须合法正值且 contracts 为整数，否则整笔 REAL 开仓回滚（fail-closed）。
+        if (intent.getContracts() == null
+                || intent.getContracts().signum() <= 0
+                || intent.getContracts().stripTrailingZeros().scale() > 0) {
+            throw new IllegalStateException(
+                    "REAL entry order " + entryOrder.getId()
+                            + " 的提交意图 contracts 必须为正整数，当前：" + intent.getContracts());
+        }
+        if (intent.getContractValue().signum() <= 0) {
+            throw new IllegalStateException(
+                    "REAL entry order " + entryOrder.getId()
+                            + " 的提交意图 contract_value 必须为正数，当前：" + intent.getContractValue());
         }
         Instant now = Instant.now();
         PositionProtection protection = new PositionProtection();
@@ -208,7 +222,17 @@ public class PositionProtectionRegistrar {
     }
 
     private static String directionOf(Object sideRaw) {
-        return "SHORT".equalsIgnoreCase(String.valueOf(sideRaw)) ? DIRECTION_SHORT : DIRECTION_LONG;
+        if (sideRaw == null) {
+            throw sideInvalid(sideRaw);
+        }
+        String side = String.valueOf(sideRaw).trim().toUpperCase(Locale.ROOT);
+        if (DIRECTION_LONG.equals(side)) {
+            return DIRECTION_LONG;
+        }
+        if (DIRECTION_SHORT.equals(side)) {
+            return DIRECTION_SHORT;
+        }
+        throw sideInvalid(sideRaw);
     }
 
     private static BigDecimal parseOptionalDecimal(Object raw, String field) {
@@ -236,5 +260,13 @@ public class PositionProtectionRegistrar {
                         HttpStatus.UNPROCESSABLE_ENTITY,
                         "PROTECTION_PRICE_INVALID: " + reason)
                 .withMessageZh("保护价格方向非法：" + reason);
+    }
+
+    private static ApiException sideInvalid(Object raw) {
+        return new ApiException(
+                        ErrorCode.VALIDATION_ERROR,
+                        HttpStatus.UNPROCESSABLE_ENTITY,
+                        "PROTECTION_SIDE_INVALID")
+                .withMessageZh("保护方向非法：" + raw + "（仅支持 LONG/SHORT）");
     }
 }

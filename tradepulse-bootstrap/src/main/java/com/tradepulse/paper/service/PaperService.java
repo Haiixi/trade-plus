@@ -68,6 +68,7 @@ import com.tradepulse.paper.support.PaperNotifyPublisher;
 import com.tradepulse.position.domain.ClosedTradeCalculator;
 import com.tradepulse.position.repo.StrategyAllocationRepository;
 import com.tradepulse.position.service.AccountValuationService;
+import com.tradepulse.protection.repo.PositionProtectionRepository;
 import com.tradepulse.strategy.domain.Strategy;
 import com.tradepulse.strategy.repo.StrategyRepository;
 import com.tradepulse.strategy.support.ExecutionConfigFactory;
@@ -132,6 +133,7 @@ public class PaperService {
     private final ExecutionBucketKeyResolver bucketKeyResolver;
     private final RealExecutionPreflightService preflightService;
     private final RealExecutionLockedInputsLoader lockedInputsLoader;
+    private final PositionProtectionRepository positionProtectionRepository;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -210,6 +212,14 @@ public class PaperService {
                     HttpStatus.CONFLICT,
                     "ACCOUNT_BUCKET_CHANGED")
                     .withMessageZh("账户资金桶归属在等待期间发生变化，请重试");
+        }
+        // R29 F-61/C7：存在真实交易保护与审计记录时拒绝硬删（只能归档），不删任何行。
+        if (positionProtectionRepository.existsByAccountId(account.getId())) {
+            throw new ApiException(
+                            ErrorCode.CONFLICT,
+                            HttpStatus.CONFLICT,
+                            "PROTECTION_HISTORY_PRESENT")
+                    .withMessageZh("存在真实交易的保护与审计记录，只能归档不能删除");
         }
         // 需求 §4.6：冻结中的账户不能删除
         if (Account.STATUS_FROZEN.equals(account.getStatus())) {

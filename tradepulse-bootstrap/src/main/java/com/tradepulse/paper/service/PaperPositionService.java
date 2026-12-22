@@ -219,9 +219,11 @@ public class PaperPositionService {
                         principal, closeRequest, position.getId(), preflight)
                 : paperService.createCloseOrder(
                         principal, closeRequest, position.getId());
-        // R28-1：平仓单创建成功的同一事务内，标记该 REAL 交易的非终态保护请求撤腿
-        // （幂等条件 UPDATE；不改变平仓行为，无保护行时影响 0 行）。
-        markProtectionCancelRequested(position);
+        // R29 F-44/C1：只有本次平仓单将使该任务在该标的上的真实持仓全部归零时才标记撤腿
+        // （本次＝持仓行全量，且同任务同标的其余持仓行 quantity>0 合计为 0）。部分平仓/减仓不置位。
+        if (fullClose) {
+            markProtectionCancelRequested(position);
+        }
         return response;
     }
 
@@ -232,6 +234,17 @@ public class PaperPositionService {
         }
         TradeTask task = tradeTaskRepository.findById(taskId).orElse(null);
         if (task == null || !TradeTask.EXECUTION_CHANNEL_REAL.equals(task.getExecutionChannel())) {
+            return;
+        }
+        BigDecimal otherRowsQuantity = positionRepository
+                .findByAccountIdAndInstrumentIdAndTradeTaskIdOrderByIdAsc(
+                        position.getAccountId(), position.getInstrumentId(), taskId)
+                .stream()
+                .filter(row -> !Objects.equals(row.getId(), position.getId()))
+                .map(Position::getQuantity)
+                .filter(qty -> qty != null && qty.signum() > 0)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (otherRowsQuantity.signum() > 0) {
             return;
         }
         positionProtectionRepository.markCancelRequested(taskId, Instant.now());

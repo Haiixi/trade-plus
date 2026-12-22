@@ -226,7 +226,8 @@ def test_protection_action_response_parsing_applied_and_rejected():
         200,
         {
             "applied": True,
-            "code": None,
+            "code": "CLOSE_SUBMITTED",
+            "retryable": False,
             "statusBefore": "FALLBACK_CLOSE",
             "statusAfter": "FALLBACK_CLOSE",
             "orderPublicId": "11111111-1111-1111-1111-111111111111",
@@ -245,6 +246,10 @@ def test_protection_action_response_parsing_applied_and_rejected():
     )
     assert outcome.unavailable is False
     assert outcome.applied is True
+    assert outcome.code == "CLOSE_SUBMITTED"
+    assert outcome.retryable is False
+    assert outcome.is_contract_response is True
+    assert outcome.permanent_failure is False
     assert outcome.order_public_id == "11111111-1111-1111-1111-111111111111"
     assert outcome.status_after == "FALLBACK_CLOSE"
     request = seen[0]
@@ -264,8 +269,9 @@ def test_protection_action_response_parsing_applied_and_rejected():
         {
             "applied": False,
             "code": "NO_POSITION",
+            "retryable": False,
             "statusBefore": "FALLBACK_CLOSE",
-            "statusAfter": "MANUAL_REVIEW",
+            "statusAfter": "FALLBACK_CLOSE",
             "orderPublicId": None,
         },
     )
@@ -278,6 +284,7 @@ def test_protection_action_response_parsing_applied_and_rejected():
     )
     assert outcome2.unavailable is False
     assert outcome2.applied is False
+    assert outcome2.retryable is False
     assert outcome2.code == "NO_POSITION"
 
 
@@ -286,13 +293,20 @@ def test_protection_action_response_parsing_applied_and_rejected():
     [
         (404, {"code": "NOT_FOUND"}, "HTTP 404"),
         (401, {"code": "UNAUTHORIZED"}, "HTTP 401"),
-        (500, b"boom", "HTTP 500"),
+        (403, {"code": "FORBIDDEN"}, "HTTP 403"),
+        (409, {"code": "CONFLICT"}, "HTTP 409"),
+        (422, {"code": "INVALID"}, "HTTP 422"),
+        (204, {"code": "NO_CONTENT"}, "HTTP 204"),
+        (302, {"code": "FOUND"}, "HTTP 302"),
         (200, b"not-json", "invalid JSON"),
         (200, {"code": None}, "missing boolean 'applied'"),
-        (200, {"applied": "yes"}, "missing boolean 'applied'"),
+        (200, {"applied": "yes", "retryable": False}, "missing boolean 'applied'"),
+        (200, {"applied": True}, "missing boolean 'retryable'"),
+        (200, {"applied": True, "retryable": "no"}, "missing boolean 'retryable'"),
     ],
 )
-def test_protection_action_unavailable_cases(status, body, needle):
+def test_protection_action_permanent_failures(status, body, needle):
+    """R29 C2/F-56：4xx 与 200 响应体不合约是永久失败，不得当作 unavailable 重试。"""
     outcome = admission_api.request_protection_action(
         "p",
         "FALLBACK_CLOSE",
@@ -300,8 +314,53 @@ def test_protection_action_unavailable_cases(status, body, needle):
         base_url="http://fake-java",
         token="tok",
     )
+    assert outcome.unavailable is False
+    assert outcome.permanent_failure is True
+    assert outcome.is_contract_response is False
+    assert needle in (outcome.permanent_failure_reason or "")
+    assert outcome.http_status == status
+
+
+@pytest.mark.parametrize("status", [500, 502, 503])
+def test_protection_action_5xx_is_unavailable_retryable(status):
+    outcome = admission_api.request_protection_action(
+        "p",
+        "FALLBACK_CLOSE",
+        transport=_mock_transport(status, b"boom"),
+        base_url="http://fake-java",
+        token="tok",
+    )
     assert outcome.unavailable is True
-    assert needle in (outcome.unavailable_reason or "")
+    assert outcome.permanent_failure is False
+    assert status == outcome.http_status
+    assert f"HTTP {status}" in (outcome.unavailable_reason or "")
+
+
+def test_protection_action_parses_retryable_true():
+    outcome = admission_api.request_protection_action(
+        "p",
+        "FALLBACK_CLOSE",
+        idempotency_key="auto-fallback-2",
+        transport=_mock_transport(
+            200,
+            {
+                "applied": False,
+                "code": "PARTIAL_CLOSE_IN_FLIGHT",
+                "retryable": True,
+                "statusBefore": "FALLBACK_CLOSE",
+                "statusAfter": "FALLBACK_CLOSE",
+                "orderPublicId": None,
+            },
+        ),
+        base_url="http://fake-java",
+        token="tok",
+    )
+    assert outcome.unavailable is False
+    assert outcome.permanent_failure is False
+    assert outcome.is_contract_response is True
+    assert outcome.applied is False
+    assert outcome.retryable is True
+    assert outcome.code == "PARTIAL_CLOSE_IN_FLIGHT"
 
 
 def test_protection_action_network_error_and_missing_token(monkeypatch):
@@ -317,12 +376,16 @@ def test_protection_action_network_error_and_missing_token(monkeypatch):
         token="tok",
     )
     assert outcome.unavailable is True
+    assert outcome.permanent_failure is False
     monkeypatch.delenv(admission_api.TOKEN_ENV_VAR, raising=False)
     outcome2 = admission_api.request_protection_action(
         "p", "FALLBACK_CLOSE", transport=transport, base_url="http://fake-java"
     )
-    assert outcome2.unavailable is True
-    assert "not configured" in (outcome2.unavailable_reason or "")
+    # 配置缺失属于永久失败（R29 F-56），不再无休止退避。
+    assert outcome2.unavailable is False
+    assert outcome2.permanent_failure is True
+    assert outcome2.code == "NOT_CONFIGURED"
+    assert "not configured" in (outcome2.permanent_failure_reason or "")
 
 
 def test_attach_unknown_leg_never_resends_with_fake_client(monkeypatch):
@@ -426,6 +489,7 @@ def test_executor_gates_exchange_writes_when_not_armed(monkeypatch):
 
 def test_run_protection_scan_rotates_cursor_and_wraps(monkeypatch):
     ids = [11, 22, 33]
+    monkeypatch.setenv(protection.SCAN_ARMED_ENV_VAR, "true")
     monkeypatch.setattr(protection.real_execution, "send_allowed", lambda: True)
     monkeypatch.setattr(protection, "protection_scan_limit", lambda limit: int(limit or 50))
     monkeypatch.setattr(protection, "protection_time_budget", lambda sec: float(sec or 10))
@@ -470,6 +534,7 @@ def test_run_protection_scan_unarmed_zero_calls_and_no_state_change(monkeypatch)
         def __getattr__(self, name):
             raise AssertionError(f"unexpected access: {name}")
 
+    monkeypatch.setenv(protection.SCAN_ARMED_ENV_VAR, "true")
     monkeypatch.setattr(protection.real_execution, "send_allowed", lambda: False)
     protection._reset_protection_scan_cursor()
     try:
@@ -483,3 +548,195 @@ def test_run_protection_scan_unarmed_zero_calls_and_no_state_change(monkeypatch)
     assert counts["writes_blocked"] == 0
     assert counts["errors"] == 0
     assert protection._protection_scan_cursor_id == 0
+
+
+# ---------------------------------------------------------------------------
+# R29 纯函数：开关 / 闩锁自愈 / 可入账量 / 证据口径 / 周期幂等键
+# ---------------------------------------------------------------------------
+
+
+def test_protection_switches_default_false_and_parse_env(monkeypatch):
+    monkeypatch.delenv(protection.SCAN_ARMED_ENV_VAR, raising=False)
+    monkeypatch.delenv(protection.AUTO_FALLBACK_ARMED_ENV_VAR, raising=False)
+    assert protection.protection_scan_armed() is False
+    assert protection.protection_auto_fallback_armed() is False
+    for value in ("1", "true", "TRUE", "yes", "on"):
+        monkeypatch.setenv(protection.SCAN_ARMED_ENV_VAR, value)
+        assert protection.protection_scan_armed() is True
+        monkeypatch.setenv(protection.AUTO_FALLBACK_ARMED_ENV_VAR, value)
+        assert protection.protection_auto_fallback_armed() is True
+    for value in ("0", "false", "no", "off", ""):
+        monkeypatch.setenv(protection.SCAN_ARMED_ENV_VAR, value)
+        assert protection.protection_scan_armed() is False
+        monkeypatch.setenv(protection.AUTO_FALLBACK_ARMED_ENV_VAR, value)
+        assert protection.protection_auto_fallback_armed() is False
+
+
+def test_run_protection_scan_scan_switch_off_skips_whole_round(monkeypatch):
+    class Exploding:
+        def __getattr__(self, name):
+            raise AssertionError(f"unexpected access: {name}")
+
+    monkeypatch.delenv(protection.SCAN_ARMED_ENV_VAR, raising=False)
+    monkeypatch.setattr(
+        protection.real_execution, "send_allowed", lambda: (_ for _ in ()).throw(AssertionError("send_allowed must not be called"))
+    )
+    protection._reset_protection_scan_cursor()
+    try:
+        counts = protection.run_protection_scan(
+            Exploding(), client=Exploding(), now=NOW
+        )
+    finally:
+        protection._reset_protection_scan_cursor()
+    assert counts["skipped_scan_disabled"] == 1
+    assert counts["skipped_not_armed"] == 0
+    assert counts["processed"] == 0
+    assert counts["errors"] == 0
+
+
+def test_should_clear_cancel_latch_decision():
+    latched = {"cancel_requested_at": NOW}
+    unlatched = {"cancel_requested_at": None}
+    assert protection.should_clear_cancel_latch(
+        latched, has_in_flight_close_order=False
+    ) is True
+    assert protection.should_clear_cancel_latch(
+        latched, has_in_flight_close_order=True
+    ) is False
+    assert protection.should_clear_cancel_latch(
+        unlatched, has_in_flight_close_order=False
+    ) is False
+    assert protection.should_clear_cancel_latch(
+        {}, has_in_flight_close_order=False
+    ) is False
+
+
+def test_bookable_fill_qty_min_and_excess():
+    assert protection.bookable_fill_qty(Decimal("1"), Decimal("3")) == (Decimal("1"), Decimal("0"))
+    assert protection.bookable_fill_qty(Decimal("3"), Decimal("3")) == (Decimal("3"), Decimal("0"))
+    assert protection.bookable_fill_qty(Decimal("2"), Decimal("1")) == (Decimal("1"), Decimal("1"))
+    assert protection.bookable_fill_qty(Decimal("1"), Decimal("0")) == (Decimal("0"), Decimal("1"))
+    assert protection.bookable_fill_qty(Decimal("1"), Decimal("-1")) == (Decimal("0"), Decimal("1"))
+
+
+def test_auto_fallback_idempotency_key_cycle():
+    assert protection.auto_fallback_idempotency_key(1) == "auto-fallback-1"
+    assert protection.auto_fallback_idempotency_key(3) == "auto-fallback-3"
+    with pytest.raises(ValueError):
+        protection.auto_fallback_idempotency_key(0)
+
+
+def _unknown_leg(**overrides):
+    row = {
+        "id": 11,
+        "status": "UNKNOWN",
+        "client_order_id": "TPP0000007S001",
+        "venue_order_id": None,
+        "submitted_at": NOW - timedelta(seconds=10),
+    }
+    row.update(overrides)
+    return row
+
+
+def test_unknown_evidence_six_scenarios_and_positive_convergence():
+    leg = _unknown_leg()
+    old_c_time = str(int((NOW - timedelta(seconds=60)).timestamp() * 1000))
+    echoed_row = {
+        "ordId": "9001",
+        "clOrdId": "TPP0000007S999",
+        "cTime": old_c_time,
+    }
+    # 1) 空列表（完整分页）不得推断未创建
+    assert protection.unknown_evidence(
+        leg, pending=[], history=[]
+    ) == "INCONCLUSIVE"
+    # 2) clOrdId 不回显
+    assert protection.unknown_evidence(
+        leg,
+        pending=[{"ordId": "9001", "cTime": old_c_time}],
+        history=[{"ordId": "9002", "cTime": old_c_time, "triggerTime": "0"}],
+    ) == "INCONCLUSIVE"
+    # 3) 分页/窗口未尽（即便每行回显且 cTime 足够旧）
+    assert protection.unknown_evidence(
+        leg,
+        pending=[echoed_row],
+        history=[echoed_row],
+        pending_complete=False,
+        history_complete=True,
+    ) == "INCONCLUSIVE"
+    assert protection.unknown_evidence(
+        leg,
+        pending=[echoed_row],
+        history=[echoed_row],
+        pending_complete=True,
+        history_complete=False,
+    ) == "INCONCLUSIVE"
+    # 窗口未覆盖提交时刻（最小 cTime > submitted_at）
+    new_c_time = str(int((NOW - timedelta(seconds=1)).timestamp() * 1000))
+    assert protection.unknown_evidence(
+        leg,
+        pending=[{**echoed_row, "cTime": new_c_time}],
+        history=[{**echoed_row, "cTime": new_c_time}],
+    ) == "INCONCLUSIVE"
+    # 4) 查询失败/超时（pending/history 为 None）
+    assert protection.unknown_evidence(
+        leg, pending=None, history=[echoed_row]
+    ) == "INCONCLUSIVE"
+    assert protection.unknown_evidence(
+        leg, pending=[echoed_row], history=None
+    ) == "INCONCLUSIVE"
+    # 5) 创建时明确拒绝（实际路径不进入 UNKNOWN）
+    assert protection.unknown_evidence(
+        leg,
+        pending=[],
+        history=[],
+        creation_outcome="REJECTED",
+    ) == "PROVEN_NOT_CREATED"
+    # 6) 明确撤销（历史 triggerTime=0 或已知 ordId 状态 canceled）
+    assert protection.unknown_evidence(
+        leg,
+        pending=[],
+        history=[
+            {
+                "ordId": "9003",
+                "clOrdId": "TPP0000007S001",
+                "cTime": old_c_time,
+                "triggerTime": "0",
+            }
+        ],
+    ) == "FOUND_CANCELLED"
+    assert protection.unknown_evidence(
+        leg,
+        pending=[],
+        history=[],
+        order_state="canceled",
+    ) == "FOUND_CANCELLED"
+    # 正向证据：挂单 OPEN / 历史触发 FILLED / 已知成交
+    assert protection.unknown_evidence(
+        leg,
+        pending=[{"ordId": "9004", "clOrdId": "TPP0000007S001"}],
+        history=[],
+    ) == "FOUND_OPEN"
+    assert protection.unknown_evidence(
+        leg,
+        pending=[],
+        history=[
+            {
+                "ordId": "9005",
+                "clOrdId": "TPP0000007S001",
+                "triggerTime": "1700000000000",
+            }
+        ],
+    ) == "FOUND_FILLED"
+    assert protection.unknown_evidence(
+        _unknown_leg(venue_order_id="9005"),
+        pending=[],
+        history=[],
+        fills=[{"ordId": "9005", "fillSz": "1"}],
+    ) == "FOUND_FILLED"
+    # 唯一否定例外：完整分页 + 每行回显 clOrdId + 覆盖提交时刻
+    assert protection.unknown_evidence(
+        leg,
+        pending=[echoed_row],
+        history=[{"ordId": "9002", "clOrdId": "TPP0000007T777", "cTime": old_c_time}],
+    ) == "PROVEN_NOT_CREATED"

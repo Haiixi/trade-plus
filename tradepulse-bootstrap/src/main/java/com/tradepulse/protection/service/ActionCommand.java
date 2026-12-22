@@ -8,5 +8,6 @@ public record ActionCommand(
         String actor,
         String reason,
         String idempotencyKey,
-        ClosePreflightPrep preflightPrep) {
+        ClosePreflightPrep preflightPrep,
+        boolean acknowledgeUnknownLegs) {
 }

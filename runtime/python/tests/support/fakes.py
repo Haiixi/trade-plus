@@ -275,6 +275,7 @@ class _AdmissionHandler(BaseHTTPRequestHandler):
                 fixed_response = {
                     "applied": True,
                     "code": None,
+                    "retryable": False,
                     "statusBefore": "FALLBACK_CLOSE",
                     "statusAfter": "FALLBACK_CLOSE",
                     "orderPublicId": None,

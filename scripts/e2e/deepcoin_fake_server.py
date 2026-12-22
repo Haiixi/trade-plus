@@ -34,6 +34,7 @@ import argparse
 import base64
 import hashlib
 import hmac
+import ipaddress
 import json
 import re
 import socket
@@ -104,6 +105,16 @@ def _sanitize(value: Any) -> Any:
     if isinstance(value, list):
         return [_sanitize(item) for item in value]
     return value
+
+
+def _host_is_loopback(host: str) -> bool:
+    text = str(host or "").strip().lower()
+    if text in ("localhost",):
+        return True
+    try:
+        return ipaddress.ip_address(text).is_loopback
+    except ValueError:
+        return False
 
 
 def _default_instruments() -> list[dict[str, Any]]:
@@ -182,7 +193,11 @@ class FakeDeepcoinServer:
         api_key: str = TEST_API_KEY,
         api_secret: str = TEST_API_SECRET,
         passphrase: str = TEST_PASSPHRASE,
+        control_api: bool = False,
     ):
+        if control_api and not _host_is_loopback(host):
+            raise ValueError("control API requires a loopback host")
+        self.control_api = bool(control_api)
         self.host = host
         self.api_key = api_key
         self.api_secret = api_secret
@@ -551,6 +566,214 @@ class FakeDeepcoinServer:
                 order["state"] = "canceled"
                 order["uTime"] = _now_ms()
             return self._public_order(order)
+
+    # -- 控制 API（R29，仅回环；未开启 --control-api 时路由 404） -------------
+
+    def _default_balances(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "ccy": "USDT",
+                "bal": "100000",
+                "frozenBal": "0",
+                "availBal": "100000",
+                "unrealizedProfit": "0",
+                "equity": "100000",
+            }
+        ]
+
+    def control_state(self) -> dict[str, Any]:
+        with self._lock:
+            orders = [
+                self._public_order(order)
+                for order in sorted(
+                    self.orders.values(),
+                    key=lambda item: _ord_sort_key(item["ordId"]),
+                )
+            ]
+            trigger_orders = [
+                self._public_trigger_pending(trig)
+                for trig in self.trigger_orders.values()
+                if trig["_status"] == "open"
+            ]
+            trigger_orders.sort(key=lambda item: _ord_sort_key(item["ordId"]))
+            trigger_history = [
+                self._public_trigger_history(trig)
+                for trig in self.trigger_orders.values()
+                if trig["_status"] != "open"
+            ]
+            trigger_history.sort(
+                key=lambda item: _ord_sort_key(item["ordId"]), reverse=True
+            )
+            return {
+                "ok": True,
+                "orders": orders,
+                "triggerOrders": trigger_orders,
+                "triggerHistory": trigger_history,
+                "fills": [dict(item) for item in self.fills],
+                "positions": [dict(item) for item in self.positions],
+                "balances": [dict(item) for item in self.balances],
+                "requestsSeen": [dict(item) for item in self.requests_seen],
+            }
+
+    def control_reset(self) -> None:
+        with self._lock:
+            self.orders.clear()
+            self.orders_by_cl.clear()
+            self.fills.clear()
+            self.requests_seen.clear()
+            self.trigger_orders.clear()
+            self.trigger_orders_by_cl.clear()
+            self.trigger_behavior = "accept"
+            self.trigger_behaviors.clear()
+            self.trigger_behavior_queue.clear()
+            self.trigger_cancel_behavior = "accept"
+            self.trigger_cancel_behaviors.clear()
+            self.trigger_cancel_behavior_queue.clear()
+            self.trigger_echo_client_order_id = True
+            self.order_behavior = "accept"
+            self.order_behaviors.clear()
+            self.behavior_queue.clear()
+            self.cancel_behavior = "accept"
+            self.cancel_behaviors.clear()
+            self.cancel_behavior_queue.clear()
+            self.timeout_hold_sec = 1.0
+            self.positions = []
+            self.balances = self._default_balances()
+            self.leverage = {
+                "BTC-USDT-SWAP": {
+                    "instId": "BTC-USDT-SWAP",
+                    "lever": "5",
+                    "mgnMode": "cross",
+                    "mrgPosition": "merge",
+                },
+                "ETH-USDT-SWAP": {
+                    "instId": "ETH-USDT-SWAP",
+                    "lever": "5",
+                    "mgnMode": "cross",
+                    "mrgPosition": "merge",
+                },
+            }
+            self._next_ord_id = 1000
+            self._next_trade_id = 1
+            self._next_bill_id = 1
+
+    def _handle_control(
+        self, method: str, path: str, payload: Any
+    ) -> tuple[int, dict[str, Any]]:
+        body = payload if isinstance(payload, dict) else {}
+        if method == "GET" and path == "/__control/state":
+            return 200, self.control_state()
+        if method != "POST":
+            return 404, {"ok": False, "error": "NOT_FOUND"}
+        if path == "/__control/reset":
+            self.control_reset()
+            return 200, {"ok": True}
+        if path == "/__control/positions":
+            positions = body.get("positions")
+            if not isinstance(positions, list):
+                return 400, {"ok": False, "error": "positions must be a list"}
+            self.set_positions(positions)
+            return 200, {"ok": True, "count": len(positions)}
+        if path == "/__control/balances":
+            balances = body.get("balances")
+            if not isinstance(balances, list):
+                return 400, {"ok": False, "error": "balances must be a list"}
+            with self._lock:
+                self.balances = [dict(item) for item in balances if isinstance(item, dict)]
+                count = len(self.balances)
+            return 200, {"ok": True, "count": count}
+        if path == "/__control/leverage":
+            if "leverage" not in body:
+                return 400, {"ok": False, "error": "leverage required"}
+            lever = body.get("leverage")
+            inst_id = body.get("instId")
+            with self._lock:
+                target_ids = (
+                    [str(inst_id)] if inst_id else list(self.leverage.keys())
+                )
+            for target in target_ids:
+                self.set_leverage(target, lever)
+            return 200, {
+                "ok": True,
+                "leverage": _decimal_str(lever),
+                "instIds": target_ids,
+            }
+        if path == "/__control/order-behavior":
+            behavior = body.get("behavior")
+            scope = str(body.get("scope") or "order")
+            cl_ord_id = body.get("clOrdId")
+            if not isinstance(behavior, str) or not behavior.strip():
+                return 400, {"ok": False, "error": "behavior required"}
+            if cl_ord_id is not None and not isinstance(cl_ord_id, str):
+                return 400, {"ok": False, "error": "clOrdId must be string or null"}
+            if scope == "order":
+                self.set_order_behavior(behavior, cl_ord_id or None)
+            elif scope == "trigger":
+                self.set_trigger_behavior(behavior, cl_ord_id or None)
+            elif scope == "cancel":
+                self.set_cancel_behavior(behavior, cl_ord_id or None)
+            elif scope == "cancel-trigger":
+                with self._lock:
+                    if cl_ord_id:
+                        self.trigger_cancel_behaviors[str(cl_ord_id)] = behavior
+                    else:
+                        self.trigger_cancel_behavior = behavior
+            else:
+                return 400, {"ok": False, "error": "invalid scope"}
+            return 200, {
+                "ok": True,
+                "scope": scope,
+                "clOrdId": cl_ord_id,
+                "behavior": behavior,
+            }
+        if path == "/__control/fill-order":
+            cl_ord_id = body.get("clOrdId")
+            ord_id = body.get("ordId")
+            if not cl_ord_id and not ord_id:
+                return 400, {"ok": False, "error": "clOrdId or ordId required"}
+            if "contracts" not in body:
+                return 400, {"ok": False, "error": "contracts required"}
+            key = str(cl_ord_id or ord_id)
+            try:
+                fill = self.fill_order(
+                    key,
+                    body.get("contracts"),
+                    body.get("px"),
+                    body.get("fee"),
+                    str(body.get("feeCcy") or "USDT"),
+                )
+            except (KeyError, ValueError) as ex:
+                return 400, {"ok": False, "error": str(ex)}
+            return 200, {"ok": True, "fill": fill}
+        if path == "/__control/tick":
+            if "last" not in body:
+                return 400, {"ok": False, "error": "last required"}
+            try:
+                triggered = self.tick(
+                    body.get("last"),
+                    body.get("instId"),
+                    body.get("contracts"),
+                )
+            except ValueError as ex:
+                return 400, {"ok": False, "error": str(ex)}
+            return 200, {"ok": True, "triggered": triggered}
+        if path == "/__control/cancel-trigger-order":
+            ord_id = body.get("ordId")
+            if not ord_id:
+                return 400, {"ok": False, "error": "ordId required"}
+            row = self.cancel_trigger_order(str(ord_id))
+            return 200, {
+                "ok": True,
+                "cancelled": row is not None,
+                "triggerOrder": row,
+            }
+        if path == "/__control/echo-client-order-id":
+            enabled = body.get("enabled")
+            if not isinstance(enabled, bool):
+                return 400, {"ok": False, "error": "enabled must be boolean"}
+            self.set_trigger_echo_client_order_id(enabled)
+            return 200, {"ok": True, "enabled": enabled}
+        return 404, {"ok": False, "error": "NOT_FOUND"}
 
     # -- 内部记录/查询 ----------------------------------------------------
 
@@ -1003,6 +1226,28 @@ class FakeDeepcoinServer:
 
     # -- 下单 -------------------------------------------------------------
 
+    @staticmethod
+    def _parse_reject(
+        behavior: str, default_code: str, default_msg: str
+    ) -> tuple[str, str]:
+        parts = str(behavior).split(":", 2)
+        code = parts[1] if len(parts) > 1 and parts[1] else default_code
+        msg = parts[2] if len(parts) > 2 and parts[2] else default_msg
+        return code, msg
+
+    def _timeout_hold_sec(self, behavior: str) -> float:
+        text_value = str(behavior)
+        if text_value.startswith("timeout:"):
+            suffix = text_value.split(":", 1)[1].strip()
+            if suffix and suffix.lower() != "none":
+                try:
+                    value = float(suffix)
+                except ValueError:
+                    value = None
+                if value is not None and value >= 0:
+                    return value
+        return float(self.timeout_hold_sec)
+
     def _select_order_behavior(self, cl_ord_id: str) -> str:
         if cl_ord_id in self.order_behaviors:
             return self.order_behaviors[cl_ord_id]
@@ -1032,10 +1277,11 @@ class FakeDeepcoinServer:
                     "text/plain; charset=utf-8",
                     b"Internal Server Error",
                 )
-            if behavior == "reject":
-                return self._s_code_reject(
-                    cl_ord_id, "51008", "Insufficient balance"
+            if behavior.startswith("reject"):
+                code, msg = self._parse_reject(
+                    behavior, "51008", "Insufficient balance"
                 )
+                return self._s_code_reject(cl_ord_id, code, msg)
             if behavior == "disconnect":
                 # 连接在请求处理前被直接关闭：不建单、不返回任何字节。
                 return ("disconnect", None)
@@ -1110,8 +1356,8 @@ class FakeDeepcoinServer:
             elif behavior == "accept_then_fill":
                 self._fill_order_locked(cl_ord_id, sz, px_dec)
 
-        if behavior == "timeout":
-            return ("timeout", float(self.timeout_hold_sec))
+        if behavior == "timeout" or behavior.startswith("timeout:"):
+            return ("timeout", self._timeout_hold_sec(behavior))
         return self._ok(
             {
                 "ordId": ord_id,
@@ -1124,9 +1370,10 @@ class FakeDeepcoinServer:
 
     # -- 撤单 -------------------------------------------------------------
 
-    def _select_cancel_behavior(self, key: str) -> str:
-        if key in self.cancel_behaviors:
-            return self.cancel_behaviors[key]
+    def _select_cancel_behavior(self, key: str, *aliases: str) -> str:
+        for candidate in (key, *aliases):
+            if candidate and candidate in self.cancel_behaviors:
+                return self.cancel_behaviors[candidate]
         if self.cancel_behavior_queue:
             return self.cancel_behavior_queue.pop(0)
         return self.cancel_behavior
@@ -1143,7 +1390,11 @@ class FakeDeepcoinServer:
                 target_id = self.orders_by_cl.get(cl_ord_id, "")
             order = self.orders.get(target_id) if target_id else None
             key = ord_id or cl_ord_id or target_id
-            behavior = self._select_cancel_behavior(key)
+            behavior = self._select_cancel_behavior(
+                key,
+                cl_ord_id,
+                str(order.get("clOrdId") or "") if order else "",
+            )
             if behavior == "http500":
                 return (
                     "raw",
@@ -1151,8 +1402,8 @@ class FakeDeepcoinServer:
                     "text/plain; charset=utf-8",
                     b"Internal Server Error",
                 )
-            if behavior == "timeout":
-                return ("timeout", float(self.timeout_hold_sec))
+            if behavior == "timeout" or behavior.startswith("timeout:"):
+                return ("timeout", self._timeout_hold_sec(behavior))
             if behavior == "disconnect":
                 return ("disconnect", None)
             if order is None:
@@ -1173,13 +1424,16 @@ class FakeDeepcoinServer:
                         "sMsg": "instId mismatch",
                     }
                 )
-            if behavior == "reject":
+            if behavior.startswith("reject"):
+                code, msg = self._parse_reject(
+                    behavior, "51400", "Order cannot be canceled"
+                )
                 return self._ok(
                     {
                         "ordId": target_id,
                         "clOrdId": order["clOrdId"],
-                        "sCode": "51400",
-                        "sMsg": "Order cannot be canceled",
+                        "sCode": code,
+                        "sMsg": msg,
                     }
                 )
             if order["state"] in ("filled", "canceled"):
@@ -1212,9 +1466,10 @@ class FakeDeepcoinServer:
             return self.trigger_behavior_queue.pop(0)
         return self.trigger_behavior
 
-    def _select_trigger_cancel_behavior(self, key: str) -> str:
-        if key in self.trigger_cancel_behaviors:
-            return self.trigger_cancel_behaviors[key]
+    def _select_trigger_cancel_behavior(self, key: str, *aliases: str) -> str:
+        for candidate in (key, *aliases):
+            if candidate and candidate in self.trigger_cancel_behaviors:
+                return self.trigger_cancel_behaviors[candidate]
         if self.trigger_cancel_behavior_queue:
             return self.trigger_cancel_behavior_queue.pop(0)
         return self.trigger_cancel_behavior
@@ -1313,8 +1568,8 @@ class FakeDeepcoinServer:
             }
             self.trigger_orders[ord_id] = trig
             self.trigger_orders_by_cl[cl_ord_id] = ord_id
-        if behavior == "timeout":
-            return ("timeout", float(self.timeout_hold_sec))
+        if behavior == "timeout" or behavior.startswith("timeout:"):
+            return ("timeout", self._timeout_hold_sec(behavior))
         return self._ok(
             {
                 "ordId": ord_id,
@@ -1332,7 +1587,10 @@ class FakeDeepcoinServer:
         ord_id = str(payload.get("ordId") or "")
         with self._lock:
             trig = self.trigger_orders.get(ord_id)
-            behavior = self._select_trigger_cancel_behavior(ord_id)
+            behavior = self._select_trigger_cancel_behavior(
+                ord_id,
+                str(trig.get("clOrdId") or "") if trig else "",
+            )
             if behavior == "http500":
                 return (
                     "raw",
@@ -1340,8 +1598,8 @@ class FakeDeepcoinServer:
                     "text/plain; charset=utf-8",
                     b"Internal Server Error",
                 )
-            if behavior == "timeout":
-                return ("timeout", float(self.timeout_hold_sec))
+            if behavior == "timeout" or behavior.startswith("timeout:"):
+                return ("timeout", self._timeout_hold_sec(behavior))
             if behavior == "disconnect":
                 return ("disconnect", None)
             if behavior.startswith("reject"):
@@ -1475,6 +1733,15 @@ class _Handler(BaseHTTPRequestHandler):
                 payload = json.loads(raw_body.decode("utf-8"))
             except (ValueError, UnicodeDecodeError):
                 payload = None
+        if path.startswith("/__control/"):
+            if not getattr(fake, "control_api", False) or not _host_is_loopback(
+                str(self.client_address[0] or "")
+            ):
+                self._send_json(404, {"code": "404", "msg": "Not Found"})
+                return
+            status, body = fake._handle_control(method, path, payload)
+            self._send_json(int(status), body)
+            return
         fake._record(method, path, payload)
         if path == "/deepcoin/market/instruments":
             if method != "GET":
@@ -1494,9 +1761,13 @@ class _Handler(BaseHTTPRequestHandler):
         self._send_json(404, {"code": "404", "msg": "Not Found"})
 
 
-def start_server(host: str = "127.0.0.1", port: int = 0) -> FakeDeepcoinServer:
+def start_server(
+    host: str = "127.0.0.1", port: int = 0, *, control_api: bool = False
+) -> FakeDeepcoinServer:
     """便捷函数：创建并启动后台线程假服务。"""
-    return FakeDeepcoinServer(host=host, port=port).start()
+    return FakeDeepcoinServer(
+        host=host, port=port, control_api=control_api
+    ).start()
 
 
 # 兼容别名
@@ -1507,8 +1778,21 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Local fake Deepcoin HTTP server")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=0)
+    parser.add_argument(
+        "--control-api",
+        action="store_true",
+        help="启用仅回环的控制 API（/__control/*）；默认关闭",
+    )
     args = parser.parse_args(argv)
-    server = FakeDeepcoinServer(host=args.host, port=args.port)
+    if args.control_api and not _host_is_loopback(args.host):
+        print(
+            "--control-api requires a loopback --host (127.0.0.1/localhost/::1)",
+            flush=True,
+        )
+        return 2
+    server = FakeDeepcoinServer(
+        host=args.host, port=args.port, control_api=args.control_api
+    )
     print(f"fake Deepcoin listening on {server.base_url}", flush=True)
     try:
         server.serve_forever()

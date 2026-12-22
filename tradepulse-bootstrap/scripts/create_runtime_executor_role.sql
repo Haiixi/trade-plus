@@ -51,5 +51,10 @@ GRANT SELECT ON TABLE risk_states TO runtime_executor;
 REVOKE UPDATE ON TABLE strategy_allocations FROM runtime_executor;
 GRANT SELECT ON TABLE strategy_allocations TO runtime_executor;
 -- R28 position protection executor: protections / legs / events / actions.
-GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE position_protections, protection_legs, protection_events, protection_actions TO runtime_executor;
+-- R29 F-61/C7 最小权限：审计事件 append-only（仅 SELECT, INSERT）；保护/腿/动作仅 SELECT, INSERT, UPDATE；
+-- 撤销旧部署遗留的 DELETE（四表）与 protection_events UPDATE 授权（脚本可重复执行）。
+GRANT SELECT, INSERT ON TABLE protection_events TO runtime_executor;
+GRANT SELECT, INSERT, UPDATE ON TABLE position_protections, protection_legs, protection_actions TO runtime_executor;
+REVOKE UPDATE ON TABLE protection_events FROM runtime_executor;
+REVOKE DELETE ON TABLE position_protections, protection_legs, protection_events, protection_actions FROM runtime_executor;
 GRANT USAGE, SELECT ON SEQUENCE position_protections_id_seq, protection_legs_id_seq, protection_events_id_seq, protection_actions_id_seq TO runtime_executor;

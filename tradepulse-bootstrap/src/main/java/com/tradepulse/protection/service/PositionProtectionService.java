@@ -64,8 +64,12 @@ public class PositionProtectionService {
             ProtectionActionRequest request) {
         String action = request == null ? null : request.action();
         String reason = request == null ? null : request.reason();
+        boolean acknowledgeUnknownLegs = request != null && request.acknowledgesUnknownLegs();
         validateAction(action);
         validateReason(reason);
+        if (acknowledgeUnknownLegs && (reason == null || reason.isBlank())) {
+            throw validation("acknowledgeUnknownLegs=true 时必须填写 reason");
+        }
         TradeTask task = tradeTaskQueryService.requireOwned(principal.getUserId(), taskPublicId);
         PositionProtection protection = requireProtectionOfTask(task, protectionPublicIdRaw);
         ClosePreflightPrep prep = ProtectionAction.ACTION_FALLBACK_CLOSE.equals(action)
@@ -73,7 +77,8 @@ public class PositionProtectionService {
                 : null;
         String actor = "user:" + principal.getPublicId();
         ActionCommand command = new ActionCommand(
-                task.getId(), protection.getId(), action, actor, reason, null, prep);
+                task.getId(), protection.getId(), action, actor, reason, null, prep,
+                acknowledgeUnknownLegs);
         ActionExecution execution;
         try {
             execution = actionExecutor.execute(command);
@@ -83,6 +88,13 @@ public class PositionProtectionService {
             throw new ApiException(
                     failure.getCode(), failure.getHttpStatus(), failure.getMessage())
                     .withMessageZh(failure.getMessageZh());
+        }
+        if (execution.retryable()) {
+            // R29 返工 2：REST 人工动作的可重试冲突仍须留审计（内部接口保持零持久化）。
+            actionExecutor.recordRetryableRejection(
+                    command,
+                    execution.code(),
+                    execution.rejection() == null ? null : execution.rejection().getMessageZh());
         }
         if (execution.rejection() != null) {
             ApiException rejection = execution.rejection();
@@ -148,7 +160,8 @@ public class PositionProtectionService {
                 com.tradepulse.protection.domain.ProtectionEvent.ACTOR_SYSTEM,
                 request.reason(),
                 idempotencyKey,
-                prep);
+                prep,
+                false);
         ActionExecution execution;
         try {
             execution = actionExecutor.execute(command);
@@ -159,6 +172,7 @@ public class PositionProtectionService {
         return new InternalProtectionActionResponse(
                 execution.applied(),
                 execution.code(),
+                execution.retryable(),
                 execution.statusBefore(),
                 execution.statusAfter(),
                 execution.orderPublicId() == null ? null : execution.orderPublicId().toString());
@@ -227,6 +241,7 @@ public class PositionProtectionService {
         return new InternalProtectionActionResponse(
                 applied,
                 text(node == null ? null : node.get("code")),
+                false,
                 text(node == null ? null : node.get("statusBefore")),
                 text(node == null ? null : node.get("statusAfter")),
                 text(node == null ? null : node.get("orderPublicId")));

@@ -40,6 +40,7 @@ import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
 import com.tradepulse.paper.repo.OrderRepository;
+import com.tradepulse.protection.repo.PositionProtectionRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -66,6 +67,7 @@ public class ExchangeConnectionService {
     private final SecretCrypto secretCrypto;
     private final OkxVerifyClient okxVerifyClient;
     private final DeepcoinClient deepcoinClient;
+    private final PositionProtectionRepository positionProtectionRepository;
 
     @Value("${tradepulse.exchange.live-verify:false}")
     private boolean liveVerify;
@@ -140,6 +142,13 @@ public class ExchangeConnectionService {
     @Transactional
     public void delete(AuthUserPrincipal principal, String publicId) {
         Connection connection = requireAccessible(principal, publicId);
+        if (positionProtectionRepository.existsByConnectionId(connection.getId())) {
+            throw new ApiException(
+                            ErrorCode.CONFLICT,
+                            HttpStatus.CONFLICT,
+                            "PROTECTION_HISTORY_PRESENT")
+                    .withMessageZh("存在真实交易的保护与审计记录，只能归档不能删除");
+        }
         if (connection.getAccountId() != null) {
             throw new ApiException(
                     ErrorCode.CONFLICT,
@@ -160,6 +169,14 @@ public class ExchangeConnectionService {
      */
     @Transactional
     public void deleteConnection(Connection connection) {
+        // R29 F-61/C7：存在真实交易保护与审计记录时拒绝硬删（只能归档），不删任何行。
+        if (positionProtectionRepository.existsByConnectionId(connection.getId())) {
+            throw new ApiException(
+                            ErrorCode.CONFLICT,
+                            HttpStatus.CONFLICT,
+                            "PROTECTION_HISTORY_PRESENT")
+                    .withMessageZh("存在真实交易的保护与审计记录，只能归档不能删除");
+        }
         // 组合：库级 SET NULL 会触发 chk_strategy_books_execution_live
         // （enabled+LIVE 要求 connection 非空）违例导致删除 500，删除前先停用执行
         List<Book> boundBooks = bookRepository.findByConnectionId(connection.getId());
