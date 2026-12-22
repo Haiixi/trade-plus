@@ -1,9 +1,9 @@
 task_id: 2026-12-13-001-crypto-trade-lifecycle
 bundle: pir/2026-12-13-001-crypto-trade-lifecycle
 pir_version: "2.3.0"
-phase: READY_FOR_REVIEW
-status: IMPLEMENTING
-iteration: 25
+phase: ITERATING
+status: CHANGES_REQUESTED
+iteration: 26
 planning_source: PIR
 acp_source: null
 objective: 让用户从账户、指标、策略和新建交易的正常入口启停数字货币交易，验证模拟成交并接通经对账验证的实盘执行。
@@ -30,7 +30,7 @@ excluded_paths:
   - gui-test-screenshots-r2/
   - gui-test-screenshots/
 constraints:
-  - 当前分支内推进。P0（AC-1 至 AC-4）保持 PASS（4/4）；第 24 轮 A 评审为 CHANGES_REQUESTED：R24-1 通过、R24-2 因 F-34 桶级串行化未闭合而失败，F-34 重开 P1、F-40 新登记 P2，AC-5/AC-6 FAIL，整体 4/7（P1 0/3）。用户于 2026-12-22 选择路线 1“改变路线继续修复”；A 已完成短锁边界设计评审，并按该设计派发第 25 轮 R25-1（F-34 单门串行化）与 R25-2（F-40 条件 CAS）。第 25 轮范围以 iterations/025/repair-prompt.md 为准；AC-7 继续按用户决定暂停。
+  - 当前分支内推进。P0（AC-1 至 AC-4）保持 PASS（4/4）；第 25 轮 A 评审为 CHANGES_REQUESTED（70/100）：R25-2 PASS、F-40 关闭，R25-1 未通过（F-34 原始快照问题已修复，但全入口单门边界仍缺 F-41/F-42/F-43 三项 P1）；AC-5/AC-6 FAIL，整体 4/7（P1 1/3）。下一轮范围以 iterations/026/repair-prompt.md 为准；AC-7 继续按用户 2026-12-20 决定暂停。
   - D3 裁决（2026-12-18）：仅本交易。反向信号只可读取、平掉本交易自身持仓；不得以同账户、同标的、同策略、同订阅或同资金桶推定归属，也不得复用或关闭其他交易的待成交平仓单。交易详情持仓与停用并平仓按同一作用域；原归属不明的存量持仓不追认，账户级人工平仓保留并须安全消歧。
   - 通过隔离库、正式业务入口与默认计划路由验证。沿用现有风控与资金桶口径，保留此前的用户文件。
   - 用户于 2026-12-20 选择“暂不做真实下单”：AC-7 保持 UNVERIFIED，不为 AC-7 使用真实凭据或发送真实订单。用户提供的 Deepcoin 凭据仅用于后续授权阶段，不得回显或写入仓库、报告、证据、日志；本轮验收只用测试凭据、加密替身和本地回环 HTTP 替身。
@@ -69,9 +69,9 @@ artifacts:
   plan: plan.md
   implementation_prompt: implementation-prompt.md
   acp_plan: null
-  repair_prompt: iterations/025/repair-prompt.md
-  implementation_report: iterations/025/implementation-report.md
-  review_report: iterations/024/review-report.md
+  repair_prompt: iterations/026/repair-prompt.md
+  implementation_report: null
+  review_report: iterations/025/review-report.md
 history:
   - iteration: 1
     conclusion: CHANGES_REQUESTED
@@ -343,7 +343,19 @@ history:
     closed_findings: [F-38, F-39]
     open_findings: [F-34, F-40]
     executor_score: 88
-next_action: 第 25 轮实施完成：源码提交 5807a3e183e9ab613f560db3c560a359572d1cd0（父 af63e61）与证据已提交推送；R25-1（单一互斥资金桶串行门，I1-I5）与 R25-2（F-40 BOOKING_HELD 条件 CAS）自验 PASS，实施报告见 iterations/025/implementation-report.md；等待 A 独立复核。AC-7 保持 UNVERIFIED，真实执行开关默认关闭，不授权真实使用。
+  - iteration: 25
+    conclusion: CHANGES_REQUESTED
+    repair_prompt: iterations/026/repair-prompt.md
+    implementation_report: iterations/025/implementation-report.md
+    review_report: iterations/025/review-report.md
+    passed_criteria: [AC-1, AC-2, AC-3, AC-4]
+    failed_criteria: [AC-5, AC-6]
+    passed_round_items: [R25-2]
+    failed_round_items: [R25-1]
+    closed_findings: [F-34, F-40]
+    open_findings: [F-41, F-42, F-43]
+    executor_score: 70
+next_action: 第 25 轮 A 评审完成：R25-2 通过（F-40 关闭），R25-1 未通过（F-34 原始快照已修复，但新增 F-41/F-42/F-43 三项 P1，AC-5/AC-6 FAIL）；评审报告见 iterations/025/review-report.md，第 26 轮修复提示词已就绪 iterations/026/repair-prompt.md。等待 B 按 R26-1（计划执行先门后锁）、R26-2（账户级总额串行化）、R26-3（撤单门与条件状态写）实施并提交真实 PostgreSQL 并发证据。AC-7 保持 UNVERIFIED，真实执行开关默认关闭，不授权真实使用。
 open_questions:
   - 工作区 runtime/python/tradepulse_runtime/chart_compute.py 于 2026-12-14 17:24 被外部同步（与 trade-pulse-deploy 克隆 merge/track-ab-20261212 的同名文件一致），同次操作替换了仓库 target 下 jar 并启动了新的 Java 进程；不属本批，未回退，合并本批前需用户确认该文件的处置。
 blocker: null
