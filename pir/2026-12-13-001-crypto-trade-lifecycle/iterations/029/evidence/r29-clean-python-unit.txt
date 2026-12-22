@@ -1,0 +1,13 @@
+# r29 clean tree: Python unit (adapter, fake server, protection executor unit, r29 scripts)
+# started 2026-12-23T02:44:13+08:00
+# git rev-parse HEAD: 3036322e619f3a6ec0eb1f7fe1a4ce140f2fd14d
+# expected source commit S: 3036322e619f3a6ec0eb1f7fe1a4ce140f2fd14d
+# git status --porcelain (before): []
+# worktree: /tmp/r29-clean/runtime/python (detached; created with: git worktree add --detach /tmp/r29-clean 3036322e619f3a6ec0eb1f7fe1a4ce140f2fd14d)
+# cmd: /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_deepcoin_trigger_adapter.py tests/test_deepcoin_fake_server.py tests/test_protection_executor_unit.py tests/test_deepcoin_adapter.py tests/test_r29_scripts_unit.py
+........................................................................ [ 57%]
+......................................................                   [100%]
+126 passed in 14.47s
+# EXIT=0
+# git status --porcelain (after): []
+# finished 2026-12-23T02:44:28+08:00

@@ -1,0 +1,24 @@
+# r29 clean-tree evidence: worktree proof
+# local toolchain (gitignored, provided from the main checkout; not part of the source tree):
+#   runtime/python/.venv/ is a real directory whose entries are symlinks into /root/workspace/projects/trade-pulse/runtime/python/.venv:
+#     bin->/root/workspace/projects/trade-pulse/runtime/python/.venv/bin; include->/root/workspace/projects/trade-pulse/runtime/python/.venv/include; lib->/root/workspace/projects/trade-pulse/runtime/python/.venv/lib; lib64->/root/workspace/projects/trade-pulse/runtime/python/.venv/lib64; pyvenv.cfg->/root/workspace/projects/trade-pulse/runtime/python/.venv/pyvenv.cfg; 
+#   apps/web/node_modules -> /root/workspace/projects/trade-pulse/apps/web/node_modules
+#   ignored by git: .venv ignored node_modules ignored
+# started 2026-12-23T02:02:07+08:00
+# git rev-parse HEAD: 3036322e619f3a6ec0eb1f7fe1a4ce140f2fd14d
+# expected source commit S: 3036322e619f3a6ec0eb1f7fe1a4ce140f2fd14d
+# git status --porcelain: []
+# commit: 3036322e619f3a6ec0eb1f7fe1a4ce140f2fd14d 2026-12-23T01:54:19+08:00 fix(execution): 持仓保护第29轮返修：生命周期、并发、兜底契约、审计留存与真实跨语言闭环(PIR 2026-12-13-001 r29 实施)
+# parent: b817910099108ed1616242093dd40d88117f4db2
+# git worktree list:
+/root/workspace/projects/trade-pulse  3036322 [features/261213-trend-smc-full-chain]
+/tmp/r29-clean                        3036322 (detached HEAD)
+# HEAD is ancestor check (main repo):
+S is reachable from main worktree HEAD
+# python: /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python
+tradepulse_runtime from /tmp/r29-clean/runtime/python/tradepulse_runtime/__init__.py
+python 3.12.3
+via worktree venv path: tradepulse_runtime from /tmp/r29-clean/runtime/python/tradepulse_runtime/__init__.py
+sys.prefix /tmp/r29-clean/runtime/python/.venv
+# migrations present: V72__position_protection_retention.sql (total 72)
+# finished 2026-12-23T02:02:07+08:00
