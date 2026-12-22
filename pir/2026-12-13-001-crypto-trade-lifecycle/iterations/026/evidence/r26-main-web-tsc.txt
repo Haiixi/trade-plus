@@ -1,0 +1,2 @@
+tsc -b --pretty false
+EXIT=0

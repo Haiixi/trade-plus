@@ -1,8 +1,8 @@
 task_id: 2026-12-13-001-crypto-trade-lifecycle
 bundle: pir/2026-12-13-001-crypto-trade-lifecycle
 pir_version: "2.3.0"
-phase: ITERATING
-status: CHANGES_REQUESTED
+phase: READY_FOR_REVIEW
+status: IMPLEMENTING
 iteration: 26
 planning_source: PIR
 acp_source: null
@@ -11,7 +11,7 @@ workspace:
   root: "."
   branch: features/261213-trend-smc-full-chain
   base_revision: be198625602b82572dfd27949afd4f08a233f338
-  current_revision: 5807a3e183e9ab613f560db3c560a359572d1cd0
+  current_revision: 0251f5f6341b7c63374f8647e7d92477e19d99aa
   baseline_dirty_files:
     - gui-test-screenshots-r11/
     - gui-test-screenshots-r2/
@@ -70,7 +70,7 @@ artifacts:
   implementation_prompt: implementation-prompt.md
   acp_plan: null
   repair_prompt: iterations/026/repair-prompt.md
-  implementation_report: null
+  implementation_report: iterations/026/implementation-report.md
   review_report: iterations/025/review-report.md
 history:
   - iteration: 1
@@ -355,7 +355,7 @@ history:
     closed_findings: [F-34, F-40]
     open_findings: [F-41, F-42, F-43]
     executor_score: 70
-next_action: 第 25 轮 A 评审完成：R25-2 通过（F-40 关闭），R25-1 未通过（F-34 原始快照已修复，但新增 F-41/F-42/F-43 三项 P1，AC-5/AC-6 FAIL）；评审报告见 iterations/025/review-report.md，第 26 轮修复提示词已就绪 iterations/026/repair-prompt.md。等待 B 按 R26-1（计划执行先门后锁）、R26-2（账户级总额串行化）、R26-3（撤单门与条件状态写）实施并提交真实 PostgreSQL 并发证据。AC-7 保持 UNVERIFIED，真实执行开关默认关闭，不授权真实使用。
+next_action: 第 26 轮 B 实施完成（R26-1/R26-2/R26-3 自验 PASS）：送审源码 0251f5f6341b7c63374f8647e7d92477e19d99aa 已提交并推送，iterations/026/implementation-report.md 与 iterations/026/evidence/ 已就绪，真实 PostgreSQL 确定性并发证据、旧 5807a3e 失败证据、Java/Python/Web 回归与设计 §21/API §15 文档均已补齐；等待 A 独立复核，B 自验不等于 A 验收。AC-7 保持 UNVERIFIED，真实执行开关默认关闭，不授权真实使用，不构成可上线结论。
 open_questions:
   - 工作区 runtime/python/tradepulse_runtime/chart_compute.py 于 2026-12-14 17:24 被外部同步（与 trade-pulse-deploy 克隆 merge/track-ab-20261212 的同名文件一致），同次操作替换了仓库 target 下 jar 并启动了新的 Java 进程；不属本批，未回退，合并本批前需用户确认该文件的处置。
 blocker: null
