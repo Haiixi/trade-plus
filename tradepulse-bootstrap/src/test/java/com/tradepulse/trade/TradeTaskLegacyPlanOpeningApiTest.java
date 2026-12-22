@@ -54,6 +54,7 @@ import org.springframework.test.web.servlet.MvcResult;
 
 import com.tradepulse.auth.domain.User;
 import com.tradepulse.auth.repo.UserRepository;
+import com.tradepulse.execution.ExecutionBucketGate;
 import com.tradepulse.marketdata.domain.AssetClass;
 import com.tradepulse.marketdata.domain.Candle;
 import com.tradepulse.marketdata.domain.Instrument;
@@ -212,9 +213,12 @@ class TradeTaskLegacyPlanOpeningApiTest {
     @MockitoSpyBean
     private TradeTaskLock tradeTaskLock;
 
+    @MockitoSpyBean
+    private ExecutionBucketGate bucketGate;
+
     @AfterEach
     void resetSpies() {
-        Mockito.reset(accountMembershipLock, tradeTaskLock, planService);
+        Mockito.reset(accountMembershipLock, tradeTaskLock, planService, bucketGate);
     }
 
     // ------------------------------------------------------------------
@@ -920,11 +924,11 @@ class TradeTaskLegacyPlanOpeningApiTest {
             if (Thread.currentThread() == guardThread.get()) {
                 lockEntered.countDown();
                 if (!lockRelease.await(AWAIT_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                    throw new AssertionError("guard lock timeout");
+                    throw new AssertionError("guard gate timeout");
                 }
             }
             return inv.callRealMethod();
-        }).when(tradeTaskLock).lock(Mockito.any(TradeTask.class));
+        }).when(bucketGate).lockAll(Mockito.anyCollection());
 
         ExecutorService polling = Executors.newSingleThreadExecutor();
         ExecutorService resumePool = Executors.newSingleThreadExecutor();
@@ -941,7 +945,7 @@ class TradeTaskLegacyPlanOpeningApiTest {
 
             autoRelease.countDown();
             assertThat(lockEntered.await(AWAIT_TIMEOUT_SECONDS, TimeUnit.SECONDS))
-                    .as("R12h 守卫应在交易行锁进入处暂停").isTrue();
+                    .as("gate 已到达取门前探针").isTrue();
 
             Future<MvcResult> resume = resumePool.submit(
                     () -> resumeByReason(ctx.token(), accountPublicId));

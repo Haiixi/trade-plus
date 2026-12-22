@@ -7,6 +7,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
 
 import com.tradepulse.exchange.deepcoin.DeepcoinSigner;
@@ -43,9 +44,12 @@ public final class DeepcoinTestServer {
                     + "\"alias\":\"ETH\",\"state\":\"live\",\"maxLmtSz\":\"100000\","
                     + "\"maxMktSz\":\"100000\"}";
 
+    private static final String ORDER_PATH = "/deepcoin/trade/order";
+
     private final MockWebServer server = new MockWebServer();
     private final CopyOnWriteArrayList<String> seenPaths = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<String> seenMethods = new CopyOnWriteArrayList<>();
+    private final AtomicLong orderIdSeq = new AtomicLong(1000);
 
     private volatile String btcSpec = DEFAULT_BTC_SPEC;
     private volatile String ethSpec = DEFAULT_ETH_SPEC;
@@ -242,10 +246,13 @@ public final class DeepcoinTestServer {
             activePause.reached.countDown();
             activePause.awaitRelease();
         }
-        if (!"GET".equals(method)) {
+        String basePath = path.contains("?") ? path.substring(0, path.indexOf('?')) : path;
+        // Python 真实执行 worker 测试只允许经签名校验的 POST /deepcoin/trade/order；
+        // 其余非 GET 仍按原口径 405，GET 行为保持不变。
+        boolean authenticatedOrderPost = "POST".equals(method) && ORDER_PATH.equals(basePath);
+        if (!"GET".equals(method) && !authenticatedOrderPost) {
             return error(405, "50115", "Invalid request type");
         }
-        String basePath = path.contains("?") ? path.substring(0, path.indexOf('?')) : path;
         boolean publicPath = "/deepcoin/market/instruments".equals(basePath);
         if (!publicPath) {
             String key = request.getHeader("DC-ACCESS-KEY");
@@ -280,6 +287,10 @@ public final class DeepcoinTestServer {
                     sign.getBytes(StandardCharsets.UTF_8))) {
                 return error(401, "50111", "Invalid signature");
             }
+        }
+        if (authenticatedOrderPost) {
+            return ok("{\"sCode\":\"0\",\"sMsg\":\"\",\"ordId\":\"R26-"
+                    + orderIdSeq.incrementAndGet() + "\"}");
         }
         if (path.startsWith("/deepcoin/market/instruments")) {
             if (failInstruments != null) {

@@ -140,7 +140,12 @@ def _execute_spot_paper_fill(
     fixed inside ``db.apply_fill``; everything else matches the old flow.
     When V66 ``positions.trade_task_id`` exists the spot load/write is scoped
     to the order's trade task, so it cannot touch other trades' shares.
+
+    F-42: take the account-level advisory gate before ``load_account_position``
+    acquires FOR UPDATE row locks on accounts/positions; ``db.apply_fill``
+    re-enters the same account gate later in this transaction (idempotent).
     """
+    db.lock_execution_accounts(conn, [account_id])
     cash, pos_qty, pos_avg = db.load_account_position(
         conn,
         account_id,
@@ -198,7 +203,13 @@ def _execute_margin_paper_fill(
     asset_class: str,
     allocation_id: int | None,
 ) -> None:
-    """V58/V59 margin path: direction/effect semantics + isolated margin."""
+    """V58/V59 margin path: direction/effect semantics + isolated margin.
+
+    F-42: take the account-level advisory gate before the first business SQL
+    and before ``load_margin_position`` row locks; ``db.apply_margin_fill``
+    re-enters the same account gate later in this transaction (idempotent).
+    """
+    db.lock_execution_accounts(conn, [account_id])
     fields = db.load_margin_fields(conn, order_id)
     intent, reason = matching.resolve_intent(
         side,
@@ -327,6 +338,10 @@ def _process_paper_order(conn: Any, order: dict[str, Any]) -> None:
                 allocation_id=allocation_id,
             )
         else:
+            # F-42: take the account gate before load_order_trade_task_id /
+            # load_account_position business SQL and row locks; the inner
+            # helper and db.apply_fill re-enter the same account gate.
+            db.lock_execution_accounts(conn, [account_id])
             _execute_spot_paper_fill(
                 conn,
                 order,
@@ -373,6 +388,10 @@ def apply_live_fill(
     )
     allocation_id = order.get("allocation_id")
     trade_task_id = order.get("trade_task_id")
+    # F-42: LIVE spot fills also update accounts.cash; take the account gate
+    # before the first business SQL / load_account_position FOR UPDATE lock.
+    # db.apply_fill re-enters the same account gate later (idempotent).
+    db.lock_execution_accounts(conn, [account_id])
     if trade_task_id is None:
         trade_task_id = db.load_order_trade_task_id(conn, order_id)
     cash, pos_qty, pos_avg = db.load_account_position(

@@ -1,7 +1,7 @@
 # Deepcoin USDT 永续真实执行准入与离线协议执行设计
 
 > 日期：2026-12-20（第 20 轮，PIR `2026-12-13-001-crypto-trade-lifecycle`）
-> 状态：契约与设计稿；本批目标为 AC-5（真实执行意图与 Deepcoin 永续准入）与 AC-6（离线协议路径订单生命周期）。第 21/22/23 轮增量见 §16/§17/§18，第 24 轮修正见 §19（其中 §19.2 桶级写者串行化已由第 25 轮 §20 撤销并取代），第 25 轮修正见 §20（单一资金桶串行门、F-40 条件 CAS）；真实下单尚未开启，AC-7（真实网络验证）仍为未验证。
+> 状态：契约与设计稿；本批目标为 AC-5（真实执行意图与 Deepcoin 永续准入）与 AC-6（离线协议路径订单生命周期）。第 21/22/23 轮增量见 §16/§17/§18，第 24 轮修正见 §19（其中 §19.2 桶级写者串行化已由第 25 轮 §20 撤销并取代），第 25 轮修正见 §20（单一资金桶串行门、F-40 条件 CAS），第 26 轮修正见 §21（统一账户/桶串行门、计划执行先门后锁与撤单条件状态机，F-41/F-42/F-43）；真实下单尚未开启，AC-7（真实网络验证）仍为未验证。
 > 范围：`tradepulse-bootstrap`（Java）、`runtime/python/tradepulse_runtime/execution_engine`、`scripts/e2e/deepcoin_fake_server.py`、`apps/web`。
 > 关联文档：[API](./2026-12-20-deepcoin-perpetual-real-execution-api.md) · [持仓按交易归属设计](./2026-12-19-trade-position-ownership-design.md)
 > 实现状态：J-A（基础）已落地迁移 V67/V68、实体与仓储、`DeepcoinSigner`/`DeepcoinClient`、Deepcoin 连接校验、交易保存时的 REAL 路由结构校验与视图字段；J-B 已落地统一准入服务 `RealExecutionAdmissionService`、路由服务 `RealExecutionRouteService`、enable 的 REAL 分支、订单落库钩子、信号计划轮询器、停用 REAL 语义与新增 REST 接口；Python 执行器/假服务与 Web 真实执行界面由各自实施者同步落地。
@@ -706,6 +706,8 @@ D3（「仅本交易」）延续第 19 轮口径：同账户同合约存在其�
 
 本节为第 25 轮契约与设计修正，取代 §4.3 旧桶级写者串行化说明、§18.3/§18.4 中的旧桶行锁序以及 §19.2（已撤销）。不扩大范围；AC-7 保持 `UNVERIFIED`，真实提交总开关默认关闭；本节只定义设计/合同，不声明测试通过或本轮完成。
 
+> 第 26 轮说明：§20.1 的单一资金桶门已升级为账户+桶统一执行门（新增账户级规范门、`lockAll` 隐式先取账户门、`lockAccount`、全局先账户后桶锁序，并纳入计划执行/撤单/账户现金状态写者）；与 §21 冲突处以 §21 为准，§20.2 F-40 条件 CAS 保持有效。
+
 ### 20.1 F-34：单一资金桶串行门协议
 
 **规范键与门 SQL**
@@ -779,3 +781,127 @@ D3（「仅本交易」）延续第 19 轮口径：同账户同合约存在其�
 
 - 本节仅定义第 25 轮设计/合同，不声明测试通过、不声明本轮已完成或可上线；验证矩阵、旧实现失败证据与测试结果由实施报告与独立评审记录，必须有真实 PostgreSQL 与确定性屏障/钩子覆盖双向时序、同桶写者、全部归属路径、Java/Python 混合写者及 F-40 并发，不以固定延时或测试顺序替代。
 - AC-7 保持 `UNVERIFIED`；真实提交总开关默认关闭；不访问真实交易所/测试网，不使用真实凭据或真实资金；不将离线/隔离测试表述为真实成交验证。
+
+## 21. 第 26 轮修正：统一账户/桶串行门、计划执行先门后锁与撤单条件状态机（F-41/F-42/F-43）
+
+本节为第 26 轮设计/契约修正，只定义设计与跨模块合同，不声明测试通过、本轮已完成、可上线或 A 已接受（不构成独立评审结论）。本轮修复三项 P1：
+
+- **F-41**：计划执行先取得完整账户/桶门，再进入 `TradePlanOpeningGuard` 的 `trade_task` 行锁；门后清持久化上下文重读计划/任务/账户/风险再决策，消除与 `TradeTaskService.enable/disable` 的锁环与门内超时。
+- **F-42**：同一账户现金/分配总额口径由账户级规范门串行化，覆盖不同策略桶分配写者、`accounts` 现金/状态写者、任务导入/删除与 Java/Python 成交入账写者；不得只依赖各策略桶门互斥。
+- **F-43**：撤单进入统一执行门并使用条件 CAS 状态迁移；真实执行域只有意图仍 `PENDING` 才允许本地 `PENDING→CANCELED` + 订单 `NEW→CANCELLED`，与 Python `mark_submitted`/提交确认/接受绑定闭合；纸面/非真实订单不取门但同样条件 CAS，不覆盖并发状态。
+
+**冲突与取代**：与 §20.1 的单一资金桶门（仅桶键、`lockAll` 不取账户门、旧入口清单与锁序）、§18.3/§18.4/§20.3 的旧锁序摘要，以及早前关于撤单/计划执行直接改状态或不取门的描述冲突处，以本节为准；§20.2（F-40 全部 `BOOKING_HELD` 写入条件 CAS）与其他既有已关闭结论保持有效。**边界与状态**：AC-7 保持 `UNVERIFIED`；真实提交总开关默认关闭；不访问真实交易所/测试网，不使用真实凭据或真实资金；不发送真实订单；不新增 Flyway 迁移（当前最高仍为 `V70__real_execution_submit_phase_manual_review.sql`，无新表/列/约束/回填）；不改变 D3「仅本交易」、P0 项、已关闭发现（F-29/F-33/F-35/F-36/F-37/F-38/F-39/F-40）的既有证据与验收标准；F-34 原始快照缺陷关闭结论保留，R25-1 仍按 F-41/F-42/F-43 的闭合情况由 A 另行评审。
+
+### 21.1 统一账户 + 资金桶 advisory 串行门（F-41/F-42/F-43 共用基础）
+
+**规范键、SQL 与全局固定锁序**
+
+- **账户门规范键**：`tradepulse:execution-account:v1:<accountId>`；**资金桶门规范键**保持：`tradepulse:execution-bucket:v1:<accountId>:<strategyId>`。`accountId`/`strategyId` 使用无空格规范十进制字符串；Java `ExecutionBucketGate.ACCOUNT_KEY_PREFIX`/`KEY_PREFIX`、`accountKeyString(long)`/`keyString(long, long)` 与 Python `execution_engine.db.ACCOUNT_GATE_PREFIX`/`BUCKET_GATE_PREFIX`、`account_gate_key(account_id)`/`bucket_gate_key(account_id, strategy_id)` 必须逐字一致，使用同一门键空间与同一规范化方式；固定前缀与分隔符不得随实现变化。
+- **取门 SQL**：Java `SELECT pg_advisory_xact_lock(hashtextextended(CAST(:key AS text), 0))`；Python 等价 `SELECT pg_advisory_xact_lock(hashtextextended(%s::text, 0))`。账户门与桶门均为事务级排他 advisory lock（`pg_advisory_xact_lock`），事务提交/回滚自动释放，不得以会话级锁作为账户/桶门；哈希碰撞只能导致额外串行，不能导致漏串行。
+- **全局固定取得顺序**：**全部账户门键（按 `accountId` 升序）→ 全部桶门键（按 `(accountId, strategyId)` 升序）→ 既有业务行锁**（`AccountMembershipLock`、`ExecutionModeLock` 账户级执行模式咨询锁、`trade_tasks FOR SHARE` 或 `TradeTaskLock` 的 `FOR NO KEY UPDATE`、intents/orders/accounts/positions 等行锁）。任何入口不得反向取得，不得在已持业务行锁后再取门，不得共享锁升级为排他锁；门内不得调用交易所 HTTP/LLM 等外部阻塞 I/O，只做短数据库读写。若门后仍需外部查询，先回滚释放门、外部查询完成后重取门并按最新状态重验。
+- **多键、幂等与超时**：多键请求先排序去重；同一事务重复请求已持有键的子集幂等；同事务持有门后出现未持有的新键（账户键或桶键）一律失败关闭，禁止增量扩展门集合（避免持业务锁后扩键形成锁环）。取新门时先读取当前 `lock_timeout`（`current_setting('lock_timeout')`），执行 `SET LOCAL lock_timeout = '3s'` 仅覆盖本次全部新门键获取；成功取得后通过 `set_config('lock_timeout', previous, true)` 恢复事务原值（Java 使用等价原生查询参数），不把 3 秒超时泄漏给后续业务行锁。取门超时、死锁、锁获取失败一律失败关闭并回滚；事务中止后不尝试恢复超时设置/不继续写入。内部准入/消费将 `CannotAcquireLockException`/`DeadlockLoserDataAccessException` 等锁异常映射为可重试 BUSY（`ADMISSION_ISSUE_BUSY`/`ADMISSION_CONSUME_BUSY`）；其他入口保持既有失败语义且不留下半截状态。
+
+**Java `ExecutionBucketGate`**
+
+- 新增 `AccountKey` record（正整数 `accountId`，按 `accountId` 可比）、`ACCOUNT_KEY_PREFIX`、`accountKeyString(long)`、`lockAccount(long)`；保留 `BucketKey` record、`KEY_PREFIX`、`keyString(long, long)`、`lockAll(Collection<BucketKey>)`、`assertHeld(Collection<BucketKey>)`。内部 `HeldState(accounts, buckets)` 分别记录已持有账户门与桶门集合，同事务资源通过 `TransactionSynchronizationManager` 绑定并在事务完成解绑。
+- **`lockAll(Collection<BucketKey>)` 自动派生账户门**：实现从请求桶键隐式派生去重并按 `accountId` 升序的账户门，先取得全部账户门，再按 `(accountId, strategyId)` 升序取得全部桶门。空桶键集合直接 no-op（不取任何门，也不取账户门）。因此所有既有桶域调用方（`RealExecutionPermitService.issue`/`consume`、`PaperService.createRealOrder`、`TradeTaskService.patch`/`doEnable`/`disable`/`delete`/`importSubscription`/`createImportedTask`/`lockImportGatesForFreeze`、`StrategyAllocationService.create`/`update`/`delete`、`StrategyService.delete`、`PaperService.deleteAccount`、`PaperPositionService.forceDeletePosition`）自动先取得账户门；零桶账户状态/现金写者（`AccountManagementService.freeze` 无导入候选、`unfreeze`、`cash`、`PaperService.deleteAccount` 零桶、`TradeTaskService.lockImportGatesForFreeze` 空候选）显式调用 `lockAccount(accountId)`。
+- **同事务重入/防扩键**：同事务已持有门状态时，`lockAll` 只接受请求桶键与其派生账户键均为已持键子集，否则抛 `IllegalStateException` 失败关闭；`lockAccount` 只接受已持有同一账户键。`assertHeld` 断言当前事务已持有指定桶门（用于外层统一取门后的内部子步骤防漏门；账户门由统一门取得保证）。`createOrder`/`createRealOrder` 在计划执行事务内重入 `lockAll` 时只能复用同一任务/分配门键子集，不得扩键。
+- **测试钩子**：仅测试使用的静态 `testHook` 保留 `GatePhase.BEFORE_ACQUIRE`/`AFTER_ACQUIRE`，生产为 `null` 无副作用。`lockAll` 在取得任何账户/桶咨询锁之前先对所有请求桶键触发 `BEFORE_ACQUIRE`，每个桶门取得后触发 `AFTER_ACQUIRE`（账户门取得位于 BEFORE 之后、桶门之前）；这样既有 `TradeTaskOpeningInterleaveApiTest`/gate 交错测试仍可在取门前稳定卡住并观察确定性屏障。
+- **锁异常翻译**：取门捕获运行时异常时，SQLState `40P01`/消息含 deadlock 翻译为 `DeadlockLoserDataAccessException`，SQLState `55P03`/消息含 lock timeout 或锁类异常翻译为 `CannotAcquireLockException`；不吞异常、不带病继续。内部准入控制器在事务代理外捕获这些锁异常与 `ConcurrencyFailureException` 返回既有 BUSY 契约。
+
+**Python 对应实现（`runtime/python/tradepulse_runtime/execution_engine/db.py`）**
+
+- 常量/函数：`ACCOUNT_GATE_PREFIX`、`account_gate_key(account_id)`、`_lock_execution_gates(conn, account_ids, bucket_keys)`（合并显式账户与桶键派生账户，按升序去重取账户门再取桶门，返回归一化 `(accounts, buckets)`）、`lock_execution_buckets(conn, keys)`（自动派生账户门，返回归一化桶键元组）、`lock_execution_accounts(conn, account_ids)`（仅取账户门，返回归一化账户元组）。空集合不执行 SQL（返回 `()`/`((), ())`）；取门同样保存/设置 3s/恢复 `lock_timeout`；校验或取门失败经 `_safe_gate_rollback` 回滚后抛 `BucketGateError`，异常后不恢复 timeout、不继续写入。
+- `apply_perp_fill`：门前无锁读取意图 hint，校验 hint `account_id` 为原始正整数并解析规范桶键；即使无桶键也通过 `_lock_execution_gates(conn, {hint_account_id} ∪ 桶键派生账户, initial_keys)` 先取 hint 账户门与派生账户门再取桶门，随后才 `SELECT ... FOR UPDATE` 重读意图；门后校验最新 `account_id` 与门前 hint 一致、桶键集合与门前完全一致，否则回滚抛 `BucketGateError` 失败关闭（观测消息分别为 `account changed under gate`/`bucket keys changed under gate`）。去重/持仓/现金/订单/意图写入同事务同门，持门到提交/回滚。
+- **legacy 无桶意图 metadata helpers**：`resolve_intent_bucket_keys` 对既无 `allocation_id` 也无 `trade_task_id` 的非贡献意图返回空；`acquire_intent_bucket_gate` 对空键安全退化返回空且不取门（不抛异常）；`update_submit_intent`、`mark_submit_prepared`/`mark_submit_started`/终态恢复等元数据写入经同 helper 在有桶键时自动取账户门、无桶键时不取门；因为此类 legacy 写入不改账户现金/桶归属/桶占用，保持既有状态条件 CAS 与失败关闭语义。
+- `apply_fill`/`apply_margin_fill`：在仅查元数据的 schema readiness（`position_trade_task_schema_ready`/`_require_trade_scope_schema`）之后、第一条业务 SQL/写入之前调用 `lock_execution_accounts(conn, [account_id])`；它们更新 `accounts.cash`，与 REAL 入账共享账户现金口径，但不是 REAL 桶贡献者，因此不取桶门。
+- 调用方 `engine._execute_spot_paper_fill`、`_execute_margin_paper_fill`、`_process_paper_order`、`apply_live_fill` 与 `liquidation._liquidate_position` 在 `load_account_position`/`load_margin_position` 的 `FOR UPDATE` 行锁与首批业务 SQL 之前调用 `lock_execution_accounts`：`_execute_margin_paper_fill` 在 `load_margin_fields` 前取门，`_process_paper_order` 在 `load_order_trade_task_id`/账户读取前取门，`_liquidate_position` 的门前 trigger 判断仅无锁读取不触现金。同事务内被调 `apply_fill`/`apply_margin_fill` 再次取同一账户门幂等（可重入）。`real_execution` 只读预检调用 `load_margin_position(..., for_update=False)` 不取门、不持有账户/持仓行锁。
+- Python worker 订单认领租约 `tradepulse:execution-order-claim:v1:<orderId>`（会话级 `pg_try_advisory_lock`）继续使用独立命名空间，不属于账户/桶门；准入/交易所快照/下单 HTTP 仍在门外完成。
+
+### 21.2 F-41：计划执行先门后锁与门后重读
+
+- **旧实现问题（送审提交 `5807a3e`）**：`PositionPlanService.doExecute` 先调用 `openingGuard.openingBlockReason(plan)`，`TradePlanOpeningGuard` 内部调 `TradeTaskLock.lock(task)` 对 `trade_tasks` 行取 `FOR NO KEY UPDATE`；之后才经 `paperService.createOrder`→`createRealOrder` 调 `bucketGate.lockAll`。而 `TradeTaskService.disable`/`doEnable`（`enable`）均为先 `bucketGate.lockAll` 后 `tradeTaskLock.lock(task)`。并发时 T1 计划执行持交易行锁等门、T2 停用/启用持门等交易行锁，形成持续到事务结束的锁环；门内 `lock_timeout='3s'` 使正常执行失败（也可能被 PostgreSQL 死锁检测中止一方）。
+- **新 `PositionPlanService.doExecute` 流程（开仓路径）**：
+  - **门前**仅允许无业务行锁、无写库的读取与准备：读取计划、状态允许检查、判断计划是否已过期、正常未过期路径的 `OrderTokenStore.consume` 令牌消费与令牌参数匹配、`verdictAllowed`、只读 `positionOfBucket` 判断反向持仓；不调用 `openingGuard.openingBlockReason`，不获取 `trade_task`/账户/订单/持仓行锁，不写数据库。过期判定优先于令牌消费：**若门前读取已过期，先按规范键取门并清缓存重读，确认仍过期后在门内落 `EXPIRED` 并 409，不消费令牌；不再过期/归属变化则 409 `PLAN_CHANGED` 失败关闭**。
+  - **只平仓分支**：同桶同标的已有反向持仓时返回 `executeReverseSignalCloseOnly`，不取得新增账户/桶门、不调用开仓守卫/任务行锁，保持既有待平单复用、`closePositionShare` 平本交易份额与计划置 `EXECUTED` 语义；过期计划在该分支仍保留既有行为，先调用 `planReconciler.expireImmediately(plan.getId())` 标记 `EXPIRED`，再 409 拒绝，仍不取新增账户/桶门、不调用开仓守卫/任务行锁。`autoExecute` 的反向持仓路径保留既有 DRAFT→APPROVED 审批与只平不开语义。
+  - **开仓键解析**：经只读 `openingGuard.currentTradeTask(plan)`（计划自带 `tradeTaskId` 直接查；无归因但带订阅 ID 时按订阅认领同用户同账户交易；均为无锁读取）与 `ExecutionBucketKeyResolver` 解析规范键。有任务时按 `TaskScope` 严格调用 `resolveKeys`（始终纳入任务身份/回退键 `(task.accountId, task.strategyId)` 与任务 `allocationId`、计划 `allocationId`；显式桶行缺失/账户归属不一致/任务或桶缺失失败关闭，返回 409 `PLAN_BUCKET_CHANGED`）；无任务的手动计划若带显式 `allocationId`，经 `findAllocationOwner` 校验桶存在且账户与计划账户一致后加入该桶键，再按 `(plan.accountId, plan.strategyId)` 加入回退键（全无归属时返回空集合）。
+  - **取门与清上下文**：调用 `bucketGate.lockAll(gateKeys)`（隐式先取账户门），随后 `entityManager.flush(); entityManager.clear()`；门持有到该执行事务提交/回滚。
+  - **门后重读与复核**：用 `require` 重读最新计划并逐项校验：归属字段（`accountId/instrumentId/strategyId/subscriptionId/allocationId/tradeTaskId`）未变化（否则 409 `PLAN_CHANGED`）；状态仍允许执行（人工仅 `APPROVED`；自动 `DRAFT`/`APPROVED`）；未过期（正常未过期路径仍在门后重读校验过期；若过期则在门内用独立事务 `planReconciler.expireImmediately` 落 `EXPIRED` 后 409，门前不写库；门前已过期路径确认仍过期后同样门内落 `EXPIRED` 并 409、不消费令牌，重读不再过期或归属变化则 409 `PLAN_CHANGED` 失败关闭）；按最新计划参数重新匹配已消费令牌（不匹配 400 `ORDER_TOKEN_INVALID`；过期判定优先于令牌校验，过期计划不消费令牌）；重新解析门键并断言为已持门键子集（否则 409 `PLAN_BUCKET_CHANGED`）；重读反向持仓必须不存在/数量为 0（否则 409 `PLAN_POSITION_CHANGED`）；重读 `riskStateService.stateOf` 与 `verdictAllowed`（熔断/冷静期/拦截项仍 422 `RISK_LIMIT_BREACH`）；重读账户与权限 `ensurePermissionAllows`。
+  - **守卫在门内、晚于取门**：完成上述复核后才调用 `openingGuard.openingBlockReason(freshPlan)`；内部 `tradeTaskLock.lock(task)` 对 `trade_tasks` 行取 `FOR NO KEY UPDATE`，顺序固定为门 → 交易行锁。若守卫返回拦截原因（如交易已关闭/已暂停 `ACCOUNT_FROZEN`/关联交易不存在/信号早于生效时间），经独立事务 `planReconciler.noteImmediately` 写执行说明并 409，不创建订单。
+  - **门内审批与下单**：`autoExecuted=true` 且计划仍 `DRAFT` 时，DRAFT→APPROVED 审批（`freshPlan.moveTo(APPROVED)` + `markApproved` + `planRepository.save`）发生在门内、`openingGuard` 通过之后，不再门前预审批；随后用最新计划字段调用 `paperService.createOrder`。`createOrder`/`createRealOrder` 在同事务重入 `bucketGate.lockAll` 时只可请求已持有同任务/分配门键子集，不得扩键；门内只做最终重评与短数据库读写，不在持门期间发起外部只读预检/HTTP（如需外部查询按 §21.1 在门前完成，或回滚释放门后重取门并按最新状态重验）。订单、`PENDING` 意图、计划 `ORDER_PUBLIC_ID` 回写与 `EXECUTED` 状态同事务同门落库。
+  - **幂等分支保持**：既有 `clientOrderId` 幂等返回订单若已撤销/被拒，仍按原语义 `planReconciler.rejectImmediately` 写说明并 409，不重复下单、不把计划置 `EXECUTED`。
+
+**计划执行/锁序入口清单**
+
+| 入口 | 门前（仅无锁读取/键准备/可丢弃预检） | 规范门键与取得 | 门后重读、决策与写入边界 |
+| --- | --- | --- | --- |
+| `PositionPlanService.execute` / `autoExecute` → `doExecute`（人工/自动/定时；开仓 vs 只平仓） | 读取计划/状态/令牌/结论；只读判断反向持仓；开仓路径经只读 `openingGuard.currentTradeTask` + `ExecutionBucketKeyResolver` 解析 `PLAN_BUCKET_CHANGED` 严格键（任务身份+任务/计划显式桶；缺失/跨账户失败关闭）或无任务手动计划显式桶 owner 校验+`(accountId,strategyId)` 回退/空键；只平仓分支不取额外门/任务锁 | `bucketGate.lockAll(gateKeys)`（隐式先账户门；空键 no-op） | `flush/clear` 重读计划/任务/账户/风险/权限，校验归属/状态/过期/令牌/新键子集/反向持仓；`openingGuard.openingBlockReason` 在门内锁 `trade_task`；DRAFT→APPROVED 审批在守卫后门内；`paperService.createOrder`→`createRealOrder` 重入同门子集不扩键；计划回写与订单/意图同门事务，持门到提交/回滚；只平仓分支走 `executeReverseSignalCloseOnly` |
+| `SignalPlanPoller` 派发（`dispatch`） | 只读 `openingGuard.currentTradeTask`、账户/模式与执行模式解析；不持业务行锁 | 本类不直接取门；`autoExecute` → `doExecute` 在开仓路径取统一门，反向只平仓路径不取新增门 | 自动执行、影子/说明记录与 `doExecute` 决策保持既有语义；门/行锁与写入边界完全由 `doExecute` 负责，不在轮询器外层补锁 |
+| `TradeTaskService.patch` | 只读定位旧任务与 body 中新账户/策略；`findTaskScope` + `resolveTaskConcernKeys` 纳入旧/新账户策略键，不锁行不写库 | `bucketGate.lockAll(gateKeys)` | `flush/clear` 重读任务并 `tradeTaskLock.lock(task)`（`FOR NO KEY UPDATE`）；后续账户/策略/订阅/执行模式写入同门同事务；不得先锁任务行 |
+| `TradeTaskService.doEnable`（含 `enable`/批量恢复） | 只读任务/资格；`findTaskScope` + `resolveTaskConcernKeys`；REAL 资格预检/交易所只读评估在门外独立 `REQUIRES_NEW` 事务完成，失败不门内重发 HTTP | `bucketGate.lockAll(gateKeys)` | `flush/clear` 重读任务复核执行方式/键；先 `AccountMembershipLock`，再 `tradeTaskLock.lock`；校验金额/分配合计与桶额；启用/订阅/桶/执行模式写入同门事务 |
+| `TradeTaskService.disable` | 只读任务/意图/持仓与交易所持仓证明/平仓预检（外部只读在门外完成） | `bucketGate.lockAll(gateKeys)`（`resolveDisableOrDeleteKeys`） | `flush/clear` 重读任务并 `tradeTaskLock.lock`；锁定本交易意图 `FOR UPDATE`；模拟单与 PENDING 真实意图订单用 `cancelNewOrder` 条件 CAS；`OPEN/PARTIAL` 仅置 `CANCEL_PENDING`；写入同门事务 |
+| `TradeTaskService.delete` | 只读任务与 `resolveDisableOrDeleteKeys` | `bucketGate.lockAll(gateKeys)` | `flush/clear` 重读并 `tradeTaskLock.lock`；复核新键子集（`BUCKET_CHANGED`）；删除任务、释放策略订阅引用、条件删除无引用的分配桶 `allocationRepository.delete` 均在已持门内 |
+| `TradeTaskService.importSubscription` / `createImportedTask` | `resolveImportCandidate` 无锁只读；`importSubscription` 用 `importKeysForCandidate` + `lockAll`；`createImportedTask` 只验已持门（`assertHeld`）不自行扩键 | `lockAll(importKeysForCandidate(...))`（`importSubscription` 或冻结外层）；`createImportedTask` 要求已持键包含本次候选键 | 懒导入：`flush/clear` 重读订阅/候选/账户并核键子集，再 `AccountMembershipLock` + 刷新账户 + 幂等检查；冻结导入：冻结事务已持 `lockImportGatesForFreeze` 取得的门/账户门，`createImportedTask` 写 `task.allocation_id` 与导入日志同门；不建桶、不门内 HTTP |
+| `TradeTaskService.lockImportGatesForFreeze` | `scanImportKeysForFreeze` 无锁标量扫描用户待导入订阅与账户候选键 | 候选桶门非空：`bucketGate.lockAll(gates)`（隐式账户门）；空：`bucketGate.lockAccount(account.getId())` 覆盖零桶账户 | 立即 `scanImportKeysForFreeze` 复核新键集合为已持门子集，变化 409；返回后调用方（冻结）才取 `AccountMembershipLock`/`tradeTaskLock`；门内无 HTTP |
+| `AccountManagementService.freeze` | 读账户并在 `lockImportGatesForFreeze` 取门/账户门；无写库 | 由 `lockImportGatesForFreeze` 统一取得账户+候选桶门（零候选取 `lockAccount`） | `flush/clear` 重读最新账户并复核未冻结；随后 `AccountMembershipLock`、按 id 升序 `tradeTaskLock` 锁开启交易；导入候选（`createImportedTask` 使用已持门）、模拟 NEW 单 `cancelNewOrder` CAS、置账户 `FROZEN`、审计同门事务；LIVE 单不撤销 |
+| `PaperService.createRealOrder`（`createOrder` REAL 钩子 / `createRealSubmitIntent`） | 门前只解析任务/显式桶键与外部只读预检（独立 `REQUIRES_NEW`），不产出最终准入；不取业务行锁 | `bucketGate.lockAll(gateKeys)`（任务身份+全部显式桶键） | `flush/clear` 重读任务/平仓目标/键子集（未持新键 `BUCKET_BUDGET_EXCEEDED` 失败关闭）；随后按固定锁序 `trade_tasks FOR SHARE → ExecutionModeLock → 合并意图 FOR UPDATE → accounts/... → positions` 装载并最终重评（无 HTTP）；订单 + `PENDING` 意图同门事务，持门到提交/回滚，重入只接受已持子集 |
+| `PaperService.deleteAccount`（含 `force`） | 只读账户与 `resolveAccountKeys` 桶键集合 | 键非空：`bucketGate.lockAll(gateKeys)`；零桶：`bucketGate.lockAccount(account.getId())` | `flush/clear` 重读账户及最新键集合，出现未持新键 409 `ACCOUNT_BUCKET_CHANGED`；再执行启停/持仓/订单检查、级联删除与审计；同门事务 |
+| `RealExecutionPermitService.issue` / `consume` | `issue`：阶段 A 在门外独立事务只读评估/录制（交易所事实），可提前拒绝但通过结果不作最终授权；`consume`：先做时间无关结构校验；再按任务/订单/意图显式桶键无锁解析规范键 | 第一处业务行锁前 `bucketGate.lockAll(gateKeys)`（隐式先账户门）；门内 `flush/clear` 并重读 | `issue` 回放阶段 A、重做完整评估/执行模式链，仅通过且新鲜才签发；`consume` 按固定锁序锁 `trade_tasks FOR SHARE` → `ExecutionModeLock` → 合并意图 `FOR UPDATE` → accounts/positions 等，门与行锁取完后统一取最新 `now`，校验过期/新鲜度/金额并在门内 `PENDING→SENDING` CAS；两者门内零 HTTP，超时/死锁映射 BUSY，持门到提交/回滚 |
+| `AccountManagementService.unfreeze` / `cash` | 只读账户定位；无写库 | `bucketGate.lockAccount(account.getId())` | `flush/clear` 重读最新账户/连接/现金/分配合计；未冻结/冻结、授权、出金/重置不低于已分配合计等既有校验在门内重做；账户状态/现金/流水/审计同门事务 |
+| `StrategyAllocationService.create` / `update` / `delete` | 只读定位账户/策略/目标桶与当前归属；不锁行不写库 | `bucketGate.lockAll(BucketKey(accountId, strategyId))`（隐式先账户门） | `flush/clear` 重读最新账户/策略/桶（update/delete 按 id 重读并核 `accountId`/`strategyId` 未变，变化 409 `BUCKET_CHANGED`）；重读最新现金与 `sumAllocatedByAccount` 后校验总额/暴露/唯一性；写入同门事务，持门到提交/回滚 |
+| `StrategyService.delete` | 只读策略与 `allocationRepository.findByStrategyId` 定位绑定桶键 | 有绑定桶时 `bucketGate.lockAll(全部桶键)`（含各账户门）；无桶时不额外取门 | `flush/clear` 重读策略并重查桶键集合，出现未持新键 409 `BUCKET_CHANGED`；随后执行既有回测/信号/订阅/订单解绑/持仓与策略级联清理，同门事务 |
+| `PaperPositionService.forceDeletePosition` | 只读账户/持仓并 `resolvePositionKeys`（按持仓桶+任务解析规范键） | `bucketGate.lockAll(gateKeys)`（隐式先账户门；零键 no-op） | `flush/clear` 重读账户/持仓并复核新键子集（`BUCKET_CHANGED`）；写审计并删除持仓同门事务 |
+
+- 仅剩无任务且无资金桶归属的手动计划（及无桶键的 legacy 路径）取得空键集合（`lockAll` 空集 no-op）；不再存在“先持 `trade_task`/账户/订单/持仓业务行锁再取门”的路径。多键入口按全序去重取门且门后复核未出现未持新键。
+
+### 21.3 F-42：账户分配总额口径账户级串行化
+
+- **为什么仅桶键不足**：`StrategyAllocationService.create/update` 校验的是全账户 `sumAllocatedByAccount(accountId) <= account.cash`，而只取 `(accountId, strategyId)` 桶门时同账户不同策略桶互不互斥。反例：账户现金 100、合计 0；策略 A 与策略 B 并发 `create` 各 80，两个事务各自取得不同桶门并读到旧合计 0，均通过 `0+80≤100` 后提交，最终合计 160 超过现金 100。账户门把同账户全部总额/现金写者（分配 create/update/关闭/delete、任务启用/导入/删除释放桶、策略删除级联、账户冻结/解冻/现金调整/删账户、真实执行相关写者与 Python 成交入账）在同一账户键上串行化；`lockAll` 隐式派生账户门使桶域写者自动纳入，`lockAccount` 覆盖零桶账户状态/现金写者；Java/Python 共用同一账户键空间，跨语言变更 `accounts.cash` 的写者也串行。
+- **无需新迁移/约束**：不新增表、列、唯一约束或 Flyway 迁移（最高仍 V70）；既有 FK/唯一约束与合法存量数据保持有效，不回填/不改历史数据；总额不变量 `sumAllocatedByAccount <= accounts.cash` 由事务内账户门 + 门后重读最新账户/桶/合计 + 同事务写入保证。`sumAllocatedByAccount` 口径不变：排除 `CLOSED`，`PAUSED` 与 `ACTIVE` 计入合计。
+- **Java 写者**：
+  - `StrategyAllocationService.create`：先 `lockAll(accountId, strategyId)`（隐式账户门）→ `flush/clear` → 重读账户/策略并核对门控 id（变化 409 `BUCKET_CHANGED`）→ 唯一性检查 → 读取最新 `sumAllocatedByAccount + amount <= cash`（超限保持既有 400 文案「分配总额超出账户现金：已分配 ...，账户现金 ...」）→ 保存分配。门后不复用门前账户/桶/合计旧实体。
+  - `StrategyAllocationService.update`：先按目标桶当前账户/策略 `lockAll` → `flush/clear` → 按 id 重读分配并核对 `accountId`/`strategyId` 未变（变化 409 `BUCKET_CHANGED`）→ 重读账户；统一按「最终状态 + 最终金额」计算：`finalAmount` 取请求金额（若提供则校验 >0）否则当前金额；`finalStatus` 取归一化请求状态（若提供）否则当前状态，最终 `CLOSED` 时调用 `requireNoExposure`（有持仓或在途计划不可关闭）；当请求提供金额 **或** 贡献状态变化（含 `CLOSED→ACTIVE/PAUSED` 无金额重开）时重算 `nextTotal = current - previous + newContribution`（`CLOSED` 贡献为 0，非 `CLOSED` 贡献为最终金额），只要最终状态非 `CLOSED` 且 `nextTotal > cash` 即拒绝并保持既有错误文案「分配总额超出账户现金：调整后 ...，账户现金 ...」；`CLOSED→非 CLOSED` 无金额重开按原金额参与总额校验；保存更新。
+  - `StrategyAllocationService.delete`：先 `lockAll` → `flush/clear` → 重读并核对归属（`BUCKET_CHANGED`）→ `requireNoExposure`（有持仓或在途计划不可删除）→ 删除；关闭与删除均在同门事务内完成，避免删除/关闭并发 create/update 读出过期合计。
+  - `TradeTaskService.doEnable`/`importSubscription`/`createImportedTask`：金额与分配合计校验、`resolveImportAllocation`/`sumAllocatedByAccount` 均在已持账户+桶门内执行；`createImportedTask` 以 `bucketGate.assertHeld(importKeysForCandidate(...))` 防漏门；`delete` 的 `releaseAllocation` 删除桶行与任务删除同门事务；`patch`/`disable` 等任务映射写者不绕过统一账户门。
+  - `StrategyService.delete`：若策略绑定资金桶（`findByStrategyId`），先按全部桶键 `lockAll`（含各账户门）→ `flush/clear` → 重读策略与桶键集合，出现未持新键 409 `BUCKET_CHANGED`，再执行既有级联清理；无桶时不额外取门。
+  - `AccountManagementService.freeze`：`lockImportGatesForFreeze` 先取候选桶门（`lockAll` 隐式账户门）或零候选时 `lockAccount`；`flush/clear` 重读最新账户并复核未冻结；随后才取 `AccountMembershipLock` 与按 id 升序 `tradeTaskLock`，导入候选、条件撤销 PAPER NEW 单、置账户 `FROZEN`、写审计同门事务。`unfreeze`/`cash` 先 `lockAccount` → `flush/clear` 重读最新账户/连接/分配合计 → 重做未冻结/授权/出金与重置不低于已分配合计等校验后写入。
+  - `@DynamicUpdate` 加在 `Account` 实体：使名称/备注/测试账户标记/授权时间等 metadata-only 写者（如账户 `patch`、`test-account`、`authorization` 更新、`updated_at` 等）只更新实际变更列，不会用旧实体把并发修改后的 `cash`/`status` 整行覆盖回去；涉及现金/状态决策的写者仍必须按上述账户门协议执行。
+  - `PaperService.deleteAccount`：按 `resolveAccountKeys` 取 `lockAll`，零桶时 `lockAccount`；`flush/clear` 重读并校验 `ACCOUNT_BUCKET_CHANGED` 后级联删除，删除账户/桶/持仓不得绕过账户门。
+  - Python：`apply_fill`/`apply_margin_fill` 通过 `lock_execution_accounts` 取账户门后更新 `accounts.cash`；`apply_perp_fill` 通过 `_lock_execution_gates` 先取 hint/派生账户门；`engine`/`liquidation` 各写者在 `load_account_position`/`load_margin_position` 行锁前取账户门（§21.1）。因此 Java 分配/账户写者与 Python 现金/成交写者共享同一账户键串行，不出现跨语言现金与归集合计竞态。
+
+### 21.4 F-43：撤单状态机、条件写与 Python 提交合同
+
+- **旧实现问题（送审提交 `5807a3e`）**：`PaperService.cancelOrder` 无执行门、无行锁，读取订单后仅按内存状态判断 `NEW` 并直接 `setStatus("CANCELLED")`，Hibernate 提交时按 id 发出无版本 `UPDATE orders`；`Order` 无 `@Version`。Python 真实提交在 `mark_submitted` 以 `UPDATE orders SET status='SUBMITTED' ... WHERE id=? AND status='NEW'` CAS `NEW→SUBMITTED` 后才发唯一一次 POST，接受回报再使意图 `UNKNOWN→OPEN` 并绑定 `venue_order_id`。撤单读 `NEW` 后若提交/接受先提交状态，撤单提交会把 `SUBMITTED`/`UNKNOWN`/`OPEN` 覆盖成 `CANCELLED`，出现本地已撤销但交易所已受理/可能成交。
+- **新的 `PaperService.cancelOrder` 状态机**：
+  - 入口保留订单/账户存在性、归属与授权校验（404/403 语义不变）。
+  - 判定 `realDomain = 存在 order_submit_intent || (order.tradeTaskId != null && order.mode 非 PAPER)`。
+  - **纸面/非真实域**：不取执行门，直接调用 `OrderRepository.cancelNewOrder(orderId, now)` 条件 CAS（JPQL `update Order set status='CANCELLED', updatedAt=:now where id=:id and status='NEW'`）；影响 0 行即 409（既有「Only NEW orders can be cancelled」/「只有 NEW 状态的订单可以取消」），不覆盖任何并发推进状态；成功后 `flush/clear` 重读并返回最新 `OrderResponse`。
+  - **真实域门前键解析**：优先取 `intent.tradeTaskId`，否则 `order.tradeTaskId`；任务 ID 缺失/任务不存在/订单账户与任务归属不一致/意图账户与订单不一致/显式 allocation 缺失或归属不一致一律 409 `ORDER_BUCKET_CHANGED` 失败关闭；以 `explicitAllocationIds(order.allocationId, intent.allocationId, task.allocationId)` 调 `ExecutionBucketKeyResolver.resolveKeys` 解析完整桶键，无锁不写。
+  - **取门与门后重读**：`bucketGate.lockAll(gateKeys)`（隐式先账户门）→ `flush/clear` → 重读订单/账户/意图；校验订单归属字段（`accountId/tradeTaskId/strategyId/allocationId`）、意图存在性与身份（id/accountId/tradeTaskId/allocationId）、账户所有权、重解析新键为已持门键子集（归属/意图/键变化分别 409 `ORDER_CHANGED`/`ORDER_BUCKET_CHANGED`）。
+  - **门后权威决策与 CAS**：订单必须仍为 `NEW`（否则 409 既有文案）；若存在意图，必须仍为 `PENDING`（否则 409 `INTENT_NOT_CANCELLABLE`，覆盖 `SENDING/UNKNOWN/OPEN/PARTIAL/CANCEL_PENDING/CANCEL_SENDING/BOOKING_HELD/MANUAL_REVIEW/FILLED/REJECTED/CANCELED`）。仅当意图 `PENDING` 时执行 `OrderSubmitIntentRepository.cancelPendingIntent` 条件 CAS `PENDING→CANCELED`（写 `lastReason=USER_CANCELLED`、`updatedAt`，`WHERE id=:id AND state='PENDING'`），随后执行 `OrderRepository.cancelNewOrder` 条件 CAS `NEW→CANCELLED`。任一 CAS 返回 0 行抛出冲突并使整个事务回滚（不留下意图 `CANCELED` 而订单未取消等半截状态，也不回退已先提交者）。成功后 `flush/clear` 重读最新订单/账户返回 `OrderResponse`。
+  - **门内无外部 I/O**：不调用交易所 HTTP/撤单接口；在途/已受理真实订单只返回安全冲突，本轮不实现交易所撤单协议；门持有到事务提交/回滚。**不使用 `@Version`**：Python 原生 SQL 不维护版本列，两语言统一使用显式状态谓词条件 CAS。
+- **其他 Java 订单状态写者条件化**：
+  - `TradeTaskService.disable`：PAPER `NEW` 订单循环改用 `cancelNewOrder` CAS，仅命中时计数；真实任务 `PENDING` 意图对应订单同样用 `cancelNewOrder` CAS，影响 0 行时重读订单——订单仍存在且状态非 `CANCELLED` 则抛 409 `REAL_ORDER_STATE_CHANGED` 使停用事务整体回滚；订单已 `CANCELLED`（并发撤单已生效）或不存在时保持幂等语义；`OPEN/PARTIAL` 意图仍仅按既有流程置 `CANCEL_PENDING`/撤销令牌，不改订单状态；`SENDING/UNKNOWN/BOOKING_HELD/MANUAL_REVIEW` 不动。
+  - `AccountManagementService.freeze`：`cancelOpenOrders` 对 `PAPER` 且仍 `NEW` 的订单使用 `cancelNewOrder` CAS，仅统计实际命中数；`LIVE` 订单不撤销、继续计入 `liveOpenOrders` 提示。
+- **Python 提交合同保持不变**：
+  - `db.mark_submitted` 仍以 `UPDATE orders SET status='SUBMITTED', updated_at=NOW() WHERE id=%s AND status='NEW'` 条件 CAS 作为发送前最终门；`real_execution.process_real_order` 写阶段 block d 在 `mark_submitted`/任何订单或意图写锁前调用 `db.acquire_intent_bucket_gate(conn, intent_id)`（非空桶键经 `lock_execution_buckets` 自动先取账户门），门后重读并仅在命中 1 行时继续，否则回滚不发送。
+  - `db.mark_submit_prepared`（`SENDING` 且未准备/未开始 → 写 `submit_prepared_at`）与 `db.mark_submit_started`（`SENDING` 已准备 → `UNKNOWN` + `submit_started_at`）各自在更新前取同一规范门（自动含账户门）；Java `RealExecutionPermitService.consume` 在独立事务取统一门做 `PENDING→SENDING` CAS 并消费许可；`_persist_place_result` 接受回报仅在意图仍 `UNKNOWN` 时 CAS `UNKNOWN→OPEN` 并绑定 `venue_order_id`，迟到/拒绝/唯一冲突/人工路径的条件 CAS 保持不变；禁止移除 Python CAS 或把交易所 HTTP 移入门内。
+  - **交错矩阵**：
+
+| 时序 | 结果 |
+| --- | --- |
+| (a) 撤单先取得统一门并提交 `NEW+PENDING → CANCELLED+CANCELED` | 随后 Python `mark_submitted`（先取门等待撤单提交）条件 CAS 对已 `CANCELLED` 返回 0 行并回滚，不发送、零 POST；Java issue/consume 也不能为已 `CANCELED` 意图签发/消费，最终订单 `CANCELLED`、意图 `CANCELED`、交易所无新单 |
+| (b) worker 先提交 Java consume `PENDING→SENDING`、或 Python `mark_submitted` 提交 `NEW→SUBMITTED`/`mark_submit_started` 到 `UNKNOWN`、或接受回报 `UNKNOWN→OPEN` 并绑定 | 撤单取得门后重读发现意图非 `PENDING` → 409 `INTENT_NOT_CANCELLABLE`（或订单非 `NEW` → 既有 409）；撤单不提交，最终订单不为 `CANCELLED`，意图与交易所绑定保持一致；已受理在途订单只安全冲突，不本地伪撤销 |
+| (c) 纸面/非真实订单并发撤单或其它状态写者 | 不取真实执行门；`cancelNewOrder` CAS 仅订单仍 `NEW` 的一方成功（200 `CANCELLED`），另一方 0 行 409，不覆盖 `SUBMITTED`/`FILLED`/`REJECTED` 等状态 |
+| (d) 无意图且无真实任务归属的旧实盘/遗留订单 | 按非真实域只走条件 CAS（不取门），`cancelNewOrder` 只命中 `NEW`，并发已 `SUBMITTED`/其它状态不被覆盖；带非 `PAPER` 交易归属则进入真实域统一门路径 |
+
+- `RealExecutionPermitService.issue`/`consume` 不读取或修改 `orders.status`，只管理意图/许可状态；撤单先提交 `CANCELED` 后 issue/consume 因意图非 `PENDING` 失败关闭，Python `mark_submitted` 条件 CAS 仍是实际外部 POST 前的最终发送门。
+
+### 21.5 验证与边界
+
+- 本轮计划以真实 PostgreSQL + 确定性并发测试覆盖（不使用 `Thread.sleep`/固定延时，使用 `CountDownLatch`、spy/测试钩子、`pg_stat_activity` 等待条件与显式门内/门前屏障）：
+  - **F-41**：本轮新增 `F41PlanGateConcurrencyIntegrationTest`，以真实 `PositionPlanService.doExecute` 与 `TradeTaskService.disable`/`enable` 双向交错；覆盖旧 `5807a3e` 的锁环失败证据（锁超时/死锁或明确失败）与新实现线性化完成、无部分状态；覆盖门后任务关闭/暂停/桶归属变化拒绝且零订单/零真实外写；覆盖反向只平仓不取门、不调用开仓守卫、真实下单被阻断。Java 侧保留/更新 `TradeTaskOpeningInterleaveApiTest` 的 gate spy 屏障与 `PositionPlanServiceTest`。
+  - **F-42**：本轮新增 `F42AccountAllocationConcurrencyIntegrationTest`，实际覆盖同账户不同策略桶两笔 `create` 各 80/现金 100（恰一方拒绝或按序结果且合计 ≤100）、`create` 与不同桶 `update` 边界 80+20 与 80+21、`CLOSED` 桶无金额 reopen 与 `create` 并发、`delete` 与 `create` 并发、现金 `RESET`/账户 freeze 等待账户门；断言最终 `sumAllocatedByAccount <= cash`、实际并发结果值与无过期合计。该新增类未直接覆盖关闭（close）与 `create`/`update` 并发、任务导入/删除释放桶、Java/Python 混合写者的新并发用例；这些由既有 gate/任务测试与 Python 账户门聚焦/集成测试覆盖，具体统计与结果见第 26 轮实施报告与证据。
+  - **F-43**：本轮新增 `F43CancelSubmitConcurrencyIntegrationTest`，覆盖撤单读后被 `mark_submitted`/接受绑定抢先、撤单先成功后 worker CAS 失败零发送、真实 POST 在途时安全 409、纸面条件 CAS、`TradeTaskService.disable`/`AccountManagementService.freeze` 条件 CAS 及旧 `5807a3e` 反例；断言最终订单/意图状态、venue 绑定与外部 POST 计数。
+- 旧实现反例（`5807a3e`）失败证据、新实现日志、Java focused/full、Python focused/integration/full 与 Web 回归（若共享合同/前端文案）均在隔离 PostgreSQL、本地回环假服务与测试凭据下执行；本节不声明测试通过数、本轮已完成、可上线或 A 接受，实际测试覆盖与结果见第 26 轮实施报告与 `iterations/026/evidence/`（不构成 A 独立验证）。
+- AC-7 保持 `UNVERIFIED`；真实提交总开关默认关闭；不访问真实交易所/测试网，不使用真实凭据或真实资金；不新增迁移（最高 V70）；不改变 D3「仅本交易」、P0 结论或既有已关闭发现的证据与验收标准。

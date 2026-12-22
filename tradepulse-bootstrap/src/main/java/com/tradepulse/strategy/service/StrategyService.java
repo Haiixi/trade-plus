@@ -18,7 +18,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.tradepulse.auth.security.AuthUserPrincipal;
 import com.tradepulse.chart.service.ChartSessionRegistry;
+import com.tradepulse.execution.ExecutionBucketGate;
 import com.tradepulse.marketdata.domain.AssetClass;
+import com.tradepulse.position.domain.StrategyAllocation;
+import com.tradepulse.position.repo.StrategyAllocationRepository;
 import com.tradepulse.strategy.domain.Strategy;
 import com.tradepulse.strategy.domain.StrategyVersion;
 import com.tradepulse.strategy.dto.request.CreateStrategyRequest;
@@ -47,6 +50,8 @@ import com.tradepulse.web.ErrorCode;
 import com.tradepulse.paper.repo.OrderRepository;
 import com.tradepulse.paper.repo.PositionRepository;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -87,6 +92,11 @@ public class StrategyService {
     private final OrderRepository orderRepository;
     private final PositionRepository positionRepository;
     private final ChartSessionRegistry chartSessionRegistry;
+    private final StrategyAllocationRepository allocationRepository;
+    private final ExecutionBucketGate bucketGate;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     public StrategyDetailResponse create(
             AuthUserPrincipal principal, CreateStrategyRequest request) {
@@ -222,18 +232,32 @@ public class StrategyService {
     @Transactional
     public void delete(AuthUserPrincipal principal, String publicId) {
         UUID pid = parsePublicId(publicId);
-        Strategy strategy =
-                strategyRepository
-                        .findByPublicId(pid)
-                        .filter(s -> s.isPlatform() || principal.getUserId().equals(s.getUserId()))
-                        .orElseThrow(
-                                () ->
-                                        new ApiException(
-                                                ErrorCode.NOT_FOUND,
-                                                HttpStatus.NOT_FOUND,
-                                                "Strategy not found")
-                                                .withMessageZh("策略不存在"));
+        Strategy strategy = requireDeletableStrategy(principal, pid);
         Long id = strategy.getId();
+        // F-42：策略若绑定资金桶，级联清理会改变账户分配合计；先取全部相关桶/账户统一门，
+        // 门后重读策略归属与桶键集合并失败关闭，再执行既有级联清理。
+        List<StrategyAllocation> allocations = allocationRepository.findByStrategyId(id);
+        if (!allocations.isEmpty()) {
+            java.util.Set<ExecutionBucketGate.BucketKey> gateKeys = new java.util.TreeSet<>();
+            for (StrategyAllocation allocation : allocations) {
+                gateKeys.add(new ExecutionBucketGate.BucketKey(
+                        allocation.getAccountId(), allocation.getStrategyId()));
+            }
+            bucketGate.lockAll(List.copyOf(gateKeys));
+            entityManager.flush();
+            entityManager.clear();
+            strategy = requireDeletableStrategy(principal, pid);
+            id = strategy.getId();
+            java.util.Set<ExecutionBucketGate.BucketKey> freshKeys = new java.util.TreeSet<>();
+            for (StrategyAllocation allocation : allocationRepository.findByStrategyId(id)) {
+                freshKeys.add(new ExecutionBucketGate.BucketKey(
+                        allocation.getAccountId(), allocation.getStrategyId()));
+            }
+            if (!gateKeys.containsAll(freshKeys)) {
+                throw new ApiException(ErrorCode.CONFLICT, HttpStatus.CONFLICT, "BUCKET_CHANGED")
+                        .withMessageZh("策略资金桶归属在等待期间发生变化，请重试");
+            }
+        }
         // backtest_results.job_id 无 ON DELETE，必须先于任务删除（净值点由库级 CASCADE 处理）
         backtestResultRepository.deleteByStrategyId(id);
         // orders/positions 是交易记录：行保留，仅解绑 strategy_id（无外键，不留悬空 id）
@@ -373,6 +397,19 @@ public class StrategyService {
                         .map(signal -> SignalResponse.from(signal, strategy.getPublicId()))
                         .toList();
         return new SignalListResponse(items);
+    }
+
+    private Strategy requireDeletableStrategy(AuthUserPrincipal principal, UUID pid) {
+        return strategyRepository
+                .findByPublicId(pid)
+                .filter(s -> s.isPlatform() || principal.getUserId().equals(s.getUserId()))
+                .orElseThrow(
+                        () ->
+                                new ApiException(
+                                        ErrorCode.NOT_FOUND,
+                                        HttpStatus.NOT_FOUND,
+                                        "Strategy not found")
+                                        .withMessageZh("策略不存在"));
     }
 
     private PreparedVersion prepareVersion(String dialect, String sourceText) {

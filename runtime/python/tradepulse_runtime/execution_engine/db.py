@@ -963,10 +963,15 @@ def apply_fill(
 
     F-34 audit: legacy spot/PAPER/LIVE path only. DEEPCOIN REAL task orders
     are routed by ``engine.process_order`` to ``real_execution`` and booked
-    through ``apply_perp_fill`` (which takes the transaction-level bucket
-    advisory gate before any row lock); Java forces REAL task orders to venue
-    DEEPCOIN and live spot orders to BINANCE/OKX. Real task positions are
-    therefore never written here.
+    through ``apply_perp_fill`` (which takes the transaction-level account and
+    bucket advisory gates before any row lock); Java forces REAL task orders to
+    venue DEEPCOIN and live spot orders to BINANCE/OKX. Real task positions are
+    therefore never written here. F-42: this path still updates
+    ``accounts.cash`` and shares the account cash scope with REAL booking, so
+    after the metadata-only schema readiness check and before the first
+    business SQL/write it takes the account-level advisory gate via
+    ``lock_execution_accounts``; it is not a REAL bucket contributor and does
+    not take a bucket gate.
 
     Once V66 exists the position write is scoped to the order's trade task and
     direction LONG, so a legacy/spot fill can only touch its own share (never
@@ -980,6 +985,9 @@ def apply_fill(
         trade_scoped = _require_trade_scope_schema(conn)
     else:
         trade_scoped = position_trade_task_schema_ready(conn)
+    # F-42：schema readiness 仅查元数据；在任何业务 SQL/写入前取账户门。
+    # 本路径不贡献 REAL 资金桶，故只取账户门，不取桶门。
+    lock_execution_accounts(conn, [account_id])
     if trade_scoped:
         scope_sql = (
             f"account_id = %s\n"
@@ -1081,7 +1089,11 @@ def apply_margin_fill(
     non-DEEPCOIN venue orders). REAL task orders are forced to venue DEEPCOIN
     and booked through ``real_execution`` → ``apply_perp_fill``; liquidation
     explicitly excludes REAL task positions. SHADOW/PAPER task positions are
-    not F-34 bucket contributors.
+    not F-34 bucket contributors. F-42: this path updates ``accounts.cash`` and
+    shares the account cash scope with REAL booking, so after the metadata-only
+    schema readiness check and before the first business SQL/write it takes the
+    account-level advisory gate via ``lock_execution_accounts``; it remains a
+    non-REAL-bucket path and does not take a bucket gate.
 
     The position key is (account, instrument, bucket-or-NULL, direction,
     trade_task_id) once V66 exists, so longs/shorts and different trades of
@@ -1096,6 +1108,9 @@ def apply_margin_fill(
         trade_scoped = _require_trade_scope_schema(conn)
     else:
         trade_scoped = position_trade_task_schema_ready(conn)
+    # F-42：schema readiness 仅查元数据；在任何业务 SQL/写入前取账户门。
+    # 本路径不贡献 REAL 资金桶，故只取账户门，不取桶门。
+    lock_execution_accounts(conn, [account_id])
     scope_sql = f"\n                  AND {_TRADE_TASK_PREDICATE}" if trade_scoped else ""
     with conn.cursor() as cur:
         cur.execute(
@@ -1786,28 +1801,35 @@ def list_reconcile_intents(
 
 
 # ---------------------------------------------------------------------------
-# F-34 资金桶串行门（跨 Java/Python 同一规范键空间）
+# F-34/F-42 资金桶与账户级串行门（跨 Java/Python 同一规范键空间）
 # ---------------------------------------------------------------------------
 #
-# 规范键：有效资金桶 ``(account_id, strategy_id)``。Java 与 Python 在进入任何
-# 桶相关评估/写入事务时，必须先对去重、按 ``(account_id, strategy_id)`` 全序
-# 排序后的键取得事务级 advisory gate，并持有到 commit/rollback：
+# 账户规范键：``account_id``，用于串行化共享同一账户现金/分配总额口径的写者；
+# 桶规范键：有效资金桶 ``(account_id, strategy_id)``。Java 与 Python 在进入任何
+# 桶相关评估/写入事务时，必须先对去重、按全序排序后的键取得事务级 advisory
+# gate，并持有到 commit/rollback：
 #
 #   SELECT pg_advisory_xact_lock(hashtextextended(%s::text, 0))
-#   -- 参数严格为 tradepulse:execution-bucket:v1:<accountId>:<strategyId>
+#   -- 账户门参数严格为 tradepulse:execution-account:v1:<accountId>
+#   -- 桶门参数严格为 tradepulse:execution-bucket:v1:<accountId>:<strategyId>
 #
-# 门必须先于 intent/account/order/task/position 等任何业务行锁取得；门内只做
-# 短数据库读写，禁止外部 HTTP/阻塞 I/O；门后必须从权威表重读意图/归属/持仓，
-# 若桶键集合变化则回滚失败关闭。事务级 advisory lock 随事务结束自动释放。
+# 全局全序：先按 account_id 升序取得全部账户门，再按 (account_id, strategy_id)
+# 升序取得全部桶门；桶门总是伴随同账户账户门先取。门必须先于
+# intent/account/order/task/position 等任何业务行锁取得；门内只做短数据库读写，
+# 禁止外部 HTTP/阻塞 I/O；门后必须从权威表重读意图/归属/持仓，若账户或桶键
+# 集合变化则回滚失败关闭。事务级 advisory lock 随事务结束自动释放。
 #
 # Python 入口清单（均先/在首个业务行锁前取同一门，门后重读，门内无 HTTP）：
-# - apply_perp_fill：unlocked 解析键 → 取门 → FOR UPDATE 重读意图并复核键
-#   → 去重/锁账户/订单/持仓/写入/commit；BookingError 在新事务经
-#   _mark_intent_booking_held 重新取门做条件 CAS。
+# - apply_perp_fill：unlocked 读取意图提示并校验 hint account_id → 统一门先取
+#   hint/桶派生账户门（即使无桶键也取 hint 账户门）再取桶门 → FOR UPDATE 重读
+#   意图并复核 account_id/桶键未变 → 去重/锁账户/订单/持仓/写入/commit；
+#   BookingError 在新事务经 _mark_intent_booking_held 重新取门做条件 CAS。
 # - update_submit_intent 与直接 UPDATE helper：reject_unsent_sending_intent、
 #   mark_submit_prepared、mark_submit_started、reject_prepared_sending_intent、
 #   escalate_unknown_to_manual_review、reject_manual_review_intent、
-#   bind_manual_review_intent、mark_intent_cancel_sending（内部先取门再 UPDATE）。
+#   bind_manual_review_intent、mark_intent_cancel_sending（内部先取门再 UPDATE；
+#   经 lock_execution_buckets 自动先取桶键派生账户门。空桶键的 legacy 意图不
+#   贡献桶且不改账户现金/归属，直接返回不取门）。
 # - real_execution.process_real_order block d：mark_submitted 前取门并持有到
 #   commit；准入/交易所快照/下单 HTTP 均在无门阶段。
 # - real_execution.resolve_manual_review_intent：unlocked 读与形状校验 →
@@ -1817,8 +1839,15 @@ def list_reconcile_intents(
 #   或 update_submit_intent 取门，成交写经 apply_perp_fill 取门；外部 HTTP 均
 #   在写 helper 之前/事务外完成，不跨门持有。
 # - apply_fill / apply_margin_fill：legacy spot/PAPER/liquidation 非 REAL 桶
-#   贡献路径（REAL 订单强制 DEEPCOIN 并由 apply_perp_fill 入账），不取门。
+#   贡献路径（REAL 订单强制 DEEPCOIN 并由 apply_perp_fill 入账），不取桶门；
+#   但它们会 UPDATE accounts.cash，与 REAL 入账共享账户现金口径，故在 schema
+#   readiness 检查后、第一条业务 SQL/写入前调用 lock_execution_accounts 取账户门。
+# - engine._execute_spot_paper_fill / _execute_margin_paper_fill / apply_live_fill
+#   与 liquidation._liquidate_position：在 load_account_position /
+#   load_margin_position 的 FOR UPDATE 行锁前先调用 lock_execution_accounts
+#   取账户门（同事务内 apply_fill/apply_margin_fill 再次取同键幂等）。
 
+ACCOUNT_GATE_PREFIX = "tradepulse:execution-account:v1:"
 BUCKET_GATE_PREFIX = "tradepulse:execution-bucket:v1:"
 _BUCKET_GATE_CURRENT_LOCK_TIMEOUT_SQL = (
     "SELECT current_setting('lock_timeout') AS previous_timeout"
@@ -1866,6 +1895,12 @@ def _bucket_gate_id(value: Any, name: str) -> int:
     if parsed <= 0:
         raise BucketGateError(f"bucket gate {name} must be positive: {value!r}")
     return parsed
+
+
+def account_gate_key(account_id: Any) -> str:
+    """生成与 Java 逐字一致的规范账户门键。"""
+    account = _bucket_gate_id(account_id, "account_id")
+    return f"{ACCOUNT_GATE_PREFIX}{account}"
 
 
 def bucket_gate_key(account_id: Any, strategy_id: Any) -> str:
@@ -1919,37 +1954,71 @@ def _bucket_gate_previous_lock_timeout(cur: Any) -> str:
     return str(value)
 
 
-def lock_execution_buckets(
-    conn: psycopg.Connection,
-    keys: Any,
-) -> tuple[tuple[int, int], ...]:
-    """按全序取得事务级资金桶 advisory gate；返回去重排序后的规范键对。
+def _normalize_account_gate_ids(account_ids: Any) -> set[int]:
+    try:
+        items = list(account_ids)
+    except Exception as ex:
+        raise BucketGateError(
+            f"account gate account_ids invalid: {ex}"
+        ) from ex
+    return {_bucket_gate_id(item, "account_id") for item in items}
 
-    ``keys`` 的元素可以是 ``(account_id, strategy_id)`` 或规范键字符串。
-    空集合不取门。取门期间临时设置 3s 事务级 lock_timeout，全部新门取得后
-    在同一事务内恢复原值，不泄漏给后续业务行锁。取门超时/死锁/校验失败
-    一律回滚并抛 ``BucketGateError``。
+
+def _normalize_bucket_gate_keys(keys: Any) -> list[tuple[int, int]]:
+    try:
+        items = list(keys)
+    except Exception as ex:
+        raise BucketGateError(f"bucket gate keys invalid: {ex}") from ex
+    return sorted(
+        {_normalize_bucket_gate_key(item) for item in items},
+        key=lambda pair: (pair[0], pair[1]),
+    )
+
+
+def _safe_gate_rollback(conn: Any) -> None:
+    try:
+        conn.rollback()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _lock_execution_gates(
+    conn: psycopg.Connection,
+    account_ids: Any,
+    bucket_keys: Any,
+) -> tuple[tuple[int, ...], tuple[tuple[int, int], ...]]:
+    """按全局全序取得账户门与桶门；返回归一化排序后的 (accounts, buckets)。
+
+    全局顺序固定为：读取并设置 3s lock_timeout → 按 account_id 升序去重取全部
+    账户门（显式账户与桶键涉及的账户取并集，保证桶门总伴随同账户账户门先取）
+    → 按 ``(account_id, strategy_id)`` 升序去重取全部桶门 → 恢复原
+    lock_timeout。空集合不执行任何 SQL；校验/取门异常先回滚再抛
+    ``BucketGateError``，异常后不恢复 timeout。
     """
     try:
-        normalized = sorted(
-            {_normalize_bucket_gate_key(item) for item in keys},
-            key=lambda pair: (pair[0], pair[1]),
+        normalized_accounts = _normalize_account_gate_ids(account_ids)
+        normalized_buckets = _normalize_bucket_gate_keys(bucket_keys)
+        normalized_accounts.update(
+            account_id for account_id, _ in normalized_buckets
         )
-    except (BucketGateError, TypeError) as ex:
-        try:
-            conn.rollback()
-        except Exception:  # noqa: BLE001
-            pass
+        accounts = tuple(sorted(normalized_accounts))
+    except Exception as ex:
+        _safe_gate_rollback(conn)
         if isinstance(ex, BucketGateError):
             raise
         raise BucketGateError(f"bucket gate keys invalid: {ex}") from ex
-    if not normalized:
-        return ()
+    if not accounts and not normalized_buckets:
+        return (), ()
     try:
         with conn.cursor() as cur:
             previous_lock_timeout = _bucket_gate_previous_lock_timeout(cur)
             cur.execute(_BUCKET_GATE_LOCK_TIMEOUT_SQL)
-            for account_id, strategy_id in normalized:
+            for account_id in accounts:
+                cur.execute(
+                    _BUCKET_GATE_LOCK_SQL,
+                    (account_gate_key(account_id),),
+                )
+            for account_id, strategy_id in normalized_buckets:
                 cur.execute(
                     _BUCKET_GATE_LOCK_SQL,
                     (bucket_gate_key(account_id, strategy_id),),
@@ -1959,20 +2028,50 @@ def lock_execution_buckets(
                 (previous_lock_timeout,),
             )
     except BucketGateError:
-        try:
-            conn.rollback()
-        except Exception:  # noqa: BLE001
-            pass
+        _safe_gate_rollback(conn)
         raise
     except psycopg.Error as ex:
-        try:
-            conn.rollback()
-        except Exception:  # noqa: BLE001
-            pass
+        _safe_gate_rollback(conn)
         raise BucketGateError(
             f"bucket gate lock failed: {type(ex).__name__}"
         ) from ex
-    return tuple(normalized)
+    except Exception as ex:
+        _safe_gate_rollback(conn)
+        raise BucketGateError(
+            f"bucket gate lock failed: {type(ex).__name__}"
+        ) from ex
+    return accounts, tuple(normalized_buckets)
+
+
+def lock_execution_buckets(
+    conn: psycopg.Connection,
+    keys: Any,
+) -> tuple[tuple[int, int], ...]:
+    """按全序取得事务级资金桶 advisory gate；返回去重排序后的规范键对。
+
+    ``keys`` 的元素可以是 ``(account_id, strategy_id)`` 或规范键字符串。
+    空集合不取门。自动派生这些桶键涉及的去重升序 account_id，先取同账户
+    账户门再取桶门；取门期间临时设置 3s 事务级 lock_timeout，全部新门取得后
+    在同一事务内恢复原值，不泄漏给后续业务行锁。取门超时/死锁/校验失败
+    一律回滚并抛 ``BucketGateError``。
+    """
+    _, normalized_buckets = _lock_execution_gates(conn, (), keys)
+    return normalized_buckets
+
+
+def lock_execution_accounts(
+    conn: psycopg.Connection,
+    account_ids: Any,
+) -> tuple[int, ...]:
+    """按全序取得事务级账户 advisory gate；返回去重排序后的正整数账户元组。
+
+    供无桶键但会改变账户现金/分配总额口径的入口显式取账户门。空集合不取门。
+    取门期间临时设置 3s 事务级 lock_timeout，全部取得后在同一事务内恢复原值；
+    校验/取门失败一律先回滚再抛 ``BucketGateError``。事务级 advisory lock 在同
+    事务内重复请求同一账户键是幂等（可重入）的，调用方与写函数可各取一次。
+    """
+    accounts, _ = _lock_execution_gates(conn, account_ids, ())
+    return accounts
 
 
 def _load_bucket_row_key(
@@ -2116,9 +2215,11 @@ def acquire_intent_bucket_gate(
 ) -> tuple[tuple[int, int], ...]:
     """在事务内先解析并取得意图规范桶门，门后重读核对键集合未变。
 
-    表不存在/意图不存在/无贡献键时安全退化为空元组（不抛异常）。取门超时、
-    解析失败或门后归属变化时回滚并抛 ``BucketGateError``（失败关闭）。调用方
-    必须确保调用前未持有业务行锁；返回后门持有到事务 commit/rollback。
+    非空桶键经 ``lock_execution_buckets`` 自动先取桶键派生的账户门再取桶门；
+    表不存在/意图不存在/无贡献键（legacy 非桶贡献意图）时安全退化为空元组
+    且不取门（不抛异常），因为此类调用只更新意图元数据，不改账户现金/桶归属。
+    取门超时、解析失败或门后归属变化时回滚并抛 ``BucketGateError``（失败关闭）。
+    调用方必须确保调用前未持有业务行锁；返回后门持有到事务 commit/rollback。
     """
     intent_id = int(intent_id)
     if not submit_intent_table_exists(conn):
@@ -2579,7 +2680,9 @@ def _mark_intent_booking_held(
     """BookingError 后置 BOOKING_HELD：门后条件 CAS，失败关闭不覆盖人工终态。
 
     调用方必须先回滚原入账事务（释放门与行锁）；本函数在新事务中自行取得
-    意图规范桶门，绝不再使用回滚前缓存的 ``current_state``。所有写入
+    意图规范桶门（非空桶键经 lock_execution_buckets 自动先取派生账户门；
+    legacy 空桶键只改意图审计/状态，不改账户现金/桶归属，故不取门），绝不再
+    使用回滚前缓存的 ``current_state``。所有写入
     ``BOOKING_HELD`` 的更新只允许来自普通非人工非终态集合
     ``BOOKING_HELD_SOURCE_STATES``；若最新状态是人工终态/终态，仅允许按明确
     状态条件 CAS 更新审计字段（``last_reason/last_detail/raw_last_response``），
@@ -2666,11 +2769,14 @@ def apply_perp_fill(
     """把一笔 Deepcoin 永续成交入账；返回 APPLIED / DUPLICATE / HELD / HELD_CONFLICT。
 
     每笔成交一个事务，门序严格为：
-    1. 无锁 SELECT 读取意图提示并解析规范桶键；
-    2. 对去重、全序排序后的所有桶键取得事务级 advisory gate（``SET LOCAL
-       lock_timeout='3s'``）；历史无 allocation/task 的非贡献意图不取门；
-    3. 门后 ``SELECT ... FOR UPDATE`` 重读最新意图与归属并重新解析桶键，
-       若键集合变化则回滚抛 ``BucketGateError``（失败关闭）；
+    1. 无锁 SELECT 读取意图提示，校验 hint ``account_id`` 为正整数并解析规范
+       桶键；
+    2. 统一门按全局全序取得事务级 advisory gate（``SET LOCAL
+       lock_timeout='3s'``）：先取 hint 账户与桶键派生账户的去重升序账户门，
+       再取去重升序的桶门；即使无桶键也取 hint 账户门，历史无 allocation/task
+       的非贡献意图不取桶门；
+    3. 门后 ``SELECT ... FOR UPDATE`` 重读最新意图，校验 ``account_id`` 未变并
+       重新解析桶键，若账户或键集合变化则回滚抛 ``BucketGateError``（失败关闭）；
     4. 门内按 ``(venue, venue_trade_id)`` 去重、锁账户/订单/持仓、计算并写入
        成交/持仓/桶贡献，持有门直到 commit/rollback；
     5. 校验/计算失败回滚该笔，再在新事务取门按条件 CAS 置 BOOKING_HELD；
@@ -2678,7 +2784,7 @@ def apply_perp_fill(
     """
     intent_id = int(intent_id)
     try:
-        # 1) 门前 unlocked 读取意图提示并解析规范桶键（不持有任何行锁）。
+        # 1) 门前 unlocked 读取意图提示并解析规范键（不持有任何行锁）。
         with conn.cursor() as cur:
             cur.execute(
                 """
@@ -2692,12 +2798,17 @@ def apply_perp_fill(
         if hint_row is None:
             conn.rollback()
             raise IntentNotFound(f"submit intent id={intent_id} not found")
-        initial_keys = resolve_intent_bucket_keys(conn, dict(hint_row))
-        # 2) 先门后读/先门后写：多个相关桶键按全序全部取得，持到事务结束。
-        if initial_keys:
-            lock_execution_buckets(conn, initial_keys)
+        hint = dict(hint_row)
+        hint_account_id = _bucket_gate_id(hint.get("account_id"), "account_id")
+        initial_keys = resolve_intent_bucket_keys(conn, hint)
+        initial_accounts = {hint_account_id}
+        initial_accounts.update(
+            account_id for account_id, _ in initial_keys
+        )
+        # 2) 先门后读/先门后写：账户门全序先于桶门，即使无桶键也取 hint 账户门。
+        _lock_execution_gates(conn, initial_accounts, initial_keys)
 
-        # 3) 门后重读最新意图行（此时才取得第一个业务行锁）并核对桶键未变。
+        # 3) 门后重读最新意图行（此时才取得第一个业务行锁）并核对账户/桶键未变。
         with conn.cursor() as cur:
             cur.execute(
                 f"SELECT {_SUBMIT_INTENT_COLUMNS} FROM order_submit_intents WHERE id = %s FOR UPDATE",
@@ -2708,6 +2819,15 @@ def apply_perp_fill(
             conn.rollback()
             raise IntentNotFound(f"submit intent id={intent_id} not found")
         intent = dict(row)
+        fresh_account_id = _bucket_gate_id(
+            intent.get("account_id"), "account_id"
+        )
+        if fresh_account_id != hint_account_id:
+            conn.rollback()
+            raise BucketGateError(
+                f"submit intent id={intent_id} account changed under gate: "
+                f"{hint_account_id} -> {fresh_account_id}"
+            )
         fresh_keys = resolve_intent_bucket_keys(conn, intent)
         if fresh_keys != initial_keys:
             conn.rollback()
@@ -2758,8 +2878,8 @@ def apply_perp_fill(
             order_row = cur.fetchone()
             strategy_id = order_row["strategy_id"] if order_row is not None else None
 
-            # F-34：事务级 advisory 桶门已在第一条业务行锁前取得并持有到
-            # commit/rollback；此处不再按旧锁序对桶行取 FOR UPDATE。
+            # F-34/F-42：事务级账户门与桶门已在第一条业务行锁前按全序取得
+            # 并持有到 commit/rollback；此处不再按旧锁序对桶行取 FOR UPDATE。
 
             pos_params: list[Any] = [
                 intent["account_id"],

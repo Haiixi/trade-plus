@@ -17,6 +17,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.tradepulse.auth.repo.UserRepository;
 import com.tradepulse.auth.security.AuthUserPrincipal;
+import com.tradepulse.execution.ExecutionBucketGate;
+import com.tradepulse.execution.ExecutionBucketKeyResolver;
+import com.tradepulse.execution.RealExecutionPreflightService;
 import com.tradepulse.marketdata.domain.InstrumentTradingFilter;
 import com.tradepulse.marketdata.repo.InstrumentTradingFilterRepository;
 import com.tradepulse.paper.domain.Account;
@@ -59,9 +62,12 @@ import com.tradepulse.position.repo.StrategyAllocationRepository;
 import com.tradepulse.position.repo.PositionTagRepository;
 import com.tradepulse.strategy.domain.Signal;
 import com.tradepulse.strategy.repo.SignalRepository;
+import com.tradepulse.trade.domain.TradeTask;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import tools.jackson.databind.json.JsonMapper;
@@ -97,6 +103,11 @@ public class PositionPlanService {
     private final PermissionGate permissionGate;
     private final InstrumentTradingFilterRepository tradingFilterRepository;
     private final TradePlanOpeningGuard openingGuard;
+    private final ExecutionBucketGate bucketGate;
+    private final ExecutionBucketKeyResolver bucketKeyResolver;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     /**
      * 审批有效期（小时）：审批时写入 {@code expires_at}，过期后不能执行、扫描置为 EXPIRED。
@@ -218,14 +229,16 @@ public class PositionPlanService {
      */
     private PlanViews.Plan doExecute(
             AuthUserPrincipal principal, String publicId, String orderToken, boolean autoExecuted) {
+        // 1) 门前只做无锁读取 / 参数校验 / 内存令牌消费；不取得业务行锁、不写库。
         PositionPlan plan = require(principal.getUserId(), publicId);
-        if (plan.statusEnum() != PositionPlan.Status.APPROVED) {
-            throw conflict("计划未审批，当前 " + plan.getStatus());
+        if (!statusAllowedForExecution(plan, autoExecuted)) {
+            throw conflict(autoExecuted
+                    ? "计划状态不允许自动执行：" + plan.getStatus()
+                    : "计划未审批，当前 " + plan.getStatus());
         }
         if (isExpired(plan)) {
-            // 独立事务先落 EXPIRED：外层事务因 409 回滚，状态变更必须保留
-            planReconciler.expireImmediately(plan.getId());
-            throw conflict("计划已过期（审批后 " + ttlHours() + " 小时内有效），请重新计算并审批");
+            // 旧行为在消费令牌前即返回过期冲突；R26-1 要求门前不写库，先取门再门内重读落 EXPIRED。
+            return failExpiredPlanBeforeToken(principal, publicId, plan, autoExecuted);
         }
         OrderTokenStore.Token token = tokenStore.consume(orderToken, principal.getUserId());
         if (token == null) {
@@ -246,23 +259,22 @@ public class PositionPlanService {
             throw new ApiException(ErrorCode.ORDER_TOKEN_INVALID, HttpStatus.BAD_REQUEST,
                     "令牌与计划订单参数不匹配，请用计划参数重新预检");
         }
-        RiskState state = riskStateService.stateOf(plan.getAccountId());
-        String blocked = state.killed()
-                ? "账户已熔断：" + state.getKillReason()
-                : riskStateService.inCooldown(state) ? "冷静期至 " + state.getCooldownUntil() : null;
         if (!verdictAllowed(plan)) {
             throw new ApiException(ErrorCode.RISK_LIMIT_BREACH, HttpStatus.UNPROCESSABLE_ENTITY,
                       "计划存在拦截项，不能执行" + (blockedSummary(plan) == null ? "" : "：" + blockedSummary(plan)));
         }
 
-        // 需求 A12 / B22：同资金桶、同标的已有反向持仓时「只平不开」。反向持仓的方向与计划方向
-        // 相反；这种只平仓的执行不受熔断 / 冷静期拦截（熔断与冷静期只拦开仓），所以先算反向持仓，
-        // 再决定是否应用 blocked 拦截。
+        // 2) 需求 A12 / B22：同资金桶、同标的已有反向持仓时「只平不开」。反向持仓的方向与计划方向
+        // 相反；这种只平仓的执行不受熔断 / 冷静期拦截，也不取新的账户/桶门或任务锁。
         String planDirection = "SHORT".equalsIgnoreCase(planSide) ? "SHORT" : "LONG";
         String oppositeDirection = "SHORT".equalsIgnoreCase(planDirection) ? "LONG" : "SHORT";
         Position opposite = positionOfBucket(plan, oppositeDirection);
         if (opposite != null && opposite.getQuantity() != null && opposite.getQuantity().signum() > 0) {
-            // B22：只平不开——以「计划数量与反向持仓数量取小」创建平仓单，计划仍置 EXECUTED
+            if (isExpired(plan)) {
+                // 只平仓分支不取额外门/任务锁，允许独立事务先落 EXPIRED（外层事务因 409 回滚）
+                planReconciler.expireImmediately(plan.getId());
+                throw conflict("计划已过期（审批后 " + ttlHours() + " 小时内有效），请重新计算并审批");
+            }
             Account closeAccount = accountRepository.findById(plan.getAccountId())
                     .orElseThrow(() -> new ApiException(
                             ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "账户不存在"));
@@ -270,56 +282,171 @@ public class PositionPlanService {
                     principal, plan, closeAccount, opposite, planQty, input, autoExecuted);
         }
 
+        // 3) 开仓路径：先无锁解析门键与下单参数；REAL 任务在取门前完成只读预检（录制交易所事实），
+        //    门内不得再发起外部 HTTP。随后取得全部规范门（隐式账户门 + 桶门），清上下文并重读权威状态。
+        TradeTask preTask = openingGuard.currentTradeTask(plan).orElse(null);
+        List<ExecutionBucketGate.BucketKey> gateKeys;
+        try {
+            gateKeys = resolveOpeningGateKeys(plan, preTask);
+        } catch (ExecutionBucketKeyResolver.KeyResolutionException ex) {
+            throw conflictWithCode(ex.code(), ex.messageZh());
+        }
+        Account preAccount = accountRepository.findById(plan.getAccountId()).orElse(null);
+        PlanOrderParams preParams = planOrderParams(plan, input, computed, preAccount, autoExecuted);
+        RealExecutionPreflightService.RealExecutionPreflight preflight = null;
+        if (isRealTask(preTask)) {
+            preflight = paperService.preflightPlanOrder(
+                    plan.getAccountId(),
+                    plan.getInstrumentId(),
+                    preParams.side(),
+                    preParams.direction(),
+                    preParams.quantity(),
+                    preParams.price(),
+                    preParams.leverage(),
+                    autoExecuted,
+                    preParams.strategyId(),
+                    preParams.allocationId(),
+                    preParams.tradeTaskId(),
+                    preTask.getExecutionConnectionId(),
+                    preParams.clientOrderId());
+            if (preflight == null) {
+                throw new ApiException(
+                                ErrorCode.VALIDATION_ERROR,
+                                HttpStatus.UNPROCESSABLE_ENTITY,
+                                "REAL_ADMISSION_FAILED: UNKNOWN")
+                        .withMessageZh("真实执行准入预检失败");
+            }
+        }
+        bucketGate.lockAll(gateKeys);
+        clearPersistenceContext();
+
+        PositionPlan freshPlan = require(principal.getUserId(), publicId);
+        if (!sameAttribution(plan, freshPlan)) {
+            throw conflictWithCode("PLAN_CHANGED", "计划归属在等待期间发生变化，请重试");
+        }
+        if (!statusAllowedForExecution(freshPlan, autoExecuted)) {
+            throw conflict(autoExecuted
+                    ? "计划状态不允许自动执行：" + freshPlan.getStatus()
+                    : "计划未审批，当前 " + freshPlan.getStatus());
+        }
+        if (isExpired(freshPlan)) {
+            // 独立事务先落 EXPIRED（在门内执行，门前不写库）：外层事务因 409 回滚，状态变更必须保留
+            planReconciler.expireImmediately(freshPlan.getId());
+            throw conflict("计划已过期（审批后 " + ttlHours() + " 小时内有效），请重新计算并审批");
+        }
+        Map<?, ?> freshInput = readJson(freshPlan.getInput());
+        Map<?, ?> freshComputed = readJson(freshPlan.getComputed());
+        String freshPlanSide = String.valueOf(freshInput.get("side"));
+        BigDecimal freshPlanQty = decimalOf(freshComputed.get("qty"));
+        BigDecimal freshPlanEntry = decimalOf(freshInput.get("entry"));
+        Account freshAccount = accountRepository.findById(freshPlan.getAccountId()).orElse(null);
+        PlanOrderParams freshParams =
+                planOrderParams(freshPlan, freshInput, freshComputed, freshAccount, autoExecuted);
+        if (!samePlanOrderParams(preParams, freshParams)) {
+            throw conflictWithCode("PLAN_CHANGED", "计划参数在等待期间发生变化，请重试");
+        }
+        if (freshPlanQty == null || freshPlanEntry == null || !OrderTokenStore.matches(
+                token, freshPlan.getInstrumentId(), freshPlanSide, freshPlanQty, freshPlanEntry)) {
+            throw new ApiException(ErrorCode.ORDER_TOKEN_INVALID, HttpStatus.BAD_REQUEST,
+                    "令牌与计划订单参数不匹配，请用计划参数重新预检");
+        }
+        TradeTask freshTask = openingGuard.currentTradeTask(freshPlan).orElse(null);
+        if (!samePreflightTask(preTask, freshTask)) {
+            throw conflictWithCode("PLAN_CHANGED", "计划关联交易在等待期间发生变化，请重试");
+        }
+        if (isRealTask(freshTask) && preflight == null) {
+            throw conflictWithCode("PLAN_CHANGED", "真实执行预检缺失，请重新执行");
+        }
+        List<ExecutionBucketGate.BucketKey> freshGateKeys;
+        try {
+            freshGateKeys = resolveOpeningGateKeys(freshPlan, freshTask);
+        } catch (ExecutionBucketKeyResolver.KeyResolutionException ex) {
+            throw conflictWithCode(ex.code(), ex.messageZh());
+        }
+        if (!new java.util.TreeSet<>(gateKeys).containsAll(freshGateKeys)) {
+            throw conflictWithCode("PLAN_BUCKET_CHANGED", "计划资金桶归属在等待期间发生变化，请重试");
+        }
+        String freshDirection = freshParams.direction();
+        String freshOppositeDirection = "SHORT".equalsIgnoreCase(freshDirection) ? "LONG" : "SHORT";
+        Position freshOpposite = positionOfBucket(freshPlan, freshOppositeDirection);
+        if (freshOpposite != null && freshOpposite.getQuantity() != null
+                && freshOpposite.getQuantity().signum() > 0) {
+            throw conflictWithCode("PLAN_POSITION_CHANGED", "反向持仓在等待期间发生变化，请重试");
+        }
+
+        // 门后重读权威风控 / 权限 / 账户 / 守卫状态并重新决策（RISK_LIMIT_BREACH 语义同前）。
+        RiskState state = riskStateService.stateOf(freshPlan.getAccountId());
+        String blocked = state.killed()
+                ? "账户已熔断：" + state.getKillReason()
+                : riskStateService.inCooldown(state) ? "冷静期至 " + state.getCooldownUntil() : null;
+        if (!verdictAllowed(freshPlan)) {
+            throw new ApiException(ErrorCode.RISK_LIMIT_BREACH, HttpStatus.UNPROCESSABLE_ENTITY,
+                    "计划存在拦截项，不能执行" + (blockedSummary(freshPlan) == null ? "" : "：" + blockedSummary(freshPlan)));
+        }
         if (blocked != null) {
             throw new ApiException(ErrorCode.RISK_LIMIT_BREACH, HttpStatus.UNPROCESSABLE_ENTITY,
                     blocked + "，不能执行计划");
         }
-        Account account = accountRepository.findById(plan.getAccountId())
-                .orElseThrow(() -> new ApiException(
-                        ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "账户不存在"));
+        Account account = freshAccount != null
+                ? freshAccount
+                : accountRepository.findById(freshPlan.getAccountId())
+                        .orElseThrow(() -> new ApiException(
+                                ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "账户不存在"));
         // B31：仅开新仓受权限闸门约束；上面的反向只平仓不受影响。
-        ensurePermissionAllows(plan);
-        // F-07：开新仓前核验交易状态与信号时效（关闭 / 暂停 / 信号早于本次生效时间一律拒绝，
-        // 不进入下单；只平仓分支已在上方返回，不受影响）。
-        String openingBlock = openingGuard.openingBlockReason(plan).orElse(null);
+        ensurePermissionAllows(freshPlan);
+        // F-07：门后调用开仓守卫（此时才锁定 trade_task 行，顺序为账户/桶门 → 业务行锁）。
+        String openingBlock = openingGuard.openingBlockReason(freshPlan).orElse(null);
         if (openingBlock != null) {
             // 独立事务先落 executionNote，外层事务因 409 回滚不影响说明
-            planReconciler.noteImmediately(plan.getId(), openingBlock);
+            planReconciler.noteImmediately(freshPlan.getId(), openingBlock);
             throw conflict(openingBlock);
         }
-        String side = "LONG".equalsIgnoreCase(planSide) ? "BUY" : "SELL";
-        String qty = String.valueOf(computed.get("qty"));
-        String price = String.valueOf(input.get("entry"));
-        // 需求 A12：计划方向 LONG → 开多（BUY + LONG + OPEN），SHORT → 开空（SELL + SHORT + OPEN）；
-        // 杠杆取计划 input.leverage（缺失按 2），A 股账户强制 1；订单来源由 riskSource = PLAN 落到 PLAN。
-        int planLeverage = planLeverage(input, account);
+        // 自动执行 DRAFT 计划在门内、守卫通过后才审批落库（不再门前预审批）。
+        if (autoExecuted && freshPlan.statusEnum() == PositionPlan.Status.DRAFT) {
+            freshPlan.moveTo(PositionPlan.Status.APPROVED);
+            markApproved(freshPlan, principal.getUserId());
+            planRepository.save(freshPlan);
+        }
 
         // 计划单带计划上下文（stop / leverage / period，source = PLAN）下单，
         // 避免被缺省口径（无止损、缺省杠杆与分仓层级）误拒；
         // 信号计划把 plan.strategyId 带到 orders.strategy_id（阶梯统计归因），手动计划为 NULL 不影响直下单
-        OrderResponse order = paperService.createOrder(principal, new CreateOrderRequest(
+        CreateOrderRequest orderRequest = new CreateOrderRequest(
                 account.getPublicId().toString(),
-                plan.getInstrumentId(),
-                side,
-                qty,
-                price,
+                freshPlan.getInstrumentId(),
+                freshParams.side(),
+                String.valueOf(freshComputed.get("qty")),
+                String.valueOf(freshInput.get("entry")),
                 "MARKET",
                 null,
-                "plan-" + plan.getPublicId(),
+                freshParams.clientOrderId(),
                 null,
                 null,
-                planDirection,
+                freshParams.direction(),
                 "OPEN",
-                planLeverage),
-                decimalOf(input.get("stop")),
-                input.get("leverage") == null
-                        ? null
-                        : Integer.valueOf(String.valueOf(input.get("leverage"))),
-                input.get("period") == null ? null : String.valueOf(input.get("period")),
-                plan.getStrategyId(),
-                autoExecuted,
-                plan.getAllocationId(),
-                plan.getTradeTaskId());
+                freshParams.leverage());
+        OrderResponse order = preflight == null
+                ? paperService.createOrder(
+                        principal,
+                        orderRequest,
+                        freshParams.stop(),
+                        freshParams.leverageInput(),
+                        freshParams.period(),
+                        freshParams.strategyId(),
+                        autoExecuted,
+                        freshParams.allocationId(),
+                        freshParams.tradeTaskId())
+                : paperService.createOrder(
+                        principal,
+                        orderRequest,
+                        freshParams.stop(),
+                        freshParams.leverageInput(),
+                        freshParams.period(),
+                        freshParams.strategyId(),
+                        autoExecuted,
+                        freshParams.allocationId(),
+                        freshParams.tradeTaskId(),
+                        preflight);
         Order persistedOrder = orderRepository.findByPublicId(order.publicId()).orElse(null);
         // F-08：clientOrderId 幂等会返回既有订单；若原订单已撤销 / 被拒，不得把计划标为 EXECUTED
         if (persistedOrder != null) {
@@ -329,17 +456,211 @@ public class PositionPlanService {
             if (cancelledOrder || rejectedOrder) {
                 String label = cancelledOrder ? "撤销" : "被拒";
                 String note = "原订单已" + label + "，未重复下单；计划不再执行";
-                planReconciler.rejectImmediately(plan.getId(), note);
+                planReconciler.rejectImmediately(freshPlan.getId(), note);
                 throw conflict("原订单已" + label + "，未重复下单：请等待新的信号计划或重新计算");
             }
         }
         // V66 D3：开仓单的资金桶与交易归属已在 PaperService 首次落库前写好，不再事后补写
-        plan.setOrderPublicId(order.publicId());
-        plan.moveTo(PositionPlan.Status.EXECUTED);
-        planRepository.save(plan);
+        freshPlan.setOrderPublicId(order.publicId());
+        freshPlan.moveTo(PositionPlan.Status.EXECUTED);
+        planRepository.save(freshPlan);
 
-        tagPosition(account, plan, computed);
-        return toView(plan);
+        tagPosition(account, freshPlan, freshComputed);
+        return toView(freshPlan);
+    }
+
+    private static boolean statusAllowedForExecution(PositionPlan plan, boolean autoExecuted) {
+        PositionPlan.Status status = plan.statusEnum();
+        if (autoExecuted) {
+            return status == PositionPlan.Status.DRAFT || status == PositionPlan.Status.APPROVED;
+        }
+        return status == PositionPlan.Status.APPROVED;
+    }
+
+    private static boolean sameAttribution(PositionPlan before, PositionPlan after) {
+        return Objects.equals(before.getAccountId(), after.getAccountId())
+                && Objects.equals(before.getInstrumentId(), after.getInstrumentId())
+                && Objects.equals(before.getStrategyId(), after.getStrategyId())
+                && Objects.equals(before.getSubscriptionId(), after.getSubscriptionId())
+                && Objects.equals(before.getAllocationId(), after.getAllocationId())
+                && Objects.equals(before.getTradeTaskId(), after.getTradeTaskId());
+    }
+
+    /**
+     * 计划开仓下单参数的取门前快照（F-41）：用于取门前构造真实执行预检，并在取门后与
+     * freshPlan 重新计算的参数逐项比对；等待期间任何参数变化都必须以 PLAN_CHANGED 失败关闭。
+     */
+    private record PlanOrderParams(
+            Long accountId,
+            String instrumentId,
+            String side,
+            String direction,
+            BigDecimal quantity,
+            BigDecimal price,
+            BigDecimal stop,
+            Integer leverageInput,
+            int leverage,
+            String period,
+            String clientOrderId,
+            Long allocationId,
+            Long tradeTaskId,
+            Long strategyId,
+            boolean autoExecuted) {
+    }
+
+    private static PlanOrderParams planOrderParams(
+            PositionPlan plan,
+            Map<?, ?> input,
+            Map<?, ?> computed,
+            Account account,
+            boolean autoExecuted) {
+        String planSide = String.valueOf(input.get("side"));
+        String side = "LONG".equalsIgnoreCase(planSide) ? "BUY" : "SELL";
+        String direction = "SHORT".equalsIgnoreCase(planSide) ? "SHORT" : "LONG";
+        return new PlanOrderParams(
+                plan.getAccountId(),
+                plan.getInstrumentId(),
+                side,
+                direction,
+                decimalOf(computed.get("qty")),
+                decimalOf(input.get("entry")),
+                decimalOf(input.get("stop")),
+                input.get("leverage") == null
+                        ? null
+                        : Integer.valueOf(String.valueOf(input.get("leverage"))),
+                planLeverage(input, account),
+                input.get("period") == null ? null : String.valueOf(input.get("period")),
+                "plan-" + plan.getPublicId(),
+                plan.getAllocationId(),
+                plan.getTradeTaskId(),
+                plan.getStrategyId(),
+                autoExecuted);
+    }
+
+    private static boolean samePlanOrderParams(PlanOrderParams before, PlanOrderParams after) {
+        return Objects.equals(before.accountId(), after.accountId())
+                && Objects.equals(before.instrumentId(), after.instrumentId())
+                && Objects.equals(before.side(), after.side())
+                && Objects.equals(before.direction(), after.direction())
+                && sameDecimal(before.quantity(), after.quantity())
+                && sameDecimal(before.price(), after.price())
+                && sameDecimal(before.stop(), after.stop())
+                && Objects.equals(before.leverageInput(), after.leverageInput())
+                && before.leverage() == after.leverage()
+                && Objects.equals(before.period(), after.period())
+                && Objects.equals(before.clientOrderId(), after.clientOrderId())
+                && Objects.equals(before.allocationId(), after.allocationId())
+                && Objects.equals(before.tradeTaskId(), after.tradeTaskId())
+                && Objects.equals(before.strategyId(), after.strategyId())
+                && before.autoExecuted() == after.autoExecuted();
+    }
+
+    private static boolean sameDecimal(BigDecimal before, BigDecimal after) {
+        if (before == null || after == null) {
+            return before == after;
+        }
+        return before.compareTo(after) == 0;
+    }
+
+    /** 取门前真实预检所依据的任务执行方式/连接在等待期间不得变化，否则预检上下文不得复用。 */
+    private static boolean samePreflightTask(TradeTask before, TradeTask after) {
+        boolean beforeReal = isRealTask(before);
+        boolean afterReal = isRealTask(after);
+        if (beforeReal != afterReal) {
+            return false;
+        }
+        if (!beforeReal) {
+            return true;
+        }
+        return Objects.equals(before.getId(), after.getId())
+                && Objects.equals(before.getExecutionConnectionId(), after.getExecutionConnectionId());
+    }
+
+    private static boolean isRealTask(TradeTask task) {
+        return task != null && TradeTask.EXECUTION_CHANNEL_REAL.equals(task.getExecutionChannel());
+    }
+
+    /**
+     * 无锁解析计划开仓所需的规范门键：有当前交易时严格按交易身份 + 计划/交易显式桶解析
+     * （与 createRealOrder 同口径）；无交易时按计划显式桶（须存在且账户一致）与 (accountId,
+     * strategyId) 回退键解析；全无归属的手动任务计划返回空集合（保持原无门执行语义）。
+     */
+    private List<ExecutionBucketGate.BucketKey> resolveOpeningGateKeys(
+            PositionPlan plan, TradeTask task) {
+        if (task != null) {
+            ExecutionBucketKeyResolver.TaskScope scope = new ExecutionBucketKeyResolver.TaskScope(
+                    task.getId(), task.getAccountId(), task.getStrategyId(), task.getAllocationId());
+            List<Long> explicit = new ArrayList<>();
+            if (plan.getAllocationId() != null) {
+                explicit.add(plan.getAllocationId());
+            }
+            if (task.getAllocationId() != null) {
+                explicit.add(task.getAllocationId());
+            }
+            return bucketKeyResolver.resolveKeys(
+                    scope,
+                    explicit,
+                    "PLAN_BUCKET_CHANGED",
+                    "计划资金桶归属在等待期间发生变化，请重试");
+        }
+        java.util.Set<ExecutionBucketGate.BucketKey> keys = new java.util.TreeSet<>();
+        if (plan.getAllocationId() != null) {
+            ExecutionBucketKeyResolver.AllocationOwner owner = bucketKeyResolver
+                    .findAllocationOwner(plan.getAllocationId())
+                    .orElseThrow(() -> new ExecutionBucketKeyResolver.KeyResolutionException(
+                            "PLAN_BUCKET_CHANGED",
+                            "计划归属的资金桶不存在（allocationId=" + plan.getAllocationId() + "）"));
+            if (owner.accountId() == null || owner.strategyId() == null
+                    || !Objects.equals(owner.accountId(), plan.getAccountId())) {
+                throw new ExecutionBucketKeyResolver.KeyResolutionException(
+                        "PLAN_BUCKET_CHANGED",
+                        "资金桶归属与计划账户不一致（allocationId=" + plan.getAllocationId() + "）");
+            }
+            keys.add(new ExecutionBucketGate.BucketKey(owner.accountId(), owner.strategyId()));
+        }
+        if (plan.getAccountId() != null && plan.getStrategyId() != null
+                && plan.getAccountId() > 0L && plan.getStrategyId() > 0L) {
+            keys.add(new ExecutionBucketGate.BucketKey(plan.getAccountId(), plan.getStrategyId()));
+        }
+        return List.copyOf(keys);
+    }
+
+    private void clearPersistenceContext() {
+        if (entityManager != null) {
+            entityManager.flush();
+            entityManager.clear();
+        }
+    }
+
+    /**
+     * F-41：取门前发现计划已过期时的专用失败路径（在令牌消费之前）。旧行为在消费令牌前即返回
+     * 过期冲突；R26-1 要求门前不写库，因此先按开仓门序取门，再于门内重读确认并落 EXPIRED。
+     * 等待期间计划不再过期或状态/归属发生变化时失败关闭为 PLAN_CHANGED，不消费令牌、不下单。
+     */
+    private PlanViews.Plan failExpiredPlanBeforeToken(
+            AuthUserPrincipal principal,
+            String publicId,
+            PositionPlan plan,
+            boolean autoExecuted) {
+        TradeTask preTask = openingGuard.currentTradeTask(plan).orElse(null);
+        List<ExecutionBucketGate.BucketKey> gateKeys;
+        try {
+            gateKeys = resolveOpeningGateKeys(plan, preTask);
+        } catch (ExecutionBucketKeyResolver.KeyResolutionException ex) {
+            throw conflictWithCode(ex.code(), ex.messageZh());
+        }
+        bucketGate.lockAll(gateKeys);
+        clearPersistenceContext();
+        PositionPlan fresh = require(principal.getUserId(), publicId);
+        if (!isExpired(fresh)
+                || fresh.statusEnum() != plan.statusEnum()
+                || !statusAllowedForExecution(fresh, autoExecuted)
+                || !sameAttribution(plan, fresh)) {
+            throw conflictWithCode("PLAN_CHANGED", "计划状态或归属在等待期间发生变化，请重试");
+        }
+        // 独立事务先落 EXPIRED（门内执行，门前不写库）：外层事务因 409 回滚，状态变更必须保留
+        planReconciler.expireImmediately(fresh.getId());
+        throw conflict("计划已过期（审批后 " + ttlHours() + " 小时内有效），请重新计算并审批");
     }
 
     /**
@@ -453,7 +774,7 @@ public class PositionPlanService {
      * A 股账户强制 1（按设计文档的规划假设：A 股保持现货，只能做多、1 倍）。
      */
     private static int planLeverage(Map<?, ?> input, Account account) {
-        if ("CN_STOCK".equalsIgnoreCase(account.getAssetClass())) {
+        if (account != null && "CN_STOCK".equalsIgnoreCase(account.getAssetClass())) {
             return 1;
         }
         Object raw = input.get("leverage");
@@ -635,18 +956,8 @@ public class PositionPlanService {
                         HttpStatus.UNPROCESSABLE_ENTITY, detail)
                         .withMessageZh(detail);
             }
-            // F-07：先做开仓守卫，避免 DRAFT 计划已升 APPROVED 落库（外层事务失败前未提交）
-            // 之后独立事务写说明时与本事务争用同一行；doExecute 下单前仍会再校验一次。
-            String openingBlock = openingGuard.openingBlockReason(plan).orElse(null);
-            if (openingBlock != null) {
-                planReconciler.noteImmediately(plan.getId(), openingBlock);
-                throw conflict(openingBlock);
-            }
-            if (plan.statusEnum() == PositionPlan.Status.DRAFT) {
-                plan.moveTo(PositionPlan.Status.APPROVED);
-                markApproved(plan, principal.getUserId());
-                planRepository.save(plan);
-            }
+            // F-41：开仓守卫与 DRAFT→APPROVED 审批移到 doExecute 取得账户/桶门并重读权威状态之后，
+            // 不在门前预审批或锁 trade_task 行。
             PlanViews.Plan executed = doExecute(principal, publicId, precheck.orderToken(), true);
             executionModeService.auditAutoExecute(
                     account.getId(),
@@ -1140,5 +1451,10 @@ public class PositionPlanService {
         // 调用点传入的 message 均为中文文案，直接透传为中文消息
         return new ApiException(ErrorCode.CONFLICT, HttpStatus.CONFLICT, message)
                 .withMessageZh(message);
+    }
+
+    private static ApiException conflictWithCode(String code, String messageZh) {
+        return new ApiException(ErrorCode.CONFLICT, HttpStatus.CONFLICT, code)
+                .withMessageZh(messageZh);
     }
 }

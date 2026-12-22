@@ -296,6 +296,46 @@ def test_scan_liquidates_triggered_position_with_expected_order_fields():
     conn.commit.assert_called_once()
 
 
+def test_scan_takes_account_gate_before_load_margin_position():
+    conn = MagicMock()
+    events: list[tuple[str, object]] = []
+    with (
+        patch(
+            "tradepulse_runtime.execution_engine.db.margin_schema_ready",
+            return_value=True,
+        ),
+        patch(
+            "tradepulse_runtime.execution_engine.db.list_liquidation_candidates",
+            return_value=[_candidate()],
+        ),
+        patch(
+            "tradepulse_runtime.execution_engine.db.load_latest_candle_high_low",
+            return_value={"open_time": CANDLE_TIME, "high": D("101"), "low": D("50.5")},
+        ),
+        patch(
+            "tradepulse_runtime.execution_engine.db.lock_execution_accounts",
+            side_effect=lambda c, ids: events.append(("lock", tuple(ids))),
+        ) as lock_accounts,
+        patch(
+            "tradepulse_runtime.execution_engine.db.load_margin_position",
+            side_effect=lambda *a, **k: (
+                events.append(("load", None)),
+                (D("900"), LONG_POSITION),
+            )[1],
+        ),
+        patch(
+            "tradepulse_runtime.execution_engine.db.insert_liquidation_order",
+            return_value=42,
+        ),
+        patch("tradepulse_runtime.execution_engine.db.apply_margin_fill"),
+        patch("tradepulse_runtime.execution_engine.db.set_order_margin"),
+    ):
+        assert liquidation.run_liquidation_scan(conn) == 1
+
+    lock_accounts.assert_called_once_with(conn, [3])
+    assert events == [("lock", (3,)), ("load", None)]
+
+
 def _zero_position(direction: str) -> PositionState:
     return PositionState(D("0"), D("0"), direction=direction, leverage=2)
 

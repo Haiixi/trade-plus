@@ -71,6 +71,15 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Query("update Order o set o.connectionId = null where o.connectionId = :connectionId")
     int clearConnection(@Param("connectionId") Long connectionId);
 
+    /**
+     * F-43：订单状态条件 CAS（仅 NEW → CANCELLED）。只更新状态与更新时间，不覆盖并发推进的其它状态；
+     * 返回影响行数，调用方按 0 行失败关闭并在需要时 clear/重读最新行。
+     */
+    @Modifying
+    @Query("update Order o set o.status = 'CANCELLED', o.updatedAt = :now "
+            + "where o.id = :id and o.status = 'NEW'")
+    int cancelNewOrder(@Param("id") Long id, @Param("now") Instant now);
+
     /** 解除订单与策略的绑定，便于删除策略（orders.strategy_id 无外键，交易记录保留，置空不留悬空 id）。 */
     @Modifying
     @Query("update Order o set o.strategyId = null where o.strategyId = :strategyId")

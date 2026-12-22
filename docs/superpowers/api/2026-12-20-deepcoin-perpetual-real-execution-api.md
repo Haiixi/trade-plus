@@ -1,7 +1,7 @@
 # Deepcoin USDT 永续真实执行 API 契约
 
 > 日期：2026-12-20（第 20 轮，PIR `2026-12-13-001-crypto-trade-lifecycle`）
-> 状态：R20 统一契约，已合入第 21/22 轮增量、第 23 轮契约变更（§12）、第 24 轮契约修正（§13，其中 §13.2 桶级写者串行化已由第 25 轮 §14 撤销并取代）与第 25 轮契约修正（§14，单一资金桶串行门 / F-40）。J-A（基础）已落地连接校验响应扩展、交易保存/视图的 REAL 路由字段、迁移 V67/V68、`DeepcoinSigner`/`DeepcoinClient`；J-B 已落地资格接口、内部准入接口、提交意图列表接口、统一准入服务、enable/disable REAL 语义、订单落库钩子、信号计划轮询器与只读 `listPendingOrders`。以下字段与实现逐项对齐；AC-7 保持 UNVERIFIED，真实提交总开关默认关闭。
+> 状态：R20 统一契约，已合入第 21/22 轮增量、第 23 轮契约变更（§12）、第 24 轮契约修正（§13，其中 §13.2 桶级写者串行化已由第 25 轮 §14 撤销并取代）、第 25 轮契约修正（§14，单一资金桶串行门 / F-40）与第 26 轮契约修正（§15，统一账户/桶串行门与 F-41/F-42/F-43 并发语义）。J-A（基础）已落地连接校验响应扩展、交易保存/视图的 REAL 路由字段、迁移 V67/V68、`DeepcoinSigner`/`DeepcoinClient`；J-B 已落地资格接口、内部准入接口、提交意图列表接口、统一准入服务、enable/disable REAL 语义、订单落库钩子、信号计划轮询器与只读 `listPendingOrders`。以下字段与实现逐项对齐；AC-7 保持 UNVERIFIED，真实提交总开关默认关闭。
 > 关联设计：[Deepcoin 永续真实执行设计](../specs/2026-12-20-deepcoin-perpetual-real-execution-design.md)
 > 约束：真实提交总开关默认关闭（`tradepulse.deepcoin.real-submit-armed=false`）；本轮不产生任何真实网络写请求；凭据、签名原文、Passphrase、完整请求头不进入日志、响应、异常消息或文档示例；所有示例中的值均为占位/测试值。
 
@@ -555,6 +555,8 @@ resolve_manual_review_intent(conn, intent_id, *, decision, venue_order_id=None, 
 
 本节为第 25 轮契约修正，与前述章节及 §13.2（已撤销）冲突处以本节为准。**不改变任何 HTTP/JSON 契约字段、不扩大范围、不暗示已授权真实下单或 AC-7**；AC-7 保持 `UNVERIFIED`，真实提交总开关默认关闭；本节只定义合同，不声明测试通过或本轮完成。
 
+> 第 26 轮说明：§14.1 的资金桶门已升级为账户+桶统一门，并新增账户级总额串行化、计划执行先门后锁与撤单条件状态机；与 §15 冲突处以 §15 为准。
+
 ### 14.1 F-34：单一资金桶串行门与内部准入/consume 语义
 
 - **门与规范键**：有效资金桶的规范键为 `(account_id, strategy_id)`。Java `resolveKeys` 与 Python 对应解析始终同时纳入任务身份/回退键 `(task.accountId, task.strategyId)` 与全部显式 `allocationId`（`order.allocationId`/`task.allocationId`/`intent.allocation_id` 等）对应桶行的 `(account_id, strategy_id)`；有效桶与身份桶不同时按 `(accountId, strategyId)` 固定全序在同一事务同时取得全部门键；显式 allocation 桶行不存在或账户归属与任务不一致失败关闭，不猜键、不改用回退桶（关闭状态等按既有准入规则拒绝）；NULL 归属按任务 `(accountId, strategyId)`；无桶行同样用该键且不建桶。门为事务级 PostgreSQL advisory lock（排他）：
@@ -590,3 +592,71 @@ resolve_manual_review_intent(conn, intent_id, *, decision, venue_order_id=None, 
 ### 14.4 验证边界
 
 - AC-7 保持 `UNVERIFIED`；真实提交总开关默认关闭；不访问真实交易所/测试网，不使用真实凭据或真实资金；本节不声明测试通过、不声明可上线或真实成交；验证结果由实施报告与独立评审记录。
+
+## 15. 第 26 轮契约与并发语义修正（F-41/F-42/F-43）
+
+本节为第 26 轮 API/跨模块契约修正，与 §14/§13/§12/§11 等旧描述冲突处以本节为准（特别是 §14.1 仅资金桶键/锁序，以及旧撤单/计划执行直接改状态的描述）。**不改变任何公开请求/响应字段或 DTO，不新增接口，不新增数据库迁移（当前最高仍为 V70）**；既有错误码与错误文案保持兼容，仅新增下文列明的冲突码。AC-7 保持 `UNVERIFIED`，真实提交总开关默认关闭；本节只定义契约，不声明测试通过、本轮已完成、可上线或 A 接受。
+
+### 15.1 撤单接口（F-43）
+
+- 接口：`POST /api/v1/paper/orders/{publicId}/cancel`，响应仍为 `OrderResponse`（字段不变）。
+- 订单/账户存在性与归属授权检查保持既有 404/403 语义。
+- **纸面/非真实域订单**（无 `order_submit_intent`，且无 `tradeTaskId` 或 `mode=PAPER`）：不取真实执行门，经条件 CAS 仅当数据库当前状态仍 `NEW` 时置 `CANCELLED`：
+  - 仍为 `NEW` → 200，响应订单 `status=CANCELLED`；
+  - 已非 `NEW` → 409 冲突（沿用既有 `Only NEW orders can be cancelled` /「只有 NEW 状态的订单可以取消」），不覆盖并发推进的状态。
+- **真实域订单**（存在提交意图，或 `tradeTaskId != null` 且 `mode != PAPER`）：
+  - 按订单/意图/任务及显式 `allocationId` 解析统一规范门键（缺失/账户归属不一致失败关闭），经统一账户+桶串行门；门前无锁解析，门后 `flush/clear` 重读订单、意图、账户并复核归属与门键子集。
+  - 仅当最新订单仍 `NEW` 且提交意图仍 `PENDING`（或意图不存在但带任务归属的真实订单仍 `NEW`）时成功：订单 `NEW→CANCELLED`，若存在意图则 `PENDING→CANCELED`（`lastReason=USER_CANCELLED`）；订单与意图在同一事务提交，任一条件 CAS 影响 0 行整体回滚。
+  - 冲突返回 HTTP 409（`code=CONFLICT`），`message` 及 `messageZh` 按以下新/既有冲突语义：
+    - `ORDER_BUCKET_CHANGED`：订单/意图/任务归属缺失、账户不一致或资金桶归属在等待期间变化，无法解析/保持规范门键；
+    - `ORDER_CHANGED`：订单归属字段、意图身份或任务归属在等待期间变化；
+    - `INTENT_NOT_CANCELLABLE`：存在意图但已非 `PENDING`（覆盖 `SENDING/UNKNOWN/OPEN/PARTIAL/CANCEL_PENDING/CANCEL_SENDING/BOOKING_HELD/MANUAL_REVIEW/FILLED/REJECTED/CANCELED`）；
+    - 订单非 `NEW`：保持既有 `Only NEW orders can be cancelled` /「只有 NEW 状态的订单可以取消」。
+  - 撤单不调用交易所网络/交易所撤单接口；在途或已受理订单只返回安全冲突，不会把 `SENDING/UNKNOWN/OPEN/PARTIAL/CANCEL_*/BOOKING_HELD/MANUAL_REVIEW` 或终态本地改为 `CANCELLED`。
+- 成功响应返回数据库最新订单的 `OrderResponse`（`status=CANCELLED`），不新增/删除字段。
+
+### 15.2 策略资金分配 create/update/delete（F-42）
+
+- 接口：`POST /api/v1/strategy-allocations`、`PUT /api/v1/strategy-allocations/{publicId}`、`DELETE /api/v1/strategy-allocations/{publicId}`；请求/响应 DTO 与字段不变，无 schema/迁移变化。
+- 同账户不同策略桶的并发写者通过统一账户门串行化（`lockAll` 隐式先取账户门）；门后重读最新账户现金、目标桶与全账户已分配合计，再计算/写入，不再只依赖各桶门互斥。
+- 账户总额约束保持 `sumAllocatedByAccount <= account.cash`（`sumAllocatedByAccount` 排除 `CLOSED`，`PAUSED` 计入）：create 与 update 在提供金额或贡献状态变化时校验，包含 `CLOSED→ACTIVE/PAUSED` 无金额重开按原金额重新计入合计；超限保持既有 400 校验与错误文案「分配总额超出账户现金：...」（create 展示已分配/账户现金，update 展示调整后合计/账户现金）。
+- 关闭/删除资金桶仍要求无持仓与在途计划（既有 `requireNoExposure` 约束与文案不变）；归属在等待期间变化返回 409（`code=CONFLICT`、`message=BUCKET_CHANGED`）；其他 400/403/404 校验与响应字段保持既有行为。
+
+### 15.3 账户冻结/解冻/现金调整/删除（F-42/F-43）
+
+- 接口：`POST /api/v1/accounts/{publicId}/freeze`、`POST /api/v1/accounts/{publicId}/unfreeze`、`POST /api/v1/accounts/{publicId}/cash`、`DELETE /api/v1/paper/accounts/{publicId}`；响应字段与 DTO 不变。
+- 这些写者与资金分配/任务导入/启停/真实执行写者使用同一账户规范门串行：冻结在取 `AccountMembershipLock`/交易行锁前先由 `lockImportGatesForFreeze` 取得候选桶门（含账户门）或零候选 `lockAccount`，再 `flush/clear` 重读账户；解冻与现金调整先 `lockAccount` 并 `flush/clear` 重读最新账户、连接、现金与分配合计后复核；删除账户（含零桶账户）先取账户门/桶门并重读，归属变化保持既有 409 `ACCOUNT_BUCKET_CHANGED`。
+- 冻结的 `cancelOpenOrders` 撤销模拟挂单改为条件 CAS，仅仍为 `NEW` 的 PAPER 订单计入 `cancelledOrders`；LIVE 订单保持不撤销并继续计入 `liveOpenOrders` 提示；响应字段形状不变。
+- 既有 409/400/403 校验码与文案保持（如 `ACCOUNT_FROZEN`、`BELOW_ALLOCATED`、`AUTH_NOT_ACTIVE`、`Account is already frozen` 等）。
+
+### 15.4 计划执行 manual/auto 接口（F-41）
+
+- 接口：`POST /api/v1/position-plans/{publicId}/execute`、`POST /api/v1/position-plans/{publicId}/auto-execute`；请求体与响应 `PlanViews.Plan` 字段不变。
+- 开仓执行现在先按规范键取得统一账户+桶门，`flush/clear` 后重读最新计划/任务/账户/风险/权限并再次解析门键，之后才调用 `openingGuard`（其 `trade_task` 行锁在门内、晚于取门）；自动执行的 DRAFT→APPROVED 审批发生在门内、守卫通过之后；门持有到执行事务提交/回滚。门前只做无锁读取/令牌消费/参数与结论校验，不写库。
+- 计划执行可能返回的 409（`code=CONFLICT`）新增/既有冲突栈：`PLAN_CHANGED`（计划归属变化）、`PLAN_BUCKET_CHANGED`（门键/资金桶归属变化或无法解析）、`PLAN_POSITION_CHANGED`（反向持仓在等待期间变化）；开仓守卫既有文案保持（如「交易已关闭，未执行计划：...」「交易已暂停（原因 ACCOUNT_FROZEN），未执行计划：...」、关联交易不存在、信号早于交易生效时间等）。
+- 过期判定优先于令牌校验：过期计划不消费令牌，仍返回既有 409 文案（「计划已过期（审批后 ... 小时内有效），请重新计算并审批」）并在门内落 `EXPIRED`；无效令牌/参数不匹配仅在未过期路径返回既有 400（`ORDER_TOKEN_INVALID`）。开仓路径门前只读发现已过期时先按规范键取门/清缓存重读，重读仍过期则门内 `planReconciler.expireImmediately` 后 409，门前不写库；重读不再过期或归属变化返回 409 `PLAN_CHANGED` 失败关闭；正常未过期路径仍门后重读校验过期。只平仓分支保留既有过期语义，先调用 `planReconciler.expireImmediately` 标记 `EXPIRED` 后 409 拒绝，仍不额外取门/任务锁、不调用开仓守卫。
+- 反向只平仓分支（同桶同标的已有反向持仓）保持既有只平不开响应语义，不因新增门/任务锁阻塞；令牌无效/参数不匹配等既有 400（`ORDER_TOKEN_INVALID`）与 422（`RISK_LIMIT_BREACH`/`AUTO_NOT_ALLOWED` 等）保持不变，不新增请求/响应字段。
+
+### 15.5 任务停用、内部准入/消费接口与撤单交互（F-41/F-42/F-43）
+
+- 任务停用接口 `POST /api/v1/trade-tasks/{publicId}/disable`：请求/响应字段不变；模拟 `NEW` 订单与真实 `PENDING` 意图对应订单改为条件 CAS。若真实 `PENDING` 意图对应订单在等待期间已非 `CANCELLED`（如并发已 `SUBMITTED`/在途），停用整体回滚并返回 409（`code=CONFLICT`、`message=REAL_ORDER_STATE_CHANGED`）；订单已 `CANCELLED` 按幂等语义继续。`OPEN/PARTIAL` 意图仍按既有 `CANCEL_PENDING` 流程处理。
+- 接口：`POST /internal/v1/execution/admission`、`POST /internal/v1/execution/admission/consume`；请求/响应 JSON 形状、字段与既有原因码不变（`ADMISSION_ISSUE_BUSY`、`ADMISSION_CONSUME_BUSY` 可重试语义保持；`INTENT_NOT_PENDING`、`INTENT_MISSING`、`ALLOCATION_CHANGED`、`ADMISSION_PERMIT_INVALID`、`ADMISSION_PERMIT_REVOKED`、`ADMISSION_PERMIT_CONSUMED`、`EXECUTION_MODE_CHANGED` 等保持既有含义与优先级）。
+- 底层门序改为统一账户门（按 `accountId` 升序）→ 桶门（按 `(accountId, strategyId)` 升序）→ 既有门禁行锁；issue 阶段 A 仍在门外独立事务只读评估/录制（零 HTTP 进入阶段 B），阶段 B/consume 门内只做本地重读、重评、CAS 与签发/消费；取门/门禁行锁超时、死锁或过载返回既有可重试 BUSY（HTTP 200、`allowed=false`/`authorization=null`）且事务回滚无副作用；内部接口不新增字段或 HTTP 状态。
+- 与撤单交互：Java `cancelOrder` 仅允许撤销仍 `PENDING` 的意图（`PENDING→CANCELED`）与仍 `NEW` 的订单；若 `consume` 已先提交 `PENDING→SENDING`，撤单返回 409 `INTENT_NOT_CANCELLABLE`；若撤单已先提交 `CANCELED`，后续 issue 对非 `PENDING` 意图按既有 `INTENT_NOT_PENDING` 失败关闭、consume 按既有非 `PENDING` 结构校验失败（`ADMISSION_PERMIT_INVALID` 等）不消费/不发送；`issue` 重复调用替换令牌/旧令牌失效与 TTL、`consume` 的过期/新鲜度/当日计数/固定门禁行锁与 BUSY 语义保持不变。门内不发起任何交易所 HTTP。
+
+### 15.6 跨语言共享门键契约与 Web 影响
+
+| 项目 | 契约 | Java | Python |
+| --- | --- | --- | --- |
+| 账户门键 | `tradepulse:execution-account:v1:<accountId>` | `ExecutionBucketGate.ACCOUNT_KEY_PREFIX` / `AccountKey` / `accountKeyString` | `db.ACCOUNT_GATE_PREFIX` / `account_gate_key` |
+| 资金桶门键 | `tradepulse:execution-bucket:v1:<accountId>:<strategyId>` | `ExecutionBucketGate.KEY_PREFIX` / `BucketKey` / `keyString` | `db.BUCKET_GATE_PREFIX` / `bucket_gate_key` |
+| 取门 SQL | `SELECT pg_advisory_xact_lock(hashtextextended(CAST(:key AS text), 0))` | native query + `setParameter("key", ...)` | `SELECT pg_advisory_xact_lock(hashtextextended(%s::text, 0))` |
+| 全局取得顺序 | 全部账户门按 `accountId` 升序 → 全部桶门按 `(accountId, strategyId)` 升序 → 业务行锁；多键排序去重；同事务子集幂等；禁止持有业务锁后增量扩键 | `lockAccount` / `lockAll` / `assertHeld`；`lockAll` 自动派生账户门，空桶 no-op | `_lock_execution_gates` / `lock_execution_buckets` / `lock_execution_accounts`；桶键自动派生账户门，空集 no-op |
+| 取门超时 | 保存原 `lock_timeout` → `SET LOCAL lock_timeout='3s'` → 取得本次全部新门后 `set_config('lock_timeout', previous, true)` 恢复；超时/死锁/失败回滚失败关闭 | `CannotAcquireLockException` / `DeadlockLoserDataAccessException`；内部准入 controller 映射 BUSY | `BucketGateError`；失败 `rollback` 且不恢复 timeout |
+
+- 该键空间与 SQL 同时约束 Java 与 Python runtime，任一方不得另起前缀/分隔符或使用会话级锁作为执行门；Python 订单认领租约 `tradepulse:execution-order-claim:v1:<orderId>` 使用独立命名空间，不属于账户/桶门。规则同样适用于 Python `execution_engine` 的 `db`/`engine`/`liquidation`/`real_execution` 路径。
+- 本轮无 Web 公开字段/接口变化；Web 回归仍需运行以确认既有撤单按钮、状态/原因标签与冲突展示兼容（新增冲突码不改变既有响应结构和既有标签映射；如涉及共享文案/类型映射则以既有 Web 测试回归为准）。实际结果见第 26 轮实施报告与证据。
+
+### 15.7 验证边界
+
+- 本节只定义契约，不声明测试通过、不声明可上线或真实成交；AC-7 保持 `UNVERIFIED`；真实提交总开关默认关闭；不使用真实凭据/真实订单，不访问真实交易所/测试网；不新增数据库迁移（最高 V70）；不改变 D3「仅本交易」、P0 结论与既有已关闭发现证据。实际测试范围与统计（含旧 `5807a3e` 失败证据、实际运行的 Java/Python/Web 测试）见第 26 轮实施报告与 `iterations/026/evidence/`；其中新增 `F42AccountAllocationConcurrencyIntegrationTest` 直接覆盖两不同桶 `create` 80/80、`create` 与 `update` 80+20/80+21、`CLOSED` 桶无金额 reopen 与 `create`、`delete` 与 `create`、现金 `RESET`/账户 freeze 等待账户门，未直接新增关闭（close）与 `create`/`update` 并发、任务导入/删除释放桶或 Java/Python 混合写者并发用例（由既有 gate/任务测试与 Python 账户门聚焦/集成测试覆盖）。本节不宣称未运行测试类或未直接覆盖场景已通过，不构成 A 独立验证。

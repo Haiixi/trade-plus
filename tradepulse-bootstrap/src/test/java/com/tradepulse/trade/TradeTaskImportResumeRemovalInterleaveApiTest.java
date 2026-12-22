@@ -869,14 +869,18 @@ class TradeTaskImportResumeRemovalInterleaveApiTest {
         freezeAccount(ctx.token(), accountPublicId);
         unfreezeAccount(ctx.token(), accountPublicId);
 
+        TradeTask taskAEntity = taskByPublicId(taskA);
+        TradeTask taskBEntity = taskByPublicId(taskB);
         CountDownLatch resumeAtFirstTaskLock = new CountDownLatch(1);
         CountDownLatch releaseResume = new CountDownLatch(1);
         AtomicReference<Thread> resumeThread = new AtomicReference<>();
-        AtomicReference<String> firstCandidatePublicId = new AtomicReference<>();
+        AtomicReference<Long> firstCandidateStrategyId = new AtomicReference<>();
+        // F-41/F-42：恢复事务先取账户/桶门；停在取门之前，让关闭另一个候选先提交。
         Mockito.doAnswer(call -> {
             if (Thread.currentThread() == resumeThread.get()) {
-                if (firstCandidatePublicId.compareAndSet(null,
-                        ((TradeTask) call.getArgument(0)).getPublicId().toString())) {
+                java.util.Collection<ExecutionBucketGate.BucketKey> keys = call.getArgument(0);
+                Long strategyId = keys.isEmpty() ? null : keys.iterator().next().strategyId();
+                if (firstCandidateStrategyId.compareAndSet(null, strategyId)) {
                     resumeAtFirstTaskLock.countDown();
                     if (!releaseResume.await(PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
                         throw new AssertionError("R10i resume probe timeout");
@@ -884,7 +888,7 @@ class TradeTaskImportResumeRemovalInterleaveApiTest {
                 }
             }
             return call.callRealMethod();
-        }).when(taskLock).lock(Mockito.any(TradeTask.class));
+        }).when(bucketGate).lockAll(Mockito.anyCollection());
 
         ExecutorService pool = Executors.newSingleThreadExecutor();
         try {
@@ -893,8 +897,11 @@ class TradeTaskImportResumeRemovalInterleaveApiTest {
                 return resumeByReason(ctx.token(), accountPublicId);
             });
             assertThat(resumeAtFirstTaskLock.await(AWAIT_SECONDS, TimeUnit.SECONDS))
-                    .as("R10i 恢复线程应停在第一次行锁之前").isTrue();
-            String firstCandidate = firstCandidatePublicId.get();
+                    .as("R10i 恢复线程应停在第一次取门之前").isTrue();
+            assertThat(firstCandidateStrategyId.get()).isNotNull();
+            String firstCandidate = taskBEntity.getStrategyId().equals(firstCandidateStrategyId.get())
+                    ? taskB
+                    : taskA;
             assertThat(firstCandidate).isIn(taskA, taskB);
             String disabledCandidate = taskA.equals(firstCandidate) ? taskB : taskA;
 
@@ -1119,6 +1126,7 @@ class TradeTaskImportResumeRemovalInterleaveApiTest {
         CountDownLatch freezeAtFirstTaskLock = new CountDownLatch(1);
         CountDownLatch releaseFreeze = new CountDownLatch(1);
         AtomicReference<Thread> freezingThread = new AtomicReference<>();
+        // F-42：冻结先取账户门；停在取门之前，让关闭/删除该任务的并发请求先提交。
         Mockito.doAnswer(call -> {
             if (Thread.currentThread() == freezingThread.get()) {
                 freezeAtFirstTaskLock.countDown();
@@ -1127,7 +1135,7 @@ class TradeTaskImportResumeRemovalInterleaveApiTest {
                 }
             }
             return call.callRealMethod();
-        }).when(taskLock).lock(Mockito.any(TradeTask.class));
+        }).when(bucketGate).lockAccount(Mockito.anyLong());
 
         ExecutorService pool = Executors.newSingleThreadExecutor();
         try {
@@ -1136,7 +1144,7 @@ class TradeTaskImportResumeRemovalInterleaveApiTest {
                 return freezeRequest(ctx.token(), accountPublicId);
             });
             assertThat(freezeAtFirstTaskLock.await(AWAIT_SECONDS, TimeUnit.SECONDS))
-                    .as("R10n 冻结线程应在首次交易行锁之前停住").isTrue();
+                    .as("R10n 冻结线程应在取账户门之前停住").isTrue();
 
             disableTaskDefault(ctx.token(), taskPublicId);
             mockMvc.perform(delete("/api/v1/trade-tasks/" + taskPublicId)
@@ -1189,6 +1197,7 @@ class TradeTaskImportResumeRemovalInterleaveApiTest {
         CountDownLatch freezeAtFirstTaskLock = new CountDownLatch(1);
         CountDownLatch releaseFreeze = new CountDownLatch(1);
         AtomicReference<Thread> freezingThread = new AtomicReference<>();
+        // F-42：冻结先取账户门；停在取门之前，让关闭/删除 A 的并发请求先提交。
         Mockito.doAnswer(call -> {
             if (Thread.currentThread() == freezingThread.get()) {
                 freezeAtFirstTaskLock.countDown();
@@ -1197,7 +1206,7 @@ class TradeTaskImportResumeRemovalInterleaveApiTest {
                 }
             }
             return call.callRealMethod();
-        }).when(taskLock).lock(Mockito.any(TradeTask.class));
+        }).when(bucketGate).lockAccount(Mockito.anyLong());
 
         ExecutorService pool = Executors.newSingleThreadExecutor();
         try {
@@ -1206,7 +1215,7 @@ class TradeTaskImportResumeRemovalInterleaveApiTest {
                 return freezeRequest(ctx.token(), accountPublicId);
             });
             assertThat(freezeAtFirstTaskLock.await(AWAIT_SECONDS, TimeUnit.SECONDS))
-                    .as("R10r 冻结线程应在首次交易行锁（A）之前停住").isTrue();
+                    .as("R10r 冻结线程应在取账户门之前停住").isTrue();
 
             disableTaskDefault(ctx.token(), taskA);
             mockMvc.perform(delete("/api/v1/trade-tasks/" + taskA)
@@ -1269,6 +1278,7 @@ class TradeTaskImportResumeRemovalInterleaveApiTest {
         CountDownLatch releaseDelete = new CountDownLatch(1);
         AtomicReference<Thread> freezingThread = new AtomicReference<>();
         AtomicReference<Thread> deletingThread = new AtomicReference<>();
+        // F-42：冻结停在取账户门之前；删除线程取门并取得交易行锁后停住；冻结随后停在账户门上。
         Mockito.doAnswer(call -> {
             if (Thread.currentThread() == freezingThread.get()) {
                 freezeSelectedAtTaskLock.countDown();
@@ -1278,6 +1288,9 @@ class TradeTaskImportResumeRemovalInterleaveApiTest {
                 freezeEnteredRealLock.countDown();
                 return call.callRealMethod();
             }
+            return call.callRealMethod();
+        }).when(bucketGate).lockAccount(Mockito.anyLong());
+        Mockito.doAnswer(call -> {
             if (Thread.currentThread() == deletingThread.get()) {
                 Object answer = call.callRealMethod();
                 deleteHeldRowLock.countDown();
@@ -1291,19 +1304,19 @@ class TradeTaskImportResumeRemovalInterleaveApiTest {
 
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
-            // 冻结选取该开启中的交易后，停在第一次交易行锁调用之前
+            // 冻结停在取账户门之前
             Future<MvcResult> freeze = pool.submit(() -> {
                 freezingThread.set(Thread.currentThread());
                 return freezeRequest(ctx.token(), accountPublicId);
             });
             assertThat(freezeSelectedAtTaskLock.await(AWAIT_SECONDS, TimeUnit.SECONDS))
-                    .as("R10p 冻结线程应已选取交易并停在行锁调用前").isTrue();
+                    .as("R10p 冻结线程应停在取账户门之前").isTrue();
 
-            // 主线程关闭交易（关闭不取账户咨询锁，不会被冻结持有的咨询锁阻塞）
+            // 主线程关闭交易（冻结尚未取得账户门，关闭可先提交）
             MvcResult disableResult = disableRequest(ctx.token(), taskPublicId);
             assertThat(disableResult.getResponse().getStatus()).isEqualTo(200);
 
-            // 删除线程在 delete 里取得交易行锁后暂停
+            // 删除线程取门并取得交易行锁后暂停
             Future<MvcResult> deleteFuture = pool.submit(() -> {
                 deletingThread.set(Thread.currentThread());
                 return mockMvc.perform(delete("/api/v1/trade-tasks/" + taskPublicId)
@@ -1314,11 +1327,11 @@ class TradeTaskImportResumeRemovalInterleaveApiTest {
                     .as("R10p 删除线程应已取得交易行锁并停住").isTrue();
             assertThat(deleteFuture.isDone()).isFalse();
 
-            // 放行冻结线程进入真实行锁调用：应阻塞在删除持有的行锁上
+            // 放行冻结线程进入真实取门调用：应阻塞在删除线程持有的账户门/事务上
             releaseFreezeToLock.countDown();
             assertThat(freezeEnteredRealLock.await(AWAIT_SECONDS, TimeUnit.SECONDS))
-                    .as("R10p 冻结线程应已进入对该交易的行锁调用").isTrue();
-            assertStillWaiting(freeze, "R10p-freeze-row-lock");
+                    .as("R10p 冻结线程应已进入取门调用").isTrue();
+            assertStillWaiting(freeze, "R10p-freeze-gate");
             assertThat(deleteFuture.isDone()).isFalse();
 
             // 放行删除提交后，冻结跳过已删除行并正常提交
@@ -1369,6 +1382,7 @@ class TradeTaskImportResumeRemovalInterleaveApiTest {
         CountDownLatch freezeAtFirstTaskLock = new CountDownLatch(1);
         CountDownLatch releaseFreeze = new CountDownLatch(1);
         AtomicReference<Thread> freezingThread = new AtomicReference<>();
+        // F-42：冻结先取账户门；停在取门之前，让关闭/删除 Y 交易的并发请求先提交。
         Mockito.doAnswer(call -> {
             if (Thread.currentThread() == freezingThread.get()) {
                 freezeAtFirstTaskLock.countDown();
@@ -1377,7 +1391,7 @@ class TradeTaskImportResumeRemovalInterleaveApiTest {
                 }
             }
             return call.callRealMethod();
-        }).when(taskLock).lock(Mockito.any(TradeTask.class));
+        }).when(bucketGate).lockAccount(Mockito.anyLong());
 
         ExecutorService pool = Executors.newSingleThreadExecutor();
         try {
@@ -1386,7 +1400,7 @@ class TradeTaskImportResumeRemovalInterleaveApiTest {
                 return freezeRequest(ctx.token(), accountY);
             });
             assertThat(freezeAtFirstTaskLock.await(AWAIT_SECONDS, TimeUnit.SECONDS))
-                    .as("R10q 冻结线程应停在 Y 首次行锁之前").isTrue();
+                    .as("R10q 冻结线程应停在 Y 取账户门之前").isTrue();
 
             disableTaskDefault(ctx.token(), taskY);
             mockMvc.perform(delete("/api/v1/trade-tasks/" + taskY)

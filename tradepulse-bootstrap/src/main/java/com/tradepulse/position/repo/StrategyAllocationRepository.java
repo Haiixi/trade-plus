@@ -24,6 +24,8 @@ public interface StrategyAllocationRepository extends JpaRepository<StrategyAllo
 
     List<StrategyAllocation> findByAccountIdOrderByCreatedAtAsc(Long accountId);
 
+    List<StrategyAllocation> findByStrategyId(Long strategyId);
+
     Optional<StrategyAllocation> findByPublicIdAndUserId(UUID publicId, Long userId);
 
     Optional<StrategyAllocation> findByAccountIdAndStrategyId(Long accountId, Long strategyId);

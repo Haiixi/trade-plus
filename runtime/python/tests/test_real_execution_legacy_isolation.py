@@ -183,14 +183,25 @@ def test_apply_live_fill_no_longer_name_error_and_passes_allocation_and_trade_ta
         "account_asset_class": "CRYPTO",
     }
     fill = MarketFill("88", Decimal("0.001"), Decimal("100"))
+    events: list[tuple[str, object]] = []
     with (
         patch(
+            "tradepulse_runtime.execution_engine.engine.db.lock_execution_accounts",
+            side_effect=lambda c, ids: events.append(("lock", tuple(ids))),
+        ) as lock_accounts,
+        patch(
             "tradepulse_runtime.execution_engine.engine.db.load_account_position",
-            return_value=(Decimal("1000"), Decimal("0"), Decimal("0")),
+            side_effect=lambda *a, **k: (
+                events.append(("load", None)),
+                (Decimal("1000"), Decimal("0"), Decimal("0")),
+            )[1],
         ) as load_pos,
         patch("tradepulse_runtime.execution_engine.engine.db.apply_fill") as apply_fill,
     ):
         engine.apply_live_fill(conn, order, fill, venue="BINANCE")
+    lock_accounts.assert_called_once_with(conn, [7])
+    assert events[0] == ("lock", (7,))
+    assert events[1][0] == "load"
     load_pos.assert_called_once_with(
         conn, 7, "BINANCE:SPOT:BTCUSDT", 12, trade_task_id=77
     )
@@ -216,18 +227,31 @@ def test_apply_live_fill_resolves_trade_task_when_absent_in_order_dict():
         "account_asset_class": "CRYPTO",
     }
     fill = MarketFill("89", Decimal("0.001"), Decimal("110"))
+    events: list[tuple[str, object]] = []
     with (
         patch(
+            "tradepulse_runtime.execution_engine.engine.db.lock_execution_accounts",
+            side_effect=lambda c, ids: events.append(("lock", tuple(ids))),
+        ),
+        patch(
             "tradepulse_runtime.execution_engine.engine.db.load_account_position",
-            return_value=(Decimal("1000"), Decimal("0.001"), Decimal("100")),
+            side_effect=lambda *a, **k: (
+                events.append(("load", None)),
+                (Decimal("1000"), Decimal("0.001"), Decimal("100")),
+            )[1],
         ) as load_pos,
         patch("tradepulse_runtime.execution_engine.engine.db.apply_fill") as apply_fill,
         patch(
             "tradepulse_runtime.execution_engine.engine.db.load_order_trade_task_id",
-            return_value=88,
+            side_effect=lambda c, oid: (
+                events.append(("load_task", None)),
+                88,
+            )[1],
         ) as load_task,
     ):
         engine.apply_live_fill(conn, order, fill, venue="BINANCE")
+    assert events[0] == ("lock", (7,))
+    assert [event[0] for event in events[1:]] == ["load_task", "load"]
     load_task.assert_called_once_with(conn, 42)
     load_pos.assert_called_once_with(
         conn, 7, "BINANCE:SPOT:BTCUSDT", None, trade_task_id=88

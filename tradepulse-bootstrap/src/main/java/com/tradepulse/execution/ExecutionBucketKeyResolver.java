@@ -292,14 +292,17 @@ public class ExecutionBucketKeyResolver {
     }
 
     /**
-     * 当前用户尚无 trade_task 的订阅策略 id（不限定 status/mode/是否绑定账户）。
-     * 这些订阅可能被旧入口并发改为可导入状态，冻结需据此条件性扩大预取门键。
+     * 当前用户尚无 trade_task 的 ACTIVE 订阅策略 id（不限定 mode/是否绑定账户）。
+     * 这些订阅可能被旧入口并发改为可导入状态，冻结需据此条件性扩大预取门键；
+     * PAUSED/OFF 订阅（含并发删除交易后降为 PAUSED 的原任务订阅）不参与导入，
+     * 不应让冻结在门后复核中误判归属变化（若期间被激活则新键仍按集合复核失败关闭）。
      */
     public List<Long> findNoTaskSubscriptionStrategyIds(long userId) {
         List<?> rows = entityManager
                 .createNativeQuery(
                         "SELECT DISTINCT s.strategy_id FROM strategy_subscriptions s "
-                                + "WHERE s.user_id = :userId AND s.strategy_id IS NOT NULL "
+                                + "WHERE s.user_id = :userId AND s.status = 'ACTIVE' "
+                                + "AND s.strategy_id IS NOT NULL "
                                 + "AND NOT EXISTS (SELECT 1 FROM trade_tasks t "
                                 + "WHERE t.subscription_id = s.id) "
                                 + "ORDER BY s.strategy_id")

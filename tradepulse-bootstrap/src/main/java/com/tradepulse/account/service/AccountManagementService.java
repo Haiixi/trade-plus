@@ -34,6 +34,7 @@ import com.tradepulse.exchange.domain.Secret;
 import com.tradepulse.exchange.repo.ConnectionRepository;
 import com.tradepulse.exchange.repo.SecretRepository;
 import com.tradepulse.exchange.service.ExchangeConnectionService;
+import com.tradepulse.execution.ExecutionBucketGate;
 import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.domain.Order;
 import com.tradepulse.paper.domain.PaperAudit;
@@ -48,6 +49,8 @@ import com.tradepulse.trade.service.TradeTaskService;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -65,7 +68,6 @@ public class AccountManagementService {
     private static final String MODE_PAPER = "PAPER";
     private static final String MODE_LIVE = "LIVE";
     private static final String ORDER_STATUS_NEW = "NEW";
-    private static final String ORDER_STATUS_CANCELLED = "CANCELLED";
     private static final String NETWORK_MAINNET = "MAINNET";
     private static final String CONNECTION_STATUS_ACTIVE = "ACTIVE";
     private static final String CONNECTION_PERMISSIONS = "SPOT_READ,SPOT_TRADE";
@@ -100,6 +102,10 @@ public class AccountManagementService {
     private final com.tradepulse.trade.service.TradeTaskLock tradeTaskLock;
     private final AccountMembershipLock accountMembershipLock;
     private final TradeTaskService tradeTaskService;
+    private final ExecutionBucketGate bucketGate;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     // —— 表单选项 ——
 
@@ -340,6 +346,13 @@ public class AccountManagementService {
     public FreezeAccountResponse freeze(
             AuthUserPrincipal principal, String publicId, FreezeAccountRequest request) {
         Account account = requireOwnedAccountStrict(principal, publicId);
+        // F-42：冻结会导入存量订阅并写 task.allocation_id 映射、撤单与改账户状态；必须在任何
+        // 业务行锁/决策之前取得账户门。无待导入候选时由 lockImportGatesForFreeze 取账户门；
+        // 有候选时调用 lockAll 隐式派生账户门（保持 r10b spy 在取门前暂停的兼容性）。
+        tradeTaskService.lockImportGatesForFreeze(account.getUserId(), account);
+        entityManager.flush();
+        entityManager.clear();
+        account = requireOwnedAccountStrict(principal, publicId);
         if (Account.STATUS_FROZEN.equals(account.getStatus())) {
             throw new ApiException(
                     ErrorCode.CONFLICT,
@@ -347,9 +360,6 @@ public class AccountManagementService {
                     "Account is already frozen")
                     .withMessageZh("账户已处于冻结状态，无需重复冻结");
         }
-        // F-34：冻结会导入存量订阅并写 task.allocation_id 映射；必须在账户/交易行锁之前
-        // 先取得相关规范资金桶门（无锁标量扫描候选，候选键变化失败关闭）。
-        tradeTaskService.lockImportGatesForFreeze(account.getUserId(), account);
         // F-10：冻结清单查询与并发开启 / 恢复按账户串行（咨询锁在桶门之后）。
         // 取锁后刷新账户并复核冻结，防止等待期间另一冻结事务已提交。
         accountMembershipLock.lock(account.getId());
@@ -393,9 +403,10 @@ public class AccountManagementService {
         if (cancelOpenOrders) {
             for (Order order : orderRepository.findByAccountIdAndStatus(account.getId(), ORDER_STATUS_NEW)) {
                 if (MODE_PAPER.equals(order.getMode())) {
-                    order.setStatus(ORDER_STATUS_CANCELLED);
-                    order.setUpdatedAt(now);
-                    cancelledOrders++;
+                    // F-43：条件 CAS 只撤销仍为 NEW 的模拟单，不覆盖并发推进的状态。
+                    if (orderRepository.cancelNewOrder(order.getId(), now) > 0) {
+                        cancelledOrders++;
+                    }
                 } else {
                     liveOpenOrders++;
                 }
@@ -459,6 +470,11 @@ public class AccountManagementService {
     @Transactional
     public AccountView unfreeze(AuthUserPrincipal principal, String publicId) {
         Account account = requireOwnedAccountStrict(principal, publicId);
+        // F-42：账户状态写者先取账户门，门后重读最新账户与连接状态。
+        bucketGate.lockAccount(account.getId());
+        entityManager.flush();
+        entityManager.clear();
+        account = requireOwnedAccountStrict(principal, publicId);
         if (!Account.STATUS_FROZEN.equals(account.getStatus())) {
             throw new ApiException(
                     ErrorCode.CONFLICT,
@@ -486,6 +502,11 @@ public class AccountManagementService {
     @Transactional
     public AccountView cash(AuthUserPrincipal principal, String publicId, CashAdjustRequest request) {
         Account account = requireOwnedAccountStrict(principal, publicId);
+        // F-42：修改现金与分配总额校验共享账户门，门后重读最新账户与分配合计。
+        bucketGate.lockAccount(account.getId());
+        entityManager.flush();
+        entityManager.clear();
+        account = requireOwnedAccountStrict(principal, publicId);
         if (Account.STATUS_FROZEN.equals(account.getStatus())) {
             throw validation("ACCOUNT_FROZEN", "账户已冻结，冻结期间不能调整金额，请先解冻");
         }

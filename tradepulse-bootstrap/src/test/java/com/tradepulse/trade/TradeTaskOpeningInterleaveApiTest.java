@@ -23,6 +23,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -82,7 +83,11 @@ class TradeTaskOpeningInterleaveApiTest {
     private static final long SIGNAL_BAR_OPEN_OFFSET_SECONDS = 340;
     private static final long PROBE_TIMEOUT_SECONDS = 30;
     private static final long AWAIT_SECONDS = 15;
-    private static final long MUST_STILL_WAIT_SECONDS = 3;
+    /**
+     * F-41/F-42：执行事务在守卫前已持有账户/桶门；等待的关闭/冻结/编辑在该门上等待，
+     * 门自身 lock_timeout 为 3s，故这里的 must-still-wait 窗口必须短于 3s（1s）并在超时前放行。
+     */
+    private static final long MUST_STILL_WAIT_SECONDS = 1;
 
     @Autowired
     private MockMvc mockMvc;
@@ -137,6 +142,9 @@ class TradeTaskOpeningInterleaveApiTest {
 
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
     private com.tradepulse.position.service.TradePlanOpeningGuard guard;
+
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    private com.tradepulse.execution.ExecutionBucketGate bucketGate;
 
     // ------------------------------------------------------------------
     // a. MANUAL：执行先持锁建单，关闭必须等待，随后撤销该单
@@ -237,14 +245,17 @@ class TradeTaskOpeningInterleaveApiTest {
 
         CountDownLatch checked = new CountDownLatch(1);
         CountDownLatch resume = new CountDownLatch(1);
-        installBeforeGuardPause(plan, checked, resume);
+        AtomicReference<Thread> executionThread = new AtomicReference<>();
+        installBeforeGatePause(plan, executionThread, checked, resume);
 
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
-            Future<MvcResult> execution = pool.submit(
-                    () -> execute(ctx.token(), plan.getPublicId().toString(), token));
+            Future<MvcResult> execution = pool.submit(() -> {
+                executionThread.set(Thread.currentThread());
+                return execute(ctx.token(), plan.getPublicId().toString(), token);
+            });
             assertThat(checked.await(AWAIT_SECONDS, TimeUnit.SECONDS))
-                    .as("执行线程应到达守卫前探针").isTrue();
+                    .as("执行线程应到达门前探针（已加载旧交易副本，尚未取门）").isTrue();
             Future<MvcResult> disable = pool.submit(
                     () -> disableRequest(ctx.token(), taskPublicId));
             MvcResult disableResult = disable.get(AWAIT_SECONDS, TimeUnit.SECONDS);
@@ -467,14 +478,17 @@ class TradeTaskOpeningInterleaveApiTest {
 
         CountDownLatch checked = new CountDownLatch(1);
         CountDownLatch resume = new CountDownLatch(1);
-        installBeforeGuardPause(plan, checked, resume);
+        AtomicReference<Thread> executionThread = new AtomicReference<>();
+        installBeforeGatePause(plan, executionThread, checked, resume);
 
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
-            Future<MvcResult> execution = pool.submit(
-                    () -> execute(ctx.token(), plan.getPublicId().toString(), token));
+            Future<MvcResult> execution = pool.submit(() -> {
+                executionThread.set(Thread.currentThread());
+                return execute(ctx.token(), plan.getPublicId().toString(), token);
+            });
             assertThat(checked.await(AWAIT_SECONDS, TimeUnit.SECONDS))
-                    .as("执行线程应到达守卫前探针").isTrue();
+                    .as("执行线程应到达门前探针（已加载旧交易副本，尚未取门）").isTrue();
             Future<MvcResult> freeze = pool.submit(
                     () -> freezeRequest(ctx.token(), accountPublicId));
             MvcResult freezeResult = freeze.get(AWAIT_SECONDS, TimeUnit.SECONDS);
@@ -687,17 +701,26 @@ class TradeTaskOpeningInterleaveApiTest {
         }).when(guard).openingBlockReason(Mockito.any(PositionPlan.class));
     }
 
-    /** 守卫前暂停：先在本事务持久化上下文加载一份旧交易副本（enabled=true），暂停后再调用真实守卫。 */
-    private void installBeforeGuardPause(
-            PositionPlan plan, CountDownLatch checked, CountDownLatch resume) {
+    /**
+     * F-41：门前暂停（执行线程尚未取得账户/桶门）：先在本事务持久化上下文加载一份旧交易副本
+     * （enabled=true / 未暂停），暂停后再调用真实门实现；这样关闭/冻结可以先取门并提交。
+     */
+    private void installBeforeGatePause(
+            PositionPlan plan,
+            AtomicReference<Thread> executionThread,
+            CountDownLatch checked,
+            CountDownLatch resume) {
         Mockito.doAnswer(call -> {
+            if (Thread.currentThread() != executionThread.get()) {
+                return call.callRealMethod();
+            }
             tradeTaskRepository.findById(plan.getTradeTaskId()).orElseThrow();
             checked.countDown();
             if (!resume.await(PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
                 throw new AssertionError("probe timeout");
             }
             return call.callRealMethod();
-        }).when(guard).openingBlockReason(Mockito.any(PositionPlan.class));
+        }).when(bucketGate).lockAll(Mockito.anyCollection());
     }
 
     private void assertStillWaiting(Future<?> future, String label) throws Exception {
@@ -712,7 +735,7 @@ class TradeTaskOpeningInterleaveApiTest {
         } catch (ExecutionException ex) {
             throw new AssertionError(label + " finished with error instead of waiting", ex.getCause());
         }
-        throw new AssertionError(label + " completed while execution held the trade row lock");
+        throw new AssertionError(label + " completed while execution held the gate/trade row lock");
     }
 
     private MvcResult disableRequest(String token, String taskPublicId) throws Exception {

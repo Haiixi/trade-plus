@@ -193,7 +193,12 @@ public class PaperService {
         // 门后清除持久化上下文并重读最新账户状态与桶键集合。
         List<ExecutionBucketGate.BucketKey> gateKeys =
                 bucketKeyResolver.resolveAccountKeys(account.getId());
-        bucketGate.lockAll(gateKeys);
+        if (gateKeys.isEmpty()) {
+            // F-42：零桶账户也必须取账户门（删除账户会移除账户现金/分配口径）。
+            bucketGate.lockAccount(account.getId());
+        } else {
+            bucketGate.lockAll(gateKeys);
+        }
         entityManager.flush();
         entityManager.clear();
         account = requireOwnedAccount(principal, publicId);
@@ -413,9 +418,75 @@ public class PaperService {
             boolean autoExecuted,
             Long allocationId,
             Long tradeTaskId) {
+        return createOrder(
+                principal, request, planStop, planLeverage, planPeriod, planStrategyId,
+                autoExecuted, allocationId, tradeTaskId, null);
+    }
+
+    /**
+     * 计划执行入口（F-41，带已录制预检）：调用方在取得账户/桶门之前已完成真实执行只读预检，
+     * 门内只回放录制事实、不再发起外部 HTTP；非真实执行传 null，行为与原入口一致。
+     */
+    @Transactional
+    public OrderResponse createOrder(
+            AuthUserPrincipal principal,
+            CreateOrderRequest request,
+            BigDecimal planStop,
+            Integer planLeverage,
+            String planPeriod,
+            Long planStrategyId,
+            boolean autoExecuted,
+            Long allocationId,
+            Long tradeTaskId,
+            RealExecutionPreflightService.RealExecutionPreflight suppliedPreflight) {
         return doCreateOrder(
                 principal, request, planStop, planLeverage, planPeriod, planStrategyId,
-                OrderRiskEvaluationRequest.SOURCE_PLAN, autoExecuted, allocationId, tradeTaskId, null, null);
+                OrderRiskEvaluationRequest.SOURCE_PLAN, autoExecuted, allocationId, tradeTaskId,
+                null, suppliedPreflight);
+    }
+
+    /**
+     * F-41：计划开仓真实执行取门前只读预检入口（不写库、不取门、不锁行）。
+     *
+     * <p>仅真实执行任务（REAL）需要调用；内部按与 {@link #createRealOrder} 完全一致的订单字段
+     * 构造预检 Order（来源 PLAN、MARKET、OPEN）并在 {@link RealExecutionPreflightService} 的
+     * 独立 REQUIRES_NEW 事务中录制交易所事实。取得的上下文须在取门后通过带
+     * {@code suppliedPreflight} 的 createOrder 入口传入，由 createRealOrder 在门内 replay，
+     * 不得再次发起 HTTP。
+     */
+    public RealExecutionPreflightService.RealExecutionPreflight preflightPlanOrder(
+            Long accountId,
+            String instrumentId,
+            String side,
+            String direction,
+            BigDecimal quantity,
+            BigDecimal price,
+            int leverage,
+            boolean autoExecuted,
+            Long planStrategyId,
+            Long allocationId,
+            Long tradeTaskId,
+            Long connectionId,
+            String clientOrderId) {
+        Order preflightOrder = buildRealOrder(
+                UUID.randomUUID(),
+                accountId,
+                instrumentId,
+                side,
+                quantity,
+                price,
+                ORDER_TYPE_MARKET,
+                null,
+                autoExecuted,
+                planStrategyId,
+                OrderRiskEvaluationRequest.SOURCE_PLAN,
+                new OrderIntent(direction, EFFECT_OPEN, leverage, true),
+                allocationId,
+                tradeTaskId,
+                connectionId,
+                clientOrderId,
+                Instant.now());
+        return preflightService.preflightOrder(tradeTaskId, preflightOrder);
     }
 
     /**
@@ -1111,6 +1182,12 @@ public class PaperService {
                 realizedPnl.stripTrailingZeros().toPlainString());
     }
 
+    /**
+     * 取消订单（F-43）：真实执行域先按订单/意图/任务的规范键取统一门（账户门 + 桶门），门后
+     * 重读订单/意图/账户/归属并核对；意图必须仍为 PENDING 才允许经条件 CAS 本地撤销
+     * （PENDING → CANCELED），订单经 NEW → CANCELLED 条件 CAS，任一失败整体回滚。模拟/非真实域
+     * 订单不取门，直接条件 CAS，保证不覆盖并发推进的其它状态。门内不发起任何外部 HTTP。
+     */
     @Transactional
     public OrderResponse cancelOrder(AuthUserPrincipal principal, String publicId) {
         UUID orderPublicId = parseUuid(publicId, "publicId");
@@ -1124,7 +1201,6 @@ public class PaperService {
                                                 HttpStatus.NOT_FOUND,
                                                 "Order not found")
                                                 .withMessageZh("订单不存在"));
-
         Account account =
                 accountRepository
                         .findById(order.getAccountId())
@@ -1135,24 +1211,207 @@ public class PaperService {
                                                 HttpStatus.NOT_FOUND,
                                                 "Account not found")
                                                 .withMessageZh("账户不存在"));
-
         if (!account.getUserId().equals(principal.getUserId())) {
-            throw new ApiException(
-                    ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Order access denied")
-                    .withMessageZh("无权访问该订单");
+            throw orderAccessDenied();
         }
 
-        if (!STATUS_NEW.equals(order.getStatus())) {
-            throw new ApiException(
-                    ErrorCode.CONFLICT,
-                    HttpStatus.CONFLICT,
-                    "Only NEW orders can be cancelled")
-                    .withMessageZh("只有 NEW 状态的订单可以取消");
+        Order initialOrder = order;
+        Account initialAccount = account;
+        OrderSubmitIntent initialIntent =
+                orderSubmitIntentRepository.findByOrderId(initialOrder.getId()).orElse(null);
+        boolean realDomain = initialIntent != null
+                || (initialOrder.getTradeTaskId() != null
+                        && !MODE_PAPER.equalsIgnoreCase(initialOrder.getMode()));
+        if (!realDomain) {
+            return cancelNonRealOrder(principal, initialOrder, orderPublicId);
         }
 
-        order.setStatus(STATUS_CANCELLED);
-        order.setUpdatedAt(Instant.now());
-        return toOrderResponse(order, account.getPublicId());
+        // 1) 门前无锁解析订单/意图/交易的规范桶键。
+        Long taskId = initialIntent != null && initialIntent.getTradeTaskId() != null
+                ? initialIntent.getTradeTaskId()
+                : initialOrder.getTradeTaskId();
+        if (taskId == null) {
+            throw cancelConflict("ORDER_BUCKET_CHANGED", "真实执行订单缺少交易归属，无法取消");
+        }
+        List<ExecutionBucketGate.BucketKey> gateKeys;
+        try {
+            ExecutionBucketKeyResolver.TaskScope taskScope = bucketKeyResolver.findTaskScope(taskId)
+                    .orElseThrow(() -> new ExecutionBucketKeyResolver.KeyResolutionException(
+                            "ORDER_BUCKET_CHANGED", "交易不存在或已删除"));
+            if (!Objects.equals(initialOrder.getAccountId(), taskScope.accountId())) {
+                throw new ExecutionBucketKeyResolver.KeyResolutionException(
+                        "ORDER_BUCKET_CHANGED", "订单账户与交易归属不一致");
+            }
+            if (initialIntent != null
+                    && !Objects.equals(initialIntent.getAccountId(), initialAccount.getId())) {
+                throw new ExecutionBucketKeyResolver.KeyResolutionException(
+                        "ORDER_BUCKET_CHANGED", "订单执行意图账户与订单不一致");
+            }
+            gateKeys = bucketKeyResolver.resolveKeys(
+                    taskScope,
+                    explicitAllocationIds(
+                            initialOrder.getAllocationId(),
+                            initialIntent == null ? null : initialIntent.getAllocationId(),
+                            taskScope.allocationId()),
+                    "ORDER_BUCKET_CHANGED",
+                    "订单资金桶归属在等待期间发生变化，请重试");
+        } catch (ExecutionBucketKeyResolver.KeyResolutionException ex) {
+            throw cancelConflict(ex.code(), ex.messageZh());
+        }
+
+        // 2) 统一门（隐式先取账户门）→ flush/clear → 门后重读全部权威状态。
+        bucketGate.lockAll(gateKeys);
+        entityManager.flush();
+        entityManager.clear();
+
+        Order freshOrder = orderRepository.findByPublicId(orderPublicId)
+                .orElseThrow(() -> cancelConflict("ORDER_CHANGED", "订单在等待期间已不存在，请重试"));
+        if (!Objects.equals(initialOrder.getAccountId(), freshOrder.getAccountId())
+                || !Objects.equals(initialOrder.getTradeTaskId(), freshOrder.getTradeTaskId())
+                || !Objects.equals(initialOrder.getStrategyId(), freshOrder.getStrategyId())
+                || !Objects.equals(initialOrder.getAllocationId(), freshOrder.getAllocationId())) {
+            throw cancelConflict("ORDER_CHANGED", "订单归属在等待期间发生变化，请重试");
+        }
+        Account freshAccount = accountRepository.findById(freshOrder.getAccountId())
+                .orElseThrow(
+                        () ->
+                                new ApiException(
+                                        ErrorCode.NOT_FOUND,
+                                        HttpStatus.NOT_FOUND,
+                                        "Account not found")
+                                        .withMessageZh("账户不存在"));
+        if (!freshAccount.getUserId().equals(principal.getUserId())) {
+            throw orderAccessDenied();
+        }
+        OrderSubmitIntent freshIntent =
+                orderSubmitIntentRepository.findByOrderId(freshOrder.getId()).orElse(null);
+        if ((initialIntent == null) != (freshIntent == null)) {
+            throw cancelConflict("ORDER_CHANGED", "订单执行意图在等待期间发生变化，请重试");
+        }
+        if (initialIntent != null
+                && (!Objects.equals(initialIntent.getId(), freshIntent.getId())
+                        || !Objects.equals(initialIntent.getAccountId(), freshIntent.getAccountId())
+                        || !Objects.equals(initialIntent.getTradeTaskId(), freshIntent.getTradeTaskId())
+                        || !Objects.equals(initialIntent.getAllocationId(), freshIntent.getAllocationId()))) {
+            throw cancelConflict("ORDER_CHANGED", "订单执行意图在等待期间发生变化，请重试");
+        }
+        Long freshTaskId = freshIntent != null && freshIntent.getTradeTaskId() != null
+                ? freshIntent.getTradeTaskId()
+                : freshOrder.getTradeTaskId();
+        if (!Objects.equals(taskId, freshTaskId)) {
+            throw cancelConflict("ORDER_CHANGED", "订单交易归属在等待期间发生变化，请重试");
+        }
+        List<ExecutionBucketGate.BucketKey> freshKeys;
+        try {
+            ExecutionBucketKeyResolver.TaskScope freshTaskScope = bucketKeyResolver.findTaskScope(taskId)
+                    .orElseThrow(() -> new ExecutionBucketKeyResolver.KeyResolutionException(
+                            "ORDER_BUCKET_CHANGED", "交易不存在或已删除"));
+            if (!Objects.equals(freshOrder.getAccountId(), freshTaskScope.accountId())) {
+                throw new ExecutionBucketKeyResolver.KeyResolutionException(
+                        "ORDER_BUCKET_CHANGED", "订单账户与交易归属不一致");
+            }
+            freshKeys = bucketKeyResolver.resolveKeys(
+                    freshTaskScope,
+                    explicitAllocationIds(
+                            freshOrder.getAllocationId(),
+                            freshIntent == null ? null : freshIntent.getAllocationId(),
+                            freshTaskScope.allocationId()),
+                    "ORDER_BUCKET_CHANGED",
+                    "订单资金桶归属在等待期间发生变化，请重试");
+        } catch (ExecutionBucketKeyResolver.KeyResolutionException ex) {
+            throw cancelConflict(ex.code(), ex.messageZh());
+        }
+        if (!new TreeSet<>(gateKeys).containsAll(freshKeys)) {
+            throw cancelConflict("ORDER_BUCKET_CHANGED", "订单资金桶归属在等待期间发生变化，请重试");
+        }
+
+        // 3) 门后权威状态决策：订单必须仍 NEW；有意图时必须仍 PENDING。
+        if (!STATUS_NEW.equals(freshOrder.getStatus())) {
+            throw onlyNewOrderCancellable();
+        }
+        Instant now = Instant.now();
+        if (freshIntent != null) {
+            if (!OrderSubmitIntent.STATE_PENDING.equals(freshIntent.getState())) {
+                throw cancelConflict(
+                        "INTENT_NOT_CANCELLABLE",
+                        "只有 PENDING 状态的真实执行意图可以取消，当前 " + freshIntent.getState());
+            }
+            if (orderSubmitIntentRepository.cancelPendingIntent(
+                    freshIntent.getId(), now, "USER_CANCELLED") != 1) {
+                throw cancelConflict("INTENT_NOT_CANCELLABLE", "真实执行意图状态已变化，无法取消");
+            }
+        }
+        if (orderRepository.cancelNewOrder(freshOrder.getId(), now) != 1) {
+            throw onlyNewOrderCancellable();
+        }
+
+        // 4) clear/重读后以数据库最新值返回响应。
+        entityManager.flush();
+        entityManager.clear();
+        Order cancelledOrder = orderRepository.findByPublicId(orderPublicId)
+                .orElseThrow(() -> cancelConflict("ORDER_CHANGED", "订单在等待期间已不存在，请重试"));
+        Account cancelledAccount = accountRepository.findById(cancelledOrder.getAccountId())
+                .orElseThrow(
+                        () ->
+                                new ApiException(
+                                        ErrorCode.NOT_FOUND,
+                                        HttpStatus.NOT_FOUND,
+                                        "Account not found")
+                                        .withMessageZh("账户不存在"));
+        if (!cancelledAccount.getUserId().equals(principal.getUserId())) {
+            throw orderAccessDenied();
+        }
+        return toOrderResponse(cancelledOrder, cancelledAccount.getPublicId());
+    }
+
+    /** 模拟 / 非真实域订单取消：不取门，仅条件 CAS 防脏写覆盖。 */
+    private OrderResponse cancelNonRealOrder(
+            AuthUserPrincipal principal, Order order, UUID orderPublicId) {
+        Instant now = Instant.now();
+        if (orderRepository.cancelNewOrder(order.getId(), now) != 1) {
+            throw onlyNewOrderCancellable();
+        }
+        entityManager.flush();
+        entityManager.clear();
+        Order freshOrder = orderRepository.findByPublicId(orderPublicId)
+                .orElseThrow(
+                        () ->
+                                new ApiException(
+                                        ErrorCode.NOT_FOUND,
+                                        HttpStatus.NOT_FOUND,
+                                        "Order not found")
+                                        .withMessageZh("订单不存在"));
+        Account freshAccount = accountRepository.findById(freshOrder.getAccountId())
+                .orElseThrow(
+                        () ->
+                                new ApiException(
+                                        ErrorCode.NOT_FOUND,
+                                        HttpStatus.NOT_FOUND,
+                                        "Account not found")
+                                        .withMessageZh("账户不存在"));
+        if (!freshAccount.getUserId().equals(principal.getUserId())) {
+            throw orderAccessDenied();
+        }
+        return toOrderResponse(freshOrder, freshAccount.getPublicId());
+    }
+
+    private static ApiException onlyNewOrderCancellable() {
+        return new ApiException(
+                ErrorCode.CONFLICT,
+                HttpStatus.CONFLICT,
+                "Only NEW orders can be cancelled")
+                .withMessageZh("只有 NEW 状态的订单可以取消");
+    }
+
+    private static ApiException orderAccessDenied() {
+        return new ApiException(
+                ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Order access denied")
+                .withMessageZh("无权访问该订单");
+    }
+
+    private static ApiException cancelConflict(String code, String messageZh) {
+        return new ApiException(ErrorCode.CONFLICT, HttpStatus.CONFLICT, code)
+                .withMessageZh(messageZh);
     }
 
     private Account requireOwnedAccount(AuthUserPrincipal principal, String publicId) {

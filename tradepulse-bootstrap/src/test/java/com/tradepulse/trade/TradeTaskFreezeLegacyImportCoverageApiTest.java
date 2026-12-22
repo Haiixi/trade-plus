@@ -53,6 +53,7 @@ import org.springframework.test.web.servlet.MvcResult;
 
 import com.tradepulse.auth.domain.User;
 import com.tradepulse.auth.repo.UserRepository;
+import com.tradepulse.execution.ExecutionBucketGate;
 import com.tradepulse.marketdata.domain.AssetClass;
 import com.tradepulse.marketdata.domain.Candle;
 import com.tradepulse.marketdata.domain.Instrument;
@@ -199,9 +200,12 @@ class TradeTaskFreezeLegacyImportCoverageApiTest {
     @MockitoSpyBean
     private AccountMembershipLock accountMembershipLock;
 
+    @MockitoSpyBean
+    private ExecutionBucketGate bucketGate;
+
     @AfterEach
     void resetSpies() {
-        Mockito.reset(accountMembershipLock);
+        Mockito.reset(accountMembershipLock, bucketGate);
     }
 
     // ------------------------------------------------------------------
@@ -360,6 +364,7 @@ class TradeTaskFreezeLegacyImportCoverageApiTest {
         CountDownLatch beforeLock = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         AtomicReference<Thread> importingThread = new AtomicReference<>();
+        // F-42：解冻也取账户门；列表导入线程停在取门之前，让解冻先提交。
         Mockito.doAnswer(call -> {
             if (Thread.currentThread() == importingThread.get()) {
                 beforeLock.countDown();
@@ -369,7 +374,7 @@ class TradeTaskFreezeLegacyImportCoverageApiTest {
             }
             call.callRealMethod();
             return null;
-        }).when(accountMembershipLock).lock(Mockito.anyLong());
+        }).when(bucketGate).lockAll(Mockito.anyCollection());
 
         ExecutorService pool = Executors.newSingleThreadExecutor();
         try {
@@ -378,7 +383,7 @@ class TradeTaskFreezeLegacyImportCoverageApiTest {
                 return listTradeTasks(ctx);
             });
             assertThat(beforeLock.await(AWAIT_SECONDS, TimeUnit.SECONDS))
-                    .as("R11c 解冻期间列表导入线程应停在账户锁之前").isTrue();
+                    .as("R11c 解冻期间列表导入线程应停在取门之前").isTrue();
             assertThat(listFuture.isDone()).isFalse();
             assertThat(accountByPublicId(accountPublicId).getStatus()).isEqualTo("FROZEN");
             assertThat(tradeTaskRepository.findByUserId(ctx.userId())).hasSize(1);

@@ -1021,10 +1021,10 @@ public class TradeTaskService {
         int cancelled = 0;
         for (Order order : orderRepository.findByTradeTaskIdAndStatusAndMode(
                 task.getId(), ORDER_STATUS_NEW, MODE_PAPER)) {
-            order.setStatus(ORDER_STATUS_CANCELLED);
-            order.setUpdatedAt(now);
-            orderRepository.save(order);
-            cancelled++;
+            // F-43：条件 CAS 只撤销仍为 NEW 的模拟单，不覆盖并发推进的状态。
+            if (orderRepository.cancelNewOrder(order.getId(), now) > 0) {
+                cancelled++;
+            }
         }
 
         int realPendingCanceled = 0;
@@ -1043,11 +1043,17 @@ public class TradeTaskService {
                 }
                 String state = intent.getState();
                 if (OrderSubmitIntent.STATE_PENDING.equals(state)) {
-                    Order order = orderRepository.findById(intent.getOrderId()).orElse(null);
-                    if (order != null) {
-                        order.setStatus(ORDER_STATUS_CANCELLED);
-                        order.setUpdatedAt(now);
-                        orderRepository.save(order);
+                    // F-43：条件 CAS 撤销仍为 NEW 的订单；0 行时重读确认已被并发撤单/不存在，
+                    // 其它状态（如已成交/在途）失败关闭，外层事务整体回滚。
+                    if (orderRepository.cancelNewOrder(intent.getOrderId(), now) == 0) {
+                        Order order = orderRepository.findById(intent.getOrderId()).orElse(null);
+                        if (order != null && !ORDER_STATUS_CANCELLED.equals(order.getStatus())) {
+                            throw new ApiException(
+                                    ErrorCode.CONFLICT,
+                                    HttpStatus.CONFLICT,
+                                    "REAL_ORDER_STATE_CHANGED")
+                                    .withMessageZh("真实执行订单状态已变化，无法取消 PENDING 意图");
+                        }
                     }
                     intent.setState(OrderSubmitIntent.STATE_CANCELED);
                     intent.setLastReason("TASK_DISABLED");
@@ -1410,7 +1416,13 @@ public class TradeTaskService {
      */
     public void lockImportGatesForFreeze(Long userId, Account account) {
         List<ExecutionBucketGate.BucketKey> gates = scanImportKeysForFreeze(userId, account.getId());
-        bucketGate.lockAll(gates);
+        if (gates.isEmpty()) {
+            // 无待导入候选时也必须取得账户门（冻结会改账户状态并撤单），覆盖零桶账户。
+            bucketGate.lockAccount(account.getId());
+        } else {
+            // lockAll 隐式派生同账户账户门并先取得；保持 spy 在取门前暂停的兼容性。
+            bucketGate.lockAll(gates);
+        }
         List<ExecutionBucketGate.BucketKey> fresh = scanImportKeysForFreeze(userId, account.getId());
         if (!new java.util.TreeSet<>(gates).containsAll(fresh)) {
             throw conflict("交易导入归属在等待期间发生变化，请重试冻结");

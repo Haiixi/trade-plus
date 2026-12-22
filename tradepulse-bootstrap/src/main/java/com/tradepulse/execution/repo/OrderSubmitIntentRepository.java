@@ -206,4 +206,22 @@ public interface OrderSubmitIntentRepository extends JpaRepository<OrderSubmitIn
                and i.admissionRevokedAt is null
             """)
     int claimPermitForSending(@Param("id") Long id, @Param("now") Instant now);
+
+    /**
+     * F-43：本地取消真实执行意图的条件 CAS：仅 PENDING → CANCELED。
+     * 非 PENDING（SENDING/UNKNOWN/OPEN/PARTIAL/CANCEL_PENDING/CANCEL_SENDING/BOOKING_HELD/
+     * MANUAL_REVIEW/FILLED/REJECTED/CANCELED）或已消费/已撤销返回 0，调用方必须失败关闭，
+     * 不得本地伪撤销。
+     */
+    @Modifying
+    @Query("""
+            update OrderSubmitIntent i
+               set i.state = 'CANCELED',
+                   i.lastReason = :reason,
+                   i.updatedAt = :now
+             where i.id = :id
+               and i.state = 'PENDING'
+            """)
+    int cancelPendingIntent(
+            @Param("id") Long id, @Param("now") Instant now, @Param("reason") String reason);
 }

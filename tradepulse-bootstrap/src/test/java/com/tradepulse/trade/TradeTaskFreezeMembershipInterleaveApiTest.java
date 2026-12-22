@@ -38,6 +38,7 @@ import org.springframework.test.web.servlet.MvcResult;
 
 import com.tradepulse.auth.domain.User;
 import com.tradepulse.auth.repo.UserRepository;
+import com.tradepulse.execution.ExecutionBucketGate;
 import com.tradepulse.marketdata.domain.AssetClass;
 import com.tradepulse.marketdata.domain.Candle;
 import com.tradepulse.marketdata.domain.Instrument;
@@ -152,9 +153,12 @@ class TradeTaskFreezeMembershipInterleaveApiTest {
     @MockitoSpyBean
     private TradeTaskLock taskLock;
 
+    @MockitoSpyBean
+    private ExecutionBucketGate bucketGate;
+
     @AfterEach
     void resetSpies() {
-        Mockito.reset(accountMembershipLock, taskLock);
+        Mockito.reset(accountMembershipLock, taskLock, bucketGate);
     }
 
     // ------------------------------------------------------------------
@@ -178,6 +182,7 @@ class TradeTaskFreezeMembershipInterleaveApiTest {
         CountDownLatch atCoordinationLock = new CountDownLatch(1);
         CountDownLatch releaseFreeze = new CountDownLatch(1);
         AtomicReference<Thread> freezingThread = new AtomicReference<>();
+        // F-42：冻结先取账户门；停在取门之前，让开启 B 先提交。
         Mockito.doAnswer(call -> {
             if (Thread.currentThread() == freezingThread.get()) {
                 atCoordinationLock.countDown();
@@ -187,7 +192,7 @@ class TradeTaskFreezeMembershipInterleaveApiTest {
             }
             call.callRealMethod();
             return null;
-        }).when(accountMembershipLock).lock(Mockito.anyLong());
+        }).when(bucketGate).lockAccount(Mockito.anyLong());
 
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
@@ -196,8 +201,8 @@ class TradeTaskFreezeMembershipInterleaveApiTest {
                 return freezeRequest(ctx.token(), accountPublicId);
             });
             assertThat(atCoordinationLock.await(AWAIT_SECONDS, TimeUnit.SECONDS))
-                    .as("R9a 冻结线程应到达协调锁之前").isTrue();
-            assertThat(freeze.isDone()).as("R9a 冻结线程应停在协调锁之前").isFalse();
+                    .as("R9a 冻结线程应停在取账户门之前").isTrue();
+            assertThat(freeze.isDone()).as("R9a 冻结线程应停在取账户门之前").isFalse();
 
             Future<MvcResult> enableOff = pool.submit(() -> enableRequest(ctx.token(), offPublicId));
             MvcResult enableResult = enableOff.get(AWAIT_SECONDS, TimeUnit.SECONDS);
@@ -339,13 +344,14 @@ class TradeTaskFreezeMembershipInterleaveApiTest {
             }
             return call.callRealMethod();
         }).when(taskLock).lock(Mockito.any(TradeTask.class));
+        // F-42：开启等待的是冻结持有的账户门（而非协调锁）。
         Mockito.doAnswer(call -> {
             if (Thread.currentThread() != freezingThread.get()) {
                 enableEnteredCoordinationLock.countDown();
             }
             call.callRealMethod();
             return null;
-        }).when(accountMembershipLock).lock(Mockito.anyLong());
+        }).when(bucketGate).lockAll(Mockito.anyCollection());
 
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
@@ -448,17 +454,23 @@ class TradeTaskFreezeMembershipInterleaveApiTest {
                     throw new AssertionError("R9c freeze pre-lock probe timeout");
                 }
                 call.callRealMethod();
-                // 已持有协调锁，停住以提交开启 C 的请求（应等待协调锁）
+                // 已持有协调锁与账户门，停住以提交开启 C 的请求（应等待账户门）
                 freezeHoldsCoordinationLock.countDown();
                 if (!releaseFreezeAfterLock.await(PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
                     throw new AssertionError("R9c freeze post-lock probe timeout");
                 }
                 return null;
             }
-            enableEnteredCoordinationLock.countDown();
             call.callRealMethod();
             return null;
         }).when(accountMembershipLock).lock(Mockito.anyLong());
+        // F-42：开启 C 先等冻结持有的账户门。
+        Mockito.doAnswer(call -> {
+            if (Thread.currentThread() != freezingThread.get()) {
+                enableEnteredCoordinationLock.countDown();
+            }
+            return call.callRealMethod();
+        }).when(bucketGate).lockAll(Mockito.anyCollection());
 
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
@@ -482,7 +494,7 @@ class TradeTaskFreezeMembershipInterleaveApiTest {
             assertThat(freeze.isDone()).isFalse();
             assertStillWaiting(enableNew, "R9c-enable");
             assertThat(enableEnteredCoordinationLock.await(AWAIT_SECONDS, TimeUnit.SECONDS))
-                    .as("R9c 开启新交易应进入协调锁调用").isTrue();
+                    .as("R9c 开启新交易应进入账户门调用").isTrue();
 
             releaseFreezeAfterLock.countDown();
             MvcResult freezeResult = freeze.get(AWAIT_SECONDS, TimeUnit.SECONDS);
@@ -530,6 +542,7 @@ class TradeTaskFreezeMembershipInterleaveApiTest {
         CountDownLatch freezeAtFirstTaskLock = new CountDownLatch(1);
         CountDownLatch releaseFreeze = new CountDownLatch(1);
         AtomicReference<Thread> freezingThread = new AtomicReference<>();
+        // F-42：冻结先取账户门；停在取门之前，让关闭 A 的并发请求先提交。
         Mockito.doAnswer(call -> {
             if (Thread.currentThread() == freezingThread.get()) {
                 freezeAtFirstTaskLock.countDown();
@@ -538,7 +551,7 @@ class TradeTaskFreezeMembershipInterleaveApiTest {
                 }
             }
             return call.callRealMethod();
-        }).when(taskLock).lock(Mockito.any(TradeTask.class));
+        }).when(bucketGate).lockAccount(Mockito.anyLong());
 
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
@@ -547,7 +560,7 @@ class TradeTaskFreezeMembershipInterleaveApiTest {
                 return freezeRequest(ctx.token(), accountPublicId);
             });
             assertThat(freezeAtFirstTaskLock.await(AWAIT_SECONDS, TimeUnit.SECONDS))
-                    .as("R9d 冻结线程应在首次交易行锁之前停住").isTrue();
+                    .as("R9d 冻结线程应停在取账户门之前").isTrue();
 
             Future<MvcResult> disable = pool.submit(() -> disableRequest(ctx.token(), runningPublicId));
             MvcResult disableResult = disable.get(AWAIT_SECONDS, TimeUnit.SECONDS);
@@ -630,9 +643,15 @@ class TradeTaskFreezeMembershipInterleaveApiTest {
                 }
                 return answer;
             }
-            disableEnteredTaskLock.countDown();
             return call.callRealMethod();
         }).when(taskLock).lock(Mockito.any(TradeTask.class));
+        // F-42：关闭等待的是冻结持有的账户门（冻结已持有交易行锁）。
+        Mockito.doAnswer(call -> {
+            if (Thread.currentThread() != freezingThread.get()) {
+                disableEnteredTaskLock.countDown();
+            }
+            return call.callRealMethod();
+        }).when(bucketGate).lockAll(Mockito.anyCollection());
 
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
@@ -645,7 +664,7 @@ class TradeTaskFreezeMembershipInterleaveApiTest {
 
             Future<MvcResult> disable = pool.submit(() -> disableRequest(ctx.token(), runningPublicId));
             assertThat(disableEnteredTaskLock.await(AWAIT_SECONDS, TimeUnit.SECONDS))
-                    .as("R9e 关闭线程应进入交易行锁调用").isTrue();
+                    .as("R9e 关闭线程应进入账户门调用").isTrue();
             assertThat(freeze.isDone()).isFalse();
             assertStillWaiting(disable, "R9e-disable");
 
@@ -744,10 +763,16 @@ class TradeTaskFreezeMembershipInterleaveApiTest {
                 }
                 return null;
             }
-            secondEnteredLock.countDown();
             call.callRealMethod();
             return null;
         }).when(accountMembershipLock).lock(Mockito.anyLong());
+        // F-42：第二个冻结等待第一个冻结持有的账户门。
+        Mockito.doAnswer(call -> {
+            if (Thread.currentThread() != firstFreezeThread.get()) {
+                secondEnteredLock.countDown();
+            }
+            return call.callRealMethod();
+        }).when(bucketGate).lockAccount(Mockito.anyLong());
 
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
@@ -762,7 +787,7 @@ class TradeTaskFreezeMembershipInterleaveApiTest {
             Future<MvcResult> second = pool.submit(() -> freezeRequest(ctx.token(), accountPublicId));
             assertStillWaiting(second, "R9g-second-freeze");
             assertThat(secondEnteredLock.await(AWAIT_SECONDS, TimeUnit.SECONDS))
-                    .as("R9g 第二个冻结线程应进入协调锁调用").isTrue();
+                    .as("R9g 第二个冻结线程应进入账户门调用").isTrue();
 
             releaseFirst.countDown();
             MvcResult firstResult = first.get(AWAIT_SECONDS, TimeUnit.SECONDS);

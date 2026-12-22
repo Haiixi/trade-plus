@@ -126,6 +126,11 @@ def _liquidate_position(conn: psycopg.Connection, candidate: dict[str, Any]) -> 
     allocation_id = _optional_int(candidate.get("allocation_id"))
     trade_task_id = _optional_int(candidate.get("trade_task_id"))
 
+    # F-42: take the account-level advisory gate before load_margin_position
+    # acquires FOR UPDATE row locks on accounts/positions; db.apply_margin_fill
+    # re-enters the same account gate later in this transaction (idempotent).
+    # The candle trigger check above is lock-free and does not touch cash.
+    db.lock_execution_accounts(conn, [account_id])
     # Lock the account and the position row, then re-read the authoritative
     # state: the row may have been closed after the candidate query.
     cash, position = db.load_margin_position(

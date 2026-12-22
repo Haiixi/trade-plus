@@ -20,6 +20,8 @@ import org.mockito.ArgumentCaptor;
 
 import com.tradepulse.auth.domain.UserRole;
 import com.tradepulse.auth.security.AuthUserPrincipal;
+import com.tradepulse.execution.ExecutionBucketGate;
+import com.tradepulse.execution.ExecutionBucketKeyResolver;
 import com.tradepulse.paper.domain.Account;
 import com.tradepulse.paper.domain.Position;
 import com.tradepulse.paper.repo.AccountRepository;
@@ -80,6 +82,9 @@ class PositionPlanServiceTest {
     private final com.tradepulse.marketdata.repo.InstrumentTradingFilterRepository tradingFilterRepository =
             mock(com.tradepulse.marketdata.repo.InstrumentTradingFilterRepository.class);
     private final TradePlanOpeningGuard openingGuard = mock(TradePlanOpeningGuard.class);
+    private final ExecutionBucketGate bucketGate = mock(ExecutionBucketGate.class);
+    private final ExecutionBucketKeyResolver bucketKeyResolver =
+            mock(ExecutionBucketKeyResolver.class);
     private final PositionPlanService service = new PositionPlanService(
             planRepository,
             mock(com.tradepulse.position.repo.StrategyAllocationRepository.class),
@@ -102,7 +107,9 @@ class PositionPlanServiceTest {
             permissionStateService,
             permissionGate,
             tradingFilterRepository,
-            openingGuard);
+            openingGuard,
+            bucketGate,
+            bucketKeyResolver);
 
     private static AuthUserPrincipal principal() {
         return new AuthUserPrincipal(UUID.randomUUID(), USER_ID, UserRole.USER, 0);
@@ -482,6 +489,8 @@ class PositionPlanServiceTest {
         other.setTradeTaskId(12L);
         when(positionRepository.findAllByAccountIdAndInstrumentIdAndAllocationIdAndDirection(
                 ACCOUNT_ID, "ETH-USDT", 7L, "LONG")).thenReturn(List.of(other));
+        when(bucketKeyResolver.findAllocationOwner(7L)).thenReturn(java.util.Optional.of(
+                new ExecutionBucketKeyResolver.AllocationOwner(7L, ACCOUNT_ID, 9L)));
         when(riskStateService.stateOf(ACCOUNT_ID)).thenReturn(RiskState.initial(ACCOUNT_ID));
         Account account = accountWithPublicId("CRYPTO");
         when(accountRepository.findById(ACCOUNT_ID)).thenReturn(java.util.Optional.of(account));

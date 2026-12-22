@@ -4111,6 +4111,7 @@ def test_bucket_gate_key_contract_matches_java():
         db.bucket_gate_key("12", "34")
         == "tradepulse:execution-bucket:v1:12:34"
     )
+    assert db.BUCKET_GATE_PREFIX != db.ACCOUNT_GATE_PREFIX
     for account_id, strategy_id in (
         (0, 1),
         (1, 0),
@@ -4126,7 +4127,161 @@ def test_bucket_gate_key_contract_matches_java():
             db.bucket_gate_key(account_id, strategy_id)
 
 
+def test_account_gate_key_contract_matches_java():
+    assert db.ACCOUNT_GATE_PREFIX == "tradepulse:execution-account:v1:"
+    assert db.account_gate_key(1) == "tradepulse:execution-account:v1:1"
+    assert (
+        db.account_gate_key("12")
+        == "tradepulse:execution-account:v1:12"
+    )
+    # 账户门与桶门命名空间互不混淆。
+    assert db.account_gate_key(12) != db.bucket_gate_key(12, 12)
+    assert db.account_gate_key(12) not in db.bucket_gate_key(12, 12)
+    for bad in (0, -1, None, True, "", "abc"):
+        with pytest.raises(db.BucketGateError):
+            db.account_gate_key(bad)
+
+
 def test_lock_execution_buckets_sorts_dedups_and_uses_java_sql():
+    class _Cursor:
+        def __init__(self, conn):
+            self.conn = conn
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def execute(self, sql, params=None):
+            text = " ".join(str(sql).split())
+            self.conn.statements.append((text, params))
+            if self.conn.fail_on is not None and self.conn.fail_on(text, params):
+                raise self.conn.fail_exc
+
+        def fetchone(self):
+            if self.conn.fetchone_values:
+                return self.conn.fetchone_values.pop(0)
+            return None
+
+    class _Conn:
+        def __init__(
+            self,
+            fetchone_values=None,
+            *,
+            fail_on=None,
+            fail_exc=None,
+        ):
+            self.statements: list[tuple[str, Any]] = []
+            self.fetchone_values = list(fetchone_values or [])
+            self.rollbacks = 0
+            self.fail_on = fail_on
+            self.fail_exc = fail_exc or RuntimeError("lock failed")
+
+        def cursor(self, *args, **kwargs):
+            return _Cursor(self)
+
+        def rollback(self):
+            self.rollbacks += 1
+
+    conn = _Conn(fetchone_values=[{"previous_timeout": "17s"}])
+    keys = [(2, 3), (1, 2), (2, 3), "tradepulse:execution-bucket:v1:1:2"]
+    assert db.lock_execution_buckets(conn, keys) == ((1, 2), (2, 3))
+    assert conn.rollbacks == 0
+    assert conn.statements[0] == (
+        "SELECT current_setting('lock_timeout') AS previous_timeout",
+        None,
+    )
+    assert conn.statements[1] == ("SET LOCAL lock_timeout = '3s'", None)
+    # 全局全序：先按 account_id 升序取账户门，再按 (account, strategy) 取桶门。
+    assert [item[0] for item in conn.statements[2:6]] == [
+        "SELECT pg_advisory_xact_lock(hashtextextended(%s::text, 0))",
+        "SELECT pg_advisory_xact_lock(hashtextextended(%s::text, 0))",
+        "SELECT pg_advisory_xact_lock(hashtextextended(%s::text, 0))",
+        "SELECT pg_advisory_xact_lock(hashtextextended(%s::text, 0))",
+    ]
+    assert conn.statements[2][1] == ("tradepulse:execution-account:v1:1",)
+    assert conn.statements[3][1] == ("tradepulse:execution-account:v1:2",)
+    assert conn.statements[4][1] == ("tradepulse:execution-bucket:v1:1:2",)
+    assert conn.statements[5][1] == ("tradepulse:execution-bucket:v1:2:3",)
+    assert conn.statements[6] == (
+        "SELECT set_config('lock_timeout', %s, true)",
+        ("17s",),
+    )
+    assert len(conn.statements) == 7
+
+    multi = _Conn(fetchone_values=[{"previous_timeout": "9s"}])
+    assert db.lock_execution_buckets(
+        multi, [(2, 9), (1, 5), (2, 3), (1, 5)]
+    ) == ((1, 5), (2, 3), (2, 9))
+    # 多账户：账户门 1,2 先全部取得，再按桶键全序取得 1:5,2:3,2:9。
+    assert [params for _, params in multi.statements[2:7]] == [
+        ("tradepulse:execution-account:v1:1",),
+        ("tradepulse:execution-account:v1:2",),
+        ("tradepulse:execution-bucket:v1:1:5",),
+        ("tradepulse:execution-bucket:v1:2:3",),
+        ("tradepulse:execution-bucket:v1:2:9",),
+    ]
+    assert multi.statements[7] == (
+        "SELECT set_config('lock_timeout', %s, true)",
+        ("9s",),
+    )
+    assert len(multi.statements) == 8
+
+    combined = _Conn(fetchone_values=[{"previous_timeout": "5s"}])
+    assert db._lock_execution_gates(
+        combined, [7, 2], [(5, 9), (2, 3), (2, 3)]
+    ) == ((2, 5, 7), ((2, 3), (5, 9)))
+    assert [params for _, params in combined.statements[2:7]] == [
+        ("tradepulse:execution-account:v1:2",),
+        ("tradepulse:execution-account:v1:5",),
+        ("tradepulse:execution-account:v1:7",),
+        ("tradepulse:execution-bucket:v1:2:3",),
+        ("tradepulse:execution-bucket:v1:5:9",),
+    ]
+
+    tuple_conn = _Conn(fetchone_values=[("17s",)])
+    assert db.lock_execution_buckets(tuple_conn, [(1, 2)]) == ((1, 2),)
+    assert tuple_conn.statements[-1] == (
+        "SELECT set_config('lock_timeout', %s, true)",
+        ("17s",),
+    )
+
+    empty = _Conn()
+    assert db.lock_execution_buckets(empty, []) == ()
+    assert empty.statements == []
+    assert empty.rollbacks == 0
+
+    bad = _Conn()
+    with pytest.raises(db.BucketGateError):
+        db.lock_execution_buckets(bad, [(0, 1)])
+    assert bad.rollbacks == 1
+    with pytest.raises(db.BucketGateError):
+        db.lock_execution_buckets(_Conn(), ["not-a-key"])
+    missing_timeout = _Conn()
+    with pytest.raises(db.BucketGateError):
+        db.lock_execution_buckets(missing_timeout, [(1, 2)])
+    assert missing_timeout.rollbacks == 1
+    assert [sql for sql, _ in missing_timeout.statements] == [
+        "SELECT current_setting('lock_timeout') AS previous_timeout"
+    ]
+
+    lock_failed = _Conn(
+        fetchone_values=[{"previous_timeout": "17s"}],
+        fail_on=lambda sql, _params: "pg_advisory_xact_lock" in sql,
+        fail_exc=RuntimeError("lock wait failed"),
+    )
+    with pytest.raises(db.BucketGateError, match="bucket gate lock failed: RuntimeError"):
+        db.lock_execution_buckets(lock_failed, [(1, 2)])
+    assert lock_failed.rollbacks == 1
+    # 取门异常后不尝试恢复 timeout。
+    assert not any(
+        "set_config('lock_timeout'" in sql
+        for sql, _ in lock_failed.statements
+    )
+
+
+def test_lock_execution_accounts_sorts_dedups_and_uses_java_sql():
     class _Cursor:
         def __init__(self, conn):
             self.conn = conn
@@ -4157,52 +4312,242 @@ def test_lock_execution_buckets_sorts_dedups_and_uses_java_sql():
         def rollback(self):
             self.rollbacks += 1
 
-    conn = _Conn(fetchone_values=[{"previous_timeout": "17s"}])
-    keys = [(2, 3), (1, 2), (2, 3), "tradepulse:execution-bucket:v1:1:2"]
-    assert db.lock_execution_buckets(conn, keys) == ((1, 2), (2, 3))
+    conn = _Conn(fetchone_values=[{"previous_timeout": "11s"}])
+    assert db.lock_execution_accounts(conn, [3, 1, "2", 3]) == (1, 2, 3)
     assert conn.rollbacks == 0
-    assert conn.statements[0] == (
+    assert [sql for sql, _ in conn.statements] == [
         "SELECT current_setting('lock_timeout') AS previous_timeout",
-        None,
-    )
-    assert conn.statements[1] == ("SET LOCAL lock_timeout = '3s'", None)
-    assert [item[0] for item in conn.statements[2:4]] == [
+        "SET LOCAL lock_timeout = '3s'",
         "SELECT pg_advisory_xact_lock(hashtextextended(%s::text, 0))",
         "SELECT pg_advisory_xact_lock(hashtextextended(%s::text, 0))",
-    ]
-    assert conn.statements[2][1] == ("tradepulse:execution-bucket:v1:1:2",)
-    assert conn.statements[3][1] == ("tradepulse:execution-bucket:v1:2:3",)
-    assert conn.statements[4] == (
+        "SELECT pg_advisory_xact_lock(hashtextextended(%s::text, 0))",
         "SELECT set_config('lock_timeout', %s, true)",
-        ("17s",),
-    )
-    assert len(conn.statements) == 5
+    ]
+    assert [params for _, params in conn.statements[2:5]] == [
+        ("tradepulse:execution-account:v1:1",),
+        ("tradepulse:execution-account:v1:2",),
+        ("tradepulse:execution-account:v1:3",),
+    ]
+    assert conn.statements[-1][1] == ("11s",)
 
-    tuple_conn = _Conn(fetchone_values=[("17s",)])
-    assert db.lock_execution_buckets(tuple_conn, [(1, 2)]) == ((1, 2),)
+    tuple_conn = _Conn(fetchone_values=[("7s",)])
+    assert db.lock_execution_accounts(tuple_conn, [4]) == (4,)
     assert tuple_conn.statements[-1] == (
         "SELECT set_config('lock_timeout', %s, true)",
-        ("17s",),
+        ("7s",),
     )
 
     empty = _Conn()
-    assert db.lock_execution_buckets(empty, []) == ()
+    assert db.lock_execution_accounts(empty, []) == ()
     assert empty.statements == []
     assert empty.rollbacks == 0
 
-    bad = _Conn()
-    with pytest.raises(db.BucketGateError):
-        db.lock_execution_buckets(bad, [(0, 1)])
-    assert bad.rollbacks == 1
-    with pytest.raises(db.BucketGateError):
-        db.lock_execution_buckets(_Conn(), ["not-a-key"])
+    for invalid in ([0], [-1], [None], [True], ["abc"], None):
+        bad = _Conn()
+        with pytest.raises(db.BucketGateError):
+            db.lock_execution_accounts(bad, invalid)
+        assert bad.rollbacks == 1
+        assert bad.statements == []
+
     missing_timeout = _Conn()
     with pytest.raises(db.BucketGateError):
-        db.lock_execution_buckets(missing_timeout, [(1, 2)])
+        db.lock_execution_accounts(missing_timeout, [1])
     assert missing_timeout.rollbacks == 1
     assert [sql for sql, _ in missing_timeout.statements] == [
         "SELECT current_setting('lock_timeout') AS previous_timeout"
     ]
+
+    # 同事务重复取同账户门幂等（调用方与 apply_fill 可各调用一次）。
+    repeated = _Conn(
+        fetchone_values=[{"previous_timeout": "3s"}, {"previous_timeout": "3s"}]
+    )
+    assert db.lock_execution_accounts(repeated, [2]) == (2,)
+    assert db.lock_execution_accounts(repeated, [2]) == (2,)
+    assert repeated.rollbacks == 0
+    assert len(repeated.statements) == 8
+
+
+def test_apply_perp_fill_gates_before_row_locks_and_fails_closed_on_account_change():
+    hint = {
+        "id": 1,
+        "account_id": 5,
+        "allocation_id": None,
+        "trade_task_id": None,
+    }
+
+    class _Cursor:
+        def __init__(self, conn):
+            self.conn = conn
+            self.rows = []
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def execute(self, sql, params=None):
+            text = " ".join(str(sql).split())
+            self.conn.statements.append((text, params))
+            if "SELECT current_setting('lock_timeout')" in text:
+                self.rows = [{"previous_timeout": "17s"}]
+            elif "FROM order_submit_intents WHERE id = %s FOR UPDATE" in text:
+                self.rows = [{**hint, "account_id": 6}]
+            elif "FROM order_submit_intents" in text:
+                self.rows = [dict(hint)]
+            else:
+                self.rows = []
+
+        def fetchone(self):
+            return self.rows.pop(0) if self.rows else None
+
+    class _Conn:
+        def __init__(self):
+            self.statements: list[tuple[str, Any]] = []
+            self.commits = 0
+            self.rollbacks = 0
+
+        def cursor(self, *args, **kwargs):
+            return _Cursor(self)
+
+        def commit(self):
+            self.commits += 1
+
+        def rollback(self):
+            self.rollbacks += 1
+
+    conn = _Conn()
+    with pytest.raises(db.BucketGateError, match="account changed under gate"):
+        db.apply_perp_fill(conn, 1, {"tradeId": "t1"})
+    sqls = [sql for sql, _ in conn.statements]
+    assert conn.commits == 0
+    assert conn.rollbacks >= 1
+    # 即使无桶键（legacy 非贡献意图）也先取 hint 账户门，且门 SQL 先于
+    # FOR UPDATE 意图行锁与任何账户/订单/持仓读写。
+    assert len(conn.statements) == 6
+    assert sqls[0].startswith("SELECT id, account_id, allocation_id, trade_task_id")
+    assert sqls[1] == "SELECT current_setting('lock_timeout') AS previous_timeout"
+    assert sqls[2] == "SET LOCAL lock_timeout = '3s'"
+    assert sqls[3] == (
+        "SELECT pg_advisory_xact_lock(hashtextextended(%s::text, 0))"
+    )
+    assert conn.statements[3][1] == ("tradepulse:execution-account:v1:5",)
+    assert sqls[4] == "SELECT set_config('lock_timeout', %s, true)"
+    assert "FROM order_submit_intents WHERE id = %s FOR UPDATE" in sqls[5]
+    assert not any("execution-bucket" in str(params) for _, params in conn.statements)
+    assert not any(
+        "SELECT cash FROM accounts" in sql
+        or "SELECT strategy_id FROM orders" in sql
+        or "FROM positions" in sql
+        or sql.startswith(("UPDATE ", "INSERT ", "DELETE "))
+        for sql in sqls
+    )
+
+
+def test_apply_perp_fill_fails_closed_when_bucket_keys_change_under_gate():
+    hint = {
+        "id": 1,
+        "account_id": 5,
+        "allocation_id": None,
+        "trade_task_id": 7,
+    }
+    fresh = dict(hint)
+    task_responses = [
+        {"allocation_id": None, "account_id": 5, "strategy_id": 11},
+        {"allocation_id": 30, "account_id": 5, "strategy_id": 11},
+    ]
+
+    class _Cursor:
+        def __init__(self, conn):
+            self.conn = conn
+            self.rows = []
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def execute(self, sql, params=None):
+            text = " ".join(str(sql).split())
+            self.conn.statements.append((text, params))
+            if "SELECT current_setting('lock_timeout')" in text:
+                self.rows = [{"previous_timeout": "13s"}]
+            elif "FROM order_submit_intents WHERE id = %s FOR UPDATE" in text:
+                self.rows = [dict(fresh)]
+            elif "FROM order_submit_intents" in text:
+                self.rows = [dict(hint)]
+            elif "FROM trade_tasks" in text:
+                self.rows = [task_responses.pop(0)]
+            elif "FROM strategy_allocations" in text:
+                self.rows = [{"account_id": 5, "strategy_id": 12}]
+            else:
+                self.rows = []
+
+        def fetchone(self):
+            return self.rows.pop(0) if self.rows else None
+
+    class _Conn:
+        def __init__(self):
+            self.statements: list[tuple[str, Any]] = []
+            self.commits = 0
+            self.rollbacks = 0
+
+        def cursor(self, *args, **kwargs):
+            return _Cursor(self)
+
+        def commit(self):
+            self.commits += 1
+
+        def rollback(self):
+            self.rollbacks += 1
+
+    conn = _Conn()
+    with pytest.raises(db.BucketGateError, match="bucket keys changed under gate"):
+        db.apply_perp_fill(conn, 1, {"tradeId": "t1"})
+    sqls = [sql for sql, _ in conn.statements]
+    assert conn.commits == 0
+    assert conn.rollbacks >= 1
+    # 索引 2 起依次：current_setting → SET LOCAL → 账户门 → 桶门 → restore。
+    assert sqls[2] == "SELECT current_setting('lock_timeout') AS previous_timeout"
+    assert sqls[3] == "SET LOCAL lock_timeout = '3s'"
+    assert conn.statements[4][1] == ("tradepulse:execution-account:v1:5",)
+    assert conn.statements[5][1] == ("tradepulse:execution-bucket:v1:5:11",)
+    assert conn.statements[6] == (
+        "SELECT set_config('lock_timeout', %s, true)",
+        ("13s",),
+    )
+    row_lock_index = next(
+        index
+        for index, sql in enumerate(sqls)
+        if "FROM order_submit_intents WHERE id = %s FOR UPDATE" in sql
+    )
+    assert row_lock_index == 7
+    assert 2 < 3 < 4 < 5 < row_lock_index
+    assert not any(
+        "SELECT cash FROM accounts" in sql
+        or "SELECT strategy_id FROM orders" in sql
+        or "FROM positions" in sql
+        or sql.startswith(("UPDATE ", "INSERT ", "DELETE "))
+        for sql in sqls
+    )
+
+
+def test_apply_fill_and_margin_fill_take_account_gate_before_first_business_sql():
+    for name in ("apply_fill", "apply_margin_fill"):
+        src = inspect.getsource(getattr(db, name))
+        require_pos = src.find("_require_trade_scope_schema(conn)")
+        ready_pos = src.find("position_trade_task_schema_ready(conn)")
+        gate_pos = src.find("lock_execution_accounts(conn, [account_id])")
+        update_pos = src.find("UPDATE accounts SET cash = %s WHERE id = %s")
+        assert require_pos != -1, name
+        assert ready_pos != -1, name
+        assert gate_pos != -1, name
+        assert update_pos != -1, name
+        assert require_pos < gate_pos, name
+        assert ready_pos < gate_pos, name
+        assert gate_pos < update_pos, name
+        assert "lock_execution_buckets(" not in src, name
 
 
 def test_intent_write_helpers_gate_before_update_source():
@@ -4230,12 +4575,30 @@ def test_intent_write_helpers_gate_before_update_source():
     hint_pos = apply_src.find(
         "SELECT id, account_id, allocation_id, trade_task_id"
     )
-    gate_pos = apply_src.find("lock_execution_buckets(conn, initial_keys)")
+    hint_account_pos = apply_src.find(
+        'hint_account_id = _bucket_gate_id(hint.get("account_id"), "account_id")'
+    )
+    gate_pos = apply_src.find(
+        "_lock_execution_gates(conn, initial_accounts, initial_keys)"
+    )
     row_lock_pos = apply_src.find(
         "FROM order_submit_intents WHERE id = %s FOR UPDATE"
     )
-    assert hint_pos != -1 and gate_pos != -1 and row_lock_pos != -1
-    assert hint_pos < gate_pos < row_lock_pos
+    fresh_account_pos = apply_src.find("fresh_account_id = _bucket_gate_id(")
+    fresh_keys_pos = apply_src.find(
+        "fresh_keys = resolve_intent_bucket_keys(conn, intent)"
+    )
+    assert (
+        hint_pos != -1
+        and hint_account_pos != -1
+        and gate_pos != -1
+        and row_lock_pos != -1
+        and fresh_account_pos != -1
+        and fresh_keys_pos != -1
+    )
+    assert hint_pos < hint_account_pos < gate_pos < row_lock_pos
+    assert row_lock_pos < fresh_account_pos < fresh_keys_pos
+    assert "lock_execution_buckets(conn, initial_keys)" not in apply_src
     assert "_lock_intent_bucket" not in apply_src
     assert not hasattr(db, "_lock_intent_bucket")
     assert "current_state" not in apply_src

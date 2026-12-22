@@ -695,6 +695,96 @@ def test_dispatch_spot_passes_trade_task_id_to_load_and_apply():
     assert fill.call_args.kwargs["trade_task_id"] == 55
 
 
+def test_paper_fill_paths_take_account_gate_before_load_position():
+    conn = MagicMock()
+    order = _paper_order()
+
+    # Spot path (margin schema not ready).
+    events: list[tuple[str, object]] = []
+    with (
+        patch(
+            "tradepulse_runtime.execution_engine.engine.db.lock_execution_accounts",
+            side_effect=lambda c, ids: events.append(("lock", tuple(ids))),
+        ),
+        patch(
+            "tradepulse_runtime.execution_engine.engine.db.margin_schema_ready",
+            return_value=False,
+        ),
+        patch(
+            "tradepulse_runtime.execution_engine.engine.db.load_order_trade_task_id",
+            return_value=None,
+        ),
+        patch(
+            "tradepulse_runtime.execution_engine.engine.db.load_account_position",
+            side_effect=lambda *a, **k: (
+                events.append(("load_spot", None)),
+                (D("10000"), D("0"), D("0")),
+            )[1],
+        ),
+        patch("tradepulse_runtime.execution_engine.engine.db.apply_fill"),
+        patch("tradepulse_runtime.execution_engine.engine.db.reject_order"),
+    ):
+        engine.process_order(conn, order)
+
+    load_index = next(
+        index for index, event in enumerate(events) if event[0] == "load_spot"
+    )
+    assert load_index > 0
+    assert all(
+        event == ("lock", (3,)) for event in events[:load_index]
+    )
+
+    # Margin path (margin schema ready).
+    engine._reset_margin_schema_cache()
+    events.clear()
+    with (
+        patch(
+            "tradepulse_runtime.execution_engine.engine.db.lock_execution_accounts",
+            side_effect=lambda c, ids: events.append(("lock", tuple(ids))),
+        ),
+        patch(
+            "tradepulse_runtime.execution_engine.engine.db.margin_schema_ready",
+            return_value=True,
+        ),
+        patch(
+            "tradepulse_runtime.execution_engine.engine.db.load_margin_fields",
+            side_effect=lambda c, oid: (
+                events.append(("load_fields", None)),
+                {
+                    "direction": None,
+                    "position_effect": None,
+                    "leverage": None,
+                    "margin": None,
+                    "order_source": "MANUAL",
+                    "trade_task_id": None,
+                },
+            )[1],
+        ),
+        patch(
+            "tradepulse_runtime.execution_engine.engine.db.load_margin_position",
+            side_effect=lambda *a, **k: (
+                events.append(("load_margin", None)),
+                (D("10000"), PositionState(D("0"), D("0"), direction="LONG", leverage=1)),
+            )[1],
+        ),
+        patch("tradepulse_runtime.execution_engine.engine.db.apply_margin_fill"),
+        patch("tradepulse_runtime.execution_engine.engine.db.reject_order"),
+    ):
+        engine.process_order(conn, order)
+
+    load_fields_index = next(
+        index for index, event in enumerate(events) if event[0] == "load_fields"
+    )
+    load_margin_index = next(
+        index for index, event in enumerate(events) if event[0] == "load_margin"
+    )
+    assert load_fields_index > 0
+    assert load_fields_index < load_margin_index
+    assert all(
+        event == ("lock", (3,)) for event in events[:load_fields_index]
+    )
+
+
 def test_position_trade_task_probe_cache_reprobes_after_ttl_and_logs_switch(caplog):
     conn = MagicMock()
     monotonic_values = iter([1000.0, 1030.0, 1061.0, 5000.0])
@@ -750,6 +840,7 @@ class _RecordingCursor:
     def __init__(self, conn):
         self._conn = conn
         self.rowcount = 1
+        self._last_sql = ""
 
     def __enter__(self):
         return self
@@ -758,12 +849,18 @@ class _RecordingCursor:
         return False
 
     def execute(self, sql, params=None):
-        self._conn.statements.append((" ".join(str(sql).split()), params))
+        text = " ".join(str(sql).split())
+        self._last_sql = text
+        self._conn.statements.append((text, params))
         self.rowcount = (
             self._conn.rowcounts.pop(0) if self._conn.rowcounts else 1
         )
 
     def fetchone(self):
+        # Account/bucket advisory gate reads current_setting('lock_timeout')
+        # before SET LOCAL; reply without consuming queued business rows.
+        if "current_setting('lock_timeout')" in self._last_sql:
+            return {"previous_timeout": "3s"}
         if self._conn.fetchone_values:
             return self._conn.fetchone_values.pop(0)
         return None
@@ -1646,6 +1743,68 @@ def test_ready_cache_apply_margin_fill_uses_trade_key_without_probe():
     )
     assert "trade_task_id IS NOT DISTINCT FROM %s::bigint" in pos_sql
     assert pos_params[-1] == 55
+
+
+def test_apply_fill_and_margin_fill_account_gate_precedes_update_accounts():
+    position = PositionState(
+        D("1"), D("100"), direction="LONG", leverage=1, margin=D("100")
+    )
+    for name in ("apply_fill", "apply_margin_fill"):
+        conn = _RecordingConn()
+        _set_trade_task_cache(known=True, ready=True, checked_at=0.0)
+        with patch.object(db, "_trade_task_columns_present") as probe:
+            if name == "apply_fill":
+                db.apply_fill(
+                    conn,
+                    5,
+                    1,
+                    "BINANCE:SPOT:BTCUSDT",
+                    D("1"),
+                    D("100"),
+                    D("900"),
+                    D("1"),
+                    D("100"),
+                    trade_task_id=None,
+                )
+            else:
+                db.apply_margin_fill(
+                    conn,
+                    5,
+                    1,
+                    "BINANCE:SPOT:BTCUSDT",
+                    D("1"),
+                    D("100"),
+                    D("900"),
+                    position,
+                    direction="LONG",
+                    position_effect="OPEN",
+                    leverage=1,
+                    trade_task_id=None,
+                )
+        probe.assert_not_called()
+        sqls = [sql for sql, _ in conn.statements]
+        lock_index = next(
+            index
+            for index, sql in enumerate(sqls)
+            if "pg_advisory_xact_lock" in sql
+        )
+        update_index = next(
+            index
+            for index, sql in enumerate(sqls)
+            if "UPDATE accounts SET cash" in sql
+        )
+        assert conn.statements[lock_index][1] == (
+            "tradepulse:execution-account:v1:1",
+        )
+        assert lock_index < update_index
+        assert any(
+            sql == "SET LOCAL lock_timeout = '3s'" for sql in sqls[:lock_index]
+        )
+        assert any(
+            sql == "SELECT set_config('lock_timeout', %s, true)"
+            and params == ("3s",)
+            for sql, params in conn.statements[lock_index + 1 :]
+        )
 
 
 def test_process_paper_order_waits_and_rolls_back_on_trade_scope_not_ready(caplog):

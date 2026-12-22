@@ -286,7 +286,9 @@ def test_duplicate_trade_id_is_skipped_before_booking():
         def execute(self, sql, params=None):
             text = " ".join(str(sql).split())
             self.conn.statements.append((text, params))
-            if "FROM order_submit_intents WHERE id" in text:
+            if "current_setting('lock_timeout')" in text:
+                self._rows = [{"previous_timeout": "3s"}]
+            elif "FROM order_submit_intents WHERE id" in text:
                 self._rows = [("intent", params)]
             elif "FROM fills" in text and "venue = 'DEEPCOIN'" in text:
                 self._rows = [{"exists": 1}]
@@ -357,8 +359,30 @@ def test_duplicate_trade_id_is_skipped_before_booking():
     assert result == "DUPLICATE"
     assert conn.rollbacks == 1
     assert conn.commits == 0
-    # 门前 unlocked 读意图 + 门后 FOR UPDATE 重读 + 重复检查；无账户/持仓/成交写入
-    assert len(conn.statements) == 3
+    # 门前 unlocked 读意图 → 账户门（无桶键）→ 门后 FOR UPDATE 重读 →
+    # 重复检查；无账户/持仓/成交写入。
+    assert len(conn.statements) == 7
+    assert conn.statements[0][0].startswith(
+        "SELECT id, account_id, allocation_id, trade_task_id"
+    )
+    assert conn.statements[1] == (
+        "SELECT current_setting('lock_timeout') AS previous_timeout",
+        None,
+    )
+    assert conn.statements[2] == ("SET LOCAL lock_timeout = '3s'", None)
+    assert conn.statements[3][0] == (
+        "SELECT pg_advisory_xact_lock(hashtextextended(%s::text, 0))"
+    )
+    assert conn.statements[3][1] == ("tradepulse:execution-account:v1:2",)
+    assert conn.statements[4] == (
+        "SELECT set_config('lock_timeout', %s, true)",
+        ("3s",),
+    )
+    assert "FOR UPDATE" in conn.statements[5][0]
+    assert all(
+        "execution-bucket" not in str(params)
+        for _, params in conn.statements
+    )
     assert all("INSERT INTO fills" not in sql for sql, _ in conn.statements)
     assert all("UPDATE accounts" not in sql for sql, _ in conn.statements)
 
@@ -383,7 +407,9 @@ def test_booking_held_on_unsupported_fee_and_overfill_in_db_function(monkeypatch
         def execute(self, sql, params=None):
             text = " ".join(str(sql).split())
             self.conn.statements.append((text, params))
-            if "FROM order_submit_intents WHERE id" in text:
+            if "current_setting('lock_timeout')" in text:
+                self._responses = [{"previous_timeout": "3s"}]
+            elif "FROM order_submit_intents WHERE id" in text:
                 intent = {
                     "id": 1,
                     "order_id": 10,
@@ -498,7 +524,9 @@ def test_booking_held_on_close_fill_without_local_position_in_db_function(monkey
         def execute(self, sql, params=None):
             text = " ".join(str(sql).split())
             self.conn.statements.append((text, params))
-            if "FROM order_submit_intents WHERE id" in text:
+            if "current_setting('lock_timeout')" in text:
+                self._responses = [{"previous_timeout": "3s"}]
+            elif "FROM order_submit_intents WHERE id" in text:
                 self._responses = [
                     {
                         "id": 1,

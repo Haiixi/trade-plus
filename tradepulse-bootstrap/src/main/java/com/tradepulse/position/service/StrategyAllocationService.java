@@ -159,21 +159,38 @@ public class StrategyAllocationService {
         Account account = accountRepository.findById(allocation.getAccountId())
                 .orElseThrow(() -> notFound("账户不存在"));
 
-        if (request.allocatedAmount() != null && !request.allocatedAmount().isBlank()) {
+        // F-42：按「最终状态 + 最终金额」统一复核账户分配合计（账户门已在上面取得并重读最新账户/桶）。
+        boolean amountProvided = request.allocatedAmount() != null && !request.allocatedAmount().isBlank();
+        BigDecimal finalAmount = scale(allocation.getAllocatedAmount());
+        if (amountProvided) {
             BigDecimal amount = dec(request.allocatedAmount(), "allocatedAmount");
             if (amount.signum() <= 0) {
                 throw bad("分配金额必须大于 0");
             }
+            finalAmount = scale(amount);
+        }
+        boolean statusProvided = request.status() != null && !request.status().isBlank();
+        String finalStatus = allocation.getStatus();
+        if (statusProvided) {
+            finalStatus = StrategyAllocation.normalizeStatus(request.status());
+            if (StrategyAllocation.STATUS_CLOSED.equals(finalStatus)) {
+                requireNoExposure(allocation, "有持仓或在途计划，不能关闭资金桶");
+            }
+        }
+        boolean previousContributes = !StrategyAllocation.STATUS_CLOSED.equals(allocation.getStatus());
+        boolean finalContributes = !StrategyAllocation.STATUS_CLOSED.equals(finalStatus);
+        if (amountProvided || previousContributes != finalContributes) {
             BigDecimal current = scale(allocationRepository.sumAllocatedByAccount(account.getId()));
-            BigDecimal previous = StrategyAllocation.STATUS_CLOSED.equals(allocation.getStatus())
-                    ? ZERO
-                    : scale(allocation.getAllocatedAmount());
-            BigDecimal nextTotal = current.subtract(previous).add(amount);
-            if (nextTotal.compareTo(scale(account.getCash())) > 0) {
+            BigDecimal previous = previousContributes ? scale(allocation.getAllocatedAmount()) : ZERO;
+            BigDecimal newContribution = finalContributes ? finalAmount : ZERO;
+            BigDecimal nextTotal = current.subtract(previous).add(newContribution);
+            if (finalContributes && nextTotal.compareTo(scale(account.getCash())) > 0) {
                 throw bad("分配总额超出账户现金：调整后 " + nextTotal.toPlainString()
                         + "，账户现金 " + scale(account.getCash()).toPlainString());
             }
-            allocation.setAllocatedAmount(scale(amount));
+        }
+        if (amountProvided) {
+            allocation.setAllocatedAmount(finalAmount);
         }
         if (request.riskPct() != null) {
             allocation.setRiskPct(request.riskPct().isBlank() ? null : optionalPct(request.riskPct()));
@@ -183,12 +200,8 @@ public class StrategyAllocationService {
                     ? null
                     : scale(dec(request.maxPositionNotional(), "maxPositionNotional")));
         }
-        if (request.status() != null && !request.status().isBlank()) {
-            String status = StrategyAllocation.normalizeStatus(request.status());
-            if (StrategyAllocation.STATUS_CLOSED.equals(status)) {
-                requireNoExposure(allocation, "有持仓或在途计划，不能关闭资金桶");
-            }
-            allocation.setStatus(status);
+        if (statusProvided) {
+            allocation.setStatus(finalStatus);
         }
         allocation.touch();
         return view(allocationRepository.save(allocation), account);
