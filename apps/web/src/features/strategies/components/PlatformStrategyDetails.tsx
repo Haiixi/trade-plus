@@ -26,6 +26,17 @@ export function PlatformStrategyDetails({ summary, detail, loading }: Props) {
   const groupText = summary.strategyGroup
     ? `${summary.strategyGroup}${summary.timeframeRole ? ` · ${summary.timeframeRole}` : ''}`
     : L('独立（不进入策略组）', 'Independent (not in a strategy group)');
+  const isSlotTemplate =
+    summary.timeframeRole === 'MTF' ||
+    summary.timeframeRole === 'HTF' ||
+    summary.builtinKey === 'TREND_SMC_MTF' ||
+    summary.builtinKey === 'TREND_SMC_HTF';
+  const usesAutoHtf = (summary.builtinKey ?? '').startsWith('TREND_SMC');
+  const intervalText = summary.interval
+    ? isSlotTemplate
+      ? `${summary.interval} · ${L('仅槽位模板默认值', 'slot template default only')}`
+      : summary.interval
+    : L('未固定（按订阅/回测周期）', 'Not fixed (subscription/backtest)');
 
   const facts: { label: string; value: string }[] = [
     {
@@ -34,8 +45,8 @@ export function PlatformStrategyDetails({ summary, detail, loading }: Props) {
     },
     { label: L('策略角色', 'Strategy Role'), value: current.strategyRole ?? '—' },
     {
-      label: L('周期', 'Interval'),
-      value: summary.interval ?? L('未固定（按订阅/回测周期）', 'Not fixed (subscription/backtest)'),
+      label: isSlotTemplate ? L('模板默认周期', 'Template default interval') : L('周期', 'Interval'),
+      value: intervalText,
     },
     { label: L('策略组 / 周期角色', 'Group / Timeframe'), value: groupText },
     { label: L('执行配置', 'Execution'), value: executionMode },
@@ -52,6 +63,15 @@ export function PlatformStrategyDetails({ summary, detail, loading }: Props) {
             'Platform built-in strategy. Read-only; parameters and source come from the backend platform library.',
           )}
       </p>
+
+      {usesAutoHtf ? (
+        <div className="platform-htf-note small" data-testid="platform-htf-note">
+          {L(
+            '实际执行周期在新建交易/订阅时选择；策略内 HTF 按执行周期自动换算：1m→5m、5m→15m、15m→1h、1h→4h、4h→1d、1d→1w。例如选择 5m 执行时 HTF 为 15m，不会固定成 4h。',
+            'The execution interval is chosen when creating a trade or subscription. HTF is derived from it: 1m→5m, 5m→15m, 15m→1h, 1h→4h, 4h→1d, 1d→1w. A 5m trade uses 15m HTF, not a fixed 4h.',
+          )}
+        </div>
+      ) : null}
 
       <div
         style={{

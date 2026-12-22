@@ -38,6 +38,7 @@ import { ScreeningPanel } from '../components/ScreeningPanel';
 import { PlatformStrategyDetails } from '../components/PlatformStrategyDetails';
 import { StrategyEditor } from '../components/StrategyEditor';
 import {
+  isPrimaryPlatformStrategy,
   orderPlatformStrategies,
   pickPlatformStrategy,
 } from '../platformStrategySelection';
@@ -262,11 +263,20 @@ export function StrategiesPage() {
     () => orderPlatformStrategies(items.filter((s) => s.isPlatform === true)),
     [items],
   );
+  const primaryPlatformItems = useMemo(
+    () => platformItems.filter(isPrimaryPlatformStrategy),
+    [platformItems],
+  );
+  const secondaryPlatformItems = useMemo(
+    () => platformItems.filter((item) => !isPrimaryPlatformStrategy(item)),
+    [platformItems],
+  );
   const myStrategies = items.filter((s) => s.isPlatform !== true);
   const platformItem = useMemo(
     () => pickPlatformStrategy(platformItems, selectedPlatformId),
     [platformItems, selectedPlatformId],
   );
+  const [platformMoreOpen, setPlatformMoreOpen] = useState(false);
 
   // 平台策略详情：参数元数据（detail.params）与只读源码（latestVersion.sourceText）都来自后端
   const platformPublicId = platformItem?.publicId ?? null;
@@ -634,7 +644,7 @@ export function StrategiesPage() {
                 data-testid="platform-strategy-switcher"
                 style={{ display: 'flex', flexWrap: 'wrap', gap: 6, padding: '0 16px 10px' }}
               >
-                {platformItems.map((item) => {
+                {primaryPlatformItems.map((item) => {
                   const active = item.publicId === platformPublicId;
                   const optionKey = item.builtinKey || item.publicId;
                   return (
@@ -651,6 +661,40 @@ export function StrategiesPage() {
                   );
                 })}
               </div>
+              {secondaryPlatformItems.length > 0 ? (
+                <details
+                  className="platform-secondary"
+                  open={platformMoreOpen}
+                  onToggle={(event) => setPlatformMoreOpen(event.currentTarget.open)}
+                >
+                  <summary>
+                    {t('platform_more_title')} · {secondaryPlatformItems.length}
+                  </summary>
+                  <div
+                    role="group"
+                    aria-label={t('platform_more_title')}
+                    data-testid="platform-strategy-secondary-switcher"
+                    style={{ display: 'flex', flexWrap: 'wrap', gap: 6, paddingTop: 8 }}
+                  >
+                    {secondaryPlatformItems.map((item) => {
+                      const active = item.publicId === platformPublicId;
+                      const optionKey = item.builtinKey || item.publicId;
+                      return (
+                        <button
+                          key={item.publicId}
+                          type="button"
+                          className={`btn btn-sm${active ? ' btn-primary' : ' btn-ghost'}`}
+                          aria-pressed={active}
+                          data-testid={`platform-strategy-select-${optionKey}`}
+                          onClick={() => setSelectedPlatformId(item.publicId)}
+                        >
+                          {formatPlatformDisplayName(item, lang)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </details>
+              ) : null}
               {platformItem ? (
                 <PlatformStrategyDetails
                   summary={platformItem}

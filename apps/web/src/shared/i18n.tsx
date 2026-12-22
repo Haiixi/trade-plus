@@ -778,6 +778,7 @@ export const DICT = {
   new_strategy: { zh: '新建策略', en: 'New strategy' },
   strategy_list: { zh: '策略列表', en: 'Strategies' },
   platform_strategies: { zh: '平台策略', en: 'Platform Strategies' },
+  platform_more_title: { zh: '对照基线与策略组模板', en: 'Baselines & group slot templates' },
   tab_about: { zh: '概览', en: 'Overview' },
   tab_code: { zh: '代码', en: 'Code' },
   tab_signals: { zh: '信号', en: 'Signals' },
@@ -1615,6 +1616,24 @@ export const DICT = {
   trades_archived_yes: { zh: '已归档', en: 'Archived' },
   trades_archived_all: { zh: '全部', en: 'All' },
   trades_filter_search_placeholder: { zh: '名称关键字', en: 'Name keyword' },
+  trades_htf_short: { zh: 'HTF {htf}', en: 'HTF {htf}' },
+  trades_htf_auto_note: {
+    zh: '趋势 + SMC 类策略的 HTF 按执行周期自动换算：1m→5m、5m→15m、15m→1h、1h→4h、4h→1d、1d→1w。',
+    en: 'Trend + SMC HTF is derived from the execution interval: 1m→5m, 5m→15m, 15m→1h, 1h→4h, 4h→1d, 1d→1w.',
+  },
+  trades_htf_auto: {
+    zh: '执行周期 {execution} · 高周期 HTF 自动使用 {htf}',
+    en: 'Execution {execution} · HTF automatically uses {htf}',
+  },
+  trades_template_name_note: {
+    zh: '策略名里的 MTF / HTF 是平台模板名称，不代表固定周期；实际按这里选择的交易周期运行。',
+    en: 'MTF / HTF in a strategy name is a platform template label, not a fixed interval; execution uses the trade interval selected here.',
+  },
+  trades_shadow_interval_note: {
+    zh: '影子订单使用与信号相同的执行周期（当前 {interval}），不会按策略模板名固定到其他周期。',
+    en: 'Shadow orders use the same execution interval as signals ({interval}), not a fixed interval from the strategy template name.',
+  },
+  trades_shadow_col_interval: { zh: '周期', en: 'Interval' },
   trades_clear_filters: { zh: '清除筛选', en: 'Clear filters' },
   trades_filters_toggle: { zh: '筛选条件', en: 'Filters' },
   trades_filters_hide: { zh: '收起筛选', en: 'Hide filters' },

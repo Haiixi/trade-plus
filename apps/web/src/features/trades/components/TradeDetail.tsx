@@ -31,7 +31,16 @@ import {
   fetchTradeDetailPage,
   fetchTradeTask,
 } from '../api';
-import { intervalWithTier, netPnlText, pnlText, profitFactorText, tradeAmountDisplay, tradeWinRateText } from '../tradeFormat';
+import {
+  fillTemplate,
+  intervalWithTier,
+  netPnlText,
+  pnlText,
+  profitFactorText,
+  tradeAmountDisplay,
+  tradeWinRateText,
+} from '../tradeFormat';
+import { htfIntervalFor, usesAutoHtf } from '../tradeTimeframe';
 import type {
   TradeDetailTab,
   TradeDiagnosis,
@@ -307,7 +316,16 @@ export function TradeDetail({ publicId, refreshToken, onBack, onToggleTask, togg
               </div>
               <div>
                 <dt>{t('trades_field_interval')}</dt>
-                <dd>{intervalWithTier(view.interval, lang)}</dd>
+                <dd>
+                  {intervalWithTier(view.interval, lang)}
+                  {usesAutoHtf(view.strategyName) ? (
+                    <span className="trade-htf-sub" title={t('trades_htf_auto_note')}>
+                      {fillTemplate(t('trades_htf_short'), {
+                        htf: htfIntervalFor(view.interval),
+                      })}
+                    </span>
+                  ) : null}
+                </dd>
               </div>
               <div>
                 <dt>{t('trades_field_amount')}</dt>
@@ -392,7 +410,7 @@ export function TradeDetail({ publicId, refreshToken, onBack, onToggleTask, togg
       ) : null}
 
       <div className="panel-body">
-        <div className="metric-strip" data-testid="trade-detail-summary">
+        <div className="metric-strip trade-detail-summary" data-testid="trade-detail-summary">
           <div className="metric">
             <div className="small muted">{t('trades_summary_realized')}</div>
             <div className="mono">{formatPnl(toNumber(view.realizedPnl))}</div>
@@ -656,7 +674,7 @@ export function TradeDetail({ publicId, refreshToken, onBack, onToggleTask, togg
           ) : activeTab === 'positions' ? (
             <PositionTable items={current.items as TradePositionItem[]} />
           ) : activeTab === 'shadow-orders' ? (
-            <ShadowTable items={current.items as TradeShadowItem[]} />
+            <ShadowTable items={current.items as TradeShadowItem[]} interval={view.interval} />
           ) : (
             <LogTable items={current.items as TradeLogItem[]} />
           )}
@@ -883,45 +901,54 @@ function PositionTable({ items }: { items: TradePositionItem[] }) {
   );
 }
 
-function ShadowTable({ items }: { items: TradeShadowItem[] }) {
+function ShadowTable({ items, interval }: { items: TradeShadowItem[]; interval: string }) {
   const { lang, t } = useI18n();
   return (
-    <div className="table-wrap">
-      <table className="data-table responsive-cards">
-        <thead>
-          <tr>
-            <th>{t('trades_shadow_col_opened')}</th>
-            <th>{t('trades_shadow_col_side')}</th>
-            <th>{t('trades_shadow_col_entry')}</th>
-            <th>{t('trades_shadow_col_stop')}</th>
-            <th>{t('trades_shadow_col_target')}</th>
-            <th>{t('trades_shadow_col_qty')}</th>
-            <th>{t('trades_shadow_col_status')}</th>
-            <th>{t('trades_shadow_col_pnl')}</th>
-            <th>{t('trades_shadow_col_ret')}</th>
-            <th>{t('trades_shadow_col_close_reason')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((item) => (
-            <tr key={item.publicId}>
-              <td data-label={t('trades_shadow_col_opened')}>{formatLocaleDateTime(item.openedAt, lang)}</td>
-              <td data-label={t('trades_shadow_col_side')}>{enumLabel(SHADOW_SIDE_LABELS, item.side, lang)}</td>
-              <td data-label={t('trades_shadow_col_entry')} className="mono">{formatPrice(item.entryPrice) ?? '—'}</td>
-              <td data-label={t('trades_shadow_col_stop')} className="mono">{formatPrice(item.stopPrice) ?? '—'}</td>
-              <td data-label={t('trades_shadow_col_target')} className="mono">{formatPrice(item.targetPrice) ?? '—'}</td>
-              <td data-label={t('trades_shadow_col_qty')} className="mono">{formatQty(item.quantity) ?? '—'}</td>
-              <td data-label={t('trades_shadow_col_status')}>{enumLabel(SHADOW_STATUS_LABELS, item.status, lang)}</td>
-              <td data-label={t('trades_shadow_col_pnl')} className="mono">{formatPnl(toNumber(item.pnl))}</td>
-              <td data-label={t('trades_shadow_col_ret')} className="mono">{pctText(item.returnPct)}</td>
-              <td data-label={t('trades_shadow_col_close_reason')}>
-                {item.closeReason ? enumLabel(SHADOW_CLOSE_REASON_LABELS, item.closeReason, lang) : '—'}
-              </td>
+    <>
+      <p className="small muted trade-shadow-note">
+        {fillTemplate(t('trades_shadow_interval_note'), { interval })}
+      </p>
+      <div className="table-wrap">
+        <table className="data-table responsive-cards">
+          <thead>
+            <tr>
+              <th>{t('trades_shadow_col_opened')}</th>
+              <th>{t('trades_shadow_col_interval')}</th>
+              <th>{t('trades_shadow_col_side')}</th>
+              <th>{t('trades_shadow_col_entry')}</th>
+              <th>{t('trades_shadow_col_stop')}</th>
+              <th>{t('trades_shadow_col_target')}</th>
+              <th>{t('trades_shadow_col_qty')}</th>
+              <th>{t('trades_shadow_col_status')}</th>
+              <th>{t('trades_shadow_col_pnl')}</th>
+              <th>{t('trades_shadow_col_ret')}</th>
+              <th>{t('trades_shadow_col_close_reason')}</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {items.map((item) => (
+              <tr key={item.publicId}>
+                <td data-label={t('trades_shadow_col_opened')}>{formatLocaleDateTime(item.openedAt, lang)}</td>
+                <td data-label={t('trades_shadow_col_interval')} className="mono">
+                  {item.interval ?? interval ?? '—'}
+                </td>
+                <td data-label={t('trades_shadow_col_side')}>{enumLabel(SHADOW_SIDE_LABELS, item.side, lang)}</td>
+                <td data-label={t('trades_shadow_col_entry')} className="mono">{formatPrice(item.entryPrice) ?? '—'}</td>
+                <td data-label={t('trades_shadow_col_stop')} className="mono">{formatPrice(item.stopPrice) ?? '—'}</td>
+                <td data-label={t('trades_shadow_col_target')} className="mono">{formatPrice(item.targetPrice) ?? '—'}</td>
+                <td data-label={t('trades_shadow_col_qty')} className="mono">{formatQty(item.quantity) ?? '—'}</td>
+                <td data-label={t('trades_shadow_col_status')}>{enumLabel(SHADOW_STATUS_LABELS, item.status, lang)}</td>
+                <td data-label={t('trades_shadow_col_pnl')} className="mono">{formatPnl(toNumber(item.pnl))}</td>
+                <td data-label={t('trades_shadow_col_ret')} className="mono">{pctText(item.returnPct)}</td>
+                <td data-label={t('trades_shadow_col_close_reason')}>
+                  {item.closeReason ? enumLabel(SHADOW_CLOSE_REASON_LABELS, item.closeReason, lang) : '—'}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 

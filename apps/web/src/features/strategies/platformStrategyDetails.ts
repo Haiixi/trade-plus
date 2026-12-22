@@ -25,8 +25,8 @@ const DETAILS: Record<string, PlatformStrategyDetailCopy> = {
         en: 'Execution-timeframe Supertrend (ATR 14, multiplier 3.0) sets the direction.',
       },
       {
-        zh: '取执行周期的 4 倍周期 K 线作为 HTF，在 HTF 上跑 Supertrend（ATR 14，3.0）得到高周期方向。',
-        en: 'Resamples to 4x the execution timeframe for HTF and runs Supertrend (ATR 14, 3.0) for higher-timeframe bias.',
+        zh: '按执行周期自动换算高周期 HTF（1m→5m、5m→15m、15m→1h、1h→4h、4h→1d、1d→1w），在 HTF 上跑 Supertrend（ATR 14，3.0）得到高周期方向。',
+        en: 'Derives the higher-timeframe HTF from execution (1m→5m, 5m→15m, 15m→1h, 1h→4h, 4h→1d, 1d→1w) and runs Supertrend (ATR 14, 3.0) on it for higher-timeframe bias.',
       },
       {
         zh: 'SMC 用右侧 3 根确认的交替摆动高低点；当前收盘突破摆动高点 = 看涨 BOS/CHoCH，跌破摆动低点 = 看跌 BOS/CHoCH。',
@@ -68,8 +68,8 @@ const DETAILS: Record<string, PlatformStrategyDetailCopy> = {
     },
     rules: [
       {
-        zh: '继承 V1：执行周期 + 4 倍 HTF Supertrend 同向、SMC BOS/CHoCH、区域止损。',
-        en: 'Inherits V1: execution + 4x HTF Supertrend alignment, SMC BOS/CHoCH, zone stop.',
+        zh: '继承 V1：执行周期 + 自动换算的 HTF Supertrend 同向、SMC BOS/CHoCH、区域止损。',
+        en: 'Inherits V1: execution + auto-derived HTF Supertrend alignment, SMC BOS/CHoCH, zone stop.',
       },
       {
         zh: '要求同向 BSL/SSL Sweep（requireSweep=true，向前回看 sweepLookback=12 根）。',
@@ -123,8 +123,8 @@ const DETAILS: Record<string, PlatformStrategyDetailCopy> = {
         en: 'Same Trend + SMC rules: Supertrend execution/HTF bias, SMC BOS/CHoCH, zone stop.',
       },
       {
-        zh: '策略角色 MTF，默认周期 1h，属于 TREND_SMC 策略组。',
-        en: 'MTF role, default interval 1h, member of the TREND_SMC group.',
+        zh: '策略角色 MTF，平台模板默认周期 1h，属于 TREND_SMC 策略组；实际执行周期由交易/订阅选择。',
+        en: 'MTF role, platform template default interval 1h, member of the TREND_SMC group; actual execution interval comes from the trade/subscription.',
       },
       {
         zh: '平台参数元数据未单列（0 项），沿用脚本默认常量 ATR 14 / 倍数 3.0 / RR 2.5 / 冷却 8。',
@@ -145,8 +145,8 @@ const DETAILS: Record<string, PlatformStrategyDetailCopy> = {
     },
     notes: [
       {
-        zh: '是 V1 多周期组的槽位模板，不是独立新策略；平台模板默认 execution=OFF、不自动订阅。',
-        en: 'A slot template for the V1 multi-timeframe group, not a new strategy; platform templates run OFF by default with no auto-subscription.',
+        zh: '是 V1 多周期组的槽位模板，不是独立新策略；模板默认周期不代表固定执行周期，实际按交易/订阅周期运行；平台模板默认 execution=OFF、不自动订阅。',
+        en: 'A slot template for the V1 multi-timeframe group, not a new standalone strategy; the template default interval is not a fixed execution interval — actual execution uses the trade/subscription interval; platform templates run OFF by default with no auto-subscription.',
       },
     ],
   },
@@ -162,8 +162,8 @@ const DETAILS: Record<string, PlatformStrategyDetailCopy> = {
         en: 'Same Trend + SMC rules: Supertrend execution/HTF bias, SMC BOS/CHoCH, zone stop.',
       },
       {
-        zh: '策略角色 HTF，默认周期 4h，属于 TREND_SMC 策略组。',
-        en: 'HTF role, default interval 4h, member of the TREND_SMC group.',
+        zh: '策略角色 HTF，平台模板默认周期 4h，属于 TREND_SMC 策略组；实际执行周期由交易/订阅选择，策略内 HTF 仍按执行周期自动换算。',
+        en: 'HTF role, platform template default interval 4h, member of the TREND_SMC group; actual execution interval comes from the trade/subscription, and the in-strategy HTF is still derived from execution.',
       },
       {
         zh: '平台参数元数据未单列（0 项），沿用脚本默认常量 ATR 14 / 倍数 3.0 / RR 2.5 / 冷却 8。',
@@ -184,8 +184,8 @@ const DETAILS: Record<string, PlatformStrategyDetailCopy> = {
     },
     notes: [
       {
-        zh: '是 V1 多周期组的槽位模板，不是独立新策略；平台模板默认 execution=OFF、不自动订阅。',
-        en: 'A slot template for the V1 multi-timeframe group, not a new strategy; platform templates run OFF by default with no auto-subscription.',
+        zh: '是 V1 多周期组的槽位模板，不是独立新策略；模板默认周期不代表固定执行周期，实际按交易/订阅周期运行；平台模板默认 execution=OFF、不自动订阅。',
+        en: 'A slot template for the V1 multi-timeframe group, not a new standalone strategy; the template default interval is not a fixed execution interval — actual execution uses the trade/subscription interval; platform templates run OFF by default with no auto-subscription.',
       },
     ],
   },
