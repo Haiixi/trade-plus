@@ -520,7 +520,7 @@
 
 .trade-filter-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 10px 12px;
   align-items: end;
   margin-bottom: 14px;
@@ -555,10 +555,6 @@
 
 .trade-filter-field .select {
   padding-right: 4px;
-}
-
-.trade-filter-search {
-  grid-column: span 2;
 }
 
 .trade-filter-field .trade-date-input {
@@ -651,7 +647,7 @@
   }
 }
 
-@media (max-width: 1280px) {
+@media (max-width: 1500px) {
   .trade-filter-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
@@ -664,27 +660,27 @@
 }
 
 @media (max-width: 960px) {
-  .trade-filter-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
   .trades-summary-strip.metric-strip,
   .trade-detail-summary.metric-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 720px) {
+@media (max-width: 900px) {
+  .trade-filter-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
   .trade-filter-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 520px) {
+@media (max-width: 480px) {
   .trade-filter-grid {
     grid-template-columns: 1fr;
-  }
-  .trade-filter-search {
-    grid-column: auto;
   }
   .trades-summary-strip.metric-strip,
   .trade-detail-summary.metric-strip {
