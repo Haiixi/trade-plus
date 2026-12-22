@@ -1,9 +1,9 @@
 task_id: 2026-12-13-001-crypto-trade-lifecycle
 bundle: pir/2026-12-13-001-crypto-trade-lifecycle
 pir_version: "2.3.0"
-phase: READY_FOR_REVIEW
-status: IMPLEMENTING
-iteration: 28
+phase: ITERATING
+status: CHANGES_REQUESTED
+iteration: 29
 planning_source: PIR
 acp_source: null
 objective: 让用户从账户、指标、策略和新建交易的正常入口启停数字货币交易，验证模拟成交并接通经对账验证的实盘执行。
@@ -30,7 +30,7 @@ excluded_paths:
   - gui-test-screenshots-r2/
   - gui-test-screenshots/
 constraints:
-  - 当前分支内推进。P0（AC-1 至 AC-4）保持 PASS（4/4）；第 27 轮 A 独立评审为 ROUND_ACCEPTED（98/100）：R27-1、R27-2 PASS，F-41/F-42 关闭，AC-5、AC-6 转 PASS，整体 6/7（P1 2/3）；仅 AC-7 按用户 2026-12-20 决定保持 UNVERIFIED（未登记正式延期）。用户于 2026-12-22 选择 C：先补齐 AC-7 前置能力（保护性止损、两腿互斥、裸仓兜底与异常处置）再准备 AC-7 验收；A 已派第 28 轮（R28-1..R28-6），本轮是 P1 范围增量与 AC-7 前置，不把 AC-7 或其子项标 PASS，真实执行开关仍默认关闭且不授权真实使用；AC-5、AC-6 通过不等于可上线。
+  - 当前分支内推进。P0（AC-1 至 AC-4）保持 PASS（4/4）；第 28 轮 A 独立评审为 CHANGES_REQUESTED（50/100）：R28-5 PASS，R28-1/R28-2/R28-3/R28-4/R28-6 FAIL；发现 11 项 S1（F-44..F-54）与 11 项 S2（F-55..F-65），其中 F-62 为送审 Java 证据在未提交工作树运行；AC-1..AC-6 保持第 27 轮 PASS，AC-7 仍 UNVERIFIED，整体 6/7（P1 2/3）。下一轮范围以 iterations/029/repair-prompt.md 为准（R29-1..R29-8）：仅返修保护生命周期主路径、并发挂腿与兜底安全、UNKNOWN/REARM 证据口径、真实跨语言接缝与契约、配置/安全/脚本文档、测试断言与干净树回归证据；真实执行开关仍默认关闭且不授权真实使用；AC-5、AC-6 通过不等于可上线。
   - D3 裁决（2026-12-18）：仅本交易。反向信号只可读取、平掉本交易自身持仓；不得以同账户、同标的、同策略、同订阅或同资金桶推定归属，也不得复用或关闭其他交易的待成交平仓单。交易详情持仓与停用并平仓按同一作用域；原归属不明的存量持仓不追认，账户级人工平仓保留并须安全消歧。
   - 通过隔离库、正式业务入口与默认计划路由验证。沿用现有风控与资金桶口径，保留此前的用户文件。
   - 用户于 2026-12-20 选择“暂不做真实下单”：AC-7 保持 UNVERIFIED，不为 AC-7 使用真实凭据或发送真实订单。用户提供的 Deepcoin 凭据仅用于后续授权阶段，不得回显或写入仓库、报告、证据、日志；本轮验收只用测试凭据、加密替身和本地回环 HTTP 替身。
@@ -70,9 +70,9 @@ artifacts:
   plan: plan.md
   implementation_prompt: implementation-prompt.md
   acp_plan: null
-  repair_prompt: iterations/028/repair-prompt.md
-  implementation_report: iterations/028/implementation-report.md
-  review_report: iterations/027/review-report.md
+  repair_prompt: iterations/029/repair-prompt.md
+  implementation_report: null
+  review_report: iterations/028/review-report.md
 history:
   - iteration: 1
     conclusion: CHANGES_REQUESTED
@@ -380,7 +380,19 @@ history:
     closed_findings: [F-41, F-42]
     open_findings: []
     executor_score: 98
-next_action: 第 28 轮 B 实施完成（计划内交付 R28-1..R28-6 自验全部 PASS）：保护域模型 V71 与 Java 开仓登记/只读 API/人工处置 REST/内部兜底接口、Deepcoin 触发单适配与本地替身、保护执行器两腿互斥与成交入账、裸仓检测/重试/兜底、AC-7 验收清单/脚本/设计/API 文档；源码 85ee23d14dd1181dd6f0ecc2dff9899d519e5c7f 已推送并核对远端（Java 全量 1576/0/0/0、Python 全量 1330 passed/3 skipped、Web tsc/test/build 通过）。实施报告 iterations/028/implementation-report.md、11 个证据文件与 state 已就绪，随后由主会话单独提交文档，等待 A 独立复核。对派工的偏离（触发单字段以重新核对的 CCXT 源码 e6fea731 为准、方向非法 fail-closed、兜底全平由 Java 统一创建等）与验收中修复的 4 处问题见报告 §八/§九；另发现 2 处既有外键缺陷（报告 §十，本轮未修改）。本轮不解锁真实交易，AC-7 仍 UNVERIFIED（真实触发单行为未经真实环境验证；真实 Testnet/Demo 环境与测试资产待用户准备并另行授权），不构成可上线；Web 保护面板列入后续轮。
+  - iteration: 28
+    conclusion: CHANGES_REQUESTED
+    repair_prompt: iterations/029/repair-prompt.md
+    implementation_report: iterations/028/implementation-report.md
+    review_report: iterations/028/review-report.md
+    passed_criteria: [AC-1, AC-2, AC-3, AC-4, AC-5, AC-6]
+    failed_criteria: []
+    passed_round_items: [R28-5]
+    failed_round_items: [R28-1, R28-2, R28-3, R28-4, R28-6]
+    closed_findings: []
+    open_findings: [F-44, F-45, F-46, F-47, F-48, F-49, F-50, F-51, F-52, F-53, F-54]
+    executor_score: 50
+next_action: 第 28 轮 A 独立评审完成（CHANGES_REQUESTED，50/100）：R28-5 PASS，R28-1/R28-2/R28-3/R28-4/R28-6 FAIL；发现 11 项 S1（F-44..F-54）与 11 项 S2（F-55..F-65），核心为部分平仓即永久撤销保护（F-44）、REARM 不清闩锁（F-45）、零持仓 TRIGGERED 成交永不入账（F-46）、并发挂腿重复触发单（F-47）、兜底前未撤活腿/已触发腿残余量可超卖（F-48/F-49）、复用部分平仓在途单（F-50）、UNKNOWN 空列表判未创建（F-51）、auto-fallback 固定幂等键卡死（F-52）、MARK_RESOLVED 不校验腿（F-53）、跨语言由语义不一致的假件替代（F-54），以及送审 Java 证据在未提交工作树运行（F-62）。评审报告见 iterations/028/review-report.md，第 29 轮返修提示词 iterations/029/repair-prompt.md 已就绪；等待 B 按 R29-1..R29-8 返修并交独立复核。AC-1..AC-6 保持 PASS、AC-7 仍 UNVERIFIED，整体 6/7；真实执行开关默认关闭，不授权真实使用。
 open_questions:
   - 工作区 runtime/python/tradepulse_runtime/chart_compute.py 于 2026-12-14 17:24 被外部同步（与 trade-pulse-deploy 克隆 merge/track-ab-20261212 的同名文件一致），同次操作替换了仓库 target 下 jar 并启动了新的 Java 进程；不属本批，未回退，合并本批前需用户确认该文件的处置。
 blocker: null
