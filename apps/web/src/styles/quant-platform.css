@@ -1624,6 +1624,21 @@ body.tp-chart-fullscreen .main {
   margin: 0 16px 10px;
 }
 
+.platform-strategy-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.platform-strategy .panel-head .badge-platform {
+  margin-left: auto;
+}
+
+.platform-collapsed-hint {
+  margin: 0 16px 12px;
+}
+
 .platform-secondary > summary {
   cursor: pointer;
   color: var(--muted);

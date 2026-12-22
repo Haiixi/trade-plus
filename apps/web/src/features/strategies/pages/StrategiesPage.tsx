@@ -277,6 +277,7 @@ export function StrategiesPage() {
     [platformItems, selectedPlatformId],
   );
   const [platformMoreOpen, setPlatformMoreOpen] = useState(false);
+  const [platformDetailsOpen, setPlatformDetailsOpen] = useState(false);
 
   // 平台策略详情：参数元数据（detail.params）与只读源码（latestVersion.sourceText）都来自后端
   const platformPublicId = platformItem?.publicId ?? null;
@@ -629,6 +630,28 @@ export function StrategiesPage() {
               </h2>
             </div>
             <span className="badge badge-platform">{t('platform_label')}</span>
+            {platformItem ? (
+              <div className="platform-strategy-actions">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  data-testid="platform-strategy-copy-header"
+                  disabled={!platformDetail || platformDetail.publicId !== platformPublicId}
+                  onClick={() => startCreate(platformDetail)}
+                >
+                  {t('copy_and_bind_account')}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  aria-expanded={platformDetailsOpen}
+                  data-testid="platform-details-toggle"
+                  onClick={() => setPlatformDetailsOpen((open) => !open)}
+                >
+                  {platformDetailsOpen ? t('platform_details_hide') : t('platform_details_show')}
+                </button>
+              </div>
+            ) : null}
           </div>
           {platformItems.length === 0 ? (
             !loadingList ? (
@@ -695,107 +718,115 @@ export function StrategiesPage() {
                   </div>
                 </details>
               ) : null}
-              {platformItem ? (
-                <PlatformStrategyDetails
-                  summary={platformItem}
-                  detail={platformDetail?.publicId === platformPublicId ? platformDetail : null}
-                  loading={platformLoading}
-                />
-              ) : null}
-              <div className="workspace-tabs" role="tablist">
-                <button
-                  type="button"
-                  role="tab"
-                  className={`workspace-tab${platformTab === 'about' ? ' is-active' : ''}`}
-                  aria-selected={platformTab === 'about'}
-                  data-testid="platform-tab-about"
-                  onClick={() => setPlatformTab('about')}
-                >
-                  {t('tab_about')}
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  className={`workspace-tab${platformTab === 'code' ? ' is-active' : ''}`}
-                  aria-selected={platformTab === 'code'}
-                  data-testid="platform-tab-code"
-                  onClick={() => setPlatformTab('code')}
-                >
-                  {t('tab_code')}
-                </button>
-              </div>
-              {platformTab === 'about' ? (
-                <div className="tab-panel is-active">
-                  {platformLoading && platformDetail == null ? (
-                    <p className="muted" style={{ padding: 12 }}>
-                      {t('loading_general')}
-                    </p>
+              {platformDetailsOpen ? (
+                <>
+                  {platformItem ? (
+                    <PlatformStrategyDetails
+                      summary={platformItem}
+                      detail={platformDetail?.publicId === platformPublicId ? platformDetail : null}
+                      loading={platformLoading}
+                    />
+                  ) : null}
+                  <div className="workspace-tabs" role="tablist">
+                    <button
+                      type="button"
+                      role="tab"
+                      className={`workspace-tab${platformTab === 'about' ? ' is-active' : ''}`}
+                      aria-selected={platformTab === 'about'}
+                      data-testid="platform-tab-about"
+                      onClick={() => setPlatformTab('about')}
+                    >
+                      {t('tab_about')}
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      className={`workspace-tab${platformTab === 'code' ? ' is-active' : ''}`}
+                      aria-selected={platformTab === 'code'}
+                      data-testid="platform-tab-code"
+                      onClick={() => setPlatformTab('code')}
+                    >
+                      {t('tab_code')}
+                    </button>
+                  </div>
+                  {platformTab === 'about' ? (
+                    <div className="tab-panel is-active">
+                      {platformLoading && platformDetail == null ? (
+                        <p className="muted" style={{ padding: 12 }}>
+                          {t('loading_general')}
+                        </p>
+                      ) : (
+                        <ChartParamPanel
+                          name={t('strategy_params_title')}
+                          params={platformDetail?.params ?? []}
+                          values={platformValues}
+                          onChange={() => {
+                            /* 平台策略只读：概览参数仅预览，不回写 */
+                          }}
+                          testIdPrefix="platform-strategy-param"
+                          note={t('source_readonly_hint')}
+                          headerExtra={
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-ghost"
+                              data-testid="platform-strategy-copy"
+                              disabled={!platformDetail}
+                              onClick={() => startCreate(platformDetail)}
+                            >
+                              {t('copy_and_bind_account')}
+                            </button>
+                          }
+                        />
+                      )}
+                    </div>
                   ) : (
-                    <ChartParamPanel
-                      name={t('strategy_params_title')}
-                      params={platformDetail?.params ?? []}
-                      values={platformValues}
-                      onChange={() => {
-                        /* 平台策略只读：概览参数仅预览，不回写 */
-                      }}
-                      testIdPrefix="platform-strategy-param"
-                      note={t('source_readonly_hint')}
-                      headerExtra={
+                    <div className="tab-panel is-active">
+                      <div className="toolbar" style={{ marginBottom: 12 }}>
                         <button
                           type="button"
-                          className="btn btn-sm btn-ghost"
-                          data-testid="platform-strategy-copy"
+                          className="btn btn-sm btn-primary"
+                          data-testid="platform-strategy-copy-code"
                           disabled={!platformDetail}
                           onClick={() => startCreate(platformDetail)}
                         >
                           {t('copy_and_bind_account')}
                         </button>
-                      }
-                    />
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          data-testid="platform-strategy-view-chart"
+                          disabled={platformBusy !== null}
+                          onClick={() => void onViewPlatformOnChart()}
+                        >
+                          {platformBusy === 'chart' ? t('loading_ellipsis') : t('view_on_chart')}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-ghost"
+                          disabled={!platformDetail?.latestVersion?.sourceText}
+                          onClick={() => {
+                            const source = platformDetail?.latestVersion?.sourceText ?? '';
+                            void navigator.clipboard?.writeText(source).then(() => setPlatformCopied(true));
+                          }}
+                        >
+                          {platformCopied ? t('copied') : t('copy_to_clipboard')}
+                        </button>
+                        <span className="badge">{t('readonly')}</span>
+                      </div>
+                      {platformLoading && platformDetail == null ? (
+                        <p className="muted">{t('loading_general')}</p>
+                      ) : (
+                        <pre className="code-view" data-testid="platform-strategy-source">
+                          {platformDetail?.latestVersion?.sourceText ?? ''}
+                        </pre>
+                      )}
+                    </div>
                   )}
-                </div>
+                </>
               ) : (
-                <div className="tab-panel is-active">
-                  <div className="toolbar" style={{ marginBottom: 12 }}>
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-primary"
-                      data-testid="platform-strategy-copy-code"
-                      disabled={!platformDetail}
-                      onClick={() => startCreate(platformDetail)}
-                    >
-                      {t('copy_and_bind_account')}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      data-testid="platform-strategy-view-chart"
-                      disabled={platformBusy !== null}
-                      onClick={() => void onViewPlatformOnChart()}
-                    >
-                      {platformBusy === 'chart' ? t('loading_ellipsis') : t('view_on_chart')}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-ghost"
-                      disabled={!platformDetail?.latestVersion?.sourceText}
-                      onClick={() => {
-                        const source = platformDetail?.latestVersion?.sourceText ?? '';
-                        void navigator.clipboard?.writeText(source).then(() => setPlatformCopied(true));
-                      }}
-                    >
-                      {platformCopied ? t('copied') : t('copy_to_clipboard')}
-                    </button>
-                    <span className="badge">{t('readonly')}</span>
-                  </div>
-                  {platformLoading && platformDetail == null ? (
-                    <p className="muted">{t('loading_general')}</p>
-                  ) : (
-                    <pre className="code-view" data-testid="platform-strategy-source">
-                      {platformDetail?.latestVersion?.sourceText ?? ''}
-                    </pre>
-                  )}
-                </div>
+                <p className="small muted platform-collapsed-hint">
+                  {t('platform_details_collapsed_hint')}
+                </p>
               )}
             </>
           )}

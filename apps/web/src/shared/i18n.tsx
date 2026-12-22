@@ -779,6 +779,12 @@ export const DICT = {
   strategy_list: { zh: '策略列表', en: 'Strategies' },
   platform_strategies: { zh: '平台策略', en: 'Platform Strategies' },
   platform_more_title: { zh: '对照基线与策略组模板', en: 'Baselines & group slot templates' },
+  platform_details_show: { zh: '展开详情', en: 'Show details' },
+  platform_details_hide: { zh: '收起详情', en: 'Hide details' },
+  platform_details_collapsed_hint: {
+    zh: '规则、参数说明与只读源码已收起；点击「展开详情」查看，或直接复制后到「交易管理」新建交易。',
+    en: 'Rules, parameter details and read-only source are collapsed. Click "Show details" to view, or copy the strategy and create a trade in Trading.',
+  },
   tab_about: { zh: '概览', en: 'Overview' },
   tab_code: { zh: '代码', en: 'Code' },
   tab_signals: { zh: '信号', en: 'Signals' },
