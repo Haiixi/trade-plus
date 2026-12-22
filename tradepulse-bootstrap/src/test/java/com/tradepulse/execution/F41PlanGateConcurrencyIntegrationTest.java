@@ -14,6 +14,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 
 import org.junit.jupiter.api.AfterAll;
@@ -46,6 +47,8 @@ import com.tradepulse.position.service.PositionPlanService;
 import com.tradepulse.position.service.TradePlanOpeningGuard;
 import com.tradepulse.strategy.domain.Strategy;
 import com.tradepulse.trade.domain.TradeTask;
+import com.tradepulse.trade.dto.request.EnableTradeTaskRequest;
+import com.tradepulse.trade.dto.response.EnableTradeTaskResponse;
 import com.tradepulse.trade.dto.response.TradeTaskView;
 import com.tradepulse.trade.repo.TradeTaskRepository;
 import com.tradepulse.trade.service.TradeTaskLock;
@@ -490,5 +493,418 @@ class F41PlanGateConcurrencyIntegrationTest {
         Mockito.verify(tradeTaskLock, Mockito.never()).lock(Mockito.any(TradeTask.class));
         assertThat(orderRepository.findByTradeTaskId(f.task().getId())).hasSize(1);
         assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+    }
+
+    // ------------------------------------------------------------------
+    // 5. R27 F41 T1：enable 先持门暂停 → 计划在咨询门等待（不先锁业务行）→ 放行后门后重读执行
+
+    @Test
+    void enableHoldsGateFirst_planWaitsAtGateThenExecutes() throws Exception {
+        Fixture f = newFixture();
+        PositionPlan plan = approveRealPlan(f, "LONG", "0.01");
+        String token = issueToken(f, "LONG", "0.01");
+
+        CountDownLatch gateHeldByEnable = new CountDownLatch(1);
+        CountDownLatch releaseEnable = new CountDownLatch(1);
+        AtomicInteger planTaskLockCalls = new AtomicInteger();
+
+        Mockito.doAnswer(invocation -> {
+            if ("r27-enable".equals(Thread.currentThread().getName())) {
+                invocation.callRealMethod();
+                gateHeldByEnable.countDown();
+                awaitLatch(releaseEnable, "releaseEnable", 20);
+                return null;
+            }
+            return invocation.callRealMethod();
+        }).when(bucketGate).lockAll(Mockito.anyCollection());
+        Mockito.doAnswer(invocation -> {
+            if ("r27-plan".equals(Thread.currentThread().getName())) {
+                planTaskLockCalls.incrementAndGet();
+            }
+            return invocation.callRealMethod();
+        }).when(tradeTaskLock).lock(Mockito.any(TradeTask.class));
+
+        ExecutorService enablePool = namedPool("r27-enable");
+        ExecutorService planPool = namedPool("r27-plan");
+        try {
+            Future<EnableTradeTaskResponse> enableFuture = enablePool.submit(
+                    () -> tradeTaskService.enable(
+                            f.principal(), f.task().getPublicId().toString(),
+                            new EnableTradeTaskRequest(true)));
+            awaitLatch(gateHeldByEnable, "enable 已持有账户/桶门并暂停", 20);
+
+            Future<PlanViews.Plan> planFuture = planPool.submit(
+                    () -> positionPlanService.execute(
+                            f.principal(), plan.getPublicId().toString(), token));
+
+            String detection = awaitDetection(
+                    "计划到达旧实现任务行锁/咨询门等待",
+                    () -> hasPgLockWait("%pg_advisory_xact_lock%"),
+                    "pg_advisory_lock_wait",
+                    planFuture::isDone,
+                    "plan_done_early");
+            int planTaskLockCallsBeforeRelease = planTaskLockCalls.get();
+            boolean planDoneWhileEnablePaused = planFuture.isDone();
+            System.out.println("R27 F41 T1 beforeRelease detection=" + detection
+                    + " planTaskLockCallsBeforeRelease=" + planTaskLockCallsBeforeRelease
+                    + " planDoneWhileEnablePaused=" + planDoneWhileEnablePaused
+                    + " enableDoneWhilePaused=" + enableFuture.isDone());
+
+            releaseEnable.countDown();
+            Outcome<EnableTradeTaskResponse> enableOutcome = awaitFuture(enableFuture, "enable");
+            Outcome<PlanViews.Plan> planOutcome = awaitFuture(planFuture, "plan execute");
+
+            TradeTask reloaded = taskRepository.findById(f.task().getId()).orElse(null);
+            StrategyAllocation allocation =
+                    allocationRepository.findById(f.allocation().getId()).orElse(null);
+            List<Order> orders = orderRepository.findByTradeTaskId(f.task().getId());
+            List<OrderSubmitIntent> intents =
+                    intentRepository.findByTradeTaskId(f.task().getId());
+            EnableTradeTaskResponse enableResponse = enableOutcome.value();
+            System.out.println("R27 F41 T1 detection=" + detection
+                    + " planTaskLockCallsBeforeRelease=" + planTaskLockCallsBeforeRelease
+                    + " planTaskLockCallsFinal=" + planTaskLockCalls.get()
+                    + " planDoneWhileEnablePaused=" + planDoneWhileEnablePaused
+                    + " enableOutcome=" + (enableOutcome.failure() == null ? "OK" : "FAIL")
+                    + " enableFailure=" + failureSummary(enableOutcome.failure())
+                    + " enableOk=" + (enableResponse == null ? null : enableResponse.ok())
+                    + " enableEnabled=" + (enableResponse == null || enableResponse.task() == null
+                            ? null : enableResponse.task().enabled())
+                    + " enableFailures=" + (enableResponse == null ? null : enableResponse.failures())
+                    + " planStatus=" + (planOutcome.value() == null ? "FAIL" : planOutcome.value().status())
+                    + " planFailure=" + failureSummary(planOutcome.failure())
+                    + " taskEnabled=" + (reloaded == null ? null : reloaded.isEnabled())
+                    + " taskSuspendedReason=" + (reloaded == null ? null : reloaded.getSuspendedReason())
+                    + " allocationStatus=" + (allocation == null ? null : allocation.getStatus())
+                    + " allocationAmount=" + (allocation == null
+                            ? null : allocation.getAllocatedAmount().toPlainString())
+                    + " orders=" + orders.stream()
+                            .map(o -> o.getStatus() + ":" + o.getClientOrderId()).toList()
+                    + " orderCount=" + orders.size()
+                    + " intents=" + intents.stream().map(OrderSubmitIntent::getState).toList()
+                    + " intentCount=" + intents.size()
+                    + " tradeWrites=" + DEEPCOIN.tradeWriteRequests());
+
+            assertThat(detection)
+                    .as("计划必须先在账户/桶咨询门等待，不允许先持业务行锁；detection=%s", detection)
+                    .isEqualTo("pg_advisory_lock_wait");
+            assertThat(planOutcome.failure())
+                    .as("enable 先持门时计划执行必须门后重读完成，不能锁超时/死锁；planFailure=%s",
+                            failureSummary(planOutcome.failure()))
+                    .isNull();
+            assertThat(enableOutcome.failure())
+                    .as("enable 必须线性化完成，不能锁超时/死锁；enableFailure=%s",
+                            failureSummary(enableOutcome.failure()))
+                    .isNull();
+            assertThat(planOutcome.value()).isNotNull();
+            assertThat(planOutcome.value().status()).isEqualTo("EXECUTED");
+            assertThat(enableResponse).isNotNull();
+            assertThat(enableResponse.ok()).isTrue();
+            assertThat(enableResponse.task()).isNotNull();
+            assertThat(enableResponse.task().enabled()).isTrue();
+            assertThat(planTaskLockCallsBeforeRelease)
+                    .as("新实现计划在门前不得取得 trade_task 行锁")
+                    .isZero();
+            assertThat(reloaded).isNotNull();
+            assertThat(reloaded.isEnabled()).isTrue();
+            assertThat(reloaded.getSuspendedReason()).isNull();
+            assertThat(allocation).isNotNull();
+            assertThat(allocation.getStatus()).isEqualTo(StrategyAllocation.STATUS_ACTIVE);
+            assertThat(allocation.getAllocatedAmount()).isEqualByComparingTo("60000");
+            assertThat(orders).hasSize(1);
+            assertThat(orders.get(0).getStatus()).isEqualTo("NEW");
+            assertThat(orders.get(0).getClientOrderId()).isEqualTo("plan-" + plan.getPublicId());
+            assertThat(intents).hasSize(1);
+            assertThat(intents.get(0).getState()).isEqualTo(OrderSubmitIntent.STATE_PENDING);
+            assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+        } finally {
+            releaseEnable.countDown();
+            enablePool.shutdownNow();
+            planPool.shutdownNow();
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 6. R27 F41 T2：计划先持门并持交易行锁暂停 → enable 在咨询门等待（不进入反向行锁）→ 线性化
+
+    @Test
+    void planHoldsGateFirst_enableWaitsAtGateThenSucceeds() throws Exception {
+        Fixture f = newFixture();
+        PositionPlan plan = approveRealPlan(f, "LONG", "0.01");
+        String token = issueToken(f, "LONG", "0.01");
+
+        CountDownLatch planHoldsTaskLock = new CountDownLatch(1);
+        CountDownLatch releasePlan = new CountDownLatch(1);
+        CountDownLatch enableEnteredTaskLock = new CountDownLatch(1);
+        AtomicInteger enableEnteredTaskLockCount = new AtomicInteger();
+
+        Mockito.doAnswer(invocation -> {
+            String thread = Thread.currentThread().getName();
+            if ("r27-plan".equals(thread)) {
+                invocation.callRealMethod();
+                planHoldsTaskLock.countDown();
+                awaitLatch(releasePlan, "releasePlan", 20);
+                return null;
+            }
+            if ("r27-enable".equals(thread)) {
+                enableEnteredTaskLockCount.incrementAndGet();
+                enableEnteredTaskLock.countDown();
+            }
+            return invocation.callRealMethod();
+        }).when(tradeTaskLock).lock(Mockito.any(TradeTask.class));
+
+        ExecutorService planPool = namedPool("r27-plan");
+        ExecutorService enablePool = namedPool("r27-enable");
+        try {
+            Future<PlanViews.Plan> planFuture = planPool.submit(
+                    () -> positionPlanService.execute(
+                            f.principal(), plan.getPublicId().toString(), token));
+            awaitLatch(planHoldsTaskLock, "计划线程已持门并持有交易行锁", 15);
+
+            Future<EnableTradeTaskResponse> enableFuture = enablePool.submit(
+                    () -> tradeTaskService.enable(
+                            f.principal(), f.task().getPublicId().toString(),
+                            new EnableTradeTaskRequest(true)));
+
+            String detection = awaitDetection(
+                    "enable 到达旧实现任务行锁或新实现咨询门等待",
+                    () -> hasPgLockWait("%pg_advisory_xact_lock%"),
+                    "pg_advisory_lock_wait",
+                    () -> enableEnteredTaskLockCount.get() > 0,
+                    "enable_entered_task_lock");
+            int enableEnteredTaskLockCountBeforeRelease = enableEnteredTaskLockCount.get();
+            boolean enableDoneWhilePlanPaused = enableFuture.isDone();
+            boolean planDoneWhilePaused = planFuture.isDone();
+            System.out.println("R27 F41 T2 beforeRelease detection=" + detection
+                    + " enableEnteredTaskLockCountBeforeRelease="
+                    + enableEnteredTaskLockCountBeforeRelease
+                    + " enableEnteredTaskLockSignaled=" + (enableEnteredTaskLock.getCount() == 0)
+                    + " enableDoneWhilePlanPaused=" + enableDoneWhilePlanPaused
+                    + " planDoneWhilePaused=" + planDoneWhilePaused);
+
+            releasePlan.countDown();
+            Outcome<PlanViews.Plan> planOutcome = awaitFuture(planFuture, "plan execute");
+            Outcome<EnableTradeTaskResponse> enableOutcome = awaitFuture(enableFuture, "enable");
+
+            TradeTask reloaded = taskRepository.findById(f.task().getId()).orElse(null);
+            StrategyAllocation allocation =
+                    allocationRepository.findById(f.allocation().getId()).orElse(null);
+            List<Order> orders = orderRepository.findByTradeTaskId(f.task().getId());
+            List<OrderSubmitIntent> intents =
+                    intentRepository.findByTradeTaskId(f.task().getId());
+            EnableTradeTaskResponse enableResponse = enableOutcome.value();
+            System.out.println("R27 F41 T2 detection=" + detection
+                    + " enableEnteredTaskLockCountBeforeRelease="
+                    + enableEnteredTaskLockCountBeforeRelease
+                    + " enableEnteredTaskLockCountFinal=" + enableEnteredTaskLockCount.get()
+                    + " enableDoneWhilePlanPaused=" + enableDoneWhilePlanPaused
+                    + " planDoneWhilePaused=" + planDoneWhilePaused
+                    + " planStatus=" + (planOutcome.value() == null ? "FAIL" : planOutcome.value().status())
+                    + " planFailure=" + failureSummary(planOutcome.failure())
+                    + " enableOutcome=" + (enableOutcome.failure() == null ? "OK" : "FAIL")
+                    + " enableFailure=" + failureSummary(enableOutcome.failure())
+                    + " enableOk=" + (enableResponse == null ? null : enableResponse.ok())
+                    + " enableEnabled=" + (enableResponse == null || enableResponse.task() == null
+                            ? null : enableResponse.task().enabled())
+                    + " enableFailures=" + (enableResponse == null ? null : enableResponse.failures())
+                    + " taskEnabled=" + (reloaded == null ? null : reloaded.isEnabled())
+                    + " taskSuspendedReason=" + (reloaded == null ? null : reloaded.getSuspendedReason())
+                    + " allocationStatus=" + (allocation == null ? null : allocation.getStatus())
+                    + " allocationAmount=" + (allocation == null
+                            ? null : allocation.getAllocatedAmount().toPlainString())
+                    + " orders=" + orders.stream()
+                            .map(o -> o.getStatus() + ":" + o.getClientOrderId()).toList()
+                    + " orderCount=" + orders.size()
+                    + " intents=" + intents.stream().map(OrderSubmitIntent::getState).toList()
+                    + " intentCount=" + intents.size()
+                    + " tradeWrites=" + DEEPCOIN.tradeWriteRequests());
+
+            assertThat(detection)
+                    .as("enable 必须先在账户/桶咨询门等待，不得进入反向交易行锁；detection=%s", detection)
+                    .isEqualTo("pg_advisory_lock_wait");
+            assertThat(enableEnteredTaskLockCountBeforeRelease)
+                    .as("新实现 enable 在门外不得取得 trade_task 行锁")
+                    .isZero();
+            assertThat(planOutcome.failure())
+                    .as("计划先持门时必须线性化完成，不能锁超时/死锁；planFailure=%s",
+                            failureSummary(planOutcome.failure()))
+                    .isNull();
+            assertThat(enableOutcome.failure())
+                    .as("enable 必须门后线性化完成，不能锁超时/死锁；enableFailure=%s",
+                            failureSummary(enableOutcome.failure()))
+                    .isNull();
+            assertThat(planOutcome.value()).isNotNull();
+            assertThat(planOutcome.value().status()).isEqualTo("EXECUTED");
+            assertThat(enableResponse).isNotNull();
+            assertThat(enableResponse.ok()).isTrue();
+            assertThat(enableResponse.task()).isNotNull();
+            assertThat(enableResponse.task().enabled()).isTrue();
+            assertThat(reloaded).isNotNull();
+            assertThat(reloaded.isEnabled()).isTrue();
+            assertThat(reloaded.getSuspendedReason()).isNull();
+            assertThat(allocation).isNotNull();
+            assertThat(allocation.getStatus()).isEqualTo(StrategyAllocation.STATUS_ACTIVE);
+            assertThat(allocation.getAllocatedAmount()).isEqualByComparingTo("60000");
+            assertThat(orders).hasSize(1);
+            assertThat(orders.get(0).getStatus()).isEqualTo("NEW");
+            assertThat(orders.get(0).getClientOrderId()).isEqualTo("plan-" + plan.getPublicId());
+            assertThat(intents).hasSize(1);
+            assertThat(intents.get(0).getState()).isEqualTo(OrderSubmitIntent.STATE_PENDING);
+            assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+        } finally {
+            releasePlan.countDown();
+            planPool.shutdownNow();
+            enablePool.shutdownNow();
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 7. R27 F41 T3：门前禁用（SHADOW/PAPER）任务，enable 持门后变更；计划等门后重读新状态并执行
+
+    @Test
+    void enableHoldsGateFirst_planWaitsAndObservesFreshEnabledTask() throws Exception {
+        DEEPCOIN.reset();
+        Fixture f = fixtures.newRealFixture(BTC, "100000", "60000", false, true);
+        fixtures.prepareFreshCandle(BTC, "1h", new BigDecimal("100000"));
+        int accountUpdated = jdbcTemplate.update(
+                "update accounts set mode = 'PAPER' where id = ?", f.account().getId());
+        int taskUpdated = jdbcTemplate.update(
+                "update trade_tasks set execution_channel = 'SHADOW', execution_connection_id = null "
+                        + "where id = ?",
+                f.task().getId());
+        assertThat(accountUpdated).isEqualTo(1);
+        assertThat(taskUpdated).isEqualTo(1);
+        PositionPlan plan = approveRealPlan(f, "LONG", "0.01");
+        String token = issueToken(f, "LONG", "0.01");
+
+        CountDownLatch gateHeldByEnable = new CountDownLatch(1);
+        CountDownLatch releaseEnable = new CountDownLatch(1);
+        AtomicInteger planTaskLockCalls = new AtomicInteger();
+
+        Mockito.doAnswer(invocation -> {
+            if ("r27-enable".equals(Thread.currentThread().getName())) {
+                invocation.callRealMethod();
+                gateHeldByEnable.countDown();
+                awaitLatch(releaseEnable, "releaseEnable", 20);
+                return null;
+            }
+            return invocation.callRealMethod();
+        }).when(bucketGate).lockAll(Mockito.anyCollection());
+        Mockito.doAnswer(invocation -> {
+            if ("r27-plan".equals(Thread.currentThread().getName())) {
+                planTaskLockCalls.incrementAndGet();
+            }
+            return invocation.callRealMethod();
+        }).when(tradeTaskLock).lock(Mockito.any(TradeTask.class));
+
+        ExecutorService enablePool = namedPool("r27-enable");
+        ExecutorService planPool = namedPool("r27-plan");
+        try {
+            Future<EnableTradeTaskResponse> enableFuture = enablePool.submit(
+                    () -> tradeTaskService.enable(
+                            f.principal(), f.task().getPublicId().toString(),
+                            new EnableTradeTaskRequest(true)));
+            awaitLatch(gateHeldByEnable, "enable 已持有账户/桶门并暂停", 20);
+
+            Future<PlanViews.Plan> planFuture = planPool.submit(
+                    () -> positionPlanService.execute(
+                            f.principal(), plan.getPublicId().toString(), token));
+
+            String detection = awaitDetection(
+                    "计划等待门后重读启用状态（旧实现直接按旧状态拒绝）",
+                    () -> hasPgLockWait("%pg_advisory_xact_lock%"),
+                    "pg_advisory_lock_wait",
+                    planFuture::isDone,
+                    "plan_done_early");
+            int planTaskLockCallsBeforeRelease = planTaskLockCalls.get();
+            boolean planDoneWhileEnablePaused = planFuture.isDone();
+            System.out.println("R27 F41 T3 beforeRelease detection=" + detection
+                    + " planTaskLockCallsBeforeRelease=" + planTaskLockCallsBeforeRelease
+                    + " planDoneWhileEnablePaused=" + planDoneWhileEnablePaused
+                    + " enableDoneWhilePaused=" + enableFuture.isDone());
+
+            releaseEnable.countDown();
+            Outcome<EnableTradeTaskResponse> enableOutcome = awaitFuture(enableFuture, "enable");
+            Outcome<PlanViews.Plan> planOutcome = awaitFuture(planFuture, "plan execute");
+
+            TradeTask reloaded = taskRepository.findById(f.task().getId()).orElse(null);
+            StrategyAllocation allocation =
+                    allocationRepository.findById(f.allocation().getId()).orElse(null);
+            String subscriptionStatus = jdbcTemplate.queryForObject(
+                    "select status from strategy_subscriptions where id = ?",
+                    String.class, f.subscription().getId());
+            List<Order> orders = orderRepository.findByTradeTaskId(f.task().getId());
+            List<OrderSubmitIntent> intents =
+                    intentRepository.findByTradeTaskId(f.task().getId());
+            EnableTradeTaskResponse enableResponse = enableOutcome.value();
+            System.out.println("R27 F41 T3 detection=" + detection
+                    + " planTaskLockCallsBeforeRelease=" + planTaskLockCallsBeforeRelease
+                    + " planTaskLockCallsFinal=" + planTaskLockCalls.get()
+                    + " planDoneWhileEnablePaused=" + planDoneWhileEnablePaused
+                    + " planStatus=" + (planOutcome.value() == null ? "FAIL" : planOutcome.value().status())
+                    + " planFailure=" + failureSummary(planOutcome.failure())
+                    + " planOrderPublicId="
+                    + (planOutcome.value() == null ? null : planOutcome.value().orderPublicId())
+                    + " enableOutcome=" + (enableOutcome.failure() == null ? "OK" : "FAIL")
+                    + " enableFailure=" + failureSummary(enableOutcome.failure())
+                    + " enableOk=" + (enableResponse == null ? null : enableResponse.ok())
+                    + " enableEnabled=" + (enableResponse == null || enableResponse.task() == null
+                            ? null : enableResponse.task().enabled())
+                    + " enableFailures=" + (enableResponse == null ? null : enableResponse.failures())
+                    + " taskEnabled=" + (reloaded == null ? null : reloaded.isEnabled())
+                    + " taskSuspendedReason=" + (reloaded == null ? null : reloaded.getSuspendedReason())
+                    + " subscriptionStatus=" + subscriptionStatus
+                    + " allocationStatus=" + (allocation == null ? null : allocation.getStatus())
+                    + " allocationAmount=" + (allocation == null
+                            ? null : allocation.getAllocatedAmount().toPlainString())
+                    + " orders=" + orders.stream()
+                            .map(o -> o.getStatus() + ":" + o.getMode() + ":" + o.getClientOrderId())
+                            .toList()
+                    + " orderCount=" + orders.size()
+                    + " intents=" + intents.stream().map(OrderSubmitIntent::getState).toList()
+                    + " intentCount=" + intents.size()
+                    + " tradeWrites=" + DEEPCOIN.tradeWriteRequests()
+                    + " nonGetRequests=" + DEEPCOIN.nonGetRequests());
+
+            assertThat(detection)
+                    .as("计划必须先在咨询门等待，门后重读新启用状态；detection=%s", detection)
+                    .isEqualTo("pg_advisory_lock_wait");
+            assertThat(planTaskLockCallsBeforeRelease)
+                    .as("新实现计划在门前不得取得 trade_task 行锁")
+                    .isZero();
+            assertThat(planOutcome.failure())
+                    .as("计划必须门后重读 enabled=true 并执行，不能按旧状态拒绝；planFailure=%s",
+                            failureSummary(planOutcome.failure()))
+                    .isNull();
+            assertThat(enableOutcome.failure())
+                    .as("enable 必须线性化完成；enableFailure=%s",
+                            failureSummary(enableOutcome.failure()))
+                    .isNull();
+            assertThat(planOutcome.value()).isNotNull();
+            assertThat(planOutcome.value().status()).isEqualTo("EXECUTED");
+            assertThat(planOutcome.value().orderPublicId()).isNotNull();
+            assertThat(enableResponse).isNotNull();
+            assertThat(enableResponse.ok()).isTrue();
+            assertThat(enableResponse.task()).isNotNull();
+            assertThat(enableResponse.task().enabled()).isTrue();
+            assertThat(reloaded).isNotNull();
+            assertThat(reloaded.isEnabled()).isTrue();
+            assertThat(reloaded.getSuspendedReason()).isNull();
+            assertThat(subscriptionStatus).isEqualTo("ACTIVE");
+            assertThat(allocation).isNotNull();
+            assertThat(allocation.getStatus()).isEqualTo(StrategyAllocation.STATUS_ACTIVE);
+            assertThat(allocation.getAllocatedAmount()).isEqualByComparingTo("60000");
+            assertThat(orders).hasSize(1);
+            assertThat(orders.get(0).getStatus()).isEqualTo("NEW");
+            assertThat(orders.get(0).getMode()).isEqualTo("PAPER");
+            assertThat(orders.get(0).getClientOrderId()).isEqualTo("plan-" + plan.getPublicId());
+            assertThat(intents).isEmpty();
+            assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+            assertThat(DEEPCOIN.nonGetRequests()).isZero();
+        } finally {
+            releaseEnable.countDown();
+            enablePool.shutdownNow();
+            planPool.shutdownNow();
+        }
     }
 }

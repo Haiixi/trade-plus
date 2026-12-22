@@ -63,7 +63,7 @@ class F42AccountAllocationConcurrencyIntegrationTest {
     private JdbcTemplate jdbcTemplate;
     @Autowired
     private TransactionTemplate transactionTemplate;
-    @Autowired
+    @MockitoSpyBean
     private ExecutionBucketGate bucketGate;
 
     @MockitoSpyBean
@@ -71,7 +71,7 @@ class F42AccountAllocationConcurrencyIntegrationTest {
 
     @AfterEach
     void resetSpy() {
-        Mockito.reset(allocationRepository);
+        Mockito.reset(allocationRepository, bucketGate);
     }
 
     // ------------------------------------------------------------------
@@ -706,6 +706,314 @@ class F42AccountAllocationConcurrencyIntegrationTest {
             holderPool.shutdownNow();
             freezePool.shutdownNow();
         }
+    }
+
+    // ------------------------------------------------------------------
+    // 6. 第 27 轮 F-42 补齐：活动分配关闭/删除与另一桶 create/update 并发必须共享账户门
+
+    @Test
+    void closeActiveBucketVsCreate_waitsOnAccountGate_noStaleSum() throws Exception {
+        Fixture f = newFixture("100");
+        Bucket bucketA = newBucket(f, "80", StrategyAllocation.STATUS_ACTIVE);
+        Strategy strategyB = fixtures.newStrategy(f.user(), BTC);
+
+        CountDownLatch closeHoldsGate = new CountDownLatch(1);
+        CountDownLatch releaseClose = new CountDownLatch(1);
+        pauseGateAfterAcquire("r27-close", closeHoldsGate, releaseClose);
+
+        ExecutorService closePool = namedPool("r27-close");
+        ExecutorService createPool = namedPool("r27-create");
+        Future<AllocationView> closeFuture = null;
+        Future<AllocationView> createFuture = null;
+        try {
+            closeFuture = closePool.submit(() -> allocationService.update(
+                    f.user().getId(),
+                    bucketA.allocation().getPublicId().toString(),
+                    updateStatus(StrategyAllocation.STATUS_CLOSED)));
+            awaitLatch(closeHoldsGate, "close A 已持账户门暂停", 15);
+
+            createFuture = createPool.submit(() -> allocationService.create(
+                    f.user().getId(), createRequest(f, strategyB, "80")));
+            final Future<AllocationView> createSubmitted = createFuture;
+            String detection = awaitDetection(
+                    "create B 旧实现完成或新实现等待账户门",
+                    () -> hasPgLockWait("%pg_advisory_xact_lock%"),
+                    "pg_advisory_lock_wait",
+                    createSubmitted::isDone,
+                    "create_done");
+            boolean createDoneWhileClosePaused = createSubmitted.isDone();
+            System.out.println("R27 F42 T1 detection=" + detection
+                    + " createDoneWhileClosePaused=" + createDoneWhileClosePaused);
+
+            releaseClose.countDown();
+            Outcome<AllocationView> closeOut = awaitFuture(closeFuture, "close A");
+            Outcome<AllocationView> createOut = awaitFuture(createFuture, "create B");
+            BigDecimal finalSum = effectiveSum(f.account().getId());
+            BigDecimal finalCash = jdbcTemplate.queryForObject(
+                    "select cash from accounts where id = ?",
+                    BigDecimal.class, f.account().getId());
+            String accountStatus = jdbcTemplate.queryForObject(
+                    "select status from accounts where id = ?",
+                    String.class, f.account().getId());
+            long rowCount = jdbcTemplate.queryForObject(
+                    "select count(*) from strategy_allocations where account_id = ?",
+                    Long.class, f.account().getId());
+            String statusA = allocationStatus(bucketA.allocation().getId());
+            BigDecimal amountA = allocationAmount(bucketA.allocation().getId());
+            StrategyAllocation bucketB = allocationRepository
+                    .findByAccountIdAndStrategyId(f.account().getId(), strategyB.getId())
+                    .orElse(null);
+            long aExists = jdbcTemplate.queryForObject(
+                    "select count(*) from strategy_allocations where id = ?",
+                    Long.class, bucketA.allocation().getId());
+            System.out.println("R27 F42 T1 close=" + successSummary(closeOut)
+                    + " create=" + successSummary(createOut)
+                    + " finalSum=" + finalSum.toPlainString()
+                    + " finalCash=" + finalCash.toPlainString()
+                    + " accountStatus=" + accountStatus
+                    + " rowCount=" + rowCount
+                    + " A=" + statusA + ":" + (amountA == null ? null : amountA.toPlainString())
+                    + " B=" + (bucketB == null ? "ABSENT"
+                            : bucketB.getStatus() + ":"
+                                    + bucketB.getAllocatedAmount().toPlainString())
+                    + " Aexists=" + aExists);
+
+            assertThat(detection)
+                    .as("close A 持账户门时 create B 必须等待账户咨询锁")
+                    .isEqualTo("pg_advisory_lock_wait");
+            assertThat(createDoneWhileClosePaused).isFalse();
+            assertThat(closeOut.failure())
+                    .as("close A 应成功：%s", successSummary(closeOut))
+                    .isNull();
+            assertThat(createOut.failure())
+                    .as("create B 应成功：%s", successSummary(createOut))
+                    .isNull();
+            assertThat(statusA).isEqualTo(StrategyAllocation.STATUS_CLOSED);
+            assertThat(amountA).isEqualByComparingTo("80");
+            assertThat(bucketB).isNotNull();
+            assertThat(bucketB.getStatus()).isEqualTo(StrategyAllocation.STATUS_ACTIVE);
+            assertThat(bucketB.getAllocatedAmount()).isEqualByComparingTo("80");
+            assertThat(finalSum)
+                    .as("A 关闭后 B=80，合计应为 80；Aexists=%s", aExists)
+                    .isEqualByComparingTo("80");
+            assertThat(finalCash)
+                    .as("账户现金不得因分配操作越界或改动")
+                    .isEqualByComparingTo("100");
+            assertThat(accountStatus).isEqualTo("ACTIVE");
+            assertThat(rowCount)
+                    .as("T1 最终应有 A(CLOSED) + B(ACTIVE) 两行")
+                    .isEqualTo(2L);
+        } finally {
+            releaseClose.countDown();
+            awaitQuietly(closeFuture, 15);
+            awaitQuietly(createFuture, 15);
+            closePool.shutdownNow();
+            createPool.shutdownNow();
+        }
+    }
+
+    @Test
+    void closeActiveBucketVsUpdate21_waitsOnAccountGate_boundary() throws Exception {
+        Fixture f = newFixture("100");
+        Bucket bucketA = newBucket(f, "80", StrategyAllocation.STATUS_ACTIVE);
+        Bucket bucketB = newBucket(f, "20", StrategyAllocation.STATUS_ACTIVE);
+
+        CountDownLatch closeHoldsGate = new CountDownLatch(1);
+        CountDownLatch releaseClose = new CountDownLatch(1);
+        pauseGateAfterAcquire("r27-close", closeHoldsGate, releaseClose);
+
+        ExecutorService closePool = namedPool("r27-close");
+        ExecutorService updatePool = namedPool("r27-update");
+        Future<AllocationView> closeFuture = null;
+        Future<AllocationView> updateFuture = null;
+        try {
+            closeFuture = closePool.submit(() -> allocationService.update(
+                    f.user().getId(),
+                    bucketA.allocation().getPublicId().toString(),
+                    updateStatus(StrategyAllocation.STATUS_CLOSED)));
+            awaitLatch(closeHoldsGate, "close A 已持账户门暂停", 15);
+
+            updateFuture = updatePool.submit(() -> allocationService.update(
+                    f.user().getId(),
+                    bucketB.allocation().getPublicId().toString(),
+                    updateAmount("21")));
+            final Future<AllocationView> updateSubmitted = updateFuture;
+            String detection = awaitDetection(
+                    "update B 旧实现完成或新实现等待账户门",
+                    () -> hasPgLockWait("%pg_advisory_xact_lock%"),
+                    "pg_advisory_lock_wait",
+                    updateSubmitted::isDone,
+                    "update_done");
+            boolean updateDoneWhileClosePaused = updateSubmitted.isDone();
+            System.out.println("R27 F42 T2 detection=" + detection
+                    + " updateDoneWhileClosePaused=" + updateDoneWhileClosePaused);
+
+            releaseClose.countDown();
+            Outcome<AllocationView> closeOut = awaitFuture(closeFuture, "close A");
+            Outcome<AllocationView> updateOut = awaitFuture(updateFuture, "update B");
+            BigDecimal finalSum = effectiveSum(f.account().getId());
+            BigDecimal finalCash = jdbcTemplate.queryForObject(
+                    "select cash from accounts where id = ?",
+                    BigDecimal.class, f.account().getId());
+            String accountStatus = jdbcTemplate.queryForObject(
+                    "select status from accounts where id = ?",
+                    String.class, f.account().getId());
+            long rowCount = jdbcTemplate.queryForObject(
+                    "select count(*) from strategy_allocations where account_id = ?",
+                    Long.class, f.account().getId());
+            String statusA = allocationStatus(bucketA.allocation().getId());
+            BigDecimal amountA = allocationAmount(bucketA.allocation().getId());
+            String statusB = allocationStatus(bucketB.allocation().getId());
+            BigDecimal amountB = allocationAmount(bucketB.allocation().getId());
+            System.out.println("R27 F42 T2 close=" + successSummary(closeOut)
+                    + " update=" + successSummary(updateOut)
+                    + " finalSum=" + finalSum.toPlainString()
+                    + " finalCash=" + finalCash.toPlainString()
+                    + " accountStatus=" + accountStatus
+                    + " rowCount=" + rowCount
+                    + " A=" + statusA + ":" + (amountA == null ? null : amountA.toPlainString())
+                    + " B=" + statusB + ":" + (amountB == null ? null : amountB.toPlainString()));
+
+            assertThat(detection)
+                    .as("close A 持账户门时 update B 必须等待账户咨询锁")
+                    .isEqualTo("pg_advisory_lock_wait");
+            assertThat(updateDoneWhileClosePaused).isFalse();
+            assertThat(closeOut.failure())
+                    .as("close A 应成功：%s", successSummary(closeOut))
+                    .isNull();
+            assertThat(updateOut.failure())
+                    .as("update B 20->21 应按最新集合成功：%s", successSummary(updateOut))
+                    .isNull();
+            assertThat(statusA).isEqualTo(StrategyAllocation.STATUS_CLOSED);
+            assertThat(amountA).isEqualByComparingTo("80");
+            assertThat(statusB).isEqualTo(StrategyAllocation.STATUS_ACTIVE);
+            assertThat(amountB).isEqualByComparingTo("21");
+            assertThat(finalSum)
+                    .as("A 关闭后仅 B=21 计入合计")
+                    .isEqualByComparingTo("21");
+            assertThat(finalCash)
+                    .as("账户现金不得因分配操作越界或改动")
+                    .isEqualByComparingTo("100");
+            assertThat(accountStatus).isEqualTo("ACTIVE");
+            assertThat(rowCount)
+                    .as("T2 最终应有 A(CLOSED) + B(ACTIVE) 两行")
+                    .isEqualTo(2L);
+        } finally {
+            releaseClose.countDown();
+            awaitQuietly(closeFuture, 15);
+            awaitQuietly(updateFuture, 15);
+            closePool.shutdownNow();
+            updatePool.shutdownNow();
+        }
+    }
+
+    @Test
+    void deleteBucketVsUpdate_waitsOnAccountGate_latestValidSet() throws Exception {
+        Fixture f = newFixture("100");
+        Bucket bucketA = newBucket(f, "80", StrategyAllocation.STATUS_ACTIVE);
+        Bucket bucketB = newBucket(f, "20", StrategyAllocation.STATUS_ACTIVE);
+
+        CountDownLatch deleteHoldsGate = new CountDownLatch(1);
+        CountDownLatch releaseDelete = new CountDownLatch(1);
+        pauseGateAfterAcquire("r27-delete", deleteHoldsGate, releaseDelete);
+
+        ExecutorService deletePool = namedPool("r27-delete");
+        ExecutorService updatePool = namedPool("r27-update");
+        Future<Void> deleteFuture = null;
+        Future<AllocationView> updateFuture = null;
+        try {
+            deleteFuture = deletePool.submit(() -> {
+                allocationService.delete(
+                        f.user().getId(), bucketA.allocation().getPublicId().toString());
+                return null;
+            });
+            awaitLatch(deleteHoldsGate, "delete A 已持账户门暂停", 15);
+
+            updateFuture = updatePool.submit(() -> allocationService.update(
+                    f.user().getId(),
+                    bucketB.allocation().getPublicId().toString(),
+                    updateAmount("80")));
+            final Future<AllocationView> updateSubmitted = updateFuture;
+            String detection = awaitDetection(
+                    "update B 旧实现完成或新实现等待账户门",
+                    () -> hasPgLockWait("%pg_advisory_xact_lock%"),
+                    "pg_advisory_lock_wait",
+                    updateSubmitted::isDone,
+                    "update_done");
+            boolean updateDoneWhileDeletePaused = updateSubmitted.isDone();
+            System.out.println("R27 F42 T3 detection=" + detection
+                    + " updateDoneWhileDeletePaused=" + updateDoneWhileDeletePaused);
+
+            releaseDelete.countDown();
+            Outcome<Void> deleteOut = awaitFuture(deleteFuture, "delete A");
+            Outcome<AllocationView> updateOut = awaitFuture(updateFuture, "update B");
+            BigDecimal finalSum = effectiveSum(f.account().getId());
+            BigDecimal finalCash = jdbcTemplate.queryForObject(
+                    "select cash from accounts where id = ?",
+                    BigDecimal.class, f.account().getId());
+            String accountStatus = jdbcTemplate.queryForObject(
+                    "select status from accounts where id = ?",
+                    String.class, f.account().getId());
+            long rowCount = jdbcTemplate.queryForObject(
+                    "select count(*) from strategy_allocations where account_id = ?",
+                    Long.class, f.account().getId());
+            long aExists = jdbcTemplate.queryForObject(
+                    "select count(*) from strategy_allocations where id = ?",
+                    Long.class, bucketA.allocation().getId());
+            String statusB = allocationStatus(bucketB.allocation().getId());
+            BigDecimal amountB = allocationAmount(bucketB.allocation().getId());
+            System.out.println("R27 F42 T3 delete=" + successSummary(deleteOut)
+                    + " update=" + successSummary(updateOut)
+                    + " finalSum=" + finalSum.toPlainString()
+                    + " finalCash=" + finalCash.toPlainString()
+                    + " accountStatus=" + accountStatus
+                    + " rowCount=" + rowCount
+                    + " Aexists=" + aExists
+                    + " B=" + statusB + ":" + (amountB == null ? null : amountB.toPlainString()));
+
+            assertThat(detection)
+                    .as("delete A 持账户门时 update B 必须等待账户咨询锁")
+                    .isEqualTo("pg_advisory_lock_wait");
+            assertThat(updateDoneWhileDeletePaused).isFalse();
+            assertThat(deleteOut.failure())
+                    .as("delete A 应成功：%s", successSummary(deleteOut))
+                    .isNull();
+            assertThat(updateOut.failure())
+                    .as("update B 20->80 应在 A 删除后成功：%s", successSummary(updateOut))
+                    .isNull();
+            assertThat(aExists).isZero();
+            assertThat(statusB).isEqualTo(StrategyAllocation.STATUS_ACTIVE);
+            assertThat(amountB).isEqualByComparingTo("80");
+            assertThat(finalSum)
+                    .as("A 删除后仅 B=80 计入合计")
+                    .isEqualByComparingTo("80");
+            assertThat(finalCash)
+                    .as("账户现金不得因分配操作越界或改动")
+                    .isEqualByComparingTo("100");
+            assertThat(accountStatus).isEqualTo("ACTIVE");
+            assertThat(rowCount)
+                    .as("T3 最终仅 B(ACTIVE) 一行")
+                    .isEqualTo(1L);
+        } finally {
+            releaseDelete.countDown();
+            awaitQuietly(deleteFuture, 15);
+            awaitQuietly(updateFuture, 15);
+            deletePool.shutdownNow();
+            updatePool.shutdownNow();
+        }
+    }
+
+    private void pauseGateAfterAcquire(
+            String threadName, CountDownLatch held, CountDownLatch release) {
+        Mockito.doAnswer(invocation -> {
+            if (threadName.equals(Thread.currentThread().getName())) {
+                Object result = invocation.callRealMethod();
+                held.countDown();
+                awaitLatch(release, "releaseGate(" + threadName + ")", 20);
+                return result;
+            }
+            return invocation.callRealMethod();
+        }).when(bucketGate).lockAll(Mockito.anyCollection());
     }
 
     private Future<Void> submitGateBlocker(
