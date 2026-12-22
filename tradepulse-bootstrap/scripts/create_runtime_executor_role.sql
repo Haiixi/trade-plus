@@ -50,3 +50,6 @@ GRANT SELECT ON TABLE risk_states TO runtime_executor;
 -- 解析规范门键，不再对桶行 FOR UPDATE；仅授予最小 SELECT，并撤销旧部署遗留的 UPDATE 授权。
 REVOKE UPDATE ON TABLE strategy_allocations FROM runtime_executor;
 GRANT SELECT ON TABLE strategy_allocations TO runtime_executor;
+-- R28 position protection executor: protections / legs / events / actions.
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE position_protections, protection_legs, protection_events, protection_actions TO runtime_executor;
+GRANT USAGE, SELECT ON SEQUENCE position_protections_id_seq, protection_legs_id_seq, protection_events_id_seq, protection_actions_id_seq TO runtime_executor;

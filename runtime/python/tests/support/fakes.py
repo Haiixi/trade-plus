@@ -23,10 +23,21 @@ class FakeAdmissionServer:
         *,
         token: str = DEFAULT_TOKEN,
         consume_handler: Callable[[int, str], dict[str, Any]] | None = None,
+        protection_actions_handler: Callable[
+            [dict[str, Any]], dict[str, Any] | None
+        ] | None = None,
     ):
         self.token = token
         self.requests_seen: list[dict[str, Any]] = []
         self.consume_requests_seen: list[dict[str, Any]] = []
+        # 第 28 轮：保护动作内部接口（/internal/v1/execution/protections/actions）
+        self.protection_actions_seen: list[dict[str, Any]] = []
+        self.protection_actions_enabled = True
+        self.protection_actions_handler = protection_actions_handler
+        self.protection_actions_response: dict[str, Any] | None = None
+        self.protection_actions_fail_status: int | None = None
+        self.protection_actions_fail_body: bytes = b"protection actions unavailable"
+        self.protection_actions_disconnect = False
         self.consume_handler = consume_handler
         self.consume_response: dict[str, Any] = {"allowed": True}
         self.consume_responses_by_order_id: dict[int, dict[str, Any]] = {}
@@ -182,6 +193,19 @@ class _AdmissionHandler(BaseHTTPRequestHandler):
             order_id = 0
         permit_token = payload.get("token")
         is_consume = self.path == "/internal/v1/execution/admission/consume"
+        is_protection = (
+            self.path == "/internal/v1/execution/protections/actions"
+        )
+        if is_protection:
+            with fake._lock:
+                fake.protection_actions_seen.append(
+                    {
+                        "path": self.path,
+                        "hasToken": self.headers.get("X-Internal-Token")
+                        == fake.token,
+                        "payload": payload if isinstance(payload, dict) else {},
+                    }
+                )
         with fake._lock:
             seen = {
                 "path": self.path,
@@ -211,11 +235,54 @@ class _AdmissionHandler(BaseHTTPRequestHandler):
         if self.path not in (
             "/internal/v1/execution/admission",
             "/internal/v1/execution/admission/consume",
+            "/internal/v1/execution/protections/actions",
         ) or self.command != "POST":
             self._send(404, b'{"code":"NOT_FOUND"}')
             return
         if self.headers.get("X-Internal-Token") != fake.token:
             self._send(401, b'{"code":"UNAUTHORIZED"}')
+            return
+        if is_protection:
+            with fake._lock:
+                enabled = fake.protection_actions_enabled
+                disconnect_protection = fake.protection_actions_disconnect
+                protection_fail = fake.protection_actions_fail_status
+                protection_fail_body = fake.protection_actions_fail_body
+                handler = fake.protection_actions_handler
+                fixed_response = fake.protection_actions_response
+            if not enabled:
+                self._send(404, b'{"code":"NOT_FOUND"}')
+                return
+            if disconnect_protection:
+                self._disconnect()
+                return
+            if protection_fail is not None:
+                self._send(
+                    int(protection_fail), protection_fail_body, "text/plain"
+                )
+                return
+            if handler is not None:
+                try:
+                    handler_response = handler(
+                        payload if isinstance(payload, dict) else {}
+                    )
+                except Exception:  # noqa: BLE001 - 模拟服务端故障
+                    self._send(500, b"Internal Server Error", "text/plain")
+                    return
+                if handler_response is not None:
+                    fixed_response = handler_response
+            if fixed_response is None:
+                fixed_response = {
+                    "applied": True,
+                    "code": None,
+                    "statusBefore": "FALLBACK_CLOSE",
+                    "statusAfter": "FALLBACK_CLOSE",
+                    "orderPublicId": None,
+                }
+            self._send(
+                200,
+                json.dumps(fixed_response, ensure_ascii=False).encode("utf-8"),
+            )
             return
         if is_consume:
             if disconnect:

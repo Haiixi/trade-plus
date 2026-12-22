@@ -474,3 +474,316 @@ def test_account_endpoints_return_configured_state(server):
         params={"instId": "BTC-USDT-SWAP", "mgnMode": "cross", "mrgPosition": "merge"},
     )
     assert leverage.json()["data"]["lever"] == "7"
+
+
+# ---------------------------------------------------------------------------
+# 第 28 轮：触发单支持
+# ---------------------------------------------------------------------------
+
+
+def _trigger_payload(inst="BTC-USDT-SWAP", side="sell", pos_side="long", sz="3", px="90000", cl="TPP0000012S001"):
+    return {
+        "instId": inst,
+        "productGroup": "Swap",
+        "sz": sz,
+        "side": side,
+        "orderType": "market",
+        "triggerPrice": px,
+        "isCrossMargin": 1,
+        "tdMode": "cross",
+        "posSide": pos_side,
+        "mrgPosition": "merge",
+        "clOrdId": cl,
+    }
+
+
+def _trigger_client(server, timeout=2.0):
+    return DeepcoinClient(
+        httpx.Client(timeout=timeout), base_url=server.base_url, creds=CREDS
+    )
+
+
+def test_trigger_routes_require_hmac(server):
+    path = "/deepcoin/trade/trigger-orders-pending"
+    response = httpx.get(server.base_url + path + "?instId=BTC-USDT-SWAP&instType=SWAP")
+    assert response.status_code == 401
+    assert response.json()["code"] == "50103"
+    bad = _request(
+        server,
+        "GET",
+        path,
+        params={"instId": "BTC-USDT-SWAP", "instType": "SWAP"},
+        headers=_signed_headers(
+            "GET",
+            path + "?instId=BTC-USDT-SWAP&instType=SWAP",
+            "",
+            **{"DC-ACCESS-SIGN": "AAAA"},
+        ),
+    )
+    assert bad.status_code == 401
+    assert bad.json()["code"] == "50111"
+    ok = _request(
+        server,
+        "GET",
+        path,
+        params={"instId": "BTC-USDT-SWAP", "instType": "SWAP"},
+    )
+    assert ok.status_code == 200
+    assert ok.json()["data"] == []
+
+
+def test_trigger_create_validation_and_duplicate_clordid(server):
+    client = _trigger_client(server)
+    # 缺 InstId / 非整数 sz / 非正 triggerPrice / 错误 orderType 等 -> 51000
+    bad_cases = [
+        _trigger_payload(inst=""),
+        _trigger_payload(sz="0"),
+        _trigger_payload(sz="1.5"),
+        _trigger_payload(px="0"),
+        dict(_trigger_payload(), orderType="limit"),
+        dict(_trigger_payload(), tdMode="isolated"),
+        dict(_trigger_payload(), mrgPosition="split"),
+        _trigger_payload(side="hold"),
+        _trigger_payload(pos_side="net"),
+        dict(_trigger_payload(), clOrdId="bad-id"),
+    ]
+    for index, payload in enumerate(bad_cases):
+        if payload.get("clOrdId") in ("", "bad-id"):
+            continue
+    for index, payload in enumerate(bad_cases):
+        if payload.get("clOrdId") == "bad-id":
+            continue
+        payload = dict(payload)
+        payload["clOrdId"] = f"TPP0000012S{index:03d}"
+        result = client.place_trigger_order(payload)
+        assert isinstance(result, Rejected), payload
+        assert result.code == "51000", payload
+    assert len(server.trigger_orders) == 0
+
+    good = _trigger_payload(cl="TPP0000012S001")
+    first = client.place_trigger_order(good)
+    assert isinstance(first, Accepted)
+    second = client.place_trigger_order(good)
+    assert isinstance(second, Rejected)
+    assert second.code == "52001"
+    assert len(server.trigger_orders) == 1
+    # 普通订单路径未被污染
+    assert server.orders == {}
+
+
+def test_trigger_pending_history_fields_and_echo_switch(server):
+    client = _trigger_client(server)
+    accepted = client.place_trigger_order(_trigger_payload())
+    assert isinstance(accepted, Accepted)
+    pending = client.list_trigger_pending("BTC-USDT-SWAP")
+    assert isinstance(pending, ReadResult)
+    assert len(pending.data) == 1
+    row = pending.data[0]
+    assert {
+        "instType",
+        "instId",
+        "ordId",
+        "triggerPx",
+        "ordPx",
+        "sz",
+        "ordType",
+        "side",
+        "posSide",
+        "tdMode",
+        "triggerOrderType",
+        "triggerPxType",
+        "lever",
+        "cTime",
+        "uTime",
+        "clOrdId",
+    }.issubset(set(row))
+    assert row["ordId"] == accepted.venue_order_id
+    assert row["triggerPx"] == "90000"
+    assert row["sz"] == "3"
+    assert row["side"] == "sell"
+    assert row["posSide"] == "long"
+    assert row["clOrdId"] == "TPP0000012S001"
+
+    server.set_trigger_echo_client_order_id(False)
+    pending2 = client.list_trigger_pending("BTC-USDT-SWAP")
+    assert "clOrdId" not in pending2.data[0]
+    server.set_trigger_echo_client_order_id(True)
+    assert client.list_trigger_pending("BTC-USDT-SWAP").data[0]["clOrdId"] == "TPP0000012S001"
+
+    # 撤单后进入历史，triggerTime=0，clOrdId 按开关回显
+    cancelled = client.cancel_trigger_order("BTC-USDT-SWAP", accepted.venue_order_id)
+    assert isinstance(cancelled, Accepted)
+    assert client.list_trigger_pending("BTC-USDT-SWAP").data == []
+    history = client.list_trigger_history("BTC-USDT-SWAP")
+    assert isinstance(history, ReadResult)
+    assert len(history.data) == 1
+    hrow = history.data[0]
+    assert {
+        "instType",
+        "instId",
+        "ordId",
+        "px",
+        "sz",
+        "triggerPx",
+        "triggerPxType",
+        "ordType",
+        "side",
+        "posSide",
+        "tdMode",
+        "lever",
+        "triggerTime",
+        "uTime",
+        "cTime",
+        "errorCode",
+        "errorMsg",
+        "clOrdId",
+    }.issubset(set(hrow))
+    assert hrow["triggerTime"] == "0"
+    again = client.cancel_trigger_order("BTC-USDT-SWAP", accepted.venue_order_id)
+    assert isinstance(again, Rejected) and again.code == "24"
+
+
+def test_trigger_four_combinations_generate_same_ordid_fill_and_history(server):
+    client = _trigger_client(server)
+    cases = [
+        # (direction, leg, side, posSide, trigger, hit_last, miss_last)
+        ("LONG", "S", "sell", "long", "90000", "89999", "90001"),
+        ("LONG", "T", "sell", "long", "110000", "110001", "109999"),
+        ("SHORT", "S", "buy", "short", "110000", "110001", "109999"),
+        ("SHORT", "T", "buy", "short", "90000", "89999", "90001"),
+    ]
+    for index, (_dir, marker, side, pos_side, trigger, hit, miss) in enumerate(cases, start=1):
+        cl = f"TPP0000012{marker}{index:03d}"
+        accepted = client.place_trigger_order(
+            _trigger_payload(side=side, pos_side=pos_side, px=trigger, cl=cl)
+        )
+        assert isinstance(accepted, Accepted)
+        # 不触发区间
+        assert server.tick(miss, "BTC-USDT-SWAP") == []
+        # 触发
+        triggered = server.tick(hit, "BTC-USDT-SWAP")
+        assert len(triggered) == 1, (index, hit)
+        info = triggered[0]
+        assert info["ordId"] == accepted.venue_order_id
+        assert info["clOrdId"] == cl
+        order = server.orders[info["ordId"]]
+        assert order["ordId"] == accepted.venue_order_id
+        assert order["clOrdId"] == cl
+        assert order["state"] == "filled"
+        assert order["side"] == side
+        assert order["posSide"] == pos_side
+        assert order["accFillSz"] == "3"
+        # 成交可经 /deepcoin/trade/fills 查询
+        fills = client.list_fills("BTC-USDT-SWAP", ord_id=accepted.venue_order_id)
+        assert isinstance(fills, ReadResult)
+        assert len(fills.data) == 1
+        fill = fills.data[0]
+        assert fill["ordId"] == accepted.venue_order_id
+        assert fill["clOrdId"] == cl
+        assert Decimal(fill["fillSz"]) == Decimal("3")
+        assert Decimal(fill["fillPx"]) == Decimal(hit)
+        assert Decimal(fill["fee"]) > 0
+        # 触发单移入历史并置 triggerTime，挂单列表不再有
+        history = client.list_trigger_history("BTC-USDT-SWAP")
+        row = next(r for r in history.data if r["ordId"] == accepted.venue_order_id)
+        assert int(row["triggerTime"]) > 0
+        assert all(
+            r["ordId"] != accepted.venue_order_id
+            for r in client.list_trigger_pending("BTC-USDT-SWAP").data
+        )
+        # 已触发不可撤
+        rejected = client.cancel_trigger_order("BTC-USDT-SWAP", accepted.venue_order_id)
+        assert isinstance(rejected, Rejected) and rejected.code == "24"
+
+
+def test_trigger_partial_fill_tick_then_fill_order_completes(server):
+    client = _trigger_client(server)
+    cl = "TPP0000012S100"
+    accepted = client.place_trigger_order(_trigger_payload(cl=cl, px="90000"))
+    assert isinstance(accepted, Accepted)
+    triggered = server.tick("89000", "BTC-USDT-SWAP", contracts=1)
+    assert len(triggered) == 1
+    assert server.orders[accepted.venue_order_id]["state"] == "partially_filled"
+    history = client.list_trigger_history("BTC-USDT-SWAP")
+    assert int(history.data[0]["triggerTime"]) > 0
+    second = server.fill_order(cl, 2, "89000")
+    assert second["fillSz"] == "2"
+    assert server.orders[accepted.venue_order_id]["state"] == "filled"
+
+
+def test_trigger_scripted_failures_and_timeout_created(server):
+    client = _trigger_client(server, timeout=1.0)
+    # reject 指定业务码
+    server.set_trigger_behavior("reject:44", "TPP0000012S200")
+    rejected = client.place_trigger_order(_trigger_payload(cl="TPP0000012S200"))
+    assert isinstance(rejected, Rejected)
+    assert rejected.code == "44"
+    assert "TPP0000012S200" not in server.trigger_orders_by_cl
+
+    server.set_trigger_behavior("reject:31", "TPP0000012S201")
+    rejected31 = client.place_trigger_order(_trigger_payload(cl="TPP0000012S201"))
+    assert isinstance(rejected31, Rejected) and rejected31.code == "31"
+
+    server.set_trigger_behavior("http500", "TPP0000012S202")
+    assert isinstance(
+        client.place_trigger_order(_trigger_payload(cl="TPP0000012S202")), Unknown
+    )
+
+    server.set_trigger_behavior("disconnect", "TPP0000012S203")
+    assert isinstance(
+        client.place_trigger_order(_trigger_payload(cl="TPP0000012S203")), Unknown
+    )
+    assert "TPP0000012S203" not in server.trigger_orders_by_cl
+
+    server.set_trigger_behavior("timeout", "TPP0000012S204")
+    server.timeout_hold_sec = 0.25
+    short_client = _trigger_client(server, timeout=0.05)
+    timed_out = short_client.place_trigger_order(_trigger_payload(cl="TPP0000012S204"))
+    assert isinstance(timed_out, Unknown)
+    assert timed_out.reason == "TIMEOUT"
+    # 超时但已创建：可在挂单列表查到
+    pending = client.list_trigger_pending("BTC-USDT-SWAP")
+    assert any(row["clOrdId"] == "TPP0000012S204" for row in pending.data)
+
+
+def test_trigger_external_cancel_control_and_cancel_scripted(server):
+    client = _trigger_client(server, timeout=1.0)
+    accepted = client.place_trigger_order(_trigger_payload(cl="TPP0000012S300"))
+    assert isinstance(accepted, Accepted)
+    # 控制方法模拟外部撤腿
+    public = server.cancel_trigger_order(accepted.venue_order_id)
+    assert public is not None and public["triggerTime"] == "0"
+    assert client.list_trigger_pending("BTC-USDT-SWAP").data == []
+    assert server.tick("80000", "BTC-USDT-SWAP") == []
+
+    # 撤单 timeout：服务端不撤单且无响应 -> Unknown，仍挂单
+    accepted2 = client.place_trigger_order(_trigger_payload(cl="TPP0000012S301"))
+    server.set_trigger_cancel_behavior("timeout", accepted2.venue_order_id)
+    server.timeout_hold_sec = 0.25
+    short_client = _trigger_client(server, timeout=0.05)
+    unknown = short_client.cancel_trigger_order("BTC-USDT-SWAP", accepted2.venue_order_id)
+    assert isinstance(unknown, Unknown)
+    assert any(
+        row["ordId"] == accepted2.venue_order_id
+        for row in client.list_trigger_pending("BTC-USDT-SWAP").data
+    )
+
+    # 撤单 reject 指定码
+    accepted3 = client.place_trigger_order(_trigger_payload(cl="TPP0000012S302"))
+    server.set_trigger_cancel_behavior("reject:24", accepted3.venue_order_id)
+    rejected = client.cancel_trigger_order("BTC-USDT-SWAP", accepted3.venue_order_id)
+    assert isinstance(rejected, Rejected) and rejected.code == "24"
+
+
+def test_trigger_invalid_clordid_rejected_51000(server):
+    client = _trigger_client(server)
+    rejected = client.place_trigger_order(_trigger_payload(cl="bad-id"))
+    assert isinstance(rejected, Rejected)
+    assert rejected.code == "51000"
+    assert server.trigger_orders == {}
+    # 支持 set_trigger_behavior("reject", code=...) 指定业务码
+    server.set_trigger_behavior("reject", "TPP0000012S401", code="36", msg="InsufficientMoney:-1")
+    rejected2 = client.place_trigger_order(_trigger_payload(cl="TPP0000012S401"))
+    assert isinstance(rejected2, Rejected)
+    assert rejected2.code == "36"
+    assert "InsufficientMoney" in rejected2.msg

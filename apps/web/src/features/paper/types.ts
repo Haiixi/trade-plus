@@ -16,8 +16,8 @@ export type TradeDirection = 'LONG' | 'SHORT';
 /** 开仓 / 平仓（订单是否建立新持仓）。 */
 export type PositionEffect = 'OPEN' | 'CLOSE';
 
-/** 订单来源（手动 / 计划 / 强平）。 */
-export type OrderSource = 'MANUAL' | 'PLAN' | 'LIQUIDATION';
+/** 订单来源（手动 / 计划 / 强平 / 持仓保护腿）。 */
+export type OrderSource = 'MANUAL' | 'PLAN' | 'LIQUIDATION' | 'PROTECTION';
 
 export type OrderStatus = 'NEW' | 'SUBMITTED' | 'FILLED' | 'CANCELLED' | 'REJECTED';
 

@@ -60,6 +60,7 @@ import com.tradepulse.position.dto.response.PositionPlanCalculationResponse.Verd
 import com.tradepulse.position.repo.PositionPlanRepository;
 import com.tradepulse.position.repo.StrategyAllocationRepository;
 import com.tradepulse.position.repo.PositionTagRepository;
+import com.tradepulse.protection.service.PositionProtectionRegistrar;
 import com.tradepulse.strategy.domain.Signal;
 import com.tradepulse.strategy.repo.SignalRepository;
 import com.tradepulse.trade.domain.TradeTask;
@@ -105,6 +106,7 @@ public class PositionPlanService {
     private final TradePlanOpeningGuard openingGuard;
     private final ExecutionBucketGate bucketGate;
     private final ExecutionBucketKeyResolver bucketKeyResolver;
+    private final PositionProtectionRegistrar protectionRegistrar;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -401,6 +403,11 @@ public class PositionPlanService {
             planReconciler.noteImmediately(freshPlan.getId(), openingBlock);
             throw conflict(openingBlock);
         }
+        // R28-1：真实开仓的保护价格方向校验（零写入即失败；在订单落库前完成）。
+        // 两者皆空不登记、保持既有行为；仅 REAL 任务且至少一个非空时校验（fail-closed：
+        // 真实持仓不允许带着方向非法的保护开仓，拒绝原因经既有 422 / autoExecute 拒绝记录持久化）。
+        // 反向信号只平仓分支、手动下单、PAPER/SHADOW 任务均不登记也不受此校验影响。
+        protectionRegistrar.validatePlanProtection(freshTask, freshInput);
         // 自动执行 DRAFT 计划在门内、守卫通过后才审批落库（不再门前预审批）。
         if (autoExecuted && freshPlan.statusEnum() == PositionPlan.Status.DRAFT) {
             freshPlan.moveTo(PositionPlan.Status.APPROVED);
@@ -459,6 +466,15 @@ public class PositionPlanService {
                 planReconciler.rejectImmediately(freshPlan.getId(), note);
                 throw conflict("原订单已" + label + "，未重复下单：请等待新的信号计划或重新计算");
             }
+        }
+        // R28-1：真实开仓订单与提交意图已同事务落库，登记保护需求（同一物理事务，
+        // 不开新事务；后续计划置 EXECUTED 或任何异常回滚时保护记录一并回滚）。
+        if (isRealTask(freshTask)) {
+            if (persistedOrder == null) {
+                throw new IllegalStateException(
+                        "REAL 开仓订单落库后未找到：" + order.publicId());
+            }
+            protectionRegistrar.registerRealEntry(freshTask, freshPlan, persistedOrder, freshInput);
         }
         // V66 D3：开仓单的资金桶与交易归属已在 PaperService 首次落库前写好，不再事后补写
         freshPlan.setOrderPublicId(order.publicId());

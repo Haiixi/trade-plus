@@ -7,8 +7,8 @@ import logging
 import os
 import time
 from datetime import datetime
-from decimal import Decimal
-from typing import Any
+from decimal import Decimal, InvalidOperation
+from typing import Any, Mapping
 from uuid import uuid4
 
 import psycopg
@@ -2074,6 +2074,104 @@ def lock_execution_accounts(
     return accounts
 
 
+def lock_execution_gates(
+    conn: psycopg.Connection,
+    account_ids: Any,
+    bucket_keys: Any,
+) -> tuple[tuple[int, ...], tuple[tuple[int, int], ...]]:
+    """公有封装：按全序取得账户门→桶门（供保护执行器等写入路径复用）。"""
+    return _lock_execution_gates(conn, account_ids, bucket_keys)
+
+
+def resolve_protection_bucket_keys(
+    conn: psycopg.Connection,
+    protection_or_row: Any,
+) -> tuple[tuple[int, int], ...]:
+    """解析保护行相关的规范桶键集合（只读，不加行锁，与意图口径一致）。"""
+    if isinstance(protection_or_row, dict):
+        protection = protection_or_row
+    else:
+        protection_id = int(protection_or_row)
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, account_id, allocation_id, trade_task_id
+                FROM position_protections
+                WHERE id = %s
+                """,
+                (protection_id,),
+            )
+            row = cur.fetchone()
+        if row is None:
+            return ()
+        protection = dict(row)
+    keys: set[tuple[int, int]] = set()
+    protection_account_id = protection.get("account_id")
+    effective_account_id = protection_account_id
+    task: dict[str, Any] | None = None
+    task_id: int | None = None
+    trade_task_id = protection.get("trade_task_id")
+    if trade_task_id is not None:
+        task_id = _bucket_gate_id(trade_task_id, "trade_task_id")
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT allocation_id, account_id, strategy_id
+                FROM trade_tasks
+                WHERE id = %s
+                """,
+                (task_id,),
+            )
+            task_row = cur.fetchone()
+        if task_row is None:
+            raise BucketGateError(
+                f"trade_tasks id={task_id} not found for bucket gate"
+            )
+        task = dict(task_row)
+        task_account_id = task.get("account_id")
+        task_strategy_id = task.get("strategy_id")
+        if task_account_id is not None:
+            effective_account_id = task_account_id
+        elif protection_account_id is None:
+            effective_account_id = None
+        if effective_account_id is None or task_strategy_id is None:
+            raise BucketGateError(
+                f"trade_task id={task_id} missing account/strategy for bucket gate"
+            )
+        keys.add(
+            (
+                _bucket_gate_id(effective_account_id, "account_id"),
+                _bucket_gate_id(task_strategy_id, "strategy_id"),
+            )
+        )
+    allocation_id = protection.get("allocation_id")
+    if allocation_id is not None:
+        keys.add(
+            _load_bucket_row_key(
+                conn,
+                allocation_id,
+                source="protection",
+                expected_account_id=effective_account_id,
+            )
+        )
+    if task is not None:
+        task_allocation_id = task.get("allocation_id")
+        if task_allocation_id is not None:
+            keys.add(
+                _load_bucket_row_key(
+                    conn,
+                    task_allocation_id,
+                    source=f"trade_task {task_id}",
+                    expected_account_id=effective_account_id,
+                )
+            )
+    return tuple(sorted(keys, key=lambda pair: (pair[0], pair[1])))
+
+
+class ProtectionLegNotFound(RuntimeError):
+    """保护腿不存在（apply_protection_fill 输入非法）。"""
+
+
 def _load_bucket_row_key(
     conn: psycopg.Connection,
     allocation_id: Any,
@@ -2761,6 +2859,172 @@ def _mark_intent_booking_held(
     return "HELD_CONFLICT"
 
 
+def _booking_decimal(value: Any, code: str) -> Decimal:
+    if value is None or isinstance(value, bool):
+        raise perp_ledger.BookingError(code)
+    try:
+        dec = Decimal(str(value).strip())
+    except (InvalidOperation, ValueError, AttributeError) as ex:
+        raise perp_ledger.BookingError(code, f"invalid decimal for {code}") from ex
+    if not dec.is_finite():
+        raise perp_ledger.BookingError(code, f"non-finite decimal for {code}")
+    return dec
+
+
+class _DuplicatePerpFill(Exception):
+    """同一 (venue, venue_trade_id) 已在账本中（并发去重兜底）。"""
+
+
+def _book_perp_fill_locked(
+    cur: psycopg.Cursor,
+    *,
+    order_id: int,
+    account_id: int,
+    intent_like: Mapping[str, Any],
+    fill: Mapping[str, Any],
+    cash: Decimal,
+    position: Any,
+    pos_row: Any,
+    strategy_id: Any,
+    instrument_id: str,
+    allocation_id: Any,
+    trade_task_id: Any,
+    trade_scoped: bool,
+):
+    """共用永续成交账务内核（调用方已取账户/桶门并锁账户、订单、持仓）。
+
+    ``apply_perp_fill`` 与 ``apply_protection_fill`` 共用：``perp_ledger.parse_fill``
+    + ``compute_perp_fill`` → 写 ``fills``（唯一 (venue, venue_trade_id)）→ 更新
+    ``accounts.cash`` → 更新/删除/插入 ``positions`` → OPEN 时累加 ``orders.margin``。
+    返回 ``perp_ledger.PerpBookResult``；重复成交抛 ``_DuplicatePerpFill``，
+    校验/计算失败抛 ``perp_ledger.BookingError``（调用方负责回滚/收敛）。
+    """
+    result = perp_ledger.compute_perp_fill(
+        intent=intent_like,
+        fill=fill,
+        cash=cash,
+        position=position,
+    )
+    data = result.fill
+    direction = str(intent_like.get("direction") or "").strip().upper()
+    position_effect = str(intent_like.get("position_effect") or "").strip().upper()
+    leverage = int(intent_like["leverage"])
+    cur.execute(
+        """
+        INSERT INTO fills (
+            order_id, quantity, price, fee,
+            direction, position_effect, leverage,
+            venue, venue_trade_id, fee_ccy, contracts, realized_pnl
+        ) VALUES (
+            %s, %s, %s, %s,
+            %s, %s, %s,
+            'DEEPCOIN', %s, %s, %s, %s
+        )
+        ON CONFLICT (venue, venue_trade_id) WHERE venue_trade_id IS NOT NULL
+        DO NOTHING
+        RETURNING id
+        """,
+        (
+            order_id,
+            data.base_qty,
+            data.price,
+            data.fee,
+            direction,
+            position_effect,
+            leverage,
+            data.trade_id,
+            data.fee_ccy,
+            data.contracts,
+            result.realized_pnl,
+        ),
+    )
+    if cur.fetchone() is None:
+        raise _DuplicatePerpFill()
+
+    cur.execute(
+        "UPDATE accounts SET cash = %s WHERE id = %s",
+        (result.cash, account_id),
+    )
+    if result.position is None:
+        if pos_row is not None:
+            cur.execute("DELETE FROM positions WHERE id = %s", (pos_row["id"],))
+    else:
+        new_pos = result.position
+        liq_price = matching.liquidation_price(
+            new_pos.avg_price, new_pos.direction, new_pos.leverage
+        )
+        if pos_row is not None:
+            cur.execute(
+                """
+                UPDATE positions
+                SET quantity = %s,
+                    avg_price = %s,
+                    strategy_id = %s,
+                    direction = %s,
+                    leverage = %s,
+                    margin = %s,
+                    liquidation_price = %s
+                WHERE id = %s
+                """,
+                (
+                    new_pos.quantity,
+                    new_pos.avg_price,
+                    strategy_id,
+                    new_pos.direction,
+                    new_pos.leverage,
+                    new_pos.margin,
+                    liq_price,
+                    pos_row["id"],
+                ),
+            )
+        else:
+            insert_columns = [
+                "account_id",
+                "instrument_id",
+                "allocation_id",
+                "quantity",
+                "avg_price",
+                "strategy_id",
+                "direction",
+                "leverage",
+                "margin",
+                "liquidation_price",
+            ]
+            insert_values: list[Any] = [
+                account_id,
+                instrument_id,
+                allocation_id,
+                new_pos.quantity,
+                new_pos.avg_price,
+                strategy_id,
+                new_pos.direction,
+                new_pos.leverage,
+                new_pos.margin,
+                liq_price,
+            ]
+            if trade_scoped:
+                insert_columns.append("trade_task_id")
+                insert_values.append(trade_task_id)
+            placeholders = ", ".join("%s" for _ in insert_columns)
+            cur.execute(
+                f"INSERT INTO positions ({', '.join(insert_columns)}) "
+                f"VALUES ({placeholders})",
+                insert_values,
+            )
+
+    if position_effect == "OPEN":
+        cur.execute(
+            """
+            UPDATE orders
+            SET margin = COALESCE(margin, 0) + %s,
+                updated_at = NOW()
+            WHERE id = %s
+            """,
+            (result.order_margin_add, order_id),
+        )
+    return result
+
+
 def apply_perp_fill(
     conn: psycopg.Connection,
     intent_id: int,
@@ -2915,11 +3179,20 @@ def apply_perp_fill(
                 )
 
             try:
-                result = perp_ledger.compute_perp_fill(
-                    intent=intent,
+                result = _book_perp_fill_locked(
+                    cur,
+                    order_id=intent["order_id"],
+                    account_id=intent["account_id"],
+                    intent_like=intent,
                     fill=fill,
                     cash=cash,
                     position=position,
+                    pos_row=pos_row,
+                    strategy_id=strategy_id,
+                    instrument_id=intent["market_instrument_id"],
+                    allocation_id=intent["allocation_id"],
+                    trade_task_id=trade_task_id,
+                    trade_scoped=trade_scoped,
                 )
             except perp_ledger.BookingError as ex:
                 conn.rollback()
@@ -2931,123 +3204,11 @@ def apply_perp_fill(
                     ex.detail,
                     fill,
                 )
-
-            data = result.fill
-            cur.execute(
-                """
-                INSERT INTO fills (
-                    order_id, quantity, price, fee,
-                    direction, position_effect, leverage,
-                    venue, venue_trade_id, fee_ccy, contracts, realized_pnl
-                ) VALUES (
-                    %s, %s, %s, %s,
-                    %s, %s, %s,
-                    'DEEPCOIN', %s, %s, %s, %s
-                )
-                ON CONFLICT (venue, venue_trade_id) WHERE venue_trade_id IS NOT NULL
-                DO NOTHING
-                RETURNING id
-                """,
-                (
-                    intent["order_id"],
-                    data.base_qty,
-                    data.price,
-                    data.fee,
-                    intent["direction"],
-                    intent["position_effect"],
-                    int(intent["leverage"]),
-                    data.trade_id,
-                    data.fee_ccy,
-                    data.contracts,
-                    result.realized_pnl,
-                ),
-            )
-            if cur.fetchone() is None:
+            except _DuplicatePerpFill:
                 conn.rollback()
                 return "DUPLICATE"
 
-            cur.execute(
-                "UPDATE accounts SET cash = %s WHERE id = %s",
-                (result.cash, intent["account_id"]),
-            )
-            if result.position is None:
-                if pos_row is not None:
-                    cur.execute("DELETE FROM positions WHERE id = %s", (pos_row["id"],))
-            else:
-                new_pos = result.position
-                liq_price = matching.liquidation_price(
-                    new_pos.avg_price, new_pos.direction, new_pos.leverage
-                )
-                if pos_row is not None:
-                    cur.execute(
-                        """
-                        UPDATE positions
-                        SET quantity = %s,
-                            avg_price = %s,
-                            strategy_id = %s,
-                            direction = %s,
-                            leverage = %s,
-                            margin = %s,
-                            liquidation_price = %s
-                        WHERE id = %s
-                        """,
-                        (
-                            new_pos.quantity,
-                            new_pos.avg_price,
-                            strategy_id,
-                            new_pos.direction,
-                            new_pos.leverage,
-                            new_pos.margin,
-                            liq_price,
-                            pos_row["id"],
-                        ),
-                    )
-                else:
-                    insert_columns = [
-                        "account_id",
-                        "instrument_id",
-                        "allocation_id",
-                        "quantity",
-                        "avg_price",
-                        "strategy_id",
-                        "direction",
-                        "leverage",
-                        "margin",
-                        "liquidation_price",
-                    ]
-                    insert_values: list[Any] = [
-                        intent["account_id"],
-                        intent["market_instrument_id"],
-                        intent["allocation_id"],
-                        new_pos.quantity,
-                        new_pos.avg_price,
-                        strategy_id,
-                        new_pos.direction,
-                        new_pos.leverage,
-                        new_pos.margin,
-                        liq_price,
-                    ]
-                    if trade_scoped:
-                        insert_columns.append("trade_task_id")
-                        insert_values.append(trade_task_id)
-                    placeholders = ", ".join("%s" for _ in insert_columns)
-                    cur.execute(
-                        f"INSERT INTO positions ({', '.join(insert_columns)}) "
-                        f"VALUES ({placeholders})",
-                        insert_values,
-                    )
-
-            if str(intent.get("position_effect") or "").upper() == "OPEN":
-                cur.execute(
-                    """
-                    UPDATE orders
-                    SET margin = COALESCE(margin, 0) + %s,
-                        updated_at = NOW()
-                    WHERE id = %s
-                    """,
-                    (result.order_margin_add, intent["order_id"]),
-                )
-
+            data = result.fill
             totals = perp_ledger.merge_intent_totals(
                 filled_contracts=intent.get("filled_contracts") or 0,
                 avg_fill_px=intent.get("avg_fill_px"),
@@ -3080,6 +3241,364 @@ def apply_perp_fill(
         conn.commit()
         return "APPLIED"
     except IntentNotFound:
+        raise
+    except Exception:
+        conn.rollback()
+        raise
+
+
+def apply_protection_fill(
+    conn: psycopg.Connection,
+    leg_id: int,
+    fill: dict[str, Any],
+) -> str:
+    """把一笔保护触发单成交入账；返回 APPLIED / DUPLICATE / HELD / HELD_CONFLICT。
+
+    与 ``apply_perp_fill`` 共用 ``_book_perp_fill_locked`` 账务内核与门序
+    （账户门→桶门→业务行锁；只锁本保护所属任务持仓）。身份校验：tradeId 非空、
+    ordId==leg.venue_order_id、响应带 clOrdId 时必须一致、side/posSide 与腿
+    方向一致、fillSz 正整数且不超过剩余张数、feeCcy=USDT、fillPx>0。
+    校验/计算失败时把 error_code/last_error 写入腿并返回 HELD（不写账本）；
+    腿状态或并发插入冲突返回 HELD_CONFLICT/DUPLICATE。
+    """
+    leg_id = int(leg_id)
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT l.id AS leg_id, l.protection_id, l.leg_type,
+                       l.client_order_id, l.venue_order_id, l.contracts,
+                       l.filled_contracts, l.base_quantity, l.side, l.pos_side,
+                       l.status AS leg_status, l.order_id AS leg_order_id,
+                       p.public_id AS protection_public_id, p.account_id,
+                       p.trade_task_id, p.allocation_id AS protection_allocation_id,
+                       p.instrument_id, p.inst_id, p.direction, p.leverage,
+                       p.status AS protection_status, p.contract_value,
+                       p.entry_order_id
+                FROM protection_legs l
+                JOIN position_protections p ON p.id = l.protection_id
+                WHERE l.id = %s
+                """,
+                (leg_id,),
+            )
+            hint_row = cur.fetchone()
+        if hint_row is None:
+            conn.rollback()
+            raise ProtectionLegNotFound(f"protection leg id={leg_id} not found")
+        hint = dict(hint_row)
+        hint_account_id = _bucket_gate_id(hint.get("account_id"), "account_id")
+        initial_keys = resolve_protection_bucket_keys(conn, hint)
+        initial_accounts = {hint_account_id}
+        initial_accounts.update(account_id for account_id, _ in initial_keys)
+        _lock_execution_gates(conn, initial_accounts, initial_keys)
+
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT l.*, l.status AS leg_status, l.order_id AS leg_order_id,
+                       p.public_id AS protection_public_id, p.account_id,
+                       p.trade_task_id, p.allocation_id AS protection_allocation_id,
+                       p.instrument_id, p.inst_id, p.direction, p.leverage,
+                       p.status AS protection_status, p.contract_value,
+                       p.entry_order_id
+                FROM protection_legs l
+                JOIN position_protections p ON p.id = l.protection_id
+                WHERE l.id = %s
+                FOR UPDATE OF l, p
+                """,
+                (leg_id,),
+            )
+            row = cur.fetchone()
+        if row is None:
+            conn.rollback()
+            raise ProtectionLegNotFound(f"protection leg id={leg_id} not found")
+        fresh = dict(row)
+        fresh_account_id = _bucket_gate_id(fresh.get("account_id"), "account_id")
+        if fresh_account_id != hint_account_id:
+            conn.rollback()
+            raise BucketGateError(
+                f"protection leg id={leg_id} account changed under gate: "
+                f"{hint_account_id} -> {fresh_account_id}"
+            )
+        fresh_keys = resolve_protection_bucket_keys(conn, fresh)
+        if fresh_keys != initial_keys:
+            conn.rollback()
+            raise BucketGateError(
+                f"protection leg id={leg_id} bucket keys changed under gate: "
+                f"{initial_keys} -> {fresh_keys}"
+            )
+
+        def _held(code: str, detail: str | None = None) -> str:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE protection_legs
+                    SET error_code = %s,
+                        last_error = %s,
+                        updated_at = NOW()
+                    WHERE id = %s
+                    """,
+                    (str(code)[:64], (detail or code)[:4000], leg_id),
+                )
+            conn.commit()
+            return "HELD"
+
+        if not isinstance(fill, Mapping):
+            return _held("FILL_INVALID", "fill is not an object")
+        trade_id = str(fill.get("tradeId") or "").strip()
+        if not trade_id:
+            return _held("FILL_INVALID", "missing tradeId")
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT 1 FROM fills
+                WHERE venue = 'DEEPCOIN' AND venue_trade_id = %s
+                LIMIT 1
+                """,
+                (trade_id,),
+            )
+            if cur.fetchone() is not None:
+                conn.rollback()
+                return "DUPLICATE"
+        leg_status = str(fresh.get("leg_status") or "").upper()
+        if leg_status == "FILLED":
+            conn.rollback()
+            return "HELD_CONFLICT"
+        if leg_status not in ("TRIGGERED",):
+            conn.rollback()
+            return "HELD_CONFLICT"
+        if fresh.get("leg_order_id") is None:
+            return _held("ORDER_MISSING", "leg has no local orders row")
+        if fresh.get("venue_order_id") is None:
+            return _held("ORD_ID_MISMATCH", "leg has no venue_order_id")
+
+        direction = str(fresh.get("direction") or "").strip().upper()
+        if direction not in ("LONG", "SHORT"):
+            return _held("LEG_INVALID", f"unsupported direction {direction!r}")
+        expected_combo = (
+            ("sell", "long") if direction == "LONG" else ("buy", "short")
+        )
+        leg_side = str(fresh.get("side") or "").strip().upper()
+        leg_pos_side = str(fresh.get("pos_side") or "").strip().lower()
+        if (
+            leg_side != expected_combo[0].upper()
+            or leg_pos_side != expected_combo[1]
+        ):
+            return _held("LEG_INVALID", "leg side/posSide mismatch")
+
+        ord_id = str(fill.get("ordId") or "")
+        if ord_id != str(fresh.get("venue_order_id")):
+            return _held(
+                "ORD_ID_MISMATCH",
+                f"ordId={ord_id!r} != {fresh.get('venue_order_id')!r}",
+            )
+        fill_cl = str(fill.get("clOrdId") or "")
+        if fill_cl and fill_cl != str(fresh.get("client_order_id") or ""):
+            return _held(
+                "CL_ORD_ID_MISMATCH",
+                f"clOrdId={fill_cl!r} != {fresh.get('client_order_id')!r}",
+            )
+        inst_id = str(fill.get("instId") or "")
+        if inst_id and inst_id != str(fresh.get("inst_id") or ""):
+            return _held(
+                "INST_ID_MISMATCH",
+                f"instId={inst_id!r} != {fresh.get('inst_id')!r}",
+            )
+        side_l = str(fill.get("side") or "").strip().lower()
+        pos_side_l = str(fill.get("posSide") or "").strip().lower()
+        if (side_l, pos_side_l) != expected_combo:
+            return _held(
+                "DIRECTION_MISMATCH",
+                f"fill side/posSide={side_l}/{pos_side_l} != {expected_combo}",
+            )
+
+        contract_value = fresh.get("contract_value")
+        if contract_value is None:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT spec_json->>'ctVal' AS ct_val
+                    FROM order_submit_intents
+                    WHERE order_id = %s
+                    """,
+                    (fresh.get("entry_order_id"),),
+                )
+                cv_row = cur.fetchone()
+            if cv_row is not None and cv_row.get("ct_val"):
+                contract_value = cv_row["ct_val"]
+        if contract_value is None:
+            return _held("CONTRACT_VALUE_UNAVAILABLE")
+        try:
+            contract_value_dec = _booking_decimal(contract_value, "LEG_INVALID")
+        except perp_ledger.BookingError as ex:
+            return _held(ex.code, ex.detail)
+
+        normalized_fill = dict(fill)
+        if not fill_cl:
+            normalized_fill["clOrdId"] = str(fresh.get("client_order_id") or "")
+        intent_like = {
+            "client_order_id": str(fresh.get("client_order_id") or ""),
+            "venue_order_id": str(fresh.get("venue_order_id") or ""),
+            "direction": direction,
+            "position_effect": "CLOSE",
+            "leverage": int(fresh.get("leverage") or 0),
+            "contracts": fresh.get("contracts"),
+            "contract_value": contract_value_dec,
+            "filled_contracts": fresh.get("filled_contracts") or 0,
+        }
+
+        with conn.cursor() as cur:
+            trade_scoped = _require_trade_scope_schema(conn)
+            cur.execute(
+                "SELECT cash FROM accounts WHERE id = %s FOR UPDATE",
+                (fresh["account_id"],),
+            )
+            acct = cur.fetchone()
+            if acct is None:
+                raise RuntimeError(
+                    f"account id={fresh['account_id']} not found"
+                )
+            cash = Decimal(str(acct["cash"]))
+            cur.execute(
+                "SELECT strategy_id FROM orders WHERE id = %s FOR UPDATE",
+                (fresh["leg_order_id"],),
+            )
+            order_row = cur.fetchone()
+            strategy_id = order_row["strategy_id"] if order_row is not None else None
+            cur.execute(
+                """
+                SELECT id, quantity, avg_price, direction, leverage, margin
+                FROM positions
+                WHERE account_id = %s
+                  AND instrument_id = %s
+                  AND allocation_id IS NOT DISTINCT FROM %s::bigint
+                  AND direction = %s
+                  AND trade_task_id IS NOT DISTINCT FROM %s::bigint
+                FOR UPDATE
+                """,
+                (
+                    fresh["account_id"],
+                    fresh["instrument_id"],
+                    fresh.get("protection_allocation_id"),
+                    direction,
+                    fresh.get("trade_task_id"),
+                ),
+            )
+            pos_row = cur.fetchone()
+            position = None
+            if pos_row is not None:
+                position = perp_ledger.PerpPosition(
+                    quantity=Decimal(str(pos_row["quantity"])),
+                    avg_price=Decimal(str(pos_row["avg_price"])),
+                    direction=str(pos_row["direction"]),
+                    leverage=int(pos_row["leverage"]),
+                    margin=Decimal(str(pos_row["margin"])),
+                )
+            try:
+                result = _book_perp_fill_locked(
+                    cur,
+                    order_id=int(fresh["leg_order_id"]),
+                    account_id=fresh["account_id"],
+                    intent_like=intent_like,
+                    fill=normalized_fill,
+                    cash=cash,
+                    position=position,
+                    pos_row=pos_row,
+                    strategy_id=strategy_id,
+                    instrument_id=str(fresh["instrument_id"]),
+                    allocation_id=fresh.get("protection_allocation_id"),
+                    trade_task_id=fresh.get("trade_task_id"),
+                    trade_scoped=trade_scoped,
+                )
+            except perp_ledger.BookingError as ex:
+                return _held(ex.code, ex.detail)
+            except _DuplicatePerpFill:
+                conn.rollback()
+                return "DUPLICATE"
+
+            data = result.fill
+            totals = perp_ledger.merge_intent_totals(
+                filled_contracts=fresh.get("filled_contracts") or 0,
+                avg_fill_px=fresh.get("avg_fill_px"),
+                fee_total=fresh.get("fee_total") or 0,
+                realized_pnl=fresh.get("realized_pnl") or 0,
+                add_contracts=data.contracts,
+                fill_px=data.price,
+                add_fee=data.fee,
+                add_realized_pnl=result.realized_pnl,
+            )
+            fully_filled = totals.filled_contracts >= Decimal(
+                str(fresh.get("contracts"))
+            )
+            cur.execute(
+                """
+                UPDATE protection_legs
+                SET filled_contracts = %s,
+                    avg_fill_px = %s,
+                    fee_total = %s,
+                    fee_ccy = 'USDT',
+                    realized_pnl = %s,
+                    status = CASE WHEN %s THEN 'FILLED' ELSE status END,
+                    filled_at = CASE WHEN %s THEN COALESCE(filled_at, NOW()) ELSE filled_at END,
+                    error_code = NULL,
+                    last_error = NULL,
+                    updated_at = NOW()
+                WHERE id = %s
+                """,
+                (
+                    totals.filled_contracts,
+                    totals.avg_fill_px,
+                    totals.fee_total,
+                    totals.realized_pnl,
+                    fully_filled,
+                    fully_filled,
+                    leg_id,
+                ),
+            )
+            cur.execute(
+                """
+                UPDATE orders
+                SET status = %s,
+                    price = %s,
+                    updated_at = NOW()
+                WHERE id = %s
+                """,
+                (
+                    "FILLED" if fully_filled else "SUBMITTED",
+                    totals.avg_fill_px,
+                    fresh["leg_order_id"],
+                ),
+            )
+            cur.execute(
+                """
+                INSERT INTO protection_events (
+                    protection_id, leg_id, event_type, detail, actor
+                ) VALUES (%s, %s, 'fill_booked', %s::jsonb, 'SYSTEM')
+                """,
+                (
+                    fresh["protection_id"],
+                    leg_id,
+                    json.dumps(
+                        {
+                            "tradeId": data.trade_id,
+                            "ordersId": int(fresh["leg_order_id"]),
+                            "contracts": str(data.contracts),
+                            "baseQty": str(data.base_qty),
+                            "price": str(data.price),
+                            "fee": str(data.fee),
+                            "feeCcy": data.fee_ccy,
+                            "realizedPnl": str(result.realized_pnl),
+                            "filledContracts": str(totals.filled_contracts),
+                            "legStatus": "FILLED" if fully_filled else "TRIGGERED",
+                        },
+                        ensure_ascii=False,
+                        default=str,
+                    ),
+                ),
+            )
+        conn.commit()
+        return "APPLIED"
+    except ProtectionLegNotFound:
         raise
     except Exception:
         conn.rollback()

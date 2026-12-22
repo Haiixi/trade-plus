@@ -109,7 +109,8 @@ class PositionPlanServiceTest {
             tradingFilterRepository,
             openingGuard,
             bucketGate,
-            bucketKeyResolver);
+            bucketKeyResolver,
+            mock(com.tradepulse.protection.service.PositionProtectionRegistrar.class));
 
     private static AuthUserPrincipal principal() {
         return new AuthUserPrincipal(UUID.randomUUID(), USER_ID, UserRole.USER, 0);

@@ -7,6 +7,11 @@ Deepcoin 永续，并把回执分成可判定的三类（Accepted / Rejected / U
 
 日志只记录方法、路径、订单号与结果分类，不输出请求头、签名原文、
 密钥或 Passphrase。
+
+第 28 轮（R28-2）：新增保护性触发单（trigger order）适配。触发单字段依据
+CCXT 源码 ``js/src/deepcoin.js``（提交 ``e6fea731``，2026-12-15）推断；真实触发单
+行为、clOrdId 是否被接受/回显、触发后成交查询均未在真实环境验证（AC-7 真实环境
+验证前不视为已验证）。
 """
 
 from __future__ import annotations
@@ -56,6 +61,10 @@ ORDER_TYPE_MAP = {"MARKET": "market", "LIMIT": "limit"}
 
 # 交易所客户单号格式：TP + base36(ts,9) + base36(orderId,9)，总长 20。
 CLIENT_ORDER_ID_RE = re.compile(r"^TP[A-Z0-9]{18}$")
+# 保护触发单客户单号：TPP + base36(protectionId,7) + S/T + base36(attemptNo,3)，共 14。
+TRIGGER_CLIENT_ORDER_ID_RE = re.compile(r"^[A-Z0-9]{6,20}$")
+# 明确拒绝的业务码中，仅「持仓/余额暂不足」可随后续入账变化而重试（CCXT :358-370）。
+TRIGGER_RETRYABLE_CODES = frozenset({"31", "36"})
 
 _QUERY_VALUE_RE = re.compile(r"^[A-Za-z0-9._~-]*$")
 _ISO_MS_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$")
@@ -69,6 +78,11 @@ _HISTORY_PATH = "/deepcoin/trade/orders-history"
 _CANCEL_PATH = "/deepcoin/trade/cancel-order"
 _BALANCES_PATH = "/deepcoin/account/balances"
 _POSITIONS_PATH = "/deepcoin/account/positions"
+# 第 28 轮（R28-2）：触发单路径（CCXT e6fea731 推断；真实环境未验证）。
+_TRIGGER_ORDER_PATH = "/deepcoin/trade/trigger-order"
+_TRIGGER_PENDING_PATH = "/deepcoin/trade/trigger-orders-pending"
+_TRIGGER_HISTORY_PATH = "/deepcoin/trade/trigger-orders-history"
+_CANCEL_TRIGGER_PATH = "/deepcoin/trade/cancel-trigger-order"
 
 PAGE_LIMIT = 100
 MAX_PENDING_PAGES = 1000
@@ -438,6 +452,116 @@ def build_order_payload(
     return payload
 
 
+def validate_trigger_client_order_id(value: Any) -> bool:
+    """触发单客户单号格式：6-20 位大写字母或数字。"""
+    return isinstance(value, str) and bool(TRIGGER_CLIENT_ORDER_ID_RE.fullmatch(value))
+
+
+def build_trigger_order_payload(
+    inst_id: str,
+    side: str,
+    pos_side: str,
+    contracts: Any,
+    trigger_price: Any,
+    *,
+    client_order_id: str,
+    tick_sz: Any,
+) -> dict[str, Any]:
+    """构造保护触发单请求体（字段集合恰为 CCXT e6fea731 推断的契约字段）。
+
+    请求体字段：instId/productGroup/sz/side/orderType/triggerPrice/isCrossMargin/
+    tdMode/posSide/mrgPosition/clOrdId；不发送 instType/triggerPxType/price。
+    ``triggerPrice`` 按 ``round_price`` 以 tick 取整：买入(tick)向下、卖出(tick)向上——
+    与既有 round_price 方向约定一致（多头平仓 sell 向上、空头平仓 buy 向下）。
+    """
+    resolved_inst = str(inst_id or "").strip()
+    if not resolved_inst:
+        raise ValueError("instId is required")
+    side_l = str(side or "").strip().lower()
+    pos_l = str(pos_side or "").strip().lower()
+    if side_l not in ("buy", "sell") or pos_l not in ("long", "short"):
+        raise UnsupportedOrderCombo(
+            "ORDER_COMBO_UNSUPPORTED",
+            f"unsupported trigger combo: {side}/{pos_side}",
+        )
+    try:
+        sz_dec = Decimal(str(contracts))
+    except (InvalidOperation, ValueError) as ex:
+        raise ValueError("invalid contracts") from ex
+    if not sz_dec.is_finite() or sz_dec <= 0 or sz_dec != sz_dec.to_integral_value():
+        raise ValueError("contracts must be a positive integer")
+    cl_text = str(client_order_id or "").strip()
+    if not validate_trigger_client_order_id(cl_text):
+        raise ValueError("INVALID_TRIGGER_CLIENT_ORDER_ID")
+    rounded = round_price(trigger_price, tick_sz, side_l)
+    return {
+        "instId": resolved_inst,
+        "productGroup": "Swap",
+        "sz": decimal_string(sz_dec),
+        "side": side_l,
+        "orderType": "market",
+        "triggerPrice": decimal_string(rounded),
+        "isCrossMargin": 1,
+        "tdMode": "cross",
+        "posSide": pos_l,
+        "mrgPosition": "merge",
+        "clOrdId": cl_text,
+    }
+
+
+def trigger_hit(
+    side: str,
+    pos_side: str,
+    trigger_price: Any,
+    last: Any,
+    *,
+    leg_type: str | None = None,
+) -> bool:
+    """判断触发条件是否命中。
+
+    第 2 节规则（按持仓方向区分止损/止盈）：
+    - LONG：止损 ``last <= trigger`` 触发、止盈 ``last >= trigger`` 触发；
+    - SHORT：止损 ``last >= trigger`` 触发、止盈 ``last <= trigger`` 触发。
+
+    四参数调用（不传 ``leg_type``）按触发单方向规则：``sell`` 在
+    ``last <= trigger`` 触发（平多止损），``buy`` 在 ``last >= trigger`` 触发
+    （平空止损）。替身/执行器从代次单号或腿类型显式传 ``leg_type`` 以覆盖
+    止盈方向。
+    """
+    side_l = str(side or "").strip().lower()
+    pos_l = str(pos_side or "").strip().lower()
+    if side_l not in ("buy", "sell") or pos_l not in ("long", "short"):
+        raise UnsupportedOrderCombo(
+            "ORDER_COMBO_UNSUPPORTED",
+            f"unsupported trigger combo: {side}/{pos_side}",
+        )
+    try:
+        trigger = Decimal(str(trigger_price))
+        price = Decimal(str(last))
+    except (InvalidOperation, ValueError) as ex:
+        raise ValueError("invalid trigger price") from ex
+    if not trigger.is_finite() or not price.is_finite():
+        raise ValueError("invalid trigger price")
+    if leg_type is not None:
+        kind = str(leg_type).strip().upper()
+        direction_long = pos_l == "long"
+        if kind in ("STOP_LOSS", "SL"):
+            return price <= trigger if direction_long else price >= trigger
+        if kind in ("TAKE_PROFIT", "TP"):
+            return price >= trigger if direction_long else price <= trigger
+        raise ValueError(f"invalid leg_type: {leg_type}")
+    if side_l == "sell":
+        return price <= trigger
+    return price >= trigger
+
+
+def classify_rejection(code: Any) -> bool:
+    """触发单明确拒绝码中是否可重试：仅 31（持仓不足）/ 36（余额不足）可重试。"""
+    if code is None:
+        return False
+    return str(code).strip() in TRIGGER_RETRYABLE_CODES
+
+
 # ---------------------------------------------------------------------------
 # 进程内限频（每个端点两次调用间隔 >= MIN_INTERVAL_SEC）
 # ---------------------------------------------------------------------------
@@ -492,7 +616,11 @@ def _parse_json_object(response: httpx.Response) -> tuple[dict[str, Any] | None,
 
 
 class DeepcoinClient:
-    """Deepcoin REST 客户端。写请求返回 PlaceResult，读请求返回 ReadOutcome。"""
+    """Deepcoin REST 客户端。写请求返回 PlaceResult，读请求返回 ReadOutcome。
+
+    触发单方法（R28-2）字段依据 CCXT 源码 e6fea731 推断；真实触发单行为、
+    clOrdId 是否被接受/回显、触发后成交查询均未在真实环境验证。
+    """
 
     def __init__(
         self,
@@ -962,6 +1090,175 @@ class DeepcoinClient:
             result.__class__.__name__,
         )
         return result
+
+    # -- 第 28 轮：触发单（CCXT e6fea731 推断，真实环境未验证） -------------
+
+    def place_trigger_order(self, payload: dict[str, Any]) -> PlaceResult:
+        cl_ord_id = payload.get("clOrdId") if isinstance(payload, dict) else None
+        raw = self._request("POST", _TRIGGER_ORDER_PATH, payload=payload)
+        result = self._classify_write(raw)
+        logger.info(
+            "deepcoin POST path=%s clOrdId=%s outcome=%s%s",
+            _TRIGGER_ORDER_PATH,
+            cl_ord_id,
+            result.__class__.__name__,
+            f" reason={result.reason}"
+            if isinstance(result, Unknown)
+            else f" code={result.code}"
+            if isinstance(result, Rejected)
+            else f" ordId={result.venue_order_id}",
+        )
+        return result
+
+    def cancel_trigger_order(self, inst_id: str, ord_id: str) -> PlaceResult:
+        payload = {"instId": str(inst_id), "ordId": str(ord_id)}
+        raw = self._request("POST", _CANCEL_TRIGGER_PATH, payload=payload)
+        result = self._classify_write(raw)
+        logger.info(
+            "deepcoin cancel-trigger result path=%s instId=%s ordId=%s outcome=%s",
+            _CANCEL_TRIGGER_PATH,
+            inst_id,
+            ord_id,
+            result.__class__.__name__,
+        )
+        return result
+
+    def trigger_pending_page(
+        self, inst_id: str, index: int = 1
+    ) -> PageResult | ReadFailed:
+        """触发挂单单页原语；``index`` 从 1 开始，页满表示可能还有下一页。"""
+        params: dict[str, Any] = {
+            "index": int(index),
+            "instId": str(inst_id),
+            "instType": "SWAP",
+            "limit": PAGE_LIMIT,
+        }
+        outcome = self._classify_read(
+            self._request("GET", _TRIGGER_PENDING_PATH, params=params)
+        )
+        if isinstance(outcome, ReadFailed):
+            logger.info(
+                "deepcoin read path=%s instId=%s outcome=ReadFailed",
+                _TRIGGER_PENDING_PATH,
+                inst_id,
+            )
+            return outcome
+        data = outcome.data
+        if data is None:
+            data = []
+        if not isinstance(data, list):
+            logger.info(
+                "deepcoin read path=%s instId=%s outcome=ReadFailed",
+                _TRIGGER_PENDING_PATH,
+                inst_id,
+            )
+            return ReadFailed("INVALID_DATA")
+        return PageResult(rows=list(data), full=len(data) >= PAGE_LIMIT)
+
+    def list_trigger_pending(self, inst_id: str) -> ReadOutcome:
+        """触发挂单完整分页：index 从 1、limit=100，页长 <100 或空页结束。"""
+        all_rows: list[Any] = []
+        for index in range(1, MAX_PENDING_PAGES + 1):
+            page = self.trigger_pending_page(inst_id, index)
+            if isinstance(page, ReadFailed):
+                return page
+            all_rows.extend(page.rows)
+            if not page.full:
+                logger.info(
+                    "deepcoin read path=%s instId=%s outcome=ReadResult rows=%s",
+                    _TRIGGER_PENDING_PATH,
+                    inst_id,
+                    len(all_rows),
+                )
+                return ReadResult(all_rows)
+        logger.info(
+            "deepcoin read path=%s instId=%s outcome=ReadFailed reason=PAGINATION_INCOMPLETE",
+            _TRIGGER_PENDING_PATH,
+            inst_id,
+        )
+        return ReadFailed("PAGINATION_INCOMPLETE")
+
+    def trigger_history_page(
+        self, inst_id: str, after: str | None = None
+    ) -> HistoryPage | ReadFailed:
+        """触发单历史单页原语：``after`` 为上一页最后 ordId，按 ordId 倒序。"""
+        params: dict[str, Any] = {
+            "instId": str(inst_id),
+            "instType": "SWAP",
+            "limit": PAGE_LIMIT,
+        }
+        if after is not None and str(after) != "":
+            params["after"] = str(after)
+        outcome = self._classify_read(
+            self._request("GET", _TRIGGER_HISTORY_PATH, params=params)
+        )
+        if isinstance(outcome, ReadFailed):
+            logger.info(
+                "deepcoin read path=%s instId=%s outcome=ReadFailed",
+                _TRIGGER_HISTORY_PATH,
+                inst_id,
+            )
+            return outcome
+        data = outcome.data
+        if data is None:
+            data = []
+        if not isinstance(data, list):
+            return ReadFailed("INVALID_DATA")
+        rows: list[dict[str, Any]] = []
+        for row in data:
+            if not isinstance(row, dict):
+                return ReadFailed("INVALID_DATA")
+            ord_id = str(row.get("ordId") or "")
+            if not ord_id:
+                return ReadFailed("MISSING_ORD_ID")
+            rows.append(row)
+        last_ord_id = str(rows[-1].get("ordId") or "") if rows else None
+        return HistoryPage(
+            rows=rows, full=len(data) >= PAGE_LIMIT, last_ord_id=last_ord_id
+        )
+
+    def list_trigger_history(self, inst_id: str) -> ReadOutcome:
+        """触发单历史完整分页：after=<上一页最后 ordId> 游标，按 ordId 去重。"""
+        all_rows: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        cursor: str | None = None
+        for _ in range(1, MAX_HISTORY_PAGES + 1):
+            page = self.trigger_history_page(inst_id, cursor)
+            if isinstance(page, ReadFailed):
+                return page
+            if not page.rows:
+                logger.info(
+                    "deepcoin read path=%s instId=%s outcome=ReadResult rows=%s",
+                    _TRIGGER_HISTORY_PATH,
+                    inst_id,
+                    len(all_rows),
+                )
+                return ReadResult(all_rows)
+            new_ids: list[str] = []
+            page_ids: list[str] = []
+            for row in page.rows:
+                ord_id = str(row.get("ordId") or "")
+                page_ids.append(ord_id)
+                if ord_id in seen:
+                    continue
+                seen.add(ord_id)
+                new_ids.append(ord_id)
+                all_rows.append(row)
+            if not new_ids:
+                return ReadFailed("PAGINATION_INCOMPLETE")
+            if not page.full:
+                logger.info(
+                    "deepcoin read path=%s instId=%s outcome=ReadResult rows=%s",
+                    _TRIGGER_HISTORY_PATH,
+                    inst_id,
+                    len(all_rows),
+                )
+                return ReadResult(all_rows)
+            next_cursor = page_ids[-1]
+            if next_cursor == cursor:
+                return ReadFailed("PAGINATION_INCOMPLETE")
+            cursor = next_cursor
+        return ReadFailed("PAGINATION_INCOMPLETE")
 
     def get_instruments(
         self, inst_type: str = "SWAP", inst_id: str | None = None

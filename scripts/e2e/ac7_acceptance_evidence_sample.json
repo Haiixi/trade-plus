@@ -1,0 +1,246 @@
+{
+  "schemaVersion": 1,
+  "kind": "ac7_offline_evidence",
+  "generatedAt": "2026-12-22T00:10:00Z",
+  "environment": "TESTNET_OR_DEMO_PLACEHOLDER",
+  "note": "Placeholder fake data only; no real credentials, accounts, orders or network.",
+  "account": {
+    "accountPublicId": "00000000-0000-4000-8000-000000000001",
+    "mode": "LIVE",
+    "assetClass": "CRYPTO",
+    "currency": "USDT",
+    "venueBalanceBefore": "1000",
+    "venueBalanceAfter": "1029.811",
+    "positionQuantityBefore": "0.003",
+    "positionQuantityAfter": "0"
+  },
+  "task": {
+    "publicId": "00000000-0000-4000-8000-000000000002",
+    "instrumentId": "BINANCE:SWAP:BTC-USDT",
+    "instId": "BTC-USDT-SWAP",
+    "direction": "LONG",
+    "executionChannel": "REAL",
+    "executionConnectionPublicId": "00000000-0000-4000-8000-000000000003"
+  },
+  "orders": [
+    {
+      "orderPublicId": "00000000-0000-4000-8000-000000000101",
+      "clientOrderId": "TP000000000000000001",
+      "venueOrderId": "DEMO-ORD-ENTRY-0001",
+      "orderSource": "PLAN",
+      "orderType": "MARKET",
+      "positionEffect": "OPEN",
+      "direction": "LONG",
+      "side": "BUY",
+      "status": "FILLED",
+      "contracts": "3",
+      "contractValue": "0.001",
+      "quantity": "0.003",
+      "filledContracts": "3",
+      "price": "100000",
+      "avgFillPx": "100000",
+      "feeTotal": "0.09",
+      "feeCcy": "USDT",
+      "createdAt": "2026-12-22T00:00:00Z"
+    },
+    {
+      "orderPublicId": "00000000-0000-4000-8000-000000000102",
+      "clientOrderId": "TPP0000001S001",
+      "venueOrderId": "DEMO-ORD-SL-0001",
+      "orderSource": "PROTECTION",
+      "orderType": "MARKET",
+      "positionEffect": "CLOSE",
+      "direction": "LONG",
+      "side": "SELL",
+      "status": "CANCELLED",
+      "contracts": "3",
+      "contractValue": "0.001",
+      "quantity": "0.003",
+      "filledContracts": "0",
+      "price": "90000",
+      "avgFillPx": null,
+      "feeTotal": "0",
+      "feeCcy": "USDT",
+      "createdAt": "2026-12-22T00:00:05Z"
+    },
+    {
+      "orderPublicId": "00000000-0000-4000-8000-000000000103",
+      "clientOrderId": "TPP0000001T001",
+      "venueOrderId": "DEMO-ORD-TP-0001",
+      "orderSource": "PROTECTION",
+      "orderType": "MARKET",
+      "positionEffect": "CLOSE",
+      "direction": "LONG",
+      "side": "SELL",
+      "status": "FILLED",
+      "contracts": "3",
+      "contractValue": "0.001",
+      "quantity": "0.003",
+      "filledContracts": "3",
+      "price": "110000",
+      "avgFillPx": "110000",
+      "feeTotal": "0.099",
+      "feeCcy": "USDT",
+      "createdAt": "2026-12-22T00:00:05Z"
+    }
+  ],
+  "fills": [
+    {
+      "venue": "DEEPCOIN",
+      "venueTradeId": "DEMO-TRADE-ENTRY-0001",
+      "orderPublicId": "00000000-0000-4000-8000-000000000101",
+      "clientOrderId": "TP000000000000000001",
+      "venueOrderId": "DEMO-ORD-ENTRY-0001",
+      "direction": "LONG",
+      "positionEffect": "OPEN",
+      "side": "buy",
+      "posSide": "long",
+      "contracts": "3",
+      "baseQuantity": "0.003",
+      "price": "100000",
+      "fee": "0.09",
+      "feeCcy": "USDT",
+      "realizedPnl": "0",
+      "tradeTime": "2026-12-22T00:00:01Z"
+    },
+    {
+      "venue": "DEEPCOIN",
+      "venueTradeId": "DEMO-TRADE-TP-0001",
+      "orderPublicId": "00000000-0000-4000-8000-000000000103",
+      "clientOrderId": "TPP0000001T001",
+      "venueOrderId": "DEMO-ORD-TP-0001",
+      "direction": "LONG",
+      "positionEffect": "CLOSE",
+      "side": "sell",
+      "posSide": "long",
+      "contracts": "3",
+      "baseQuantity": "0.003",
+      "price": "110000",
+      "fee": "0.099",
+      "feeCcy": "USDT",
+      "realizedPnl": "30",
+      "tradeTime": "2026-12-22T00:05:00Z"
+    }
+  ],
+  "protections": [
+    {
+      "publicId": "00000000-0000-4000-8000-000000000201",
+      "status": "CLOSED",
+      "fallbackMode": "FULL_CLOSE",
+      "direction": "LONG",
+      "entryOrderPublicId": "00000000-0000-4000-8000-000000000101",
+      "entryPrice": "100000",
+      "stopPrice": "90000",
+      "takeProfitPrice": "110000",
+      "positionQuantity": "0.003",
+      "contracts": "3",
+      "contractValue": "0.001",
+      "closePath": "PROTECTION_LEG",
+      "fallbackOrderPublicId": null,
+      "createdAt": "2026-12-22T00:00:00Z",
+      "closedAt": "2026-12-22T00:05:00Z",
+      "legs": [
+        {
+          "legType": "STOP_LOSS",
+          "attemptNo": 1,
+          "clientOrderId": "TPP0000001S001",
+          "venueOrderId": "DEMO-ORD-SL-0001",
+          "orderPublicId": "00000000-0000-4000-8000-000000000102",
+          "status": "CANCELLED",
+          "triggerPrice": "90000",
+          "contracts": "3",
+          "baseQuantity": "0.003",
+          "filledContracts": "0",
+          "avgFillPx": null,
+          "feeTotal": "0",
+          "feeCcy": null,
+          "realizedPnl": "0",
+          "errorCode": null,
+          "lastError": null,
+          "submittedAt": "2026-12-22T00:00:05Z",
+          "openedAt": "2026-12-22T00:00:05Z",
+          "triggeredAt": null,
+          "filledAt": null,
+          "cancelledAt": "2026-12-22T00:05:00Z"
+        },
+        {
+          "legType": "TAKE_PROFIT",
+          "attemptNo": 1,
+          "clientOrderId": "TPP0000001T001",
+          "venueOrderId": "DEMO-ORD-TP-0001",
+          "orderPublicId": "00000000-0000-4000-8000-000000000103",
+          "status": "FILLED",
+          "triggerPrice": "110000",
+          "contracts": "3",
+          "baseQuantity": "0.003",
+          "filledContracts": "3",
+          "avgFillPx": "110000",
+          "feeTotal": "0.099",
+          "feeCcy": "USDT",
+          "realizedPnl": "30",
+          "errorCode": null,
+          "lastError": null,
+          "submittedAt": "2026-12-22T00:00:05Z",
+          "openedAt": "2026-12-22T00:00:05Z",
+          "triggeredAt": "2026-12-22T00:05:00Z",
+          "filledAt": "2026-12-22T00:05:00Z",
+          "cancelledAt": null
+        }
+      ],
+      "events": [
+        {
+          "eventType": "registered",
+          "actor": "SYSTEM"
+        },
+        {
+          "eventType": "attach_started",
+          "actor": "SYSTEM"
+        },
+        {
+          "eventType": "leg_created",
+          "actor": "SYSTEM"
+        },
+        {
+          "eventType": "leg_submitted",
+          "actor": "SYSTEM"
+        },
+        {
+          "eventType": "leg_accepted",
+          "actor": "SYSTEM"
+        },
+        {
+          "eventType": "attached",
+          "actor": "SYSTEM"
+        },
+        {
+          "eventType": "leg_triggered",
+          "actor": "SYSTEM"
+        },
+        {
+          "eventType": "sibling_cancelled",
+          "actor": "SYSTEM"
+        },
+        {
+          "eventType": "fill_booked",
+          "actor": "SYSTEM"
+        },
+        {
+          "eventType": "closed",
+          "actor": "SYSTEM"
+        }
+      ]
+    }
+  ],
+  "accounting": {
+    "cashBefore": "1000",
+    "cashAfter": "1029.811",
+    "feesTotal": "0.189",
+    "realizedPnlTotal": "30",
+    "marginNetChange": "0"
+  },
+  "disableCheck": {
+    "disabledAt": "2026-12-22T00:06:00Z",
+    "newSubmissionsAfterDisable": 0,
+    "note": "Placeholder fake data: no new real submissions after disable."
+  }
+}

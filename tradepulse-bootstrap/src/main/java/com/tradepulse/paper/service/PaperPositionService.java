@@ -1,6 +1,7 @@
 package com.tradepulse.paper.service;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -27,6 +28,9 @@ import com.tradepulse.paper.repo.OrderRepository;
 import com.tradepulse.paper.repo.PositionRepository;
 import com.tradepulse.position.repo.StrategyAllocationRepository;
 import com.tradepulse.position.service.AccountValuationService;
+import com.tradepulse.protection.repo.PositionProtectionRepository;
+import com.tradepulse.trade.domain.TradeTask;
+import com.tradepulse.trade.repo.TradeTaskRepository;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
@@ -75,6 +79,8 @@ public class PaperPositionService {
     private final PaperAuditService auditService;
     private final ExecutionBucketGate bucketGate;
     private final ExecutionBucketKeyResolver bucketKeyResolver;
+    private final TradeTaskRepository tradeTaskRepository;
+    private final PositionProtectionRepository positionProtectionRepository;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -208,12 +214,27 @@ public class PaperPositionService {
                 direction,
                 EFFECT_CLOSE,
                 position.getLeverage());
-        if (preflight != null) {
-            return paperService.createCloseOrderWithPreflight(
-                    principal, closeRequest, position.getId(), preflight);
+        OrderResponse response = preflight != null
+                ? paperService.createCloseOrderWithPreflight(
+                        principal, closeRequest, position.getId(), preflight)
+                : paperService.createCloseOrder(
+                        principal, closeRequest, position.getId());
+        // R28-1：平仓单创建成功的同一事务内，标记该 REAL 交易的非终态保护请求撤腿
+        // （幂等条件 UPDATE；不改变平仓行为，无保护行时影响 0 行）。
+        markProtectionCancelRequested(position);
+        return response;
+    }
+
+    private void markProtectionCancelRequested(Position position) {
+        Long taskId = position.getTradeTaskId();
+        if (taskId == null) {
+            return;
         }
-        return paperService.createCloseOrder(
-                principal, closeRequest, position.getId());
+        TradeTask task = tradeTaskRepository.findById(taskId).orElse(null);
+        if (task == null || !TradeTask.EXECUTION_CHANNEL_REAL.equals(task.getExecutionChannel())) {
+            return;
+        }
+        positionProtectionRepository.markCancelRequested(taskId, Instant.now());
     }
 
     /**

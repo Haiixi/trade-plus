@@ -26,6 +26,7 @@ from tradepulse_runtime.execution_engine import risk_api
 
 ADMISSION_PATH = "/internal/v1/execution/admission"
 CONSUME_PATH = "/internal/v1/execution/admission/consume"
+PROTECTION_ACTIONS_PATH = "/internal/v1/execution/protections/actions"
 CONSUME_UNAVAILABLE = "ADMISSION_CONSUME_UNAVAILABLE"
 CONSUME_BUSY = "ADMISSION_CONSUME_BUSY"
 # 签发阶段行锁冲突（HTTP 200 + allowed=false）：可重试，回滚认领且不拒绝订单。
@@ -114,6 +115,120 @@ def _timeout_sec() -> float:
     except ValueError:
         return DEFAULT_TIMEOUT_SEC
     return value if value > 0 else DEFAULT_TIMEOUT_SEC
+
+
+@dataclass(frozen=True)
+class ProtectionActionOutcome:
+    """Java 保护动作接口结果；``unavailable`` 为真表示网络/超时/5xx/404/配置缺失。
+
+    调用方按契约：applied=true → 动作 APPLIED；applied=false → 动作 FAILED 与
+    保护 MANUAL_REVIEW；unavailable → 动作保持 PENDING，保护保持 FALLBACK_CLOSE
+    并在后续轮次按退避重试。
+    """
+
+    applied: bool
+    code: str | None = None
+    status_before: str | None = None
+    status_after: str | None = None
+    order_public_id: str | None = None
+    unavailable_reason: str | None = None
+    raw: dict[str, Any] | None = None
+
+    @property
+    def unavailable(self) -> bool:
+        return self.unavailable_reason is not None
+
+
+def _action_unavailable(detail: str) -> ProtectionActionOutcome:
+    return ProtectionActionOutcome(
+        applied=False, unavailable_reason=(detail or "UNAVAILABLE")[:200]
+    )
+
+
+def _post_protection_action(
+    url: str,
+    payload: dict[str, Any],
+    headers: dict[str, str],
+    timeout: float,
+    transport: httpx.BaseTransport | None = None,
+) -> httpx.Response:
+    """独立函数便于测试替换/注入 MockTransport；每次新建短连接客户端。"""
+    with httpx.Client(timeout=timeout, transport=transport) as client:
+        return client.post(url, json=payload, headers=headers)
+
+
+def request_protection_action(
+    protection_public_id: Any,
+    action: str,
+    reason: str | None = None,
+    idempotency_key: str | None = None,
+    *,
+    transport: httpx.BaseTransport | None = None,
+    base_url: str | None = None,
+    token: str | None = None,
+    timeout: float | None = None,
+) -> ProtectionActionOutcome:
+    """调用 Java 内部保护动作接口（fallback 等）；任何未明确拒绝的失败按 unavailable。"""
+    internal_token = (
+        str(token).strip()
+        if token is not None
+        else os.environ.get(TOKEN_ENV_VAR, "").strip()
+    )
+    if not internal_token:
+        return _action_unavailable(f"not configured: {TOKEN_ENV_VAR} is empty")
+    protection_text = str(protection_public_id or "").strip()
+    action_text = str(action or "").strip()
+    if not protection_text or not action_text:
+        return _action_unavailable("invalid protectionPublicId or action")
+    payload: dict[str, Any] = {
+        "protectionPublicId": protection_text,
+        "action": action_text,
+        "reason": str(reason or ""),
+    }
+    if idempotency_key is not None:
+        payload["idempotencyKey"] = str(idempotency_key)
+    url_base = (
+        str(base_url).rstrip("/") if base_url is not None else _base_url()
+    )
+    timeout_value = timeout if timeout is not None else _timeout_sec()
+    try:
+        response = _post_protection_action(
+            url_base + PROTECTION_ACTIONS_PATH,
+            payload,
+            {"X-Internal-Token": internal_token},
+            timeout_value,
+            transport=transport,
+        )
+    except httpx.HTTPError as ex:
+        return _action_unavailable(f"request failed: {type(ex).__name__}")
+    except Exception as ex:  # noqa: BLE001
+        return _action_unavailable(f"request error: {type(ex).__name__}")
+    if response.status_code != 200:
+        return _action_unavailable(f"HTTP {response.status_code}")
+    try:
+        body = response.json()
+    except ValueError:
+        return _action_unavailable("bad response: invalid JSON")
+    if not isinstance(body, dict) or not isinstance(body.get("applied"), bool):
+        return _action_unavailable("bad response: missing boolean 'applied'")
+    code_raw = body.get("code")
+    status_before_raw = body.get("statusBefore")
+    status_after_raw = body.get("statusAfter")
+    order_public_raw = body.get("orderPublicId")
+    return ProtectionActionOutcome(
+        applied=bool(body["applied"]),
+        code=str(code_raw) if isinstance(code_raw, (str, int)) and code_raw is not None else None,
+        status_before=(
+            str(status_before_raw) if status_before_raw is not None else None
+        ),
+        status_after=(
+            str(status_after_raw) if status_after_raw is not None else None
+        ),
+        order_public_id=(
+            str(order_public_raw) if order_public_raw is not None else None
+        ),
+        raw=body,
+    )
 
 
 def _post_admission(

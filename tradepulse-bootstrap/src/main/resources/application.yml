@@ -28,6 +28,9 @@ management:
 tradepulse:
   contract-version: "1"
   internal-token: "${TRADEPULSE_INTERNAL_TOKEN:}"
+  protection:
+    default-fallback-mode: FULL_CLOSE
+    max-retries: 3
   python-runtime:
     base-url: http://localhost:8091
   jwt:

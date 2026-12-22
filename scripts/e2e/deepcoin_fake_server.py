@@ -10,6 +10,10 @@
 - 下单/撤单可按脚本返回 accept/reject/timeout/disconnect/http500/部分成交/
   全成；维护内部订单簿与成交列表；支持 ``fill_order``、``cancel_order``、
   ``set_positions``、``set_leverage`` 控制方法。
+- 第 28 轮新增触发单（trigger order）模拟：创建/挂单/历史/撤单四条路由与
+  ``tick(last)`` 触发语义（LONG/SHORT × 止损/止盈），触发生成同 ordId 的普通
+  市价单与成交并可经 ``/deepcoin/trade/fills`` 查询；支持 ``clOrdId`` 回显开关
+  （``set_trigger_echo_client_order_id(False)``）与脚本化故障注入。
 - ``requests_seen`` 只记录方法 + 路径 + 去敏后的 body，绝不记录请求头。
 
 可导入::
@@ -145,6 +149,28 @@ def _default_instruments() -> list[dict[str, Any]]:
     ]
 
 
+def _trigger_hit_rule(
+    side: str, pos_side: str, trigger_price: Any, last: Any, leg_type: str | None
+) -> bool:
+    """与适配器 trigger_hit 同规则的触发判断（优先复用适配器实现）。"""
+    try:
+        from tradepulse_runtime.execution_engine.deepcoin import trigger_hit
+
+        return bool(
+            trigger_hit(side, pos_side, trigger_price, last, leg_type=leg_type)
+        )
+    except Exception:  # noqa: BLE001 - standalone fallback
+        trigger = Decimal(str(trigger_price))
+        price = Decimal(str(last))
+        kind = str(leg_type or "").upper()
+        long_pos = str(pos_side).lower() == "long"
+        if kind in ("STOP_LOSS", "SL"):
+            return price <= trigger if long_pos else price >= trigger
+        if kind in ("TAKE_PROFIT", "TP"):
+            return price >= trigger if long_pos else price <= trigger
+        return price <= trigger if str(side).lower() == "sell" else price >= trigger
+
+
 class FakeDeepcoinServer:
     """线程化本地假 Deepcoin；所有状态访问由内部锁保护。"""
 
@@ -192,6 +218,16 @@ class FakeDeepcoinServer:
         self.orders_by_cl: dict[str, str] = {}
         self.fills: list[dict[str, Any]] = []
         self.requests_seen: list[dict[str, Any]] = []
+        # 触发单（R28-2）：挂单与历史共用一份记录，_status=open|triggered|cancelled。
+        self.trigger_orders: dict[str, dict[str, Any]] = {}
+        self.trigger_orders_by_cl: dict[str, str] = {}
+        self.trigger_behavior = "accept"
+        self.trigger_behaviors: dict[str, str] = {}
+        self.trigger_behavior_queue: list[str] = []
+        self.trigger_cancel_behavior = "accept"
+        self.trigger_cancel_behaviors: dict[str, str] = {}
+        self.trigger_cancel_behavior_queue: list[str] = []
+        self.trigger_echo_client_order_id = True
 
         # 下单脚本：默认 accept；可按 clOrdId 覆盖或按队列顺序消费。
         self.order_behavior = "accept"
@@ -273,6 +309,122 @@ class FakeDeepcoinServer:
                 self.cancel_behaviors[str(cl_ord_id)] = behavior
             else:
                 self.cancel_behavior = behavior
+
+    def set_trigger_behavior(
+        self,
+        behavior: str,
+        cl_ord_id: str | None = None,
+        *,
+        code: str | None = None,
+        msg: str | None = None,
+    ) -> None:
+        """触发单创建脚本：accept/reject[:sCode[:msg]]/http500/disconnect/timeout。"""
+        text = str(behavior)
+        if text == "reject" and code is not None:
+            text = f"reject:{code}" + (f":{msg}" if msg else "")
+        with self._lock:
+            if cl_ord_id:
+                self.trigger_behaviors[str(cl_ord_id)] = text
+            else:
+                self.trigger_behavior = text
+
+    def set_trigger_cancel_behavior(
+        self,
+        behavior: str,
+        ord_id: str | None = None,
+        *,
+        code: str | None = None,
+        msg: str | None = None,
+    ) -> None:
+        text = str(behavior)
+        if text == "reject" and code is not None:
+            text = f"reject:{code}" + (f":{msg}" if msg else "")
+        with self._lock:
+            if ord_id:
+                self.trigger_cancel_behaviors[str(ord_id)] = text
+            else:
+                self.trigger_cancel_behavior = text
+
+    def set_trigger_echo_client_order_id(self, enabled: bool) -> None:
+        """控制挂单/历史响应是否回显 clOrdId（模拟未验证的响应形态）。"""
+        with self._lock:
+            self.trigger_echo_client_order_id = bool(enabled)
+
+    def set_trigger_leg_type(self, ord_id: str, leg_type: str | None) -> None:
+        """覆盖触发单的腿类型（STOP_LOSS/TAKE_PROFIT）；默认从 clOrdId 推断。"""
+        with self._lock:
+            trig = self.trigger_orders.get(str(ord_id))
+            if trig is None:
+                raise KeyError(f"trigger order not found: {ord_id}")
+            trig["_leg_type"] = leg_type
+
+    def trigger_pending(self, inst_id: str | None = None) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = [self._public_trigger_pending(trig) for trig in self.trigger_orders.values() if trig["_status"] == "open"]
+        if inst_id:
+            rows = [row for row in rows if row["instId"] == inst_id]
+        rows.sort(key=lambda item: _ord_sort_key(item["ordId"]))
+        return rows
+
+    def trigger_history(self, inst_id: str | None = None) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = [self._public_trigger_history(trig) for trig in self.trigger_orders.values() if trig["_status"] != "open"]
+        if inst_id:
+            rows = [row for row in rows if row["instId"] == inst_id]
+        rows.sort(key=lambda item: _ord_sort_key(item["ordId"]), reverse=True)
+        return rows
+
+    def cancel_trigger_order(self, ord_id: str) -> dict[str, Any] | None:
+        """控制方法：模拟外部撤销一个仍在挂的触发单；返回历史行或 None。"""
+        with self._lock:
+            trig = self.trigger_orders.get(str(ord_id))
+            if trig is None or trig["_status"] != "open":
+                return None
+            trig["_status"] = "cancelled"
+            trig["triggerTime"] = 0
+            trig["uTime"] = _now_ms()
+            return self._public_trigger_history(trig)
+
+    def tick(
+        self,
+        last: Any,
+        inst_id: str | None = None,
+        contracts: Any = None,
+    ) -> list[dict[str, Any]]:
+        """按最新价 ``last`` 检查所有挂着的触发单并触发生成成交。
+
+        ``contracts`` 为空按触发单全部数量成交；传入正整数可模拟部分成交
+        （生成同 ordId 的普通单，剩余数量可继续用 ``fill_order`` 成交）。
+        """
+        triggered: list[dict[str, Any]] = []
+        with self._lock:
+            for trig in list(self.trigger_orders.values()):
+                if trig["_status"] != "open":
+                    continue
+                if inst_id and trig["instId"] != inst_id:
+                    continue
+                leg_type = self._trigger_leg_type(trig)
+                if not _trigger_hit_rule(
+                    trig["side"], trig["posSide"], trig["triggerPx"], last, leg_type
+                ):
+                    continue
+                fill_contracts = (
+                    Decimal(str(trig["sz"]))
+                    if contracts is None
+                    else Decimal(str(contracts))
+                )
+                if (
+                    not fill_contracts.is_finite()
+                    or fill_contracts <= 0
+                    or fill_contracts != fill_contracts.to_integral_value()
+                ):
+                    raise ValueError("contracts must be a positive integer")
+                if fill_contracts > Decimal(str(trig["sz"])):
+                    raise ValueError("contracts exceeds trigger order size")
+                triggered.append(
+                    self._trigger_trigger_order_locked(trig, fill_contracts, last)
+                )
+        return triggered
 
     def set_positions(self, positions: list[dict[str, Any]]) -> None:
         with self._lock:
@@ -443,6 +595,108 @@ class FakeDeepcoinServer:
             "fillTime": order.get("fillTime", ""),
             "cTime": str(order["cTime"]),
             "uTime": str(order["uTime"]),
+        }
+
+    def _trigger_leg_type(self, trig: dict[str, Any]) -> str | None:
+        explicit = trig.get("_leg_type")
+        if explicit:
+            return str(explicit).upper()
+        cl = str(trig.get("clOrdId") or "")
+        if len(cl) == 14 and cl.startswith("TPP") and cl[10] in ("S", "T"):
+            return "STOP_LOSS" if cl[10] == "S" else "TAKE_PROFIT"
+        return None
+
+    def _public_trigger_pending(self, trig: dict[str, Any]) -> dict[str, Any]:
+        row: dict[str, Any] = {
+            "instType": "SWAP",
+            "instId": trig["instId"],
+            "ordId": trig["ordId"],
+            "triggerPx": trig["triggerPx"],
+            "ordPx": "0",
+            "sz": trig["sz"],
+            "ordType": trig.get("ordType", "market"),
+            "side": trig["side"],
+            "posSide": trig["posSide"],
+            "tdMode": trig.get("tdMode", "cross"),
+            "triggerOrderType": "Conditional",
+            "triggerPxType": "last",
+            "lever": str(self.leverage.get(trig["instId"], {}).get("lever", "5")),
+            "cTime": str(trig["cTime"]),
+            "uTime": str(trig["uTime"]),
+        }
+        if self.trigger_echo_client_order_id:
+            row["clOrdId"] = trig["clOrdId"]
+        return row
+
+    def _public_trigger_history(self, trig: dict[str, Any]) -> dict[str, Any]:
+        row: dict[str, Any] = {
+            "instType": "SWAP",
+            "instId": trig["instId"],
+            "ordId": trig["ordId"],
+            "px": str(trig.get("_fillPx") or "0"),
+            "sz": trig["sz"],
+            "triggerPx": trig["triggerPx"],
+            "triggerPxType": "last",
+            "ordType": trig.get("ordType", "market"),
+            "side": trig["side"],
+            "posSide": trig["posSide"],
+            "tdMode": trig.get("tdMode", "cross"),
+            "lever": str(self.leverage.get(trig["instId"], {}).get("lever", "5")),
+            "triggerTime": str(int(trig.get("triggerTime") or 0)),
+            "uTime": str(trig["uTime"]),
+            "cTime": str(trig["cTime"]),
+            "errorCode": "0",
+            "errorMsg": "",
+        }
+        if self.trigger_echo_client_order_id:
+            row["clOrdId"] = trig["clOrdId"]
+        return row
+
+    def _trigger_trigger_order_locked(
+        self, trig: dict[str, Any], fill_contracts: Decimal, last: Any
+    ) -> dict[str, Any]:
+        """触发单个触发单：生成同 ordId/clOrdId 的普通市价单并成交。"""
+        ord_id = trig["ordId"]
+        cl = trig["clOrdId"]
+        fill_px = Decimal(str(last))
+        now = _now_ms()
+        order = {
+            "instId": trig["instId"],
+            "ordId": ord_id,
+            "clOrdId": cl,
+            "side": trig["side"],
+            "posSide": trig["posSide"],
+            "ordType": "market",
+            "tdMode": trig.get("tdMode", "cross"),
+            "mrgPosition": trig.get("mrgPosition", "merge"),
+            "sz": trig["sz"],
+            "px": "0",
+            "_px_dec": None,
+            "state": "live",
+            "accFillSz": "0",
+            "avgPx": "0",
+            "fillPx": "",
+            "fillSz": "0",
+            "tradeId": "",
+            "feeCcy": "USDT",
+            "fee": "0",
+            "fillTime": "",
+            "cTime": now,
+            "uTime": now,
+        }
+        self.orders[ord_id] = order
+        self.orders_by_cl[cl] = ord_id
+        fill = self._fill_order_locked(cl, fill_contracts, fill_px)
+        trig["_status"] = "triggered"
+        trig["triggerTime"] = now
+        trig["_fillPx"] = _decimal_str(fill_px)
+        trig["uTime"] = now
+        return {
+            "ordId": ord_id,
+            "clOrdId": cl,
+            "triggerPx": trig["triggerPx"],
+            "fill": dict(fill),
+            "order": self._public_order(order),
         }
 
     def _ok(self, data: Any) -> tuple[str, int, dict[str, Any]]:
@@ -657,6 +911,74 @@ class FakeDeepcoinServer:
             if method != "POST":
                 return ("json", 405, {"code": "50115", "msg": "Invalid request type"})
             return self._handle_cancel(payload)
+        if path == "/deepcoin/trade/trigger-order":
+            if method != "POST":
+                return ("json", 405, {"code": "50115", "msg": "Invalid request type"})
+            return self._handle_trigger_place(payload)
+        if method == "GET" and path == "/deepcoin/trade/trigger-orders-pending":
+            inst_id = q("instId")
+            ord_id = q("ordId")
+            index_raw = q("index")
+            limit_raw = q("limit")
+            try:
+                index = max(1, int(index_raw)) if index_raw else 1
+            except ValueError:
+                index = 1
+            try:
+                limit = int(limit_raw) if limit_raw else 100
+            except ValueError:
+                limit = 100
+            limit = max(1, min(limit, 100))
+            with self._lock:
+                matching = []
+                for trig in self.trigger_orders.values():
+                    if trig["_status"] != "open":
+                        continue
+                    if inst_id and trig["instId"] != inst_id:
+                        continue
+                    if ord_id and trig["ordId"] != ord_id:
+                        continue
+                    matching.append(trig)
+                matching.sort(key=lambda item: _ord_sort_key(item["ordId"]))
+                start = (index - 1) * limit
+                data = [
+                    self._public_trigger_pending(trig)
+                    for trig in matching[start : start + limit]
+                ]
+            return self._ok(data)
+        if method == "GET" and path == "/deepcoin/trade/trigger-orders-history":
+            inst_id = q("instId")
+            ord_id = q("ordId")
+            after = q("after")
+            limit_raw = q("limit")
+            try:
+                limit = int(limit_raw) if limit_raw else 100
+            except ValueError:
+                limit = 100
+            limit = max(1, min(limit, 100))
+            with self._lock:
+                data = []
+                for trig in self.trigger_orders.values():
+                    if trig["_status"] == "open":
+                        continue
+                    if inst_id and trig["instId"] != inst_id:
+                        continue
+                    if ord_id and trig["ordId"] != ord_id:
+                        continue
+                    if after:
+                        if _ord_sort_key(trig["ordId"]) >= _ord_sort_key(after):
+                            continue
+                    data.append(self._public_trigger_history(trig))
+                data.sort(
+                    key=lambda item: _ord_sort_key(str(item.get("ordId") or "")),
+                    reverse=True,
+                )
+                data = data[:limit]
+            return self._ok(data)
+        if path == "/deepcoin/trade/cancel-trigger-order":
+            if method != "POST":
+                return ("json", 405, {"code": "50115", "msg": "Invalid request type"})
+            return self._handle_trigger_cancel(payload)
         return ("json", 404, {"code": "404", "msg": "Not Found"})
 
     def _instruments_response(self, parsed: Any) -> dict[str, Any]:
@@ -875,6 +1197,197 @@ class FakeDeepcoinServer:
                 {
                     "ordId": target_id,
                     "clOrdId": order["clOrdId"],
+                    "sCode": "0",
+                    "sMsg": "",
+                }
+            )
+
+
+    # -- 触发单（R28-2） --------------------------------------------------
+
+    def _select_trigger_behavior(self, cl_ord_id: str) -> str:
+        if cl_ord_id in self.trigger_behaviors:
+            return self.trigger_behaviors[cl_ord_id]
+        if self.trigger_behavior_queue:
+            return self.trigger_behavior_queue.pop(0)
+        return self.trigger_behavior
+
+    def _select_trigger_cancel_behavior(self, key: str) -> str:
+        if key in self.trigger_cancel_behaviors:
+            return self.trigger_cancel_behaviors[key]
+        if self.trigger_cancel_behavior_queue:
+            return self.trigger_cancel_behavior_queue.pop(0)
+        return self.trigger_cancel_behavior
+
+    @staticmethod
+    def _parse_trigger_reject(behavior: str) -> tuple[str, str]:
+        parts = str(behavior).split(":", 2)
+        code = parts[1] if len(parts) > 1 and parts[1] else "51008"
+        msg = parts[2] if len(parts) > 2 and parts[2] else "trigger order rejected"
+        return code, msg
+
+    def _handle_trigger_place(self, payload: Any) -> tuple[str, Any]:
+        if not isinstance(payload, dict):
+            return ("json", 400, {"code": "51000", "msg": "Invalid request body"})
+        inst_id = str(payload.get("instId") or "")
+        cl_ord_id = str(payload.get("clOrdId") or "")
+        if not cl_ord_id:
+            with self._lock:
+                self._next_ord_id += 1
+                cl_ord_id = f"TRG{self._next_ord_id}"
+        if not _CLIENT_ORDER_ID_RE.fullmatch(cl_ord_id):
+            return self._s_code_reject(cl_ord_id, "51000", "invalid clOrdId")
+        with self._lock:
+            if (
+                cl_ord_id in self.orders_by_cl
+                or cl_ord_id in self.trigger_orders_by_cl
+            ):
+                return self._s_code_reject(cl_ord_id, "52001", "duplicate clOrdId")
+            behavior = self._select_trigger_behavior(cl_ord_id)
+            if behavior == "http500":
+                return (
+                    "raw",
+                    500,
+                    "text/plain; charset=utf-8",
+                    b"Internal Server Error",
+                )
+            if behavior == "disconnect":
+                return ("disconnect", None)
+            if behavior.startswith("reject"):
+                code, msg = self._parse_trigger_reject(behavior)
+                return self._s_code_reject(cl_ord_id, code, msg)
+            instrument = self._instrument(inst_id)
+            if instrument is None:
+                return self._s_code_reject(cl_ord_id, "51000", "Unknown instrument")
+            side = str(payload.get("side") or "")
+            pos_side = str(payload.get("posSide") or "")
+            order_type = str(payload.get("orderType") or "")
+            td_mode = str(payload.get("tdMode") or "")
+            mrg_position = str(payload.get("mrgPosition") or "")
+            try:
+                sz = Decimal(str(payload.get("sz")))
+            except (InvalidOperation, ValueError):
+                return self._s_code_reject(cl_ord_id, "51000", "invalid sz")
+            try:
+                trigger_px = Decimal(str(payload.get("triggerPrice")))
+            except (InvalidOperation, ValueError):
+                return self._s_code_reject(cl_ord_id, "51000", "invalid triggerPrice")
+            if (
+                side not in ("buy", "sell")
+                or pos_side not in ("long", "short")
+                or order_type != "market"
+                or td_mode != "cross"
+                or mrg_position != "merge"
+                or not sz.is_finite()
+                or sz <= 0
+                or sz != sz.to_integral_value()
+                or not trigger_px.is_finite()
+                or trigger_px <= 0
+            ):
+                return self._s_code_reject(
+                    cl_ord_id, "51000", "invalid trigger order parameters"
+                )
+            if "productGroup" in payload and str(payload.get("productGroup")) != "Swap":
+                return self._s_code_reject(cl_ord_id, "51000", "invalid productGroup")
+            if "isCrossMargin" in payload and int(payload.get("isCrossMargin") or 0) != 1:
+                return self._s_code_reject(cl_ord_id, "51000", "invalid isCrossMargin")
+            self._next_ord_id += 1
+            ord_id = str(self._next_ord_id)
+            now = _now_ms()
+            trig = {
+                "instId": inst_id,
+                "ordId": ord_id,
+                "clOrdId": cl_ord_id,
+                "side": side,
+                "posSide": pos_side,
+                "sz": _decimal_str(sz),
+                "triggerPx": _decimal_str(trigger_px),
+                "ordType": "market",
+                "tdMode": td_mode,
+                "mrgPosition": mrg_position,
+                "cTime": now,
+                "uTime": now,
+                "triggerTime": 0,
+                "_status": "open",
+                "_leg_type": None,
+            }
+            self.trigger_orders[ord_id] = trig
+            self.trigger_orders_by_cl[cl_ord_id] = ord_id
+        if behavior == "timeout":
+            return ("timeout", float(self.timeout_hold_sec))
+        return self._ok(
+            {
+                "ordId": ord_id,
+                "clOrdId": cl_ord_id,
+                "tag": "",
+                "sCode": "0",
+                "sMsg": "",
+            }
+        )
+
+    def _handle_trigger_cancel(self, payload: Any) -> tuple[str, Any]:
+        if not isinstance(payload, dict):
+            return ("json", 400, {"code": "51000", "msg": "Invalid request body"})
+        inst_id = str(payload.get("instId") or "")
+        ord_id = str(payload.get("ordId") or "")
+        with self._lock:
+            trig = self.trigger_orders.get(ord_id)
+            behavior = self._select_trigger_cancel_behavior(ord_id)
+            if behavior == "http500":
+                return (
+                    "raw",
+                    500,
+                    "text/plain; charset=utf-8",
+                    b"Internal Server Error",
+                )
+            if behavior == "timeout":
+                return ("timeout", float(self.timeout_hold_sec))
+            if behavior == "disconnect":
+                return ("disconnect", None)
+            if behavior.startswith("reject"):
+                code, msg = self._parse_trigger_reject(behavior)
+                return self._ok(
+                    {
+                        "ordId": ord_id,
+                        "clOrdId": trig["clOrdId"] if trig else "",
+                        "sCode": code,
+                        "sMsg": msg,
+                    }
+                )
+            if trig is None:
+                return self._ok(
+                    {
+                        "ordId": ord_id,
+                        "clOrdId": "",
+                        "sCode": "24",
+                        "sMsg": "OrderNotFound:1",
+                    }
+                )
+            if inst_id and trig["instId"] != inst_id:
+                return self._ok(
+                    {
+                        "ordId": ord_id,
+                        "clOrdId": trig["clOrdId"],
+                        "sCode": "51000",
+                        "sMsg": "instId mismatch",
+                    }
+                )
+            if trig["_status"] != "open":
+                return self._ok(
+                    {
+                        "ordId": ord_id,
+                        "clOrdId": trig["clOrdId"],
+                        "sCode": "24",
+                        "sMsg": "OrderNotFound:1",
+                    }
+                )
+            trig["_status"] = "cancelled"
+            trig["triggerTime"] = 0
+            trig["uTime"] = _now_ms()
+            return self._ok(
+                {
+                    "ordId": ord_id,
+                    "clOrdId": trig["clOrdId"],
                     "sCode": "0",
                     "sMsg": "",
                 }

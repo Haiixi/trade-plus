@@ -17,6 +17,10 @@ import psycopg
 from tradepulse_runtime.execution_engine import db
 from tradepulse_runtime.execution_engine.engine import process_order
 from tradepulse_runtime.execution_engine.liquidation import run_liquidation_scan
+from tradepulse_runtime.execution_engine.protection import (
+    protection_scan_interval,
+    run_protection_scan,
+)
 from tradepulse_runtime.execution_engine.real_execution import reconcile_real_intents
 from tradepulse_runtime.execution_engine.reconcile import reconcile_submitted_live_orders
 from tradepulse_runtime.execution_engine.signal_flow import drain_book_signals, drain_signals
@@ -98,6 +102,33 @@ def _real_reconcile_interval() -> float:
         return _REAL_RECONCILE_SEC_DEFAULT
 
 
+def _maybe_run_protection_scan(
+    conn: psycopg.Connection,
+    now: float,
+    last_scan: float,
+    interval: float,
+) -> float:
+    """Run the protection scan when due; never raises.
+
+    ``PROTECTION_SCAN_SEC`` 覆盖 5 秒默认值；单轮失败只记日志并回滚，不退出 worker。
+    """
+    if now - last_scan < interval:
+        return last_scan
+    try:
+        counts = run_protection_scan(conn)
+        if counts.get("processed"):
+            logger.info(
+                "protection scan processed=%s attached=%s closed=%s",
+                counts.get("processed"),
+                counts.get("attached"),
+                counts.get("closed"),
+            )
+    except Exception:  # noqa: BLE001
+        logger.exception("protection scan failed")
+        conn.rollback()
+    return now
+
+
 def _drain_and_claim(conn: psycopg.Connection, runner_id: str) -> dict | None:
     try:
         n = drain_signals(conn)
@@ -123,15 +154,18 @@ def main() -> None:
     poll = _env_float("CLAIM_POLL_SEC", 2.0)
     reconcile_sec = _env_float("LIVE_RECONCILE_SEC", 60.0)
     real_reconcile_sec = _real_reconcile_interval()
+    protection_sec = protection_scan_interval()
     last_reconcile = 0.0
     last_real_reconcile = 0.0
+    last_protection_scan = 0.0
     last_liquidation = 0.0
     logger.info(
         "execution worker starting runner_id=%s live_reconcile_sec=%s "
-        "real_reconcile_sec=%s listen=signal_created",
+        "real_reconcile_sec=%s protection_scan_sec=%s listen=signal_created",
         runner_id,
         reconcile_sec,
         real_reconcile_sec,
+        protection_sec,
     )
     if signal_execution_route() == ROUTE_LEGACY:
         logger.warning(
@@ -200,6 +234,15 @@ def main() -> None:
                                 "order %s claim lease release failed", order["id"]
                             )
                     order = db.claim_one(conn, runner_id)
+
+                # 保护扫描（R28）：与真实执行对账同进程按节拍运行；未武装时
+                # 不访问数据库与交易所、不改变保护状态，整轮直接跳过。
+                last_protection_scan = _maybe_run_protection_scan(
+                    conn,
+                    time.monotonic(),
+                    last_protection_scan,
+                    protection_scan_interval(),
+                )
 
                 # 强平扫描：订单处理完之后、等待通知之前。用 LIQUIDATION_SCAN_SEC
                 # 节流（缺省 5 秒）。任何异常只记日志并回滚，worker 不退出。
