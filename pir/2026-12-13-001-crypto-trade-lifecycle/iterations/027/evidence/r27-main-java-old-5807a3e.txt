@@ -1,0 +1,528 @@
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by com.google.common.util.concurrent.AbstractFuture$UnsafeAtomicHelper (file:/usr/share/maven/lib/guava.jar)
+WARNING: Please consider reporting this to the maintainers of class com.google.common.util.concurrent.AbstractFuture$UnsafeAtomicHelper
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] ----------------< com.tradepulse:tradepulse-bootstrap >-----------------
+[INFO] Building tradepulse-bootstrap 0.1.0-SNAPSHOT
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- maven-resources-plugin:3.5.0:resources (default-resources) @ tradepulse-bootstrap ---
+[INFO] Copying 1 resource from src/main/resources to target/classes
+[INFO] Copying 75 resources from src/main/resources to target/classes
+[INFO] 
+[INFO] --- maven-compiler-plugin:3.15.0:compile (default-compile) @ tradepulse-bootstrap ---
+[INFO] Nothing to compile - all classes are up to date.
+[INFO] 
+[INFO] --- maven-resources-plugin:3.5.0:testResources (default-testResources) @ tradepulse-bootstrap ---
+[INFO] Copying 8 resources from src/test/resources to target/test-classes
+[INFO] 
+[INFO] --- maven-compiler-plugin:3.15.0:testCompile (default-testCompile) @ tradepulse-bootstrap ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 196 source files with javac [debug parameters release 25] to target/test-classes
+[WARNING] /tmp/r27-oldjava/tradepulse-bootstrap/src/test/java/com/tradepulse/support/RefuseSharedDatasourceEnvironmentPostProcessor.java:[11,78] org.springframework.boot.env.EnvironmentPostProcessor in org.springframework.boot.env has been deprecated and marked for removal
+[WARNING] /tmp/r27-oldjava/tradepulse-bootstrap/src/test/java/com/tradepulse/support/RefuseSharedDatasourceEnvironmentPostProcessor.java:[11,78] org.springframework.boot.env.EnvironmentPostProcessor in org.springframework.boot.env has been deprecated and marked for removal
+[WARNING] /tmp/r27-oldjava/tradepulse-bootstrap/src/test/java/com/tradepulse/support/RefuseSharedDatasourceEnvironmentPostProcessor.java:[11,78] org.springframework.boot.env.EnvironmentPostProcessor in org.springframework.boot.env has been deprecated and marked for removal
+[WARNING] /tmp/r27-oldjava/tradepulse-bootstrap/src/test/java/com/tradepulse/support/RefuseSharedDatasourceEnvironmentPostProcessor.java:[11,78] org.springframework.boot.env.EnvironmentPostProcessor in org.springframework.boot.env has been deprecated and marked for removal
+[WARNING] /tmp/r27-oldjava/tradepulse-bootstrap/src/test/java/com/tradepulse/support/RefuseSharedDatasourceEnvironmentPostProcessor.java:[11,78] org.springframework.boot.env.EnvironmentPostProcessor in org.springframework.boot.env has been deprecated and marked for removal
+[INFO] /tmp/r27-oldjava/tradepulse-bootstrap/src/test/java/com/tradepulse/account/AccountManagementApiTest.java: Some input files use or override a deprecated API.
+[INFO] /tmp/r27-oldjava/tradepulse-bootstrap/src/test/java/com/tradepulse/account/AccountManagementApiTest.java: Recompile with -Xlint:deprecation for details.
+[INFO] /tmp/r27-oldjava/tradepulse-bootstrap/src/test/java/com/tradepulse/alert/service/OrderAlertPollerTest.java: Some input files use unchecked or unsafe operations.
+[INFO] /tmp/r27-oldjava/tradepulse-bootstrap/src/test/java/com/tradepulse/alert/service/OrderAlertPollerTest.java: Recompile with -Xlint:unchecked for details.
+[INFO] 
+[INFO] --- maven-surefire-plugin:3.5.6:test (default-test) @ tradepulse-bootstrap ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO] 
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running com.tradepulse.execution.F42AccountAllocationConcurrencyIntegrationTest
+17:01:05.631 [main] INFO org.springframework.test.context.support.AnnotationConfigContextLoaderUtils -- Could not detect default configuration classes for test class [com.tradepulse.execution.F42AccountAllocationConcurrencyIntegrationTest]: F42AccountAllocationConcurrencyIntegrationTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+17:01:05.866 [main] INFO org.springframework.boot.test.context.SpringBootTestContextBootstrapper -- Found @SpringBootConfiguration com.tradepulse.TradePulseApplication for test class com.tradepulse.execution.F42AccountAllocationConcurrencyIntegrationTest
+17:01:05.944 [main] INFO org.springframework.test.context.support.AnnotationConfigContextLoaderUtils -- Could not detect default configuration classes for test class [com.tradepulse.execution.F42AccountAllocationConcurrencyIntegrationTest]: F42AccountAllocationConcurrencyIntegrationTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+17:01:05.949 [main] INFO org.springframework.boot.test.context.SpringBootTestContextBootstrapper -- Found @SpringBootConfiguration com.tradepulse.TradePulseApplication for test class com.tradepulse.execution.F42AccountAllocationConcurrencyIntegrationTest
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-22T17:01:06.344+08:00  INFO 1061234 --- [tradepulse] [           main] ountAllocationConcurrencyIntegrationTest : Starting F42AccountAllocationConcurrencyIntegrationTest using Java 25.0.3 with PID 1061234 (started by root in /tmp/r27-oldjava/tradepulse-bootstrap)
+2026-12-22T17:01:06.345+08:00  INFO 1061234 --- [tradepulse] [           main] ountAllocationConcurrencyIntegrationTest : No active profile set, falling back to 1 default profile: "default"
+2026-12-22T17:01:07.962+08:00  INFO 1061234 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-22T17:01:08.315+08:00  INFO 1061234 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 342 ms. Found 59 JPA repository interfaces.
+2026-12-22T17:01:09.209+08:00  INFO 1061234 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-12-22T17:01:09.248+08:00  INFO 1061234 --- [tradepulse] [           main] org.testcontainers.images.PullPolicy     : Image pull policy will be performed by: DefaultPullPolicy()
+2026-12-22T17:01:09.250+08:00  INFO 1061234 --- [tradepulse] [           main] o.t.utility.ImageNameSubstitutor         : Image name substitution will be performed by: DefaultImageNameSubstitutor (composite of 'ConfigurationFileImageNameSubstitutor' and 'PrefixingImageNameSubstitutor')
+2026-12-22T17:01:09.258+08:00  INFO 1061234 --- [tradepulse] [           main] org.testcontainers.DockerClientFactory   : Testcontainers version: 2.0.5
+2026-12-22T17:01:09.458+08:00  INFO 1061234 --- [tradepulse] [           main] o.t.d.DockerClientProviderStrategy       : Loaded org.testcontainers.dockerclient.UnixSocketClientProviderStrategy from ~/.testcontainers.properties, will try it first
+2026-12-22T17:01:09.870+08:00  INFO 1061234 --- [tradepulse] [           main] o.t.d.DockerClientProviderStrategy       : Found Docker environment with local Unix socket (unix:///var/run/docker.sock)
+2026-12-22T17:01:09.872+08:00  INFO 1061234 --- [tradepulse] [           main] org.testcontainers.DockerClientFactory   : Docker host IP address is localhost
+2026-12-22T17:01:09.889+08:00  INFO 1061234 --- [tradepulse] [           main] org.testcontainers.DockerClientFactory   : Connected to docker: 
+  Server Version: 29.1.3
+  API Version: 1.52
+  Operating System: Ubuntu 24.04.2 LTS
+  Total Memory: 15989 MB
+2026-12-22T17:01:09.953+08:00  INFO 1061234 --- [tradepulse] [           main] tc.testcontainers/ryuk:0.14.0            : Creating container for image: testcontainers/ryuk:0.14.0
+2026-12-22T17:01:09.958+08:00  INFO 1061234 --- [tradepulse] [           main] o.t.utility.RegistryAuthLocator          : Failure when attempting to lookup auth config. Please ignore if you don't have images in an authenticated registry. Details: (dockerImageName: testcontainers/ryuk:0.14.0, configFile: /root/.docker/config.json, configEnv: DOCKER_AUTH_CONFIG). Falling back to docker-java default behaviour. Exception message: Status 404: No config supplied. Checked in order: /root/.docker/config.json (file not found), DOCKER_AUTH_CONFIG (not set)
+2026-12-22T17:01:10.102+08:00  INFO 1061234 --- [tradepulse] [           main] tc.testcontainers/ryuk:0.14.0            : Container testcontainers/ryuk:0.14.0 is starting: 951c805d281524dcaa167f59ab4c590496ac218b2cb405b5ce9c84855b2148cd
+2026-12-22T17:01:10.474+08:00  INFO 1061234 --- [tradepulse] [           main] tc.testcontainers/ryuk:0.14.0            : Container testcontainers/ryuk:0.14.0 started in PT0.520564308S
+2026-12-22T17:01:10.479+08:00  INFO 1061234 --- [tradepulse] [           main] o.t.utility.RyukResourceReaper           : Ryuk started - will monitor and terminate Testcontainers containers on JVM exit
+2026-12-22T17:01:10.480+08:00  INFO 1061234 --- [tradepulse] [           main] org.testcontainers.DockerClientFactory   : Checking the system...
+2026-12-22T17:01:10.480+08:00  INFO 1061234 --- [tradepulse] [           main] org.testcontainers.DockerClientFactory   : ✔︎ Docker server version should be at least 1.6.0
+2026-12-22T17:01:10.481+08:00  INFO 1061234 --- [tradepulse] [           main] tc.postgres:16-alpine                    : Creating container for image: postgres:16-alpine
+2026-12-22T17:01:10.547+08:00  INFO 1061234 --- [tradepulse] [           main] tc.postgres:16-alpine                    : Container postgres:16-alpine is starting: ceba60d680e6c8691b37b50cd243a41039d4bc84bac519ce989643581c5e3dc5
+2026-12-22T17:01:12.329+08:00  INFO 1061234 --- [tradepulse] [           main] tc.postgres:16-alpine                    : Container postgres:16-alpine started in PT1.847971073S
+2026-12-22T17:01:12.330+08:00  INFO 1061234 --- [tradepulse] [           main] tc.postgres:16-alpine                    : Container is started (JDBC URL: jdbc:postgresql://localhost:33432/tradepulse?loggerLevel=OFF)
+2026-12-22T17:01:12.510+08:00  INFO 1061234 --- [tradepulse] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection org.testcontainers.jdbc.ConnectionWrapper@1a712f12
+2026-12-22T17:01:12.512+08:00  INFO 1061234 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-12-22T17:01:12.539+08:00  INFO 1061234 --- [tradepulse] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://localhost:33432/tradepulse?loggerLevel=OFF (PostgreSQL 16.16)
+2026-12-22T17:01:12.676+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "public"."flyway_schema_history" does not exist yet
+2026-12-22T17:01:12.685+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 70 migrations (execution time 00:00.079s)
+2026-12-22T17:01:12.702+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "public"."flyway_schema_history" ...
+2026-12-22T17:01:12.761+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": << Empty Schema >>
+2026-12-22T17:01:12.770+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "1 - baseline"
+2026-12-22T17:01:12.774+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.c.i.s.DefaultSqlScriptExecutor       : +----------+
+| ?column? |
++----------+
+| 1        |
++----------+
+
+2026-12-22T17:01:12.796+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "2 - auth"
+2026-12-22T17:01:12.865+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "3 - marketdata"
+2026-12-22T17:01:12.942+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "4 - watchlist"
+2026-12-22T17:01:12.969+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "5 - indicator recompute jobs"
+2026-12-22T17:01:12.987+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "6 - candles lookup by instrument interval"
+2026-12-22T17:01:12.999+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "7 - strategy"
+2026-12-22T17:01:13.043+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "8 - backtest"
+2026-12-22T17:01:13.086+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "9 - paper"
+2026-12-22T17:01:13.122+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "10 - candles intraday intervals comment"
+2026-12-22T17:01:13.128+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "11 - strategy execution json"
+2026-12-22T17:01:13.136+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "12 - paper account name"
+2026-12-22T17:01:13.147+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "13 - exchange connections"
+2026-12-22T17:01:13.170+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "14 - orders live fields"
+2026-12-22T17:01:13.181+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "15 - strategy books"
+2026-12-22T17:01:13.204+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "16 - signals book id"
+2026-12-22T17:01:13.216+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "17 - strategy book execution"
+2026-12-22T17:01:13.232+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "18 - orders limit"
+2026-12-22T17:01:13.242+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "19 - cn marketdata sync"
+2026-12-22T17:01:13.258+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20 - cn marketdata sessions"
+2026-12-22T17:01:13.276+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "21 - user agent settings"
+2026-12-22T17:01:13.289+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "22 - strategy subscriptions"
+2026-12-22T17:01:13.317+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "23 - strategy executable source"
+2026-12-22T17:01:13.326+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "24 - indicator recompute heartbeat"
+2026-12-22T17:01:13.334+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "25 - agent chat sessions"
+2026-12-22T17:01:13.357+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "26 - risk rules"
+2026-12-22T17:01:13.373+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "27 - backtest win rate"
+2026-12-22T17:01:13.380+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "28 - custom indicators"
+2026-12-22T17:01:13.399+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "29 - chart artifacts"
+2026-12-22T17:01:13.423+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "30 - position allocation and plans"
+2026-12-22T17:01:13.466+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "31 - risk limits and states"
+2026-12-22T17:01:13.496+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "32 - alerts"
+2026-12-22T17:01:13.533+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "33 - position plan order link"
+2026-12-22T17:01:13.541+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "34 - instrument gates"
+2026-12-22T17:01:13.551+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "35 - execution modes"
+2026-12-22T17:01:13.572+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "36 - alert feishu app"
+2026-12-22T17:01:13.580+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "37 - platform builtins"
+2026-12-22T17:01:13.599+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "38 - risk state tracking"
+2026-12-22T17:01:13.607+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "39 - position plan lifecycle"
+2026-12-22T17:01:13.616+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "40 - strategy ladder"
+2026-12-22T17:01:13.640+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "41 - orders auto executed"
+2026-12-22T17:01:13.648+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "42 - alert wecom retired"
+2026-12-22T17:01:13.656+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "43 - signal plans and shadow orders"
+2026-12-22T17:01:13.697+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "44 - deepcoin connections unverified"
+2026-12-22T17:01:13.705+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "45 - paper positions live and cleanup"
+2026-12-22T17:01:13.726+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "46 - alert events filters"
+2026-12-22T17:01:13.748+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "47 - strategy allocations"
+2026-12-22T17:01:13.777+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "48 - allocation default amount fix"
+2026-12-22T17:01:13.786+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "49 - positions by allocation"
+2026-12-22T17:01:13.797+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "50 - account management"
+2026-12-22T17:01:13.830+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "51 - trade tasks"
+2026-12-22T17:01:13.882+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "52 - trade task shared bucket"
+2026-12-22T17:01:13.893+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "53 - trade task schedule"
+2026-12-22T17:01:13.903+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "54 - zones"
+2026-12-22T17:01:13.923+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "55 - instrument tick size"
+2026-12-22T17:01:13.931+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "56 - account fee rate"
+2026-12-22T17:01:13.939+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "57 - instrument trading filters"
+2026-12-22T17:01:13.952+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "58 - orders direction margin"
+2026-12-22T17:01:13.965+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "59 - positions margin"
+2026-12-22T17:01:13.976+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "60 - permission states"
+2026-12-22T17:01:13.998+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "61 - strategy roles"
+2026-12-22T17:01:14.010+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "62 - backtest metrics"
+2026-12-22T17:01:14.025+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "63 - drop redundant lookup indexes"
+2026-12-22T17:01:14.033+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "64 - strategy evaluations"
+2026-12-22T17:01:14.043+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "65 - strategy evaluation result"
+2026-12-22T17:01:14.050+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "66 - positions trade task"
+2026-12-22T17:01:14.059+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "67 - real execution route"
+2026-12-22T17:01:14.071+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "68 - order submit intents"
+2026-12-22T17:01:14.102+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "69 - real execution admission permit"
+2026-12-22T17:01:14.112+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "70 - real execution submit phase manual review"
+2026-12-22T17:01:14.125+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 70 migrations to schema "public", now at version v70 (execution time 00:00.904s)
+2026-12-22T17:01:14.280+08:00  INFO 1061234 --- [tradepulse] [           main] org.hibernate.orm.jpa                    : HHH008540: Processing PersistenceUnitInfo [name: default]
+2026-12-22T17:01:14.330+08:00  INFO 1061234 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000001: Hibernate ORM core version 7.4.1.Final
+2026-12-22T17:01:14.710+08:00  INFO 1061234 --- [tradepulse] [           main] o.s.o.j.p.SpringPersistenceUnitInfo      : No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-12-22T17:01:14.786+08:00  INFO 1061234 --- [tradepulse] [           main] org.hibernate.orm.connections.pooling    : HHH10001005: Database info:
+	Database JDBC URL [jdbc:postgresql://localhost:33432/tradepulse?loggerLevel=OFF]
+	Database driver: PostgreSQL JDBC Driver
+	Database dialect: PostgreSQLDialect
+	Database version: 16.16
+	Default catalog/schema: tradepulse/public
+	Autocommit mode: undefined/unknown
+	Isolation level: READ_COMMITTED [default READ_COMMITTED]
+	JDBC fetch size: none
+	Pool: DataSourceConnectionProvider
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+2026-12-22T17:01:16.674+08:00  INFO 1061234 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-12-22T17:01:16.764+08:00  INFO 1061234 --- [tradepulse] [           main] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-22T17:01:16.886+08:00  INFO 1061234 --- [tradepulse] [           main] o.s.d.j.r.query.QueryEnhancerFactories   : Hibernate is in classpath; If applicable, HQL parser will be used.
+Mockito is currently self-attaching to enable the inline-mock-maker. This will no longer work in future releases of the JDK. Please add Mockito as an agent to your build as described in Mockito's documentation: https://javadoc.io/doc/org.mockito/mockito-core/latest/org.mockito/org/mockito/Mockito.html#0.3
+OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+WARNING: A Java agent has been loaded dynamically (/root/.m2/repository/net/bytebuddy/byte-buddy-agent/1.18.10/byte-buddy-agent-1.18.10.jar)
+WARNING: If a serviceability tool is in use, please run with -XX:+EnableDynamicAgentLoading to hide this warning
+WARNING: If a serviceability tool is not in use, please run with -Djdk.instrument.traceUsage for more information
+WARNING: Dynamic loading of agents will be disallowed by default in a future release
+2026-12-22T17:01:24.449+08:00  INFO 1061234 --- [tradepulse] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 3 endpoints beneath base path '/actuator'
+2026-12-22T17:01:24.566+08:00  INFO 1061234 --- [tradepulse] [           main] ountAllocationConcurrencyIntegrationTest : Started F42AccountAllocationConcurrencyIntegrationTest in 18.556 seconds (process running for 19.941)
+2026-12-22T17:01:25.137+08:00  INFO 1061234 --- [tradepulse] [           main] c.t.c.s.PlatformChartArtifactSeeder      : platform chart artifact created: builtinKey=SMC
+2026-12-22T17:01:25.305+08:00  INFO 1061234 --- [tradepulse] [           main] c.t.c.s.PlatformChartArtifactSeeder      : platform chart artifact created: builtinKey=SUPERTREND_SPECIAL_PATTERNS
+2026-12-22T17:01:25.331+08:00  INFO 1061234 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=SUPERTREND_SPECIAL_PATTERNS
+2026-12-22T17:01:25.342+08:00  INFO 1061234 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=TREND_SMC_COMBO
+2026-12-22T17:01:25.352+08:00  INFO 1061234 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=PURE_TREND_BASELINE
+2026-12-22T17:01:25.363+08:00  INFO 1061234 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=PURE_SMC_BASELINE
+2026-12-22T17:01:25.375+08:00  INFO 1061234 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=TREND_SMC_MTF
+2026-12-22T17:01:25.386+08:00  INFO 1061234 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=TREND_SMC_HTF
+2026-12-22T17:01:25.695+08:00  INFO 1061234 --- [tradepulse] [           main] c.t.i.service.PlatformIndicatorSeeder    : platform indicator created: builtinKey=SMC
+R27 F42 T2 detection=update_done updateDoneWhileClosePaused=true
+R27 F42 T2 close=OK(AllocationView[publicId=069cb62e-8d5b-4de6-8459-cd0492721260, strategyPublicId=ee83c3b5-57dc-4f88-8438-3f13132bc4cf, strategyName=r20-strategy-454870565493993, allocatedAmount=80.00000000, usedAmount=0E-8, availableAmount=80.00000000, realizedPnl=0E-8, unrealizedPnl=0E-8, fees=0E-8, equity=80.00000000, closedTrades=0, winCount=0, winRate=null, riskPct=null, maxPositionNotional=null, status=CLOSED, origin=MANUAL, createdAt=2026-12-22T09:01:25.876308Z, updatedAt=2026-12-22T09:01:26.028339994Z]) update=FAIL(ApiException: 分配总额超出账户现金：调整后 101.00000000，账户现金 100.00000000 [status=400, messageZh=分配总额超出账户现金：调整后 101.00000000，账户现金 100.00000000]) finalSum=20.000000000000000000 finalCash=100.000000000000000000 accountStatus=ACTIVE rowCount=2 A=CLOSED:80.000000000000000000 B=ACTIVE:20.000000000000000000
+R26 F42 T1 detection=sum_read bSumRead=true pgAdvisoryWait=false
+R26 F42 T1 A=OK(AllocationView[publicId=332e8e1d-9f00-4e7b-acd5-12be32ab5498, strategyPublicId=3d023e73-ac46-4570-ad77-2c0a60032341, strategyName=r20-strategy-454870916376738, allocatedAmount=80.00000000, usedAmount=0E-8, availableAmount=80.00000000, realizedPnl=0E-8, unrealizedPnl=0E-8, fees=0E-8, equity=80.00000000, closedTrades=0, winCount=0, winRate=null, riskPct=null, maxPositionNotional=null, status=ACTIVE, origin=MANUAL, createdAt=2026-12-22T09:01:26.313192769Z, updatedAt=2026-12-22T09:01:26.313192769Z]) B=OK(AllocationView[publicId=b9ee062d-4ed0-4704-b28f-8fef9f99da47, strategyPublicId=b40be8f0-5fe4-4982-ab9d-c5ee6c1fa46b, strategyName=r20-strategy-454870921281580, allocatedAmount=80.00000000, usedAmount=0E-8, availableAmount=80.00000000, realizedPnl=0E-8, unrealizedPnl=0E-8, fees=0E-8, equity=80.00000000, closedTrades=0, winCount=0, winRate=null, riskPct=null, maxPositionNotional=null, status=ACTIVE, origin=MANUAL, createdAt=2026-12-22T09:01:26.309457046Z, updatedAt=2026-12-22T09:01:26.309457046Z]) finalSum=160.000000000000000000 rows=[ACTIVE:80.000000000000000000, ACTIVE:80.000000000000000000]
+R26 F42 T2 updateAmount=20 detection=sum_read
+R26 F42 T2 updateAmount=20 update=OK(AllocationView[publicId=f036b44d-86e2-4316-98d6-9777be299180, strategyPublicId=e7ed6b59-fd59-41ce-bad6-db5fc08ba87e, strategyName=r20-strategy-454871057754465, allocatedAmount=20.00000000, usedAmount=0E-8, availableAmount=20.00000000, realizedPnl=0E-8, unrealizedPnl=0E-8, fees=0E-8, equity=20.00000000, closedTrades=0, winCount=0, winRate=null, riskPct=null, maxPositionNotional=null, status=ACTIVE, origin=MANUAL, createdAt=2026-12-22T09:01:26.367313Z, updatedAt=2026-12-22T09:01:26.400423787Z]) create=OK(AllocationView[publicId=74f8b2d0-b9a5-4667-8f1d-b98a24054454, strategyPublicId=bc47858d-a3a2-48a2-ae68-66cbb26c21f0, strategyName=r20-strategy-454871063482656, allocatedAmount=80.00000000, usedAmount=0E-8, availableAmount=80.00000000, realizedPnl=0E-8, unrealizedPnl=0E-8, fees=0E-8, equity=80.00000000, closedTrades=0, winCount=0, winRate=null, riskPct=null, maxPositionNotional=null, status=ACTIVE, origin=MANUAL, createdAt=2026-12-22T09:01:26.399352121Z, updatedAt=2026-12-22T09:01:26.399352121Z]) finalSum=100.000000000000000000 amountA=20.000000000000000000
+R26 F42 T5b detection=freeze_done freezeDoneWhileGateHeld=true
+R26 F42 T5a detection=cash_done cashDoneWhileGateHeld=true
+R26 F42 T4 detection=delete_done deleteDoneWhileCreatePaused=true
+R27 F42 T1 detection=create_done createDoneWhileClosePaused=true
+R27 F42 T1 close=OK(AllocationView[publicId=9f906c13-f17b-4587-8179-f1b309cc34a6, strategyPublicId=c72e77ff-100c-41ce-8d11-aac216b9cd89, strategyName=r20-strategy-454871410326949, allocatedAmount=80.00000000, usedAmount=0E-8, availableAmount=80.00000000, realizedPnl=0E-8, unrealizedPnl=0E-8, fees=0E-8, equity=80.00000000, closedTrades=0, winCount=0, winRate=null, riskPct=null, maxPositionNotional=null, status=CLOSED, origin=MANUAL, createdAt=2026-12-22T09:01:26.719332Z, updatedAt=2026-12-22T09:01:26.750915165Z]) create=FAIL(ApiException: 分配总额超出账户现金：已分配 80.00000000，账户现金 100.00000000 [status=400, messageZh=分配总额超出账户现金：已分配 80.00000000，账户现金 100.00000000]) finalSum=0 finalCash=100.000000000000000000 accountStatus=ACTIVE rowCount=1 A=CLOSED:80.000000000000000000 B=ABSENT Aexists=1
+R27 F42 T3 detection=update_done updateDoneWhileDeletePaused=true
+R27 F42 T3 delete=OK(null) update=FAIL(ApiException: 分配总额超出账户现金：调整后 160.00000000，账户现金 100.00000000 [status=400, messageZh=分配总额超出账户现金：调整后 160.00000000，账户现金 100.00000000]) finalSum=20.000000000000000000 finalCash=100.000000000000000000 accountStatus=ACTIVE rowCount=1 Aexists=0 B=ACTIVE:20.000000000000000000
+R26 F42 T3 detection=reopen_done reopenDoneWhileCreatePaused=true
+R26 F42 T3 create=OK(AllocationView[publicId=23e87d8c-ab8a-4a91-8a04-54380af8120f, strategyPublicId=b70401cc-775f-4cf9-b76c-e393ad8c1a08, strategyName=r20-strategy-454871561640289, allocatedAmount=100.00000000, usedAmount=0E-8, availableAmount=100.00000000, realizedPnl=0E-8, unrealizedPnl=0E-8, fees=0E-8, equity=100.00000000, closedTrades=0, winCount=0, winRate=null, riskPct=null, maxPositionNotional=null, status=ACTIVE, origin=MANUAL, createdAt=2026-12-22T09:01:26.904993903Z, updatedAt=2026-12-22T09:01:26.904993903Z]) reopen=OK(AllocationView[publicId=0a1fe2af-541c-4941-96e6-f69f2ee1824c, strategyPublicId=2b778e36-a78a-4cd3-9eb4-380a96bfdf26, strategyName=r20-strategy-454871556760613, allocatedAmount=80.00000000, usedAmount=0E-8, availableAmount=80.00000000, realizedPnl=0E-8, unrealizedPnl=0E-8, fees=0E-8, equity=80.00000000, closedTrades=0, winCount=0, winRate=null, riskPct=null, maxPositionNotional=null, status=ACTIVE, origin=MANUAL, createdAt=2026-12-22T09:01:26.865964Z, updatedAt=2026-12-22T09:01:26.895915345Z]) finalSum=180.000000000000000000 A=ACTIVE:80.000000000000000000 B=ACTIVE:100.000000000000000000
+R26 F42 T2 updateAmount=21 detection=sum_read
+R26 F42 T2 updateAmount=21 update=OK(AllocationView[publicId=7f35eede-46aa-4af8-93be-b4b813adf125, strategyPublicId=efdca705-3a47-449f-8ef3-6092ae3ee9ef, strategyName=r20-strategy-454871639066806, allocatedAmount=21.00000000, usedAmount=0E-8, availableAmount=21.00000000, realizedPnl=0E-8, unrealizedPnl=0E-8, fees=0E-8, equity=21.00000000, closedTrades=0, winCount=0, winRate=null, riskPct=null, maxPositionNotional=null, status=ACTIVE, origin=MANUAL, createdAt=2026-12-22T09:01:26.948225Z, updatedAt=2026-12-22T09:01:26.981232370Z]) create=OK(AllocationView[publicId=af956ca2-4567-468e-8980-c4d5f350e02d, strategyPublicId=d889bad6-1b7c-45d6-b0cb-f8048b0b8c5a, strategyName=r20-strategy-454871643537547, allocatedAmount=80.00000000, usedAmount=0E-8, availableAmount=80.00000000, realizedPnl=0E-8, unrealizedPnl=0E-8, fees=0E-8, equity=80.00000000, closedTrades=0, winCount=0, winRate=null, riskPct=null, maxPositionNotional=null, status=ACTIVE, origin=MANUAL, createdAt=2026-12-22T09:01:26.980829095Z, updatedAt=2026-12-22T09:01:26.980829095Z]) finalSum=101.000000000000000000 amountA=21.000000000000000000
+[ERROR] Tests run: 10, Failures: 9, Errors: 0, Skipped: 0, Time elapsed: 21.53 s <<< FAILURE! -- in com.tradepulse.execution.F42AccountAllocationConcurrencyIntegrationTest
+[ERROR] com.tradepulse.execution.F42AccountAllocationConcurrencyIntegrationTest.closeActiveBucketVsUpdate21_waitsOnAccountGate_boundary -- Time elapsed: 0.431 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+[close A 持账户门时 update B 必须等待账户咨询锁] 
+expected: "pg_advisory_lock_wait"
+ but was: "update_done"
+	at com.tradepulse.execution.F42AccountAllocationConcurrencyIntegrationTest.closeActiveBucketVsUpdate21_waitsOnAccountGate_boundary(F42AccountAllocationConcurrencyIntegrationTest.java:879)
+
+[ERROR] com.tradepulse.execution.F42AccountAllocationConcurrencyIntegrationTest.twoDifferentStrategyBucketsCreate80WithCash100_oldAllows160_newSerializesAtMost100 -- Time elapsed: 0.167 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+[恰有一方成功；A=OK(AllocationView[publicId=332e8e1d-9f00-4e7b-acd5-12be32ab5498, strategyPublicId=3d023e73-ac46-4570-ad77-2c0a60032341, strategyName=r20-strategy-454870916376738, allocatedAmount=80.00000000, usedAmount=0E-8, availableAmount=80.00000000, realizedPnl=0E-8, unrealizedPnl=0E-8, fees=0E-8, equity=80.00000000, closedTrades=0, winCount=0, winRate=null, riskPct=null, maxPositionNotional=null, status=ACTIVE, origin=MANUAL, createdAt=2026-12-22T09:01:26.313192769Z, updatedAt=2026-12-22T09:01:26.313192769Z]) B=OK(AllocationView[publicId=b9ee062d-4ed0-4704-b28f-8fef9f99da47, strategyPublicId=b40be8f0-5fe4-4982-ab9d-c5ee6c1fa46b, strategyName=r20-strategy-454870921281580, allocatedAmount=80.00000000, usedAmount=0E-8, availableAmount=80.00000000, realizedPnl=0E-8, unrealizedPnl=0E-8, fees=0E-8, equity=80.00000000, closedTrades=0, winCount=0, winRate=null, riskPct=null, maxPositionNotional=null, status=ACTIVE, origin=MANUAL, createdAt=2026-12-22T09:01:26.309457046Z, updatedAt=2026-12-22T09:01:26.309457046Z]) finalSum=160.000000000000000000] 
+expected: 1
+ but was: 2
+	at com.tradepulse.execution.F42AccountAllocationConcurrencyIntegrationTest.twoDifferentStrategyBucketsCreate80WithCash100_oldAllows160_newSerializesAtMost100(F42AccountAllocationConcurrencyIntegrationTest.java:300)
+
+[ERROR] com.tradepulse.execution.F42AccountAllocationConcurrencyIntegrationTest.accountFreeze_waitsOnAccountGate -- Time elapsed: 0.147 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+[新实现：账户门被持有时 freeze 必须等待，不能提前完成] 
+Expecting value to be false but was true
+	at com.tradepulse.execution.F42AccountAllocationConcurrencyIntegrationTest.accountFreeze_waitsOnAccountGate(F42AccountAllocationConcurrencyIntegrationTest.java:688)
+
+[ERROR] com.tradepulse.execution.F42AccountAllocationConcurrencyIntegrationTest.accountCashReset_waitsOnAccountGate -- Time elapsed: 0.052 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+[新实现：账户门被持有时 cash RESET 必须等待，不能提前完成] 
+Expecting value to be false but was true
+	at com.tradepulse.execution.F42AccountAllocationConcurrencyIntegrationTest.accountCashReset_waitsOnAccountGate(F42AccountAllocationConcurrencyIntegrationTest.java:626)
+
+[ERROR] com.tradepulse.execution.F42AccountAllocationConcurrencyIntegrationTest.deleteConcurrentWithCreate_waitsOnAccountGate_noStaleSum -- Time elapsed: 0.076 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+[新实现：create 持账户门期间 delete 必须等待，不能提前完成] 
+Expecting value to be false but was true
+	at com.tradepulse.execution.F42AccountAllocationConcurrencyIntegrationTest.deleteConcurrentWithCreate_waitsOnAccountGate_noStaleSum(F42AccountAllocationConcurrencyIntegrationTest.java:555)
+
+[ERROR] com.tradepulse.execution.F42AccountAllocationConcurrencyIntegrationTest.closeActiveBucketVsCreate_waitsOnAccountGate_noStaleSum -- Time elapsed: 0.073 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+[close A 持账户门时 create B 必须等待账户咨询锁] 
+expected: "pg_advisory_lock_wait"
+ but was: "create_done"
+	at com.tradepulse.execution.F42AccountAllocationConcurrencyIntegrationTest.closeActiveBucketVsCreate_waitsOnAccountGate_noStaleSum(F42AccountAllocationConcurrencyIntegrationTest.java:783)
+
+[ERROR] com.tradepulse.execution.F42AccountAllocationConcurrencyIntegrationTest.deleteBucketVsUpdate_waitsOnAccountGate_latestValidSet -- Time elapsed: 0.068 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+[delete A 持账户门时 update B 必须等待账户咨询锁] 
+expected: "pg_advisory_lock_wait"
+ but was: "update_done"
+	at com.tradepulse.execution.F42AccountAllocationConcurrencyIntegrationTest.deleteBucketVsUpdate_waitsOnAccountGate_latestValidSet(F42AccountAllocationConcurrencyIntegrationTest.java:976)
+
+[ERROR] com.tradepulse.execution.F42AccountAllocationConcurrencyIntegrationTest.reopenClosedBucketVsCreate_oldOverAllocates180_newRejectsReopenOrCreate -- Time elapsed: 0.081 s <<< FAILURE!
+java.lang.AssertionError: 
+
+Expecting actual not to be null
+	at com.tradepulse.execution.F42AccountAllocationConcurrencyIntegrationTest.apiMessage(F42AccountAllocationConcurrencyIntegrationTest.java:226)
+	at com.tradepulse.execution.F42AccountAllocationConcurrencyIntegrationTest.reopenClosedBucketVsCreate_oldOverAllocates180_newRejectsReopenOrCreate(F42AccountAllocationConcurrencyIntegrationTest.java:483)
+
+[ERROR] com.tradepulse.execution.F42AccountAllocationConcurrencyIntegrationTest.createVsUpdate80plus21_oldOverAllocates101_newRejectsOne -- Time elapsed: 0.070 s <<< FAILURE!
+java.lang.AssertionError: 
+
+Expecting actual not to be null
+	at com.tradepulse.execution.F42AccountAllocationConcurrencyIntegrationTest.apiMessage(F42AccountAllocationConcurrencyIntegrationTest.java:226)
+	at com.tradepulse.execution.F42AccountAllocationConcurrencyIntegrationTest.runCreateVsUpdateBoundary(F42AccountAllocationConcurrencyIntegrationTest.java:400)
+	at com.tradepulse.execution.F42AccountAllocationConcurrencyIntegrationTest.createVsUpdate80plus21_oldOverAllocates101_newRejectsOne(F42AccountAllocationConcurrencyIntegrationTest.java:326)
+
+[INFO] Running com.tradepulse.execution.F41PlanGateConcurrencyIntegrationTest
+2026-12-22T17:01:27.007+08:00  INFO 1061234 --- [tradepulse] [           main] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.tradepulse.execution.F41PlanGateConcurrencyIntegrationTest]: F41PlanGateConcurrencyIntegrationTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+2026-12-22T17:01:27.014+08:00  INFO 1061234 --- [tradepulse] [           main] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.tradepulse.TradePulseApplication for test class com.tradepulse.execution.F41PlanGateConcurrencyIntegrationTest
+2026-12-22T17:01:27.015+08:00  INFO 1061234 --- [tradepulse] [           main] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.tradepulse.execution.F41PlanGateConcurrencyIntegrationTest]: F41PlanGateConcurrencyIntegrationTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+2026-12-22T17:01:27.020+08:00  INFO 1061234 --- [tradepulse] [           main] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.tradepulse.TradePulseApplication for test class com.tradepulse.execution.F41PlanGateConcurrencyIntegrationTest
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-22T17:01:27.180+08:00  INFO 1061234 --- [tradepulse] [           main] .e.F41PlanGateConcurrencyIntegrationTest : Starting F41PlanGateConcurrencyIntegrationTest using Java 25.0.3 with PID 1061234 (started by root in /tmp/r27-oldjava/tradepulse-bootstrap)
+2026-12-22T17:01:27.181+08:00  INFO 1061234 --- [tradepulse] [           main] .e.F41PlanGateConcurrencyIntegrationTest : No active profile set, falling back to 1 default profile: "default"
+2026-12-22T17:01:27.656+08:00  INFO 1061234 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-22T17:01:27.725+08:00  INFO 1061234 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 66 ms. Found 59 JPA repository interfaces.
+2026-12-22T17:01:27.910+08:00  INFO 1061234 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-2 - Starting...
+2026-12-22T17:01:27.933+08:00  INFO 1061234 --- [tradepulse] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-2 - Added connection org.testcontainers.jdbc.ConnectionWrapper@29c3ad5b
+2026-12-22T17:01:27.933+08:00  INFO 1061234 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-2 - Start completed.
+2026-12-22T17:01:27.934+08:00  INFO 1061234 --- [tradepulse] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://localhost:33432/tradepulse?loggerLevel=OFF (PostgreSQL 16.16)
+2026-12-22T17:01:27.972+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 70 migrations (execution time 00:00.021s)
+2026-12-22T17:01:27.995+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": 70
+2026-12-22T17:01:27.996+08:00  INFO 1061234 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Schema "public" is up to date. No migration necessary.
+2026-12-22T17:01:28.038+08:00  INFO 1061234 --- [tradepulse] [           main] org.hibernate.orm.jpa                    : HHH008540: Processing PersistenceUnitInfo [name: default]
+2026-12-22T17:01:28.066+08:00  INFO 1061234 --- [tradepulse] [           main] o.s.o.j.p.SpringPersistenceUnitInfo      : No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-12-22T17:01:28.074+08:00  INFO 1061234 --- [tradepulse] [           main] org.hibernate.orm.connections.pooling    : HHH10001005: Database info:
+	Database JDBC URL [jdbc:postgresql://localhost:33432/tradepulse?loggerLevel=OFF]
+	Database driver: PostgreSQL JDBC Driver
+	Database dialect: PostgreSQLDialect
+	Database version: 16.16
+	Default catalog/schema: tradepulse/public
+	Autocommit mode: undefined/unknown
+	Isolation level: READ_COMMITTED [default READ_COMMITTED]
+	JDBC fetch size: none
+	Pool: DataSourceConnectionProvider
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+2026-12-22T17:01:28.490+08:00  INFO 1061234 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-12-22T17:01:28.535+08:00  INFO 1061234 --- [tradepulse] [           main] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-22T17:01:29.946+08:00  INFO 1061234 --- [tradepulse] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 3 endpoints beneath base path '/actuator'
+2026-12-22T17:01:29.971+08:00  INFO 1061234 --- [tradepulse] [           main] .e.F41PlanGateConcurrencyIntegrationTest : Started F41PlanGateConcurrencyIntegrationTest in 2.831 seconds (process running for 25.346)
+R26 F41 T1 detection=disable_entered_task_lock disableEntered=true pgAdvisoryWait=false
+2026-12-22T17:01:31.360+08:00  WARN 1061234 --- [tradepulse] [        disable] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 40P01
+2026-12-22T17:01:31.361+08:00  WARN 1061234 --- [tradepulse] [        disable] org.hibernate.orm.jdbc.error             : ERROR: deadlock detected
+  Detail: Process 73 waits for ShareLock on transaction 1015; blocked by process 71.
+Process 71 waits for ExclusiveLock on advisory lock [16384,4082260202,3649488775,1]; blocked by process 73.
+  Hint: See server log for query details.
+  Where: while locking tuple (0,12) in relation "trade_tasks"
+R26 F41 T1 outcomes plan=EXECUTED planFailure=none disable=FAIL disableFailure=jakarta.persistence.PessimisticLockException: JDBC exception executing SQL [ERROR: deadlock detected
+  Detail: Process 73 waits for ShareLock on transaction 1015; blocked by process 71.
+Process 71 waits for ExclusiveLock on advisory lock [16384,4082260202,3649488775,1]; blocked by process 73.
+  Hint: See server log for query details.
+  Where: while locking tuple (0,12) in relation "trade_tasks"] [select id from trade_tasks where id = ? for no key update] <- org.hibernate.exception.LockAcquisitionException: JDBC exception executing SQL [ERROR: deadlock detected
+  Detail: Process 73 waits for Sh taskEnabled=true orders=[NEW:plan-b8e3bb5d-bf49-45b6-ada5-c36815330695] intents=[PENDING] tradeWrites=0
+R27 F41 T1 beforeRelease detection=pg_advisory_lock_wait planTaskLockCallsBeforeRelease=1 planDoneWhileEnablePaused=false enableDoneWhilePaused=false
+2026-12-22T17:01:33.189+08:00  WARN 1061234 --- [tradepulse] [       r27-plan] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 40P01
+2026-12-22T17:01:33.190+08:00  WARN 1061234 --- [tradepulse] [       r27-plan] org.hibernate.orm.jdbc.error             : ERROR: deadlock detected
+  Detail: Process 73 waits for ExclusiveLock on advisory lock [16384,3630206636,2662590366,1]; blocked by process 71.
+Process 71 waits for ShareLock on transaction 1035; blocked by process 73.
+  Hint: See server log for query details.
+R27 F41 T1 detection=pg_advisory_lock_wait planTaskLockCallsBeforeRelease=1 planTaskLockCallsFinal=1 planDoneWhileEnablePaused=false enableOutcome=OK enableFailure=none enableOk=true enableEnabled=true enableFailures=[] planStatus=FAIL planFailure=org.springframework.dao.DeadlockLoserDataAccessException: 资金桶串行门获取失败（key=tradepulse:execution-bucket:v1:12:35, sqlState=40P01） <- jakarta.persistence.PessimisticLockException: JDBC exception executing SQL [ERROR: deadlock detected
+  Detail: Process 73 waits for ExclusiveLock on advisory lock [16384,3630206636,2662590366,1]; blocked by process 71.
+Process 71 waits for ShareLock on transaction 1035; blocked by process 73.
+  Hint: See server log for query details.] [SELECT pg_advisory_xact_lock(hashtextextended(CAST(? AS text), 0))] taskEnabled=true taskSuspendedReason=null allocationStatus=ACTIVE allocationAmount=60000.000000000000000000 orders=[] orderCount=0 intents=[] intentCount=0 tradeWrites=0
+R27 F41 T2 beforeRelease detection=enable_entered_task_lock enableEnteredTaskLockCountBeforeRelease=1 enableEnteredTaskLockSignaled=true enableDoneWhilePlanPaused=false planDoneWhilePaused=false
+2026-12-22T17:01:34.674+08:00  WARN 1061234 --- [tradepulse] [     r27-enable] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 40P01
+2026-12-22T17:01:34.674+08:00  WARN 1061234 --- [tradepulse] [     r27-enable] org.hibernate.orm.jdbc.error             : ERROR: deadlock detected
+  Detail: Process 72 waits for ShareLock on transaction 1054; blocked by process 71.
+Process 71 waits for ExclusiveLock on advisory lock [16384,1474074801,3956974173,1]; blocked by process 72.
+  Hint: See server log for query details.
+  Where: while locking tuple (0,15) in relation "trade_tasks"
+R27 F41 T2 detection=enable_entered_task_lock enableEnteredTaskLockCountBeforeRelease=1 enableEnteredTaskLockCountFinal=1 enableDoneWhilePlanPaused=false planDoneWhilePaused=false planStatus=EXECUTED planFailure=none enableOutcome=FAIL enableFailure=jakarta.persistence.PessimisticLockException: JDBC exception executing SQL [ERROR: deadlock detected
+  Detail: Process 72 waits for ShareLock on transaction 1054; blocked by process 71.
+Process 71 waits for ExclusiveLock on advisory lock [16384,1474074801,3956974173,1]; blocked by process 72.
+  Hint: See server log for query details.
+  Where: while locking tuple (0,15) in relation "trade_tasks"] [select id from trade_tasks where id = ? for no key update] <- org.hibernate.exception.LockAcquisitionException: JDBC exception executing SQL [ERROR: deadlock detected
+  Detail: Process 72 waits for Sh enableOk=null enableEnabled=null enableFailures=null taskEnabled=true taskSuspendedReason=null allocationStatus=ACTIVE allocationAmount=60000.000000000000000000 orders=[NEW:plan-76b1148a-bc32-4f6e-91fe-60eeb01c7ab9] orderCount=1 intents=[PENDING] intentCount=1 tradeWrites=0
+R27 F41 T3 beforeRelease detection=plan_done_early planTaskLockCallsBeforeRelease=1 planDoneWhileEnablePaused=true enableDoneWhilePaused=false
+R27 F41 T3 detection=plan_done_early planTaskLockCallsBeforeRelease=1 planTaskLockCallsFinal=1 planDoneWhileEnablePaused=true planStatus=FAIL planFailure=com.tradepulse.web.ApiException: 交易已关闭，未执行计划：关闭前的信号计划不再开仓 planOrderPublicId=null enableOutcome=OK enableFailure=none enableOk=true enableEnabled=true enableFailures=[] taskEnabled=true taskSuspendedReason=null subscriptionStatus=ACTIVE allocationStatus=ACTIVE allocationAmount=60000.000000000000000000 orders=[] orderCount=0 intents=[] intentCount=0 tradeWrites=0 nonGetRequests=0
+R26 F41 T4 status=EXECUTED note=反向信号：仅平仓 0.01，不开新仓 orderPublicId=e25ea088-e84d-4795-86eb-69def76156bb tradeWrites=0
+R26 F41 T2 planFailure=java.lang.AssertionError: 等待超时：releasePlan taskEnabled=false orders=0 tradeWrites=0
+[ERROR] Tests run: 7, Failures: 6, Errors: 0, Skipped: 0, Time elapsed: 43.72 s <<< FAILURE! -- in com.tradepulse.execution.F41PlanGateConcurrencyIntegrationTest
+[ERROR] com.tradepulse.execution.F41PlanGateConcurrencyIntegrationTest.planExecuteHoldingGateFirst_linearizesWithDisable_noLockTimeoutOrPartialState -- Time elapsed: 1.373 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+[disable 必须线性化完成，不能锁超时/死锁；disableFailure=jakarta.persistence.PessimisticLockException: JDBC exception executing SQL [ERROR: deadlock detected
+  Detail: Process 73 waits for ShareLock on transaction 1015; blocked by process 71.
+Process 71 waits for ExclusiveLock on advisory lock [16384,4082260202,3649488775,1]; blocked by process 73.
+  Hint: See server log for query details.
+  Where: while locking tuple (0,12) in relation "trade_tasks"] [select id from trade_tasks where id = ? for no key update] <- org.hibernate.exception.LockAcquisitionException: JDBC exception executing SQL [ERROR: deadlock detected
+  Detail: Process 73 waits for Sh] 
+expected: 
+  null
+ but was: 
+  jakarta.persistence.PessimisticLockException: JDBC exception executing SQL [ERROR: deadlock detected
+    Detail: Process 73 waits for ShareLock on transaction 1015; blocked by process 71.
+  Process 71 waits for ExclusiveLock on advisory lock [16384,4082260202,3649488775,1]; blocked by process 73.
+    Hint: See server log for query details.
+    Where: while locking tuple (0,12) in relation "trade_tasks"] [select id from trade_tasks where id = ? for no key update]
+  	at org.hibernate.internal.ExceptionConverterImpl.wrapLockException(ExceptionConverterImpl.java:259)
+  	at org.hibernate.internal.ExceptionConverterImpl.convert(ExceptionConverterImpl.java:88)
+  	at org.hibernate.query.spi.AbstractSelectionQuery.list(AbstractSelectionQuery.java:161)
+  	...(21 remaining lines not displayed - this can be changed with Assertions.setMaxStackTraceElementsDisplayed)
+	at com.tradepulse.execution.F41PlanGateConcurrencyIntegrationTest.planExecuteHoldingGateFirst_linearizesWithDisable_noLockTimeoutOrPartialState(F41PlanGateConcurrencyIntegrationTest.java:309)
+
+[ERROR] com.tradepulse.execution.F41PlanGateConcurrencyIntegrationTest.enableHoldsGateFirst_planWaitsAtGateThenExecutes -- Time elapsed: 1.793 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+[enable 先持门时计划执行必须门后重读完成，不能锁超时/死锁；planFailure=org.springframework.dao.DeadlockLoserDataAccessException: 资金桶串行门获取失败（key=tradepulse:execution-bucket:v1:12:35, sqlState=40P01） <- jakarta.persistence.PessimisticLockException: JDBC exception executing SQL [ERROR: deadlock detected
+  Detail: Process 73 waits for ExclusiveLock on advisory lock [16384,3630206636,2662590366,1]; blocked by process 71.
+Process 71 waits for ShareLock on transaction 1035; blocked by process 73.
+  Hint: See server log for query details.] [SELECT pg_advisory_xact_lock(hashtextextended(CAST(? AS text), 0))]] 
+expected: 
+  null
+ but was: 
+  org.springframework.dao.DeadlockLoserDataAccessException: 资金桶串行门获取失败（key=tradepulse:execution-bucket:v1:12:35, sqlState=40P01）
+  	at com.tradepulse.execution.ExecutionBucketGate.translateLockFailure(ExecutionBucketGate.java:203)
+  	at com.tradepulse.execution.ExecutionBucketGate.lockAll(ExecutionBucketGate.java:135)
+  	at com.tradepulse.execution.F41PlanGateConcurrencyIntegrationTest.lambda$enableHoldsGateFirst_planWaitsAtGateThenExecutes$0(F41PlanGateConcurrencyIntegrationTest.java:518)
+  	...(33 remaining lines not displayed - this can be changed with Assertions.setMaxStackTraceElementsDisplayed)
+	at com.tradepulse.execution.F41PlanGateConcurrencyIntegrationTest.enableHoldsGateFirst_planWaitsAtGateThenExecutes(F41PlanGateConcurrencyIntegrationTest.java:594)
+
+[ERROR] com.tradepulse.execution.F41PlanGateConcurrencyIntegrationTest.planHoldsGateFirst_enableWaitsAtGateThenSucceeds -- Time elapsed: 1.444 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+[enable 必须先在账户/桶咨询门等待，不得进入反向交易行锁；detection=enable_entered_task_lock] 
+expected: "pg_advisory_lock_wait"
+ but was: "enable_entered_task_lock"
+	at com.tradepulse.execution.F41PlanGateConcurrencyIntegrationTest.planHoldsGateFirst_enableWaitsAtGateThenSucceeds(F41PlanGateConcurrencyIntegrationTest.java:724)
+
+[ERROR] com.tradepulse.execution.F41PlanGateConcurrencyIntegrationTest.bucketAttributionChangedWhileWaitingAtGate_failsClosedNoOrder -- Time elapsed: 15.39 s <<< FAILURE!
+java.lang.AssertionError: 交易归属更新被阻塞：计划在取门前持有了交易行锁（旧实现）
+	at com.tradepulse.execution.F41PlanGateConcurrencyIntegrationTest.bucketAttributionChangedWhileWaitingAtGate_failsClosedNoOrder(F41PlanGateConcurrencyIntegrationTest.java:424)
+Caused by: java.util.concurrent.TimeoutException
+	at java.base/java.util.concurrent.FutureTask.get(FutureTask.java:206)
+	at com.tradepulse.execution.F41PlanGateConcurrencyIntegrationTest.bucketAttributionChangedWhileWaitingAtGate_failsClosedNoOrder(F41PlanGateConcurrencyIntegrationTest.java:422)
+
+[ERROR] com.tradepulse.execution.F41PlanGateConcurrencyIntegrationTest.enableHoldsGateFirst_planWaitsAndObservesFreshEnabledTask -- Time elapsed: 0.112 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+[计划必须先在咨询门等待，门后重读新启用状态；detection=plan_done_early] 
+expected: "pg_advisory_lock_wait"
+ but was: "plan_done_early"
+	at com.tradepulse.execution.F41PlanGateConcurrencyIntegrationTest.enableHoldsGateFirst_planWaitsAndObservesFreshEnabledTask(F41PlanGateConcurrencyIntegrationTest.java:871)
+
+[ERROR] com.tradepulse.execution.F41PlanGateConcurrencyIntegrationTest.taskDisabledAfterPlanWaitsAtGate_rejectedByOpeningGuard_noOrder -- Time elapsed: 20.40 s <<< FAILURE!
+java.lang.AssertionError: 
+
+Expecting actual throwable to be an instance of:
+  com.tradepulse.web.ApiException
+but was:
+  java.lang.AssertionError: 等待超时：releasePlan
+	at com.tradepulse.execution.F41PlanGateConcurrencyIntegrationTest.awaitLatch(F41PlanGateConcurrencyIntegrationTest.java:164)
+	at com.tradepulse.execution.F41PlanGateConcurrencyIntegrationTest.lambda$taskDisabledAfterPlanWaitsAtGate_rejectedByOpeningGuard_noOrder$0(F41PlanGateConcurrencyIntegrationTest.java:344)
+	at org.mockito.internal.stubbing.StubbedInvocationMatcher.answer(StubbedInvocationMatcher.java:42)
+	...(38 remaining lines not displayed - this can be changed with Assertions.setMaxStackTraceElementsDisplayed)
+	at com.tradepulse.execution.F41PlanGateConcurrencyIntegrationTest.taskDisabledAfterPlanWaitsAtGate_rejectedByOpeningGuard_noOrder(F41PlanGateConcurrencyIntegrationTest.java:369)
+
+[INFO] 
+[INFO] Results:
+[INFO] 
+[ERROR] Failures: 
+[ERROR]   F41PlanGateConcurrencyIntegrationTest.bucketAttributionChangedWhileWaitingAtGate_failsClosedNoOrder:424 交易归属更新被阻塞：计划在取门前持有了交易行锁（旧实现）
+[ERROR]   F41PlanGateConcurrencyIntegrationTest.enableHoldsGateFirst_planWaitsAndObservesFreshEnabledTask:871 [计划必须先在咨询门等待，门后重读新启用状态；detection=plan_done_early] 
+expected: "pg_advisory_lock_wait"
+ but was: "plan_done_early"
+[ERROR]   F41PlanGateConcurrencyIntegrationTest.enableHoldsGateFirst_planWaitsAtGateThenExecutes:594 [enable 先持门时计划执行必须门后重读完成，不能锁超时/死锁；planFailure=org.springframework.dao.DeadlockLoserDataAccessException: 资金桶串行门获取失败（key=tradepulse:execution-bucket:v1:12:35, sqlState=40P01） <- jakarta.persistence.PessimisticLockException: JDBC exception executing SQL [ERROR: deadlock detected
+  Detail: Process 73 waits for ExclusiveLock on advisory lock [16384,3630206636,2662590366,1]; blocked by process 71.
+Process 71 waits for ShareLock on transaction 1035; blocked by process 73.
+  Hint: See server log for query details.] [SELECT pg_advisory_xact_lock(hashtextextended(CAST(? AS text), 0))]] 
+expected: 
+  null
+ but was: 
+  org.springframework.dao.DeadlockLoserDataAccessException: 资金桶串行门获取失败（key=tradepulse:execution-bucket:v1:12:35, sqlState=40P01）
+  	at com.tradepulse.execution.ExecutionBucketGate.translateLockFailure(ExecutionBucketGate.java:203)
+  	at com.tradepulse.execution.ExecutionBucketGate.lockAll(ExecutionBucketGate.java:135)
+  	at com.tradepulse.execution.F41PlanGateConcurrencyIntegrationTest.lambda$enableHoldsGateFirst_planWaitsAtGateThenExecutes$0(F41PlanGateConcurrencyIntegrationTest.java:518)
+  	...(33 remaining lines not displayed - this can be changed with Assertions.setMaxStackTraceElementsDisplayed)
+[ERROR]   F41PlanGateConcurrencyIntegrationTest.planExecuteHoldingGateFirst_linearizesWithDisable_noLockTimeoutOrPartialState:309 [disable 必须线性化完成，不能锁超时/死锁；disableFailure=jakarta.persistence.PessimisticLockException: JDBC exception executing SQL [ERROR: deadlock detected
+  Detail: Process 73 waits for ShareLock on transaction 1015; blocked by process 71.
+Process 71 waits for ExclusiveLock on advisory lock [16384,4082260202,3649488775,1]; blocked by process 73.
+  Hint: See server log for query details.
+  Where: while locking tuple (0,12) in relation "trade_tasks"] [select id from trade_tasks where id = ? for no key update] <- org.hibernate.exception.LockAcquisitionException: JDBC exception executing SQL [ERROR: deadlock detected
+  Detail: Process 73 waits for Sh] 
+expected: 
+  null
+ but was: 
+  jakarta.persistence.PessimisticLockException: JDBC exception executing SQL [ERROR: deadlock detected
+    Detail: Process 73 waits for ShareLock on transaction 1015; blocked by process 71.
+  Process 71 waits for ExclusiveLock on advisory lock [16384,4082260202,3649488775,1]; blocked by process 73.
+    Hint: See server log for query details.
+    Where: while locking tuple (0,12) in relation "trade_tasks"] [select id from trade_tasks where id = ? for no key update]
+  	at org.hibernate.internal.ExceptionConverterImpl.wrapLockException(ExceptionConverterImpl.java:259)
+  	at org.hibernate.internal.ExceptionConverterImpl.convert(ExceptionConverterImpl.java:88)
+  	at org.hibernate.query.spi.AbstractSelectionQuery.list(AbstractSelectionQuery.java:161)
+  	...(21 remaining lines not displayed - this can be changed with Assertions.setMaxStackTraceElementsDisplayed)
+[ERROR]   F41PlanGateConcurrencyIntegrationTest.planHoldsGateFirst_enableWaitsAtGateThenSucceeds:724 [enable 必须先在账户/桶咨询门等待，不得进入反向交易行锁；detection=enable_entered_task_lock] 
+expected: "pg_advisory_lock_wait"
+ but was: "enable_entered_task_lock"
+[ERROR]   F41PlanGateConcurrencyIntegrationTest.taskDisabledAfterPlanWaitsAtGate_rejectedByOpeningGuard_noOrder:369 
+Expecting actual throwable to be an instance of:
+  com.tradepulse.web.ApiException
+but was:
+  java.lang.AssertionError: 等待超时：releasePlan
+	at com.tradepulse.execution.F41PlanGateConcurrencyIntegrationTest.awaitLatch(F41PlanGateConcurrencyIntegrationTest.java:164)
+	at com.tradepulse.execution.F41PlanGateConcurrencyIntegrationTest.lambda$taskDisabledAfterPlanWaitsAtGate_rejectedByOpeningGuard_noOrder$0(F41PlanGateConcurrencyIntegrationTest.java:344)
+	at org.mockito.internal.stubbing.StubbedInvocationMatcher.answer(StubbedInvocationMatcher.java:42)
+	...(38 remaining lines not displayed - this can be changed with Assertions.setMaxStackTraceElementsDisplayed)
+[ERROR]   F42AccountAllocationConcurrencyIntegrationTest.accountCashReset_waitsOnAccountGate:626 [新实现：账户门被持有时 cash RESET 必须等待，不能提前完成] 
+Expecting value to be false but was true
+[ERROR]   F42AccountAllocationConcurrencyIntegrationTest.accountFreeze_waitsOnAccountGate:688 [新实现：账户门被持有时 freeze 必须等待，不能提前完成] 
+Expecting value to be false but was true
+[ERROR]   F42AccountAllocationConcurrencyIntegrationTest.closeActiveBucketVsCreate_waitsOnAccountGate_noStaleSum:783 [close A 持账户门时 create B 必须等待账户咨询锁] 
+expected: "pg_advisory_lock_wait"
+ but was: "create_done"
+[ERROR]   F42AccountAllocationConcurrencyIntegrationTest.closeActiveBucketVsUpdate21_waitsOnAccountGate_boundary:879 [close A 持账户门时 update B 必须等待账户咨询锁] 
+expected: "pg_advisory_lock_wait"
+ but was: "update_done"
+[ERROR]   F42AccountAllocationConcurrencyIntegrationTest.createVsUpdate80plus21_oldOverAllocates101_newRejectsOne:326->runCreateVsUpdateBoundary:400->apiMessage:226 
+Expecting actual not to be null
+[ERROR]   F42AccountAllocationConcurrencyIntegrationTest.deleteBucketVsUpdate_waitsOnAccountGate_latestValidSet:976 [delete A 持账户门时 update B 必须等待账户咨询锁] 
+expected: "pg_advisory_lock_wait"
+ but was: "update_done"
+[ERROR]   F42AccountAllocationConcurrencyIntegrationTest.deleteConcurrentWithCreate_waitsOnAccountGate_noStaleSum:555 [新实现：create 持账户门期间 delete 必须等待，不能提前完成] 
+Expecting value to be false but was true
+[ERROR]   F42AccountAllocationConcurrencyIntegrationTest.reopenClosedBucketVsCreate_oldOverAllocates180_newRejectsReopenOrCreate:483->apiMessage:226 
+Expecting actual not to be null
+[ERROR]   F42AccountAllocationConcurrencyIntegrationTest.twoDifferentStrategyBucketsCreate80WithCash100_oldAllows160_newSerializesAtMost100:300 [恰有一方成功；A=OK(AllocationView[publicId=332e8e1d-9f00-4e7b-acd5-12be32ab5498, strategyPublicId=3d023e73-ac46-4570-ad77-2c0a60032341, strategyName=r20-strategy-454870916376738, allocatedAmount=80.00000000, usedAmount=0E-8, availableAmount=80.00000000, realizedPnl=0E-8, unrealizedPnl=0E-8, fees=0E-8, equity=80.00000000, closedTrades=0, winCount=0, winRate=null, riskPct=null, maxPositionNotional=null, status=ACTIVE, origin=MANUAL, createdAt=2026-12-22T09:01:26.313192769Z, updatedAt=2026-12-22T09:01:26.313192769Z]) B=OK(AllocationView[publicId=b9ee062d-4ed0-4704-b28f-8fef9f99da47, strategyPublicId=b40be8f0-5fe4-4982-ab9d-c5ee6c1fa46b, strategyName=r20-strategy-454870921281580, allocatedAmount=80.00000000, usedAmount=0E-8, availableAmount=80.00000000, realizedPnl=0E-8, unrealizedPnl=0E-8, fees=0E-8, equity=80.00000000, closedTrades=0, winCount=0, winRate=null, riskPct=null, maxPositionNotional=null, status=ACTIVE, origin=MANUAL, createdAt=2026-12-22T09:01:26.309457046Z, updatedAt=2026-12-22T09:01:26.309457046Z]) finalSum=160.000000000000000000] 
+expected: 1
+ but was: 2
+[INFO] 
+[ERROR] Tests run: 17, Failures: 15, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  01:23 min
+[INFO] Finished at: 2026-12-22T17:02:11+08:00
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project tradepulse-bootstrap: There are test failures.
+[ERROR] 
+[ERROR] See /tmp/r27-oldjava/tradepulse-bootstrap/target/surefire-reports for the individual test results.
+[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException

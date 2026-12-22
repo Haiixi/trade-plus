@@ -1,0 +1,4 @@
+worktree=/tmp/r27-oldjava
+git_worktree_head=5807a3e183e9ab613f560db3c560a359572d1cd0
+command=mvn -o -B -pl tradepulse-bootstrap -Dtest='F41PlanGateConcurrencyIntegrationTest,F42AccountAllocationConcurrencyIntegrationTest' test
+note=新测试文件从当前工作区复制到旧 5807a3e 工作树运行；旧生产源码未修改

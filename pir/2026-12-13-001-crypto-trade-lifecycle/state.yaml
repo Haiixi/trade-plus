@@ -1,8 +1,8 @@
 task_id: 2026-12-13-001-crypto-trade-lifecycle
 bundle: pir/2026-12-13-001-crypto-trade-lifecycle
 pir_version: "2.3.0"
-phase: ITERATING
-status: CHANGES_REQUESTED
+phase: READY_FOR_REVIEW
+status: IMPLEMENTING
 iteration: 27
 planning_source: PIR
 acp_source: null
@@ -11,7 +11,7 @@ workspace:
   root: "."
   branch: features/261213-trend-smc-full-chain
   base_revision: be198625602b82572dfd27949afd4f08a233f338
-  current_revision: 0251f5f6341b7c63374f8647e7d92477e19d99aa
+  current_revision: b71a9906adb88d329df28540afafb7d04192db7c
   baseline_dirty_files:
     - gui-test-screenshots-r11/
     - gui-test-screenshots-r2/
@@ -70,7 +70,7 @@ artifacts:
   implementation_prompt: implementation-prompt.md
   acp_plan: null
   repair_prompt: iterations/027/repair-prompt.md
-  implementation_report: null
+  implementation_report: iterations/027/implementation-report.md
   review_report: iterations/026/review-report.md
 history:
   - iteration: 1
@@ -367,7 +367,7 @@ history:
     closed_findings: [F-43]
     open_findings: [F-41, F-42]
     executor_score: 90
-next_action: 第 26 轮 A 正式评审完成：R26-3 PASS（F-43 关闭）；R26-1（F-41）与 R26-2（F-42）仅因强制并发证据不完整 FAIL（真实 enable 并发证据缺失；分配 ACTIVE→CLOSED 对 create/update 与 delete 对 update 并发缺失），源码静态复核未发现残留生产缺陷；AC-5/AC-6 FAIL，整体 4/7（P1 1/3）。评审报告见 iterations/026/review-report.md，第 27 轮修复提示词已就绪 iterations/027/repair-prompt.md；等待 B 按 R27-1、R27-2 补证并独立送审。真实执行开关默认关闭，不授权真实使用，AC-7 保持 UNVERIFIED。
+next_action: 第 27 轮 B 实施完成（R27-1/R27-2 自验 PASS），源码 b71a9906adb88d329df28540afafb7d04192db7c 已推送；本报告、5 个证据文件与 state 已就绪，随后由主会话单独提交文档，等待 A 独立复核。仅补测试与证据、未改生产代码；AC-7 保持 UNVERIFIED，真实执行开关默认关闭，不授权真实使用，不构成可上线。
 open_questions:
   - 工作区 runtime/python/tradepulse_runtime/chart_compute.py 于 2026-12-14 17:24 被外部同步（与 trade-pulse-deploy 克隆 merge/track-ab-20261212 的同名文件一致），同次操作替换了仓库 target 下 jar 并启动了新的 Java 进程；不属本批，未回退，合并本批前需用户确认该文件的处置。
 blocker: null
