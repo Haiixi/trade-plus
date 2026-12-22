@@ -137,6 +137,33 @@
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
 }
 
+.trade-more-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1290;
+}
+
+.trade-more-menu.trade-more-menu--floating {
+  position: fixed;
+  top: auto;
+  right: auto;
+  z-index: 1300;
+  min-width: 140px;
+  max-width: min(240px, calc(100vw - 16px));
+}
+
+.trade-more-menu--floating .btn {
+  width: 100%;
+  justify-content: flex-start;
+  min-height: 30px;
+  box-shadow: none;
+}
+
+.trade-more-hint {
+  margin: 4px 6px;
+  line-height: 1.4;
+}
+
 /* ---- 工具条筛选 ---- */
 .trade-toolbar .select,
 .trade-toolbar .input {

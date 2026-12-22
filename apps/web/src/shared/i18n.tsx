@@ -1623,6 +1623,10 @@ export const DICT = {
   trades_archived_all: { zh: '全部', en: 'All' },
   trades_filter_search_placeholder: { zh: '名称关键字', en: 'Name keyword' },
   trades_htf_short: { zh: 'HTF {htf}', en: 'HTF {htf}' },
+  trades_more_close_first: {
+    zh: '开启中的交易需先关闭，才能归档或删除。',
+    en: 'Close an enabled trade before archiving or deleting it.',
+  },
   trades_htf_auto_note: {
     zh: '趋势 + SMC 类策略的 HTF 按执行周期自动换算：1m→5m、5m→15m、15m→1h、1h→4h、4h→1d、1d→1w。',
     en: 'Trend + SMC HTF is derived from the execution interval: 1m→5m, 5m→15m, 15m→1h, 1h→4h, 4h→1d, 1d→1w.',

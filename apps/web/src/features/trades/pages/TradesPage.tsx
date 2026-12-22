@@ -156,6 +156,11 @@ export function TradesPage({ marketId }: Props) {
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [toggleBusyId, setToggleBusyId] = useState<string | null>(null);
+  const [moreMenu, setMoreMenu] = useState<{
+    task: TradeTaskView;
+    top: number;
+    left: number;
+  } | null>(null);
   // 明细头部统计的刷新令牌：开关 / 编辑成功后 +1
   const [detailRefreshToken, setDetailRefreshToken] = useState(0);
 
@@ -233,6 +238,38 @@ export function TradesPage({ marketId }: Props) {
       dir: (dir === 'asc' ? 'asc' : 'desc') as TradeSortDir,
     });
   }
+
+  const openMoreMenu = useCallback((task: TradeTaskView, anchor: HTMLElement) => {
+    setMoreMenu((prev) => {
+      if (prev?.task.publicId === task.publicId) return null;
+      const rect = anchor.getBoundingClientRect();
+      const width = 140;
+      const items = task.enabled ? 1 : task.archived ? 4 : 3;
+      const height = items * 34 + (task.enabled ? 40 : 16);
+      const left = Math.max(8, Math.min(window.innerWidth - width - 8, rect.right - width));
+      const top =
+        rect.bottom + height + 8 > window.innerHeight
+          ? Math.max(8, rect.top - height - 4)
+          : rect.bottom + 4;
+      return { task, top, left };
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!moreMenu) return;
+    const close = () => setMoreMenu(null);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMoreMenu(null);
+    };
+    window.addEventListener('resize', close);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', close, true);
+    return () => {
+      window.removeEventListener('resize', close);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', close, true);
+    };
+  }, [moreMenu]);
 
   // ---- 探测就绪后拉筛选数据源 ----
   useEffect(() => {
@@ -908,48 +945,18 @@ export function TradesPage({ marketId }: Props) {
                             >
                               {t('trades_action_edit')}
                             </button>
-                            <details className="trade-more">
-                              <summary className="btn btn-ghost btn-sm" role="button">
-                                {t('trades_action_more')}
-                              </summary>
-                              <div className="trade-more-menu">
-                                <button
-                                  type="button"
-                                  className="btn btn-ghost btn-sm"
-                                  onClick={() => setCopyTask(task)}
-                                >
-                                  {t('trades_action_copy')}
-                                </button>
-                                {task.enabled ? null : (
-                                  <>
-                                    <button
-                                      type="button"
-                                      className="btn btn-ghost btn-sm"
-                                      onClick={() => void runArchive(task)}
-                                    >
-                                      {t('trades_action_archive')}
-                                    </button>
-                                    {/* 开启中的交易要先关闭才能删除（与「不能归档」一致，后端 409 守卫，任务 FE-3） */}
-                                    <button
-                                      type="button"
-                                      className="btn btn-ghost btn-sm"
-                                      onClick={() => setDeleteTarget(task)}
-                                    >
-                                      {t('trades_action_delete')}
-                                    </button>
-                                  </>
-                                )}
-                                {task.archived ? (
-                                  <button
-                                    type="button"
-                                    className="btn btn-ghost btn-sm"
-                                    onClick={() => void runUnarchive(task)}
-                                  >
-                                    {t('trades_action_unarchive')}
-                                  </button>
-                                ) : null}
-                              </div>
-                            </details>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              aria-haspopup="menu"
+                              aria-expanded={moreMenu?.task.publicId === task.publicId}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openMoreMenu(task, e.currentTarget);
+                              }}
+                            >
+                              {t('trades_action_more')}
+                            </button>
                             </div>
                           </td>
                         </tr>
@@ -1105,6 +1112,76 @@ export function TradesPage({ marketId }: Props) {
           onClose={() => setResumeOpen(false)}
           onDone={() => refreshAll()}
         />
+      ) : null}
+
+      {/* 行操作「更多」浮层：fixed 渲染避免被表格/卡片 overflow 裁剪 */}
+      {moreMenu ? (
+        <>
+          <div className="trade-more-backdrop" onClick={() => setMoreMenu(null)} />
+          <div
+            className="trade-more-menu trade-more-menu--floating"
+            role="menu"
+            style={{ top: moreMenu.top, left: moreMenu.left }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              className="btn btn-ghost btn-sm"
+              onClick={() => {
+                const task = moreMenu.task;
+                setMoreMenu(null);
+                setCopyTask(task);
+              }}
+            >
+              {t('trades_action_copy')}
+            </button>
+            {!moreMenu.task.enabled ? (
+              <>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => {
+                    const task = moreMenu.task;
+                    setMoreMenu(null);
+                    void runArchive(task);
+                  }}
+                >
+                  {t('trades_action_archive')}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => {
+                    const task = moreMenu.task;
+                    setMoreMenu(null);
+                    setDeleteTarget(task);
+                  }}
+                >
+                  {t('trades_action_delete')}
+                </button>
+              </>
+            ) : (
+              <p className="small muted trade-more-hint">{t('trades_more_close_first')}</p>
+            )}
+            {moreMenu.task.archived ? (
+              <button
+                type="button"
+                role="menuitem"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  const task = moreMenu.task;
+                  setMoreMenu(null);
+                  void runUnarchive(task);
+                }}
+              >
+                {t('trades_action_unarchive')}
+              </button>
+            ) : null}
+          </div>
+        </>
       ) : null}
     </AppShell>
   );
