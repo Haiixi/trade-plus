@@ -1,8 +1,8 @@
 task_id: 2026-12-13-001-crypto-trade-lifecycle
 bundle: pir/2026-12-13-001-crypto-trade-lifecycle
 pir_version: "2.3.0"
-phase: ITERATING
-status: CHANGES_REQUESTED
+phase: READY_FOR_REVIEW
+status: IMPLEMENTING
 iteration: 25
 planning_source: PIR
 acp_source: null
@@ -11,7 +11,7 @@ workspace:
   root: "."
   branch: features/261213-trend-smc-full-chain
   base_revision: be198625602b82572dfd27949afd4f08a233f338
-  current_revision: 9efd8dc25b5e3825a03ecff0a24174f32eebe988
+  current_revision: 5807a3e183e9ab613f560db3c560a359572d1cd0
   baseline_dirty_files:
     - gui-test-screenshots-r11/
     - gui-test-screenshots-r2/
@@ -70,7 +70,7 @@ artifacts:
   implementation_prompt: implementation-prompt.md
   acp_plan: null
   repair_prompt: iterations/025/repair-prompt.md
-  implementation_report: iterations/024/implementation-report.md
+  implementation_report: iterations/025/implementation-report.md
   review_report: iterations/024/review-report.md
 history:
   - iteration: 1
@@ -343,7 +343,7 @@ history:
     closed_findings: [F-38, F-39]
     open_findings: [F-34, F-40]
     executor_score: 88
-next_action: 用户已选择路线 1“改变路线继续修复”。A 已完成 iterations/025/lock-boundary-design-review.md，并派发 iterations/025/repair-prompt.md（R25-1：按单一互斥桶串行门重写 F-34；R25-2：以条件 CAS 关闭 F-40）。请 B 在 features/261213-trend-smc-full-chain 上按第 25 轮提示词实施，先提交推送源码及证据，再更新实施报告与 state 等待 A 复核。AC-7 保持 UNVERIFIED，不进行真实下单。
+next_action: 第 25 轮实施完成：源码提交 5807a3e183e9ab613f560db3c560a359572d1cd0（父 af63e61）与证据已提交推送；R25-1（单一互斥资金桶串行门，I1-I5）与 R25-2（F-40 BOOKING_HELD 条件 CAS）自验 PASS，实施报告见 iterations/025/implementation-report.md；等待 A 独立复核。AC-7 保持 UNVERIFIED，真实执行开关默认关闭，不授权真实使用。
 open_questions:
   - 工作区 runtime/python/tradepulse_runtime/chart_compute.py 于 2026-12-14 17:24 被外部同步（与 trade-pulse-deploy 克隆 merge/track-ab-20261212 的同名文件一致），同次操作替换了仓库 target 下 jar 并启动了新的 Java 进程；不属本批，未回退，合并本批前需用户确认该文件的处置。
 blocker: null
