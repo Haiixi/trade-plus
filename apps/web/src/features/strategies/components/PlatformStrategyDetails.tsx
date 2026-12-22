@@ -32,11 +32,22 @@ export function PlatformStrategyDetails({ summary, detail, loading }: Props) {
     summary.builtinKey === 'TREND_SMC_MTF' ||
     summary.builtinKey === 'TREND_SMC_HTF';
   const usesAutoHtf = (summary.builtinKey ?? '').startsWith('TREND_SMC');
-  const intervalText = summary.interval
+  const intervalFact = usesAutoHtf
     ? isSlotTemplate
-      ? `${summary.interval} · ${L('仅槽位模板默认值', 'slot template default only')}`
-      : summary.interval
-    : L('未固定（按订阅/回测周期）', 'Not fixed (subscription/backtest)');
+      ? {
+          label: L('模板默认周期', 'Template default interval'),
+          value: summary.interval
+            ? `${summary.interval} · ${L('仅槽位模板默认值，实际随交易/订阅', 'slot template default only; actual interval follows trade/subscription')}`
+            : L('仅槽位模板，实际随交易/订阅', 'slot template only; actual interval follows trade/subscription'),
+        }
+      : {
+          label: L('执行周期', 'Execution interval'),
+          value: L('由交易/订阅选择（非固定）', 'Chosen by trade/subscription (not fixed)'),
+        }
+    : {
+        label: L('周期', 'Interval'),
+        value: summary.interval ?? L('未固定（按订阅/回测周期）', 'Not fixed (subscription/backtest)'),
+      };
 
   const facts: { label: string; value: string }[] = [
     {
@@ -44,10 +55,7 @@ export function PlatformStrategyDetails({ summary, detail, loading }: Props) {
       value: copy?.category[lang] ?? L('平台内置策略', 'Platform built-in strategy'),
     },
     { label: L('策略角色', 'Strategy Role'), value: current.strategyRole ?? '—' },
-    {
-      label: isSlotTemplate ? L('模板默认周期', 'Template default interval') : L('周期', 'Interval'),
-      value: intervalText,
-    },
+    intervalFact,
     { label: L('策略组 / 周期角色', 'Group / Timeframe'), value: groupText },
     { label: L('执行配置', 'Execution'), value: executionMode },
     { label: L('订阅数', 'Subscriptions'), value: subscriptionCount },

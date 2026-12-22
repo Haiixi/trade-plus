@@ -625,6 +625,10 @@
   line-height: 1.45;
 }
 
+.modal .form-grid > .field {
+  align-content: start;
+}
+
 .trade-detail-head .trade-status-cell {
   flex-direction: row;
   align-items: center;
