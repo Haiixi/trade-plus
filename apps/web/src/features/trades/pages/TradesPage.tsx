@@ -890,6 +890,7 @@ export function TradesPage({ marketId }: Props) {
                               task.sharedBucket,
                               t('trades_bucket_shared_tag'),
                               t('trades_no_bucket'),
+                              task.amount,
                             )}
                             {task.sharedBucket ? (
                               <span

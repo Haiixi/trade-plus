@@ -331,11 +331,12 @@ export function TradeDetail({ publicId, refreshToken, onBack, onToggleTask, togg
                 <dt>{t('trades_field_amount')}</dt>
                 <dd className="mono">
                   {tradeAmountDisplay(
-                    view.amount,
+                    view.usedAmount,
                     view.allocatedAmount,
                     view.sharedBucket,
                     t('trades_bucket_shared_tag'),
                     t('trades_no_bucket'),
+                    view.amount,
                   )}
                   {view.sharedBucket ? (
                     <span

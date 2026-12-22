@@ -153,6 +153,10 @@ test('tradeAmountDisplay separates sub-quota and whole-bucket views', () => {
   // 未建桶：占位文案
   assert.equal(tradeAmountDisplay('0', null, false, '整桶', '未建桶'), '0 / 未建桶');
   assert.equal(tradeAmountDisplay('0', '', true, '整桶', '未建桶'), '0 / 未建桶');
+  // 未开启 / 子额度型：显示交易已配置金额
+  assert.equal(tradeAmountDisplay('0', null, false, '整桶', '未建桶', '200'), '0 / 200');
+  assert.equal(tradeAmountDisplay('0', '500', false, '整桶', '未建桶', '100'), '0 / 100');
+  assert.equal(tradeAmountDisplay('0', '500', true, '整桶', '未建桶', '100'), '0 · 整桶 500');
 });
 
 test('fillTemplate replaces named placeholders and keeps unknown ones', () => {

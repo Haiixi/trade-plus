@@ -332,7 +332,8 @@ export function AccountTradesPanel({ accountPublicId, refreshToken = 0 }: Props)
                   task.allocatedAmount,
                   task.sharedBucket,
                   t('trades_bucket_shared_tag'),
-                  '—',
+                  t('trades_no_bucket'),
+                  task.amount,
                 )}
               </span>
               {task.sharedBucket ? (
