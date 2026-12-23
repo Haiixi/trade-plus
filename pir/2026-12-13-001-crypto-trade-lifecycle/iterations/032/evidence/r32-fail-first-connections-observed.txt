@@ -1,0 +1,30 @@
+# r32 fail-first (baseline production code + S test files): TCP connection sampler (observation only; supporting evidence for F-72/F-91)
+# started 2026-12-23T21:43:48+08:00
+# git rev-parse HEAD: 902a3a3ac8139ce4d9d3f049d74fee7d073e8789
+# expected source commit S: f6700248736cf2458c143d867fabd454375d1db9
+# expected baseline BASE: 902a3a3ac8139ce4d9d3f049d74fee7d073e8789
+# overlaid test files from S (path | sha256): runtime/python/tests/test_protection_integration.py|sha256=246fe195e366f2f826df54f1c3d577f6e9194dbc029763b3eb92723641fff45d; runtime/python/tests/test_protection_executor_unit.py|sha256=fbc241145ec1b332148e9cf570da98a01799d989d037ad94ff6127b84e126571
+# worktree: /tmp/r32-base (detached HEAD worktree given by the runner; created with: git worktree add --detach /tmp/r32-base 902a3a3ac8139ce4d9d3f049d74fee7d073e8789)
+# git status --porcelain (before): [ M runtime/python/tests/test_protection_integration.py;]
+# cmd: R32_SAMPLER_LABEL=r32 fail-first (baseline production code + S test files) R32_EXPECTED_S=f6700248736cf2458c143d867fabd454375d1db9 R32_SAMPLER_EXPECTED_BASE=902a3a3ac8139ce4d9d3f049d74fee7d073e8789 R32_SAMPLER_OVERLAY=runtime/python/tests/test_protection_integration.py|sha256=246fe195e366f2f826df54f1c3d577f6e9194dbc029763b3eb92723641fff45d; runtime/python/tests/test_protection_executor_unit.py|sha256=fbc241145ec1b332148e9cf570da98a01799d989d037ad94ff6127b84e126571 /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/032/evidence/r32-conn-sampler.py /tmp/r32-base /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/032/evidence/r32-fail-first-connections-observed.txt /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/032/evidence/.r32-base-sampler.stop 1 (run in the background by the evidence runner; opens no connection of its own)
+# sampling interval: 1.0 s; states: established, syn-sent; peer classes: loopback, host-interface, docker-bridge, link-local, EXTERNAL
+# host interface addresses seen by the sampler: 7 (loopback, the host private address and the Docker bridge gateway; values omitted) - these count as local, not EXTERNAL
+# docker networks seen by the sampler: 172.17.0.0/16
+# samples: 16
+# sockets owned by processes of the evidence run (owner or an ancestor has its cwd under /tmp/r32-base), observations by peer class: loopback=3 host-interface=0 docker-bridge=0 link-local=0 EXTERNAL=0 unparsed=0
+# EXTERNAL connections owned by processes of the evidence run (peer | owner comm | owner cwd | observations first..last):
+(none)
+# EXTERNAL connections owned by other processes of this host (not the evidence run), by process name | observations first..last - peer addresses and working directories are omitted on purpose:
+jdcloudservice | 16 2026-12-23T21:43:48+08:00..2026-12-23T21:44:04+08:00
+jdog-kunlunmirr | 32 2026-12-23T21:43:48+08:00..2026-12-23T21:44:04+08:00
+server | 64 2026-12-23T21:43:48+08:00..2026-12-23T21:44:04+08:00
+MonitorPlugin | 16 2026-12-23T21:43:48+08:00..2026-12-23T21:44:04+08:00
+zcode-cli | 3 2026-12-23T21:43:48+08:00..2026-12-23T21:43:50+08:00
+jdog-monitor.1. | 16 2026-12-23T21:43:48+08:00..2026-12-23T21:44:04+08:00
+sshd | 26 2026-12-23T21:43:48+08:00..2026-12-23T21:44:04+08:00
+# RESULT: PASS (0 EXTERNAL observations attributed to a process of the evidence run)
+# limitations: connections shorter than the sampling interval can be missed; UDP/DNS is not observed; sockets without a visible owner are recorded with comm "?"
+# sampler commands: ss -Htnp state established; ss -Htnp state syn-sent; ip -o addr show; docker network ls -q; docker network inspect <ids> --format ...; /proc/<pid>/cwd; /proc/<pid>/stat
+# EXIT=0
+# git status --porcelain (after): [ M runtime/python/tests/test_protection_integration.py;]
+# finished 2026-12-23T21:44:05+08:00

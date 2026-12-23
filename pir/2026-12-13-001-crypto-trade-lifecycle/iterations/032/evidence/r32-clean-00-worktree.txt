@@ -1,0 +1,33 @@
+# r32 clean-tree evidence: worktree proof
+# started 2026-12-23T21:17:49+08:00
+# git rev-parse HEAD: f6700248736cf2458c143d867fabd454375d1db9
+# expected source commit S: f6700248736cf2458c143d867fabd454375d1db9
+# worktree: /tmp/r32-clean (detached; created with: git worktree add --detach /tmp/r32-clean f6700248736cf2458c143d867fabd454375d1db9)
+# git status --porcelain (before): []
+# cmd: git rev-parse HEAD; git status --porcelain; git log -1 --format='%H %cI %s'; git log -1 --format='%P'; git worktree list; git -C /root/workspace/projects/trade-pulse merge-base --is-ancestor f6700248736cf2458c143d867fabd454375d1db9 HEAD; ls -la /tmp/r32-clean/runtime/python/.venv; readlink /tmp/r32-clean/apps/web/node_modules; git check-ignore -q runtime/python/.venv; git check-ignore -q apps/web/node_modules; (cd /tmp/r32-clean/runtime/python && /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -c "import tradepulse_runtime, sys; print('tradepulse_runtime from', tradepulse_runtime.__file__); print('python', sys.version.split()[0])"); (cd /tmp/r32-clean/runtime/python && /tmp/r32-clean/runtime/python/.venv/bin/python -c "import tradepulse_runtime, sys; print('via worktree venv path: tradepulse_runtime from', tradepulse_runtime.__file__); print('sys.prefix', sys.prefix)"); ls /tmp/r32-clean/tradepulse-bootstrap/src/main/resources/db/migration/ | sort -V | tail -1; ls /tmp/r32-clean/tradepulse-bootstrap/src/main/resources/db/migration/ | grep -c '^V'; env | cut -d= -f1 | grep -E '^(TRADEPULSE|PAPER_|PG|MAVEN_OPTS|JAVA_TOOL_OPTIONS|_JAVA_OPTIONS|JDK_JAVA_OPTIONS|SPRING_|DEEPCOIN|FEISHU|HTTP_PROXY|HTTPS_PROXY|ALL_PROXY|http_proxy|https_proxy|all_proxy|NO_PROXY|no_proxy)' | sort | sed 's/^/#   /'; setup: git -C /root/workspace/projects/trade-pulse worktree remove --force /tmp/r32-clean; rm -rf /tmp/r32-clean; rm -f /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/032/evidence/r32-clean-*.txt; git -C /root/workspace/projects/trade-pulse worktree add --detach /tmp/r32-clean f6700248736cf2458c143d867fabd454375d1db9; mkdir -p /tmp/r32-clean/runtime/python/.venv; for e in bin lib lib64 pyvenv.cfg include share; do ln -sfn /root/workspace/projects/trade-pulse/runtime/python/.venv/$e /tmp/r32-clean/runtime/python/.venv/$e; done; ln -sfn /root/workspace/projects/trade-pulse/apps/web/node_modules /tmp/r32-clean/apps/web/node_modules (if present); rm -rf /tmp/r32-clean/tradepulse-bootstrap/target
+# commit: f6700248736cf2458c143d867fabd454375d1db9 2026-12-23T21:17:35+08:00 fix(execution): 持仓保护第32轮返修：周期令牌守卫恢复同周期ATTACHING合法升级与并发REARM防覆盖(PIR 2026-12-13-001 r32 实施)
+# parent: 428cdd09404a69d18c5024621c2f4df10465ce07
+# git worktree list:
+/root/workspace/projects/trade-pulse  f670024 [features/261213-trend-smc-full-chain]
+/tmp/r32-clean                        f670024 (detached HEAD)
+# HEAD/ancestor check (main repo):
+#   S f6700248736cf2458c143d867fabd454375d1db9 is reachable from main worktree HEAD (f6700248736cf2458c143d867fabd454375d1db9)
+# local toolchain (gitignored, provided from the main checkout; not part of the source tree):
+#   runtime/python/.venv/ is a real directory whose entries are symlinks into /root/workspace/projects/trade-pulse/runtime/python/.venv:
+#     bin->/root/workspace/projects/trade-pulse/runtime/python/.venv/bin; include->/root/workspace/projects/trade-pulse/runtime/python/.venv/include; lib->/root/workspace/projects/trade-pulse/runtime/python/.venv/lib; lib64->/root/workspace/projects/trade-pulse/runtime/python/.venv/lib64; pyvenv.cfg->/root/workspace/projects/trade-pulse/runtime/python/.venv/pyvenv.cfg; 
+#   apps/web/node_modules -> /root/workspace/projects/trade-pulse/apps/web/node_modules
+#   ignored by git: .venv ignored node_modules ignored
+# python: /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python
+tradepulse_runtime from /tmp/r32-clean/runtime/python/tradepulse_runtime/__init__.py
+python 3.12.3
+via worktree venv path: tradepulse_runtime from /tmp/r32-clean/runtime/python/tradepulse_runtime/__init__.py
+sys.prefix /tmp/r32-clean/runtime/python/.venv
+# migrations present: V72__position_protection_retention.sql (total 72)
+# environment variables that could influence the run (names only; values are never printed):
+#   PAPER_ENGINE_PYTHON
+#   (names only; PAPER_ENGINE_PYTHON is set by this runner to the interpreter of the main checkout; PG_DSN is exported by this runner in the PostgreSQL step and is never written to any log)
+# cross-language test resolution (ProtectionCrossLanguageContractTest): repository root is found from user.dir (this worktree); PYTHONPATH and the subprocess working directory are <repo root>/runtime/python of this worktree; only the interpreter comes from PAPER_ENGINE_PYTHON
+# porcelain entries after toolchain links (must be empty): []
+# EXIT=0
+# git status --porcelain (after): []
+# finished 2026-12-23T21:17:50+08:00

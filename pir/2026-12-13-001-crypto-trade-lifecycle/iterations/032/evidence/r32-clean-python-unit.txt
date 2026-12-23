@@ -1,0 +1,15 @@
+# r32 clean tree: Python unit (adapter, fake server, protection executor unit, admission api, scripts unit); cwd=/tmp/r32-clean/runtime/python
+# started 2026-12-23T21:34:00+08:00
+# git rev-parse HEAD: f6700248736cf2458c143d867fabd454375d1db9
+# expected source commit S: f6700248736cf2458c143d867fabd454375d1db9
+# worktree: /tmp/r32-clean (detached; created with: git worktree add --detach /tmp/r32-clean f6700248736cf2458c143d867fabd454375d1db9)
+# git status --porcelain (before): []
+# cmd: env PG_DSN=postgresql://postgres:<redacted throwaway DB password>@127.0.0.1:32788/tradepulse /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_deepcoin_trigger_adapter.py tests/test_deepcoin_fake_server.py tests/test_protection_executor_unit.py tests/test_admission_api.py tests/test_deepcoin_adapter.py tests/test_r29_scripts_unit.py (cwd /tmp/r32-clean/runtime/python)
+........................................................................ [ 32%]
+........................................................................ [ 65%]
+........................................................................ [ 98%]
+....                                                                     [100%]
+220 passed in 30.96s
+# EXIT=0
+# git status --porcelain (after): []
+# finished 2026-12-23T21:34:31+08:00

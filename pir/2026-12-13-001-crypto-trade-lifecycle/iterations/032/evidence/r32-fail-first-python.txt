@@ -1,0 +1,125 @@
+# r32 fail-first: user-selected pytest selection of S tests on BASE production code (expected failures; real isolated PostgreSQL + loopback fakes)
+# started 2026-12-23T21:43:59+08:00
+# git rev-parse HEAD: 902a3a3ac8139ce4d9d3f049d74fee7d073e8789
+# expected baseline BASE: 902a3a3ac8139ce4d9d3f049d74fee7d073e8789
+# expected source commit S: f6700248736cf2458c143d867fabd454375d1db9 (test files overlaid from S; production code is the untouched BASE)
+# overlaid test files from S (path | sha256): runtime/python/tests/test_protection_integration.py|sha256=246fe195e366f2f826df54f1c3d577f6e9194dbc029763b3eb92723641fff45d; runtime/python/tests/test_protection_executor_unit.py|sha256=fbc241145ec1b332148e9cf570da98a01799d989d037ad94ff6127b84e126571
+# worktree: /tmp/r32-base (detached; created with: git worktree add --detach /tmp/r32-base 902a3a3ac8139ce4d9d3f049d74fee7d073e8789)
+# git status --porcelain (before): [ M runtime/python/tests/test_protection_integration.py;]
+# cmd: env PG_DSN=postgresql://postgres:<redacted throwaway DB password>@127.0.0.1:32789/tradepulse /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -m pytest -q -rfEp -p no:cacheprovider tests/test_protection_integration.py::test_attach_missing_legs_spec_unavailable_marks_manual_review tests/test_protection_integration.py::test_maybe_resize_cancel_unknown_during_attaching_marks_manual_review (cwd /tmp/r32-base/runtime/python; expected failures on BASE production code; pytest exit code recorded as-is and runner continues)
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+________ test_attach_missing_legs_spec_unavailable_marks_manual_review _________
+
+fx = <test_real_execution_integration._Fixture object at 0x7f0ed10552e0>
+stack = <test_real_execution_integration._Stack object at 0x7f0ed0fbf6b0>
+
+    def test_attach_missing_legs_spec_unavailable_marks_manual_review(fx, stack):
+        """R32 F-94：正常同周期 PENDING->ATTACHING 扫描中 tickSz 缺失时，
+        INSTRUMENT_SPEC_UNAVAILABLE 必须升级 MANUAL_REVIEW，不得滞留 ATTACHING。"""
+        seed = _entry_and_position(fx, stack)
+        pid = seed["protection_id"]
+        with fx.conn.cursor() as cur:
+            cur.execute(
+                "SELECT spec_json FROM order_submit_intents WHERE order_id = %s",
+                (int(seed["entry_order_id"]),),
+            )
+            spec = cur.fetchone()["spec_json"]
+        if isinstance(spec, str):
+            spec = json.loads(spec)
+        spec = dict(spec)
+        spec.pop("tickSz", None)
+        with fx.conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE order_submit_intents
+                SET spec_json = %s::jsonb
+                WHERE order_id = %s
+                """,
+                (json.dumps(spec), int(seed["entry_order_id"])),
+            )
+        fx.conn.commit()
+        with stack.fake._lock:
+            for item in stack.fake.instruments:
+                if str(item.get("instId")) == DEEPCOIN_INST:
+                    item.pop("tickSz", None)
+    
+        counts = _scan(fx)
+        assert counts["errors"] == 0
+        p = _protection(fx.conn, pid)
+>       assert p["status"] == "MANUAL_REVIEW"
+E       AssertionError: assert 'ATTACHING' == 'MANUAL_REVIEW'
+E         
+E         - MANUAL_REVIEW
+E         + ATTACHING
+
+tests/test_protection_integration.py:6129: AssertionError
+____ test_maybe_resize_cancel_unknown_during_attaching_marks_manual_review _____
+
+fx = <test_real_execution_integration._Fixture object at 0x7f0ed120a930>
+stack = <test_real_execution_integration._Stack object at 0x7f0ed120ab10>
+
+    def test_maybe_resize_cancel_unknown_during_attaching_marks_manual_review(
+        fx, stack,
+    ):
+        """R32 F-94：保护状态 ATTACHING 且 OPEN 腿张数与持仓换算不一致时，
+        resize 撤单结果未知必须升级 MANUAL_REVIEW(RESIZE_CANCEL_UNKNOWN)。"""
+        seed = _entry_and_position(fx, stack)
+        pid = seed["protection_id"]
+        _scan(fx)
+        assert _protection(fx.conn, pid)["status"] == "ATTACHED"
+        legs = _legs(fx.conn, pid)
+        sl = _latest_leg(legs, "STOP_LOSS")
+        tp = _latest_leg(legs, "TAKE_PROFIT")
+        assert sl is not None and tp is not None
+    
+        # 部分平仓 1 张（持仓 3 -> 2），使既有 OPEN 腿 3 张与 desired_contracts=2
+        # 不一致，并把保护置为 ATTACHING 模拟同周期重挂状态。
+        close_order_id, _close_intent, close_cl = fx.insert_order_intent(
+            fx.conn,
+            direction="LONG",
+            position_effect="CLOSE",
+            contracts="1",
+            planned_base_qty="0.001",
+            contract_value="0.001",
+        )
+        base._claim_and_process(fx.conn, close_order_id)
+        stack.fake.fill_order(close_cl, 1, "100000", "0.03")
+        real_execution.reconcile_real_intents(fx.conn)
+        positions = base._positions(fx.conn, fx.account_id)
+        assert len(positions) == 1
+        assert D(str(positions[0]["quantity"])) == D("0.002")
+        with fx.conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE position_protections
+                SET status = 'ATTACHING',
+                    last_error = NULL,
+                    last_detail = NULL,
+                    naked_since = NULL,
+                    last_naked_alert_at = NULL,
+                    updated_at = NOW()
+                WHERE id = %s
+                """,
+                (pid,),
+            )
+        fx.conn.commit()
+        stack.fake.set_trigger_cancel_behavior("http500", sl["venue_order_id"])
+    
+        counts = _scan(fx)
+        assert counts["errors"] == 0
+        p = _protection(fx.conn, pid)
+>       assert p["status"] == "MANUAL_REVIEW"
+E       AssertionError: assert 'ATTACHING' == 'MANUAL_REVIEW'
+E         
+E         - MANUAL_REVIEW
+E         + ATTACHING
+
+tests/test_protection_integration.py:6191: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_protection_integration.py::test_attach_missing_legs_spec_unavailable_marks_manual_review
+FAILED tests/test_protection_integration.py::test_maybe_resize_cancel_unknown_during_attaching_marks_manual_review
+2 failed in 4.55s
+# EXIT=1
+# git status --porcelain (after): [ M runtime/python/tests/test_protection_integration.py;]
+# finished 2026-12-23T21:44:04+08:00

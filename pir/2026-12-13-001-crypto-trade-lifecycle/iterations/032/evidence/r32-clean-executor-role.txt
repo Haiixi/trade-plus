@@ -1,0 +1,93 @@
+# r32 clean tree: runtime executor role script applied with psql to database tradepulse, then privilege assertions (R32-4/F-91: in the main sequence; no post-hoc rerun)
+# started 2026-12-23T21:33:59+08:00
+# git rev-parse HEAD: f6700248736cf2458c143d867fabd454375d1db9
+# expected source commit S: f6700248736cf2458c143d867fabd454375d1db9
+# worktree: /tmp/r32-clean (detached; created with: git worktree add --detach /tmp/r32-clean f6700248736cf2458c143d867fabd454375d1db9)
+# git status --porcelain (before): []
+# cmd: sha256sum /tmp/r32-clean/tradepulse-bootstrap/scripts/create_runtime_executor_role.sql; docker exec -i tradepulse-r32-clean-pg psql -v ON_ERROR_STOP=1 -U postgres -d tradepulse -f - < /tmp/r32-clean/tradepulse-bootstrap/scripts/create_runtime_executor_role.sql ; docker exec tradepulse-r32-clean-pg psql -v ON_ERROR_STOP=1 -U postgres -d tradepulse -Atc "<privilege assertion SQL; exact SQL printed in this log>" > /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/032/evidence/.r32-role-assert.tmp; cat /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/032/evidence/.r32-role-assert.tmp; grep -qxF <each expected assertion line printed in this log> /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/032/evidence/.r32-role-assert.tmp; rm -f /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/032/evidence/.r32-role-assert.tmp
+# script sha256: cf94c6c571538de1bf754bb27ab7a65bc7db5459f0fc11480f9886b2c010aa26
+# applying unmodified role script of S: docker exec -i tradepulse-r32-clean-pg psql -v ON_ERROR_STOP=1 -U postgres -d tradepulse -f - < /tmp/r32-clean/tradepulse-bootstrap/scripts/create_runtime_executor_role.sql
+CREATE ROLE
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+REVOKE
+GRANT
+GRANT
+GRANT
+GRANT
+REVOKE
+REVOKE
+REVOKE
+GRANT
+# privilege assertion SQL (executed with: docker exec tradepulse-r32-clean-pg psql -v ON_ERROR_STOP=1 -U postgres -d tradepulse -Atc "<exact SQL lines below>"):
+#   select 'position_protections insert=' || has_table_privilege('runtime_executor','position_protections','INSERT')
+#       || ' select=' || has_table_privilege('runtime_executor','position_protections','SELECT')
+#       || ' update=' || has_table_privilege('runtime_executor','position_protections','UPDATE')
+#       || ' delete=' || has_table_privilege('runtime_executor','position_protections','DELETE');
+#   select 'protection_legs insert=' || has_table_privilege('runtime_executor','protection_legs','INSERT')
+#       || ' select=' || has_table_privilege('runtime_executor','protection_legs','SELECT')
+#       || ' update=' || has_table_privilege('runtime_executor','protection_legs','UPDATE')
+#       || ' delete=' || has_table_privilege('runtime_executor','protection_legs','DELETE');
+#   select 'protection_actions insert=' || has_table_privilege('runtime_executor','protection_actions','INSERT')
+#       || ' select=' || has_table_privilege('runtime_executor','protection_actions','SELECT')
+#       || ' update=' || has_table_privilege('runtime_executor','protection_actions','UPDATE')
+#       || ' delete=' || has_table_privilege('runtime_executor','protection_actions','DELETE');
+#   select 'protection_events insert=' || has_table_privilege('runtime_executor','protection_events','INSERT')
+#       || ' select=' || has_table_privilege('runtime_executor','protection_events','SELECT')
+#       || ' update=' || has_table_privilege('runtime_executor','protection_events','UPDATE')
+#       || ' delete=' || has_table_privilege('runtime_executor','protection_events','DELETE');
+#   select 'role login=' || rolcanlogin || ' superuser=' || rolsuper from pg_roles where rolname='runtime_executor';
+#   select 'db connect=' || has_database_privilege('runtime_executor','tradepulse','CONNECT');
+#   select 'schema usage=' || has_schema_privilege('runtime_executor','public','USAGE');
+#   select 'normal_path positions select=' || has_table_privilege('runtime_executor','positions','SELECT')
+#       || ' insert=' || has_table_privilege('runtime_executor','positions','INSERT')
+#       || ' update=' || has_table_privilege('runtime_executor','positions','UPDATE')
+#       || ' delete=' || has_table_privilege('runtime_executor','positions','DELETE');
+#   select 'normal_path orders select=' || has_table_privilege('runtime_executor','orders','SELECT')
+#       || ' insert=' || has_table_privilege('runtime_executor','orders','INSERT')
+#       || ' update=' || has_table_privilege('runtime_executor','orders','UPDATE')
+#       || ' delete=' || has_table_privilege('runtime_executor','orders','DELETE');
+#   select 'strategy_allocations select=' || has_table_privilege('runtime_executor','strategy_allocations','SELECT')
+#       || ' update=' || has_table_privilege('runtime_executor','strategy_allocations','UPDATE');
+position_protections insert=false select=true update=true delete=false
+protection_legs insert=true select=true update=true delete=false
+protection_actions insert=true select=true update=true delete=false
+protection_events insert=true select=true update=false delete=false
+role login=true superuser=false
+db connect=true
+schema usage=true
+normal_path positions select=true insert=true update=true delete=true
+normal_path orders select=true insert=true update=true delete=false
+strategy_allocations select=true update=false
+# expected assertion lines (each must appear verbatim; checked with grep -qxF against the assertion output):
+#   position_protections insert=false select=true update=true delete=false
+#   protection_legs insert=true select=true update=true delete=false
+#   protection_actions insert=true select=true update=true delete=false
+#   protection_events insert=true select=true update=false delete=false
+#   role login=true superuser=false
+#   db connect=true
+#   schema usage=true
+#   normal_path positions select=true insert=true update=true delete=true
+#   normal_path orders select=true insert=true update=true delete=false
+#   strategy_allocations select=true update=false
+# privilege assertions: ALL EXPECTED LINES PRESENT
+# EXIT=0
+# git status --porcelain (after): []
+# finished 2026-12-23T21:34:00+08:00

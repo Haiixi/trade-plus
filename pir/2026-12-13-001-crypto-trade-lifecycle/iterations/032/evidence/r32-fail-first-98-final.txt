@@ -1,0 +1,33 @@
+# r32 fail-first: final state and results summary (written BEFORE the zero-external-network scan and included in it)
+# started 2026-12-23T21:44:05+08:00
+# git rev-parse HEAD: 902a3a3ac8139ce4d9d3f049d74fee7d073e8789
+# expected baseline BASE: 902a3a3ac8139ce4d9d3f049d74fee7d073e8789
+# expected source commit S: f6700248736cf2458c143d867fabd454375d1db9 (test files overlaid from S; production code is the untouched BASE)
+# overlaid test files from S (path | sha256): runtime/python/tests/test_protection_integration.py|sha256=246fe195e366f2f826df54f1c3d577f6e9194dbc029763b3eb92723641fff45d; runtime/python/tests/test_protection_executor_unit.py|sha256=fbc241145ec1b332148e9cf570da98a01799d989d037ad94ff6127b84e126571
+# worktree: /tmp/r32-base (detached; created with: git worktree add --detach /tmp/r32-base 902a3a3ac8139ce4d9d3f049d74fee7d073e8789)
+# git status --porcelain (before): [ M runtime/python/tests/test_protection_integration.py;]
+# cmd: git rev-parse HEAD; git status --porcelain; git log -1 --format='%H %cI %s'; git log -1 --format='%P'; docker rm -f tradepulse-r32-base-pg; for each r32-fail-first-*.txt except r32-fail-first-98-final.txt and r32-fail-first-99-zero-external-network.txt: grep -H '^# EXIT=' <file>; grep -hE '^FAILED |^PASSED |^ERROR ' /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/032/evidence/r32-fail-first-python.txt; grep -hE '^=+ .* (failed|passed|error).* =+$' /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/032/evidence/r32-fail-first-python.txt; ls /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/032/evidence/r32-fail-first-*.txt
+# commit (baseline): 902a3a3ac8139ce4d9d3f049d74fee7d073e8789 2026-12-23T19:14:49+08:00 test(execution): 第31轮F-84用例基线判别力修正：REARM后进入3796调用点(PIR 2026-12-13-001 r31 实施)
+# parent of S: 428cdd09404a69d18c5024621c2f4df10465ce07
+# normalized pytest selection: tests/test_protection_integration.py::test_attach_missing_legs_spec_unavailable_marks_manual_review tests/test_protection_integration.py::test_maybe_resize_cancel_unknown_during_attaching_marks_manual_review
+# Python pytest process exit code: 1 (expected non-zero on BASE production code; recorded as-is; runner continued)
+# connection sampler process exit code: 0
+# cleanup: docker rm -f tradepulse-r32-base-pg -> exit 0 (temporary PostgreSQL container removed before this file was written)
+# EXIT codes of every log written before this file (this file and r32-fail-first-99-zero-external-network.txt excluded):
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/032/evidence/r32-fail-first-00-baseline-worktree.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/032/evidence/r32-fail-first-connections-observed.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/032/evidence/r32-fail-first-pg-migrate.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/032/evidence/r32-fail-first-python.txt:# EXIT=1
+# Python summary line:
+#   2 failed in 4.55s
+# Python outcome per module (FAILED / PASSED / ERROR lines of the short summary):
+#         2 tests/test_protection_integration.py
+# Python failing/erroring tests:
+#   FAILED tests/test_protection_integration.py::test_attach_missing_legs_spec_unavailable_marks_manual_review
+#   FAILED tests/test_protection_integration.py::test_maybe_resize_cancel_unknown_during_attaching_marks_manual_review
+# Python passing tests (expected to pass on the baseline; explained in the report):
+# logs present at this point: r32-fail-first-00-baseline-worktree.txt r32-fail-first-98-final.txt r32-fail-first-connections-observed.txt r32-fail-first-pg-migrate.txt r32-fail-first-python.txt 
+# temporary worktree /tmp/r32-base will be removed immediately after the zero-external-network scan is written; no log file is generated after that scan.
+# EXIT=0
+# git status --porcelain (after): [ M runtime/python/tests/test_protection_integration.py;]
+# finished 2026-12-23T21:44:05+08:00

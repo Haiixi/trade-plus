@@ -1,0 +1,30 @@
+# r32 clean tree: ac7 acceptance check --verify on the bundled evidence sample
+# started 2026-12-23T21:43:08+08:00
+# git rev-parse HEAD: f6700248736cf2458c143d867fabd454375d1db9
+# expected source commit S: f6700248736cf2458c143d867fabd454375d1db9
+# worktree: /tmp/r32-clean (detached; created with: git worktree add --detach /tmp/r32-clean f6700248736cf2458c143d867fabd454375d1db9)
+# git status --porcelain (before): []
+# cmd: /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python scripts/e2e/ac7_acceptance_check.py --verify scripts/e2e/ac7_acceptance_evidence_sample.json
+AC-7 offline evidence verification (no network, no DB): scripts/e2e/ac7_acceptance_evidence_sample.json
+[PASS] schema.version: schemaVersion=1, kind='ac7_offline_evidence'
+[PASS] sanitized.no_secret_fields: no forbidden credential fields/patterns
+[PASS] evidence.account_task: task/account present
+[PASS] orders.present_identity: orders=3
+[PASS] fills.integrity: fills=2
+[PASS] orders.amounts_status: orders=3
+[PASS] accounting.match_fills: fees/realizedPnL match fills
+[PASS] accounting.cash_reconcile: cash change reconciles
+[PASS] accounting.position_flat: position flows reconcile to zero
+[PASS] accounting.venue_balance: venue balance delta matches local cash delta
+[PASS] protections.present_identity: protections=1
+[PASS] protections.entry_link: entry links and quantities ok
+[PASS] protections.price_direction: stop/takeProfit direction ok
+[PASS] protections.legs_integrity: legs/order/fill consistency ok
+[PASS] protections.leg_fills_total: leg fill totals/close path ok
+[PASS] protections.two_leg_mutex: two-leg mutex/no oversell ok
+[PASS] protections.close_state: closed state/events ok
+[PASS] disableCheck.no_new_submissions: no new submissions after disable
+Summary: 18 passed, 0 failed, 18 total
+# EXIT=0
+# git status --porcelain (after): []
+# finished 2026-12-23T21:43:09+08:00
