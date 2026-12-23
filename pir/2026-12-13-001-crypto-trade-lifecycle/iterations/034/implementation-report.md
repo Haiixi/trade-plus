@@ -12,7 +12,7 @@ PIR-Evidence: {"R34-1":"evidence/r34-clean-r34-tests.txt","R34-2":"evidence/r34-
 - 执行者：B（实施者）；本报告由 B 撰写，源码/测试/文档/证据均已完成自验。
 - 派工提示词：`iterations/034/repair-prompt.md`（`Prompt status: READY`，`PIR-Iteration: 34`，`PIR-Required: ["R34-1","R34-2","R34-3"]`）。
 - 派工来源：A 第 33 轮独立评审 `iterations/033/review-report.md`（结论 `CHANGES_REQUESTED`，执行者评分 80/100，§四 F-95 S1 阻断、F-96 S2 阻断、F-97 S2 阻断；R33-3 PASS、R33-1/R33-2 FAIL）。
-- 送审源码：`93bf42ed2be58dd3b647d48d271a9f23724ae365`（S_new）；报告/证据/state 提交：本轮报告提交（R1；随后 R2 仅更新本行以记录 R1 的提交 SHA，见 §1.1）。
+- 送审源码：`93bf42ed2be58dd3b647d48d271a9f23724ae365`（S_new）；报告/证据/state 提交：`5c99edd7ae248dc3585dab7363eb47eb37dbf140`（R1；随后 R2 仅更新本行以记录 R1 的提交 SHA，当前 HEAD 为 R2，见交付说明）。
 - **本轮不解锁真实交易**：AC-7 保持 `UNVERIFIED`，AC-1..AC-6 保持 PASS，整体 6/7；真实执行开关与保护开关默认关闭，不授权真实使用；AC-5、AC-6 通过不等于可上线。
 
 ## 一、送审范围、Git 与时间
