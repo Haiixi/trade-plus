@@ -319,7 +319,21 @@ class DeepcoinMigrationSmokeTest {
                 assertThat(rs.getBoolean(3)).as("protection_events 为 append-only，不应有 UPDATE").isFalse();
                 assertThat(rs.getBoolean(4)).as("protection_events 不应有 DELETE").isFalse();
             }
-            for (String table : List.of("position_protections", "protection_legs", "protection_actions")) {
+            // R30 F-75：position_protections 只由 Java 登记，executor 不再拥有 INSERT；
+            // 腿/动作仍需 SELECT/INSERT/UPDATE；四表均无 DELETE。
+            try (ResultSet rs = st.executeQuery(
+                    "SELECT has_table_privilege(current_user, 'position_protections', 'SELECT'),"
+                            + " has_table_privilege(current_user, 'position_protections', 'INSERT'),"
+                            + " has_table_privilege(current_user, 'position_protections', 'UPDATE'),"
+                            + " has_table_privilege(current_user, 'position_protections', 'DELETE')")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getBoolean(1)).as("executor 可读 position_protections").isTrue();
+                assertThat(rs.getBoolean(2))
+                        .as("position_protections 仅由 Java 登记，executor 不应有 INSERT").isFalse();
+                assertThat(rs.getBoolean(3)).as("executor 可更新 position_protections").isTrue();
+                assertThat(rs.getBoolean(4)).as("executor 不应有 position_protections DELETE").isFalse();
+            }
+            for (String table : List.of("protection_legs", "protection_actions")) {
                 try (ResultSet rs = st.executeQuery(
                         "SELECT has_table_privilege(current_user, '" + table + "', 'SELECT'),"
                                 + " has_table_privilege(current_user, '" + table + "', 'INSERT'),"

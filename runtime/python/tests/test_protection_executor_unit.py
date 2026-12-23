@@ -377,6 +377,9 @@ def test_protection_action_network_error_and_missing_token(monkeypatch):
     )
     assert outcome.unavailable is True
     assert outcome.permanent_failure is False
+    assert (outcome.unavailable_reason or "").startswith(
+        "TRANSPORT_CONNECTERROR: ConnectError"
+    )
     monkeypatch.delenv(admission_api.TOKEN_ENV_VAR, raising=False)
     outcome2 = admission_api.request_protection_action(
         "p", "FALLBACK_CLOSE", transport=transport, base_url="http://fake-java"
@@ -740,3 +743,83 @@ def test_unknown_evidence_six_scenarios_and_positive_convergence():
         pending=[echoed_row],
         history=[{"ordId": "9002", "clOrdId": "TPP0000007T777", "cTime": old_c_time}],
     ) == "PROVEN_NOT_CREATED"
+
+
+# ---------------------------------------------------------------------------
+# R30 F-77 / F-83 / F-80 纯逻辑与门控
+# ---------------------------------------------------------------------------
+
+
+def test_fallback_conflict_limit_env_and_retry_code_classification(monkeypatch):
+    monkeypatch.delenv(protection.FALLBACK_CONFLICT_LIMIT_ENV_VAR, raising=False)
+    assert protection.FALLBACK_CONFLICT_LIMIT_DEFAULT == 10
+    assert protection.fallback_conflict_limit() == 10
+    monkeypatch.setenv(protection.FALLBACK_CONFLICT_LIMIT_ENV_VAR, "3")
+    assert protection.fallback_conflict_limit() == 3
+    for bad in ("bad", "0", "-2", "1.5"):
+        monkeypatch.setenv(protection.FALLBACK_CONFLICT_LIMIT_ENV_VAR, bad)
+        assert protection.fallback_conflict_limit() == 10
+    for code in (
+        "VENUE_POSITION_MISMATCH",
+        "POSITION_CHANGED",
+        "BUCKET_CHANGED",
+        "UNKNOWN_ORDER_PENDING",
+    ):
+        assert protection.classify_fallback_retry_code(code) == "conflict"
+    for code in (
+        "PARTIAL_CLOSE_IN_FLIGHT",
+        "CLOSE_CANCEL_IN_FLIGHT",
+        "RESTING_ORDER_PENDING",
+    ):
+        assert protection.classify_fallback_retry_code(code) == "wait"
+    assert protection.classify_fallback_retry_code("OTHER") == "other"
+    assert protection.classify_fallback_retry_code(None) == "other"
+
+
+def test_run_protection_scan_gate_requires_scan_switch_and_real_send_allowed(
+    monkeypatch,
+):
+    """F-83：只开保护扫描开关、主开关关闭 -> skipped_not_armed=1 且零 DB/交易所访问。"""
+
+    class Exploding:
+        def __getattr__(self, name):
+            raise AssertionError(f"unexpected access: {name}")
+
+    monkeypatch.setenv(protection.SCAN_ARMED_ENV_VAR, "true")
+    monkeypatch.setattr(protection.real_execution, "send_allowed", lambda: False)
+    protection._reset_protection_scan_cursor()
+    try:
+        counts = protection.run_protection_scan(
+            Exploding(), client=Exploding(), now=NOW
+        )
+    finally:
+        protection._reset_protection_scan_cursor()
+    assert counts["skipped_not_armed"] == 1
+    assert counts["skipped_scan_disabled"] == 0
+    assert counts["processed"] == 0
+    assert counts["errors"] == 0
+    assert protection._protection_scan_cursor_id == 0
+    assert "skipped_not_armed" in (protection.run_protection_scan.__doc__ or "")
+    assert "send_allowed" in (protection.run_protection_scan.__doc__ or "")
+
+
+def test_manual_review_incident_key_distinguishes_incidents():
+    base = protection._manual_review_incident_key(
+        "OVERSELL_DETECTED", 1, {"legId": 1, "tradeId": "trade-a"}
+    )
+    same = protection._manual_review_incident_key(
+        "OVERSELL_DETECTED", 1, {"legId": 1, "tradeId": "trade-a"}
+    )
+    other_trade = protection._manual_review_incident_key(
+        "OVERSELL_DETECTED", 1, {"legId": 1, "tradeId": "trade-b"}
+    )
+    other_leg = protection._manual_review_incident_key(
+        "OVERSELL_DETECTED", 2, {"legId": 2, "tradeId": "trade-a"}
+    )
+    other_error = protection._manual_review_incident_key(
+        "FILL_CONFLICT", 1, {"legId": 1, "tradeId": "trade-a"}
+    )
+    assert base == same
+    assert base != other_trade
+    assert base != other_leg
+    assert base != other_error

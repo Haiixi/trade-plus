@@ -7,7 +7,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -27,8 +30,9 @@ class AlertChannelConfigEncryptionApiTest {
 
     private static final String SEED_EMAIL = "guojiawei@tradepulse.local";
     private static final String SEED_PASSWORD = "123456";
+    /** 回环不可达地址（127.0.0.1:1），不再使用真实 open.feishu.cn 域名。 */
     private static final String PLAIN_CONFIG =
-            "{\"webhookUrl\":\"https://open.feishu.cn/open-apis/bot/v2/hook/it-abc123\",\"secret\":\"app-secret-xyz\"}";
+            "{\"webhookUrl\":\"http://127.0.0.1:1/alert-it-abc123\",\"secret\":\"app-secret-xyz\"}";
 
     @Autowired
     private MockMvc mockMvc;
@@ -42,6 +46,19 @@ class AlertChannelConfigEncryptionApiTest {
     @Autowired
     private AlertChannelCrypto channelCrypto;
 
+    private final List<String> createdPublicIds = new ArrayList<>();
+
+    @AfterEach
+    void cleanupCreatedChannels() {
+        // 清理本测试创建的渠道，避免污染共享 Testcontainers 库
+        for (AlertChannel channel : channelRepository.findAll()) {
+            if (createdPublicIds.contains(channel.getPublicId().toString())) {
+                channelRepository.delete(channel);
+            }
+        }
+        createdPublicIds.clear();
+    }
+
     @Test
     void createAndUpdate_storeSealedConfig() throws Exception {
         String token = loginAccessToken();
@@ -49,11 +66,11 @@ class AlertChannelConfigEncryptionApiTest {
 
         AlertChannel channel = byPublicId(publicId);
         assertThat(channel.getConfig()).startsWith(AlertChannelCrypto.PREFIX);
-        assertThat(channel.getConfig()).doesNotContain("hook/it-abc123").doesNotContain("app-secret-xyz");
+        assertThat(channel.getConfig()).doesNotContain("alert-it-abc123").doesNotContain("app-secret-xyz");
         assertThat(channelCrypto.openForUse(channel.getConfig())).isEqualTo(PLAIN_CONFIG);
 
         String newConfig =
-                "{\"webhookUrl\":\"https://open.feishu.cn/open-apis/bot/v2/hook/it-upd456\",\"secret\":\"s2\"}";
+                "{\"webhookUrl\":\"http://127.0.0.1:1/alert-it-upd456\",\"secret\":\"s2\"}";
         mockMvc.perform(
                         patch("/api/v1/alert-channels/" + publicId)
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
@@ -64,7 +81,7 @@ class AlertChannelConfigEncryptionApiTest {
 
         AlertChannel updated = byPublicId(publicId);
         assertThat(updated.getConfig()).startsWith(AlertChannelCrypto.PREFIX);
-        assertThat(updated.getConfig()).doesNotContain("hook/it-upd456");
+        assertThat(updated.getConfig()).doesNotContain("alert-it-upd456");
         assertThat(channelCrypto.openForUse(updated.getConfig())).isEqualTo(newConfig);
     }
 
@@ -124,7 +141,9 @@ class AlertChannelConfigEncryptionApiTest {
                                                 + "\"config\":\"" + escapeJson(PLAIN_CONFIG) + "\"}"))
                         .andExpect(status().isOk())
                         .andReturn();
-        return jsonField(result, "publicId");
+        String publicId = jsonField(result, "publicId");
+        createdPublicIds.add(publicId);
+        return publicId;
     }
 
     private String loginAccessToken() throws Exception {

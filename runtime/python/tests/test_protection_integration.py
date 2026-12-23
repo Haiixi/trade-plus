@@ -10,14 +10,17 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import threading
 import time
+import urllib.error
 import uuid
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
+import httpx
 import psycopg
 import pytest
 from psycopg.rows import dict_row
@@ -1967,11 +1970,22 @@ def test_protection_unknown_without_clordid_echo_stays_unknown_until_manual_revi
     assert len(legs) == 1 and legs[0]["status"] == "UNKNOWN"
     assert _post_count(stack.fake, "/deepcoin/trade/trigger-order") == 1
     # 挂单存在但响应不回显 clOrdId 且无 ordId 可比对 -> 保持 UNKNOWN
+    with fx.conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE position_protections
+            SET last_error = 'SUBMITTING_TIMEOUT', updated_at = NOW()
+            WHERE id = %s
+            """,
+            (pid,),
+        )
+    fx.conn.commit()
     monkeypatch.setenv(
         "TRADEPULSE_PROTECTION_UNKNOWN_MANUAL_REVIEW_AFTER_SEC", "0"
     )
     counts = _scan(fx)
     assert counts["errors"] == 0
+    assert counts["manual_review"] == 1
     p = _protection(fx.conn, pid)
     assert p["status"] == "MANUAL_REVIEW"
     assert p["last_error"] == "LEG_UNKNOWN_TIMEOUT"
@@ -1984,7 +1998,23 @@ def test_protection_unknown_without_clordid_echo_stays_unknown_until_manual_revi
         for e in _events(fx.conn, pid, "leg_reconciled")
         if (e["detail"] or {}).get("unresolved") is True
     ]
-    assert len(unresolved) >= 1
+    assert len(unresolved) == 1
+    assert unresolved[0]["detail"]["previousError"] == "SUBMITTING_TIMEOUT"
+    updated_at_before = p["updated_at"]
+    # F-79：重复扫描不刷事件、不覆盖 last_error/不做无谓更新
+    counts3 = _scan(fx)
+    assert counts3["errors"] == 0
+    assert counts3["legs_reconciled"] == 0
+    assert counts3["manual_review"] == 0
+    p_again = _protection(fx.conn, pid)
+    assert p_again["last_error"] == "LEG_UNKNOWN_TIMEOUT"
+    assert p_again["updated_at"] == updated_at_before
+    unresolved_again = [
+        e
+        for e in _events(fx.conn, pid, "leg_reconciled")
+        if (e["detail"] or {}).get("unresolved") is True
+    ]
+    assert len(unresolved_again) == 1
     # 零次重复创建
     assert _post_count(stack.fake, "/deepcoin/trade/trigger-order") == 1
     _scan(fx)
@@ -2692,6 +2722,45 @@ def test_protection_stop_trigger_single_scan_books_and_closes(fx, stack):
         - D("3") * D("0.001") * D("90000") * D("0.0003")
     )
     assert base._cash(fx.conn, fx.account_id) == expected_cash
+    # F-46/F-92：真实成交与资金桶（strategy_allocations）归属一致，平仓后桶内持仓归零。
+    with fx.conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT sa.id, sa.allocated_amount, sa.status
+            FROM trade_tasks t
+            JOIN strategy_allocations sa ON sa.id = t.allocation_id
+            WHERE t.id = %s
+            """,
+            (fx.trade_task_id,),
+        )
+        allocation = cur.fetchone()
+        assert allocation is not None
+        allocation_id = int(allocation["id"])
+        assert D(str(allocation["allocated_amount"])) == D("1000")
+        assert allocation["status"] == "ACTIVE"
+        cur.execute(
+            """
+            SELECT o.id, o.allocation_id, f.quantity
+            FROM orders o
+            JOIN fills f ON f.order_id = o.id
+            WHERE o.id IN (%s, %s)
+            ORDER BY o.id
+            """,
+            (int(sl2["order_id"]), int(tp2["order_id"])),
+        )
+        filled_orders = [dict(r) for r in cur.fetchall()]
+        assert len(filled_orders) == 1
+        assert int(filled_orders[0]["allocation_id"]) == allocation_id
+        assert D(str(filled_orders[0]["quantity"])) == D("0.003")
+        cur.execute(
+            """
+            SELECT COUNT(*) AS n FROM positions
+            WHERE allocation_id = %s AND quantity > 0
+            """,
+            (allocation_id,),
+        )
+        assert int(cur.fetchone()["n"]) == 0
+    fx.conn.commit()
 
 
 def test_protection_zero_position_triggered_fill_marks_oversell_not_closed(fx, stack):
@@ -3490,6 +3559,9 @@ def test_protection_fallback_no_position_local_zero_closes_without_fallback_fill
     assert "fallback_filled" not in event_types
     assert "closed" in event_types
     assert "fallback_failed" not in event_types
+    closed_events = _events(fx.conn, pid, "closed")
+    assert len(closed_events) == 1
+    assert closed_events[0]["detail"]["positionClosedBy"] == "OTHER"
 
 
 def test_protection_fallback_partial_close_in_flight_retryable_keeps_pending(
@@ -3875,6 +3947,7 @@ def test_protection_runtime_executor_role_minimal_privileges(fx, stack):
                 SELECT has_table_privilege(current_user, 'protection_events', 'UPDATE') AS ev_upd,
                        has_table_privilege(current_user, 'protection_events', 'DELETE') AS ev_del,
                        has_table_privilege(current_user, 'position_protections', 'DELETE') AS pp_del,
+                       has_table_privilege(current_user, 'position_protections', 'INSERT') AS pp_ins,
                        has_table_privilege(current_user, 'protection_legs', 'DELETE') AS pl_del,
                        has_table_privilege(current_user, 'protection_actions', 'DELETE') AS pa_del
                 """
@@ -3884,6 +3957,7 @@ def test_protection_runtime_executor_role_minimal_privileges(fx, stack):
         assert row["ev_upd"] is False
         assert row["ev_del"] is False
         assert row["pp_del"] is False
+        assert row["pp_ins"] is False
         assert row["pl_del"] is False
         assert row["pa_del"] is False
     finally:
@@ -3910,26 +3984,94 @@ def test_protection_transition_closed_refuses_non_terminal_legs(fx, stack):
     assert any(l["status"] == "OPEN" for l in _legs(fx.conn, pid))
 
 
-def test_protection_closed_cleanup_cancels_live_legs(fx, stack):
-    """⑤/F-53：历史 CLOSED 行残留 OPEN 腿时，终态清理撤腿确认终态而不留活单。"""
+def test_protection_closed_with_live_legs_and_position_escalates_not_cancels(
+    fx, stack, monkeypatch
+):
+    """⑤/F-69：历史 CLOSED 带正持仓与活腿不得静默撤腿/清告警（原
+    ``test_protection_closed_cleanup_cancels_live_legs`` 固化了错误状态）。"""
+    monkeypatch.setenv("TRADEPULSE_PROTECTION_NAKED_ALERT_SEC", "10")
     seed = _entry_and_position(fx, stack)
     pid = seed["protection_id"]
     _scan(fx)
     assert len(stack.fake.trigger_pending(DEEPCOIN_INST)) == 2
     with fx.conn.cursor() as cur:
         cur.execute(
+            """
+            UPDATE positions
+            SET quantity = 0.001, margin = margin / 3
+            WHERE trade_task_id = %s AND instrument_id = %s
+            """,
+            (fx.trade_task_id, MARKET_INSTRUMENT),
+        )
+        cur.execute(
             "UPDATE position_protections SET status = 'CLOSED', closed_at = NOW() WHERE id = %s",
             (pid,),
         )
     fx.conn.commit()
-    counts = _scan(fx)
+    posts_before = _post_count(stack.fake, "/deepcoin/trade/trigger-order")
+    t0 = _now_utc()
+    counts = _scan(fx, now=t0)
     assert counts["errors"] == 0
+    assert counts["closed"] == 0
+    assert counts["manual_review"] == 1
+    assert counts["naked_alerts"] == 1
     p = _protection(fx.conn, pid)
-    assert p["status"] == "CLOSED"
+    assert p["status"] == "MANUAL_REVIEW"
+    assert p["last_error"] == "TERMINAL_LEGS_UNRESOLVED"
+    assert p["closed_at"] is None
+    assert p["naked_since"] is not None
+    assert p["last_naked_alert_at"] is not None
     legs = _legs(fx.conn, pid)
     assert len(legs) == 2
-    assert all(l["status"] == "CANCELLED" for l in legs)
-    assert stack.fake.trigger_pending(DEEPCOIN_INST) == []
+    assert all(l["status"] == "OPEN" for l in legs)
+    # 活腿未被静默撤掉，也未新增下单请求。
+    assert len(stack.fake.trigger_pending(DEEPCOIN_INST)) == 2
+    assert _post_count(stack.fake, "/deepcoin/trade/trigger-order") == posts_before
+    events = _events(fx.conn, pid)
+    reopened = [
+        e
+        for e in events
+        if e["event_type"] == "leg_reconciled"
+        and (e["detail"] or {}).get("outcome") == "terminal_legs_unresolved"
+    ]
+    assert len(reopened) == 1
+    detail = reopened[0]["detail"]
+    assert detail["previousStatus"] == "CLOSED"
+    assert detail["reopenedFrom"] == "CLOSED"
+    assert detail["blockers"] == ["OPEN"]
+    assert sorted(detail["legIds"]) == sorted(int(l["id"]) for l in legs)
+    assert detail["fillsBooked"] == 0
+    alerts = [
+        e
+        for e in events
+        if e["event_type"] == "naked_alert"
+        and (e["detail"] or {}).get("reason") == "TERMINAL_LEGS_UNRESOLVED"
+    ]
+    assert len(alerts) == 1
+
+    # F-82：CLOSED→升级 MANUAL_REVIEW 后 naked_since 未被清；下一轮越过告警节流
+    # 仍应发裸仓告警（若曾被清掉只会写 naked_detected，不会发 naked_alert）。
+    with fx.conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE protection_legs
+            SET status = 'CANCELLED', cancelled_at = NOW(), updated_at = NOW()
+            WHERE protection_id = %s
+            """,
+            (pid,),
+        )
+    fx.conn.commit()
+    counts2 = _scan(fx, now=t0 + timedelta(seconds=20))
+    assert counts2["errors"] == 0
+    assert counts2["naked_alerts"] == 1
+    p2 = _protection(fx.conn, pid)
+    assert p2["status"] == "MANUAL_REVIEW"
+    assert p2["naked_since"] is not None
+    assert p2["last_naked_alert_at"] is not None
+    assert p2["last_naked_alert_at"] > p["last_naked_alert_at"]
+    alerts2 = _events(fx.conn, pid, "naked_alert")
+    assert len(alerts2) == 2
+    assert any((e["detail"] or {}).get("reasons") for e in alerts2)
 
 
 def test_protection_closed_cleanup_converts_submitting_and_escalates_unresolved(
@@ -3963,13 +4105,17 @@ def test_protection_closed_cleanup_converts_submitting_and_escalates_unresolved(
             """
             UPDATE protection_legs
             SET status = 'SUBMITTING',
-                submitted_at = NOW(),
-                updated_at = NOW()
+                submitted_at = NOW() - INTERVAL '60 seconds',
+                updated_at = NOW() - INTERVAL '60 seconds'
             WHERE id = %s
             """,
             (int(sl["id"]),),
         )
     fx.conn.commit()
+    # 替身侧不再有该触发单的挂单/历史：转 UNKNOWN 后查证保持 INCONCLUSIVE。
+    with stack.fake._lock:
+        stack.fake.trigger_orders.clear()
+        stack.fake.trigger_orders_by_cl.clear()
     counts = _scan(fx)
     assert counts["errors"] == 0
     assert counts["legs_unknown"] == 1
@@ -4541,3 +4687,1515 @@ def test_protection_zero_position_does_not_touch_failed_fallback_action(fx, stac
     assert len(_events(fx.conn, pid, "fallback_dispatch_outcome")) == outcomes_before
     # FAILED 下保护既有 MANUAL_REVIEW 语义（零持仓无 blockers 不改写动作）。
     assert _protection(fx.conn, pid)["status"] == "MANUAL_REVIEW"
+
+
+# ---------------------------------------------------------------------------
+# R30 F-68：零持仓 + 在途 APPLIED 兜底单
+# ---------------------------------------------------------------------------
+
+
+def _zero_task_position(fx) -> None:
+    with fx.conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE positions
+            SET quantity = 0, margin = 0
+            WHERE trade_task_id = %s AND instrument_id = %s
+            """,
+            (fx.trade_task_id, MARKET_INSTRUMENT),
+        )
+    fx.conn.commit()
+
+
+def _seed_fallback_close_applied(fx, stack):
+    """种下 FALLBACK_CLOSE + 当前周期 APPLIED 动作 + 在途兜底全平单（不成交）。"""
+    seed = _entry_and_position(fx, stack)
+    pid = seed["protection_id"]
+    p = _protection(fx.conn, pid)
+    order_id, intent_id, _cl, order_pub = _insert_close_order_and_intent(
+        fx.conn, stack, p
+    )
+    with fx.conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE position_protections
+            SET status = 'FALLBACK_CLOSE',
+                fallback_order_id = %s,
+                fallback_requested_at = NOW(),
+                cancel_requested_at = NOW(),
+                updated_at = NOW()
+            WHERE id = %s
+            """,
+            (order_id, pid),
+        )
+        cur.execute(
+            """
+            INSERT INTO protection_actions (
+                public_id, protection_id, action, actor, reason,
+                idempotency_key, status, status_before, status_after,
+                result, created_at, applied_at
+            ) VALUES (
+                %s::uuid, %s, 'FALLBACK_CLOSE', 'SYSTEM', 'RETRY_EXHAUSTED',
+                'auto-fallback-1', 'APPLIED', 'RETRY_EXHAUSTED', 'FALLBACK_CLOSE',
+                %s::jsonb, NOW(), NOW()
+            )
+            """,
+            (
+                str(uuid.uuid4()),
+                pid,
+                json.dumps(
+                    {
+                        "applied": True,
+                        "code": "CLOSE_SUBMITTED",
+                        "retryable": False,
+                        "orderPublicId": order_pub,
+                        "outcome": "CLOSE_SUBMITTED",
+                    }
+                ),
+            ),
+        )
+    fx.conn.commit()
+    return seed, pid, order_id, intent_id
+
+
+@pytest.mark.parametrize("terminal_intent_state", ["CANCELED", "REJECTED"])
+def test_protection_zero_position_in_flight_applied_fallback_keeps_fallback_then_terminal(
+    fx, stack, terminal_intent_state
+):
+    """F-68：在途 APPLIED 兜底单 + 持仓归零不得 CLOSED/发 fallback_filled；
+    节流告警；随后 intent CANCELED/REJECTED -> MANUAL_REVIEW/FALLBACK_REJECTED。"""
+    seed, pid, order_id, intent_id = _seed_fallback_close_applied(fx, stack)
+    _zero_task_position(fx)
+    t0 = _now_utc()
+    counts1 = _scan(fx, now=t0)
+    assert counts1["errors"] == 0
+    assert counts1["closed"] == 0
+    assert counts1["fallback_filled"] == 0
+    p = _protection(fx.conn, pid)
+    assert p["status"] == "FALLBACK_CLOSE"
+    assert p["closed_at"] is None
+    alerts = [
+        e
+        for e in _events(fx.conn, pid, "naked_alert")
+        if (e["detail"] or {}).get("reason") == "FALLBACK_IN_FLIGHT_ON_ZERO"
+    ]
+    assert len(alerts) == 1
+    assert int(alerts[0]["detail"]["fallbackOrderId"]) == order_id
+    assert alerts[0]["detail"]["intentState"] == "PENDING"
+    assert alerts[0]["detail"]["actionId"] is not None
+
+    # 重复扫描告警条数不增长（节流）
+    counts2 = _scan(fx, now=t0 + timedelta(seconds=1))
+    assert counts2["errors"] == 0
+    assert counts2["naked_alerts"] == 0
+    alerts = [
+        e
+        for e in _events(fx.conn, pid, "naked_alert")
+        if (e["detail"] or {}).get("reason") == "FALLBACK_IN_FLIGHT_ON_ZERO"
+    ]
+    assert len(alerts) == 1
+
+    with fx.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE order_submit_intents SET state = %s WHERE id = %s",
+            (terminal_intent_state, int(intent_id)),
+        )
+    fx.conn.commit()
+    counts3 = _scan(fx, now=t0 + timedelta(seconds=2))
+    assert counts3["errors"] == 0
+    assert counts3["fallback_failed"] == 1
+    assert counts3["fallback_filled"] == 0
+    p3 = _protection(fx.conn, pid)
+    assert p3["status"] == "MANUAL_REVIEW"
+    assert p3["last_error"] == "FALLBACK_REJECTED"
+    assert p3["closed_at"] is None
+    assert _events(fx.conn, pid, "fallback_filled") == []
+    assert not any(e["event_type"] == "closed" for e in _events(fx.conn, pid))
+
+
+def test_protection_zero_position_in_flight_applied_fallback_then_filled_marks_manual_review(
+    fx, stack
+):
+    """F-68：持仓先归零、兜底单随后 FILLED(filled>0) -> MANUAL_REVIEW/
+    FALLBACK_FILLED_ON_ZERO + fallback_filled_on_zero + naked_alert，不发 fallback_filled。"""
+    seed, pid, order_id, intent_id = _seed_fallback_close_applied(fx, stack)
+    _zero_task_position(fx)
+    t0 = _now_utc()
+    _scan(fx, now=t0)
+    with fx.conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE order_submit_intents
+            SET state = 'FILLED', filled_contracts = 3
+            WHERE id = %s
+            """,
+            (int(intent_id),),
+        )
+        cur.execute(
+            "UPDATE orders SET status = 'FILLED' WHERE id = %s", (order_id,)
+        )
+    fx.conn.commit()
+    counts = _scan(fx, now=t0 + timedelta(seconds=1))
+    assert counts["errors"] == 0
+    assert counts["closed"] == 0
+    assert counts["fallback_filled"] == 0
+    assert counts["manual_review"] == 1
+    p = _protection(fx.conn, pid)
+    assert p["status"] == "MANUAL_REVIEW"
+    assert p["last_error"] == "FALLBACK_FILLED_ON_ZERO"
+    assert p["closed_at"] is None
+    assert _events(fx.conn, pid, "fallback_filled") == []
+    ffz = _events(fx.conn, pid, "fallback_filled_on_zero")
+    assert len(ffz) == 1
+    detail = ffz[0]["detail"]
+    assert int(detail["fallbackOrderId"]) == order_id
+    assert detail["intentState"] == "FILLED"
+    assert D(str(detail["filledContracts"])) == D("3")
+    alerts = [
+        e
+        for e in _events(fx.conn, pid, "naked_alert")
+        if (e["detail"] or {}).get("reason") == "FALLBACK_FILLED_ON_ZERO"
+    ]
+    assert len(alerts) == 1
+    assert not any(e["event_type"] == "closed" for e in _events(fx.conn, pid))
+
+
+def test_protection_zero_position_fallback_close_without_fill_evidence_closes_other(
+    fx, stack
+):
+    """F-68：无当前周期成交证据的 FALLBACK_CLOSE + 零持仓 -> 正常 CLOSED，
+    fallback_filled=0，closed 事件 detail 写 positionClosedBy=OTHER。"""
+    entry_order_id, _intent, _cl = fx.insert_order_intent(fx.conn)
+    pid, _pub = _seed_protection(
+        fx.conn, fx, entry_order_id, status="FALLBACK_CLOSE"
+    )
+    with fx.conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE position_protections
+            SET fallback_requested_at = NOW(), updated_at = NOW()
+            WHERE id = %s
+            """,
+            (pid,),
+        )
+    fx.conn.commit()
+    counts = _scan(fx)
+    assert counts["errors"] == 0
+    assert counts["closed"] == 1
+    assert counts["fallback_filled"] == 0
+    p = _protection(fx.conn, pid)
+    assert p["status"] == "CLOSED"
+    assert p["closed_at"] is not None
+    assert _events(fx.conn, pid, "fallback_filled") == []
+    closed_events = _events(fx.conn, pid, "closed")
+    assert len(closed_events) == 1
+    assert closed_events[0]["detail"]["positionClosedBy"] == "OTHER"
+
+
+# ---------------------------------------------------------------------------
+# R30 F-69：CLOSED 分支监控/入账/不误报
+# ---------------------------------------------------------------------------
+
+
+def test_protection_closed_triggered_fill_is_booked_via_monitor(fx, stack):
+    """F-69/F-46：CLOSED 保护的 TRIGGERED 腿有成交必须经 _book_collected_fills
+    入账（fills 真实 SQL 断言），腿终态且持仓归零后保持 CLOSED。"""
+    seed = _entry_and_position(fx, stack)
+    pid = seed["protection_id"]
+    _scan(fx)
+    legs = _legs(fx.conn, pid)
+    sl = _latest_leg(legs, "STOP_LOSS")
+    tp = _latest_leg(legs, "TAKE_PROFIT")
+    with fx.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE position_protections SET status = 'CLOSED', closed_at = NOW() WHERE id = %s",
+            (pid,),
+        )
+    fx.conn.commit()
+    triggered = stack.fake.tick("90000", DEEPCOIN_INST)
+    assert len(triggered) == 1 and triggered[0]["ordId"] == sl["venue_order_id"]
+    counts = _scan(fx)
+    assert counts["errors"] == 0
+    assert counts["fills_booked"] == 1
+    p = _protection(fx.conn, pid)
+    assert p["status"] == "CLOSED"
+    assert base._positions(fx.conn, fx.account_id) == []
+    legs2 = _legs(fx.conn, pid)
+    sl2 = [l for l in legs2 if int(l["id"]) == int(sl["id"])][0]
+    tp2 = [l for l in legs2 if int(l["id"]) == int(tp["id"])][0]
+    assert sl2["status"] == "FILLED"
+    assert tp2["status"] == "CANCELLED"
+    fills = base._fills(fx.conn, sl2["order_id"])
+    assert len(fills) == 1
+    assert D(str(fills[0]["quantity"])) == D("0.003")
+    assert D(str(fills[0]["price"])) == D("90000")
+    assert stack.fake.trigger_pending(DEEPCOIN_INST) == []
+    assert not any(
+        (e["detail"] or {}).get("outcome")
+        in ("terminal_legs_unresolved", "closed_with_open_position")
+        for e in _events(fx.conn, pid, "leg_reconciled")
+    )
+
+
+def test_protection_closed_with_newer_active_protection_row_does_not_raise_alert(
+    fx, stack
+):
+    """F-69：同任务同标的同方向存在更新的非终态保护行时保持 CLOSED 不误报。"""
+    seed = _entry_and_position(fx, stack)
+    old_pid = seed["protection_id"]
+    _scan(fx)
+    with fx.conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE protection_legs
+            SET status = 'CANCELLED', cancelled_at = NOW(), updated_at = NOW()
+            WHERE protection_id = %s
+            """,
+            (old_pid,),
+        )
+        cur.execute(
+            "UPDATE position_protections SET status = 'CLOSED', closed_at = NOW() WHERE id = %s",
+            (old_pid,),
+        )
+    fx.conn.commit()
+    old_closed_at = _protection(fx.conn, old_pid)["closed_at"]
+    entry2, _intent2, _cl2 = fx.insert_order_intent(fx.conn)
+    new_pid, _pub2 = _seed_protection(
+        fx.conn, fx, entry2, status="MANUAL_REVIEW"
+    )
+    assert new_pid > old_pid
+    fx.conn.commit()
+    old_events_before = _events(fx.conn, old_pid)
+    counts = _scan(fx)
+    assert counts["errors"] == 0
+    p_old = _protection(fx.conn, old_pid)
+    assert p_old["status"] == "CLOSED"
+    assert p_old["closed_at"] == old_closed_at
+    assert _events(fx.conn, old_pid) == old_events_before
+    assert _events(fx.conn, old_pid, "naked_alert") == []
+    assert _protection(fx.conn, new_pid)["status"] == "MANUAL_REVIEW"
+
+
+@pytest.mark.parametrize("terminal_status", ["CLOSED", "VOIDED"])
+def test_protection_terminal_with_position_and_all_legs_terminal_reopens_closed_with_open_position(
+    fx, stack, terminal_status
+):
+    """F-69：历史 CLOSED/VOIDED 腿全终态但仍有正持仓且无其它保护行 ->
+    MANUAL_REVIEW/CLOSED_WITH_OPEN_POSITION + 裸仓告警，重开清 closed_at、不清告警字段。"""
+    seed = _entry_and_position(fx, stack)
+    pid = seed["protection_id"]
+    _scan(fx)
+    with fx.conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE protection_legs
+            SET status = 'CANCELLED', cancelled_at = NOW(), updated_at = NOW()
+            WHERE protection_id = %s
+            """,
+            (pid,),
+        )
+        cur.execute(
+            """
+            UPDATE position_protections
+            SET status = %s, closed_at = NOW(), updated_at = NOW()
+            WHERE id = %s
+            """,
+            (terminal_status, pid),
+        )
+    fx.conn.commit()
+    before = _protection(fx.conn, pid)
+    assert before["closed_at"] is not None
+    counts = _scan(fx)
+    assert counts["errors"] == 0
+    assert counts["manual_review"] == 1
+    assert counts["naked_alerts"] == 1
+    p = _protection(fx.conn, pid)
+    assert p["status"] == "MANUAL_REVIEW"
+    assert p["last_error"] == "CLOSED_WITH_OPEN_POSITION"
+    assert p["closed_at"] is None
+    assert p["naked_since"] is not None
+    assert p["last_naked_alert_at"] is not None
+    reopened = [
+        e
+        for e in _events(fx.conn, pid, "leg_reconciled")
+        if (e["detail"] or {}).get("outcome") == "closed_with_open_position"
+    ]
+    assert len(reopened) == 1
+    detail = reopened[0]["detail"]
+    assert detail["previousStatus"] == terminal_status
+    assert detail["reopenedFrom"] == terminal_status
+    assert detail["closedAt"] is not None
+    assert detail["positionQuantity"] != "0"
+    assert detail["blockers"] == []
+    alerts = [
+        e
+        for e in _events(fx.conn, pid, "naked_alert")
+        if (e["detail"] or {}).get("reason") == "CLOSED_WITH_OPEN_POSITION"
+    ]
+    assert len(alerts) == 1
+    # 再扫一轮不重复升级/不重复告警（仍在节流窗口内）
+    counts2 = _scan(fx)
+    assert counts2["errors"] == 0
+    assert _protection(fx.conn, pid)["status"] == "MANUAL_REVIEW"
+    assert len(_events(fx.conn, pid, "naked_alert")) == 1
+
+
+# ---------------------------------------------------------------------------
+# R30 F-71：REARM 后不复活旧周期 APPLIED 兜底动作
+# ---------------------------------------------------------------------------
+
+
+def test_protection_rearm_new_cycle_ignores_old_applied_fallback_order(
+    fx, stack
+):
+    """F-71：旧周期 APPLIED 终态 -> REARM -> 新周期兜底指向新单，不因旧单终态误转人工。"""
+    seed = _entry_and_position(fx, stack)
+    pid = seed["protection_id"]
+    stack.fake.set_trigger_behavior(
+        "reject:44",
+        protection.format_trigger_client_order_id(pid, "STOP_LOSS", 1),
+    )
+    calls: list[dict] = []
+    stack.admission.protection_actions_handler = _make_fallback_handler(
+        seed["protection_public_id"], stack, calls
+    )
+    counts1 = _scan(fx)
+    assert counts1["errors"] == 0
+    assert counts1["fallbacks_submitted"] == 1
+    p1 = _protection(fx.conn, pid)
+    assert p1["status"] == "FALLBACK_CLOSE"
+    old_order = int(p1["fallback_order_id"])
+    first_action = _query_one(
+        fx.conn,
+        """
+        SELECT * FROM protection_actions
+        WHERE protection_id = %s AND action = 'FALLBACK_CLOSE'
+        ORDER BY id DESC LIMIT 1
+        """,
+        (pid,),
+    )
+    assert first_action["idempotency_key"] == "auto-fallback-1"
+    assert first_action["status"] == "APPLIED"
+    assert len(calls) == 1
+
+    # 旧兜底单终态（CANCELED）：_monitor_fallback -> MANUAL_REVIEW/FALLBACK_REJECTED
+    with fx.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE order_submit_intents SET state = 'CANCELED' WHERE order_id = %s",
+            (old_order,),
+        )
+        cur.execute(
+            "UPDATE orders SET status = 'CANCELLED' WHERE id = %s",
+            (old_order,),
+        )
+    fx.conn.commit()
+    counts_fail = _scan(fx)
+    assert counts_fail["errors"] == 0
+    p_fail = _protection(fx.conn, pid)
+    assert p_fail["status"] == "MANUAL_REVIEW"
+    assert p_fail["last_error"] == "FALLBACK_REJECTED"
+
+    # 真实 Java REARM 落库等效：APPLIED REARM 动作行 + 保护字段重置
+    with fx.conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO protection_actions (
+                public_id, protection_id, action, actor, reason,
+                idempotency_key, status, status_before, status_after,
+                result, created_at, applied_at
+            ) VALUES (
+                %s::uuid, %s, 'REARM', 'USER', 'test rearm',
+                'rearm-r30-f71', 'APPLIED', 'MANUAL_REVIEW', 'ATTACHING',
+                %s::jsonb, NOW(), NOW()
+            )
+            """,
+            (str(uuid.uuid4()), pid, json.dumps({"outcome": "REARMED"})),
+        )
+        cur.execute(
+            """
+            UPDATE position_protections
+            SET status = 'ATTACHING',
+                retry_count = 0,
+                next_retry_at = NOW(),
+                last_error = NULL,
+                last_detail = NULL,
+                cancel_requested_at = NULL,
+                fallback_order_id = NULL,
+                fallback_requested_at = NULL,
+                updated_at = NOW()
+            WHERE id = %s
+            """,
+            (pid,),
+        )
+    fx.conn.commit()
+    p_rearm = _protection(fx.conn, pid)
+    # REARM 后尚未派发新兜底：_resolve_fallback_order_id 返回 None 且不回填旧单
+    assert protection._resolve_fallback_order_id(fx.conn, p_rearm) is None
+    assert _protection(fx.conn, pid)["fallback_order_id"] is None
+
+    # 新周期再次兜底
+    stack.fake.set_trigger_behavior(
+        "reject:44",
+        protection.format_trigger_client_order_id(pid, "STOP_LOSS", 2),
+    )
+    trigger_posts_before = _post_count(stack.fake, "/deepcoin/trade/trigger-order")
+    counts2 = _scan(fx)
+    assert counts2["errors"] == 0
+    assert counts2["fallback_requested"] == 1
+    assert counts2["fallbacks_submitted"] == 1
+    p2 = _protection(fx.conn, pid)
+    assert p2["status"] == "FALLBACK_CLOSE"
+    new_order = int(p2["fallback_order_id"])
+    assert new_order != old_order
+    assert len(calls) == 2
+    assert (
+        _post_count(stack.fake, "/deepcoin/trade/trigger-order")
+        == trigger_posts_before + 1
+    )
+    with fx.conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT * FROM protection_actions
+            WHERE protection_id = %s AND action = 'FALLBACK_CLOSE'
+            ORDER BY id
+            """,
+            (pid,),
+        )
+        actions = [dict(r) for r in cur.fetchall()]
+    assert [a["idempotency_key"] for a in actions] == [
+        "auto-fallback-1",
+        "auto-fallback-2",
+    ]
+    assert [a["status"] for a in actions] == ["APPLIED", "APPLIED"]
+    # 新周期 intent 仍 PENDING：再扫不因旧单 CANCELED 误转 MANUAL_REVIEW
+    counts3 = _scan(fx)
+    assert counts3["errors"] == 0
+    p3 = _protection(fx.conn, pid)
+    assert p3["status"] == "FALLBACK_CLOSE"
+    assert int(p3["fallback_order_id"]) == new_order
+    assert len(calls) == 2
+
+
+def test_protection_half_rearm_without_action_row_does_not_backfill_old_fallback(
+    fx, stack
+):
+    """F-71 二次校验：只改字段不写 REARM 动作行 / fallback_requested_at 为空
+    都不回填旧周期 APPLIED 兜底单。"""
+    seed = _entry_and_position(fx, stack)
+    pid = seed["protection_id"]
+    p = _protection(fx.conn, pid)
+    order_id, _intent_id, _cl, order_pub = _insert_close_order_and_intent(
+        fx.conn, stack, p
+    )
+    with fx.conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE position_protections
+            SET status = 'FALLBACK_CLOSE',
+                fallback_order_id = %s,
+                fallback_requested_at = NOW(),
+                updated_at = NOW()
+            WHERE id = %s
+            """,
+            (order_id, pid),
+        )
+        cur.execute(
+            """
+            INSERT INTO protection_actions (
+                public_id, protection_id, action, actor, reason,
+                idempotency_key, status, status_before, status_after,
+                result, created_at, applied_at
+            ) VALUES (
+                %s::uuid, %s, 'FALLBACK_CLOSE', 'SYSTEM', 'RETRY_EXHAUSTED',
+                'auto-fallback-1', 'APPLIED', 'RETRY_EXHAUSTED', 'FALLBACK_CLOSE',
+                %s::jsonb, NOW(), NOW()
+            )
+            """,
+            (
+                str(uuid.uuid4()),
+                pid,
+                json.dumps({"applied": True, "orderPublicId": order_pub}),
+            ),
+        )
+    fx.conn.commit()
+    assert (
+        protection._resolve_fallback_order_id(fx.conn, _protection(fx.conn, pid))
+        == order_id
+    )
+
+    # 半截 REARM A：清 fallback_order_id 并把 fallback_requested_at 推后，无 REARM 行
+    with fx.conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE position_protections
+            SET fallback_order_id = NULL,
+                fallback_requested_at = NOW() + INTERVAL '1 minute',
+                updated_at = NOW()
+            WHERE id = %s
+            """,
+            (pid,),
+        )
+    fx.conn.commit()
+    assert (
+        protection._resolve_fallback_order_id(fx.conn, _protection(fx.conn, pid))
+        is None
+    )
+    assert _protection(fx.conn, pid)["fallback_order_id"] is None
+
+    # 半截 REARM B：fallback_requested_at 为空
+    with fx.conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE position_protections
+            SET fallback_order_id = NULL,
+                fallback_requested_at = NULL,
+                updated_at = NOW()
+            WHERE id = %s
+            """,
+            (pid,),
+        )
+    fx.conn.commit()
+    assert (
+        protection._resolve_fallback_order_id(fx.conn, _protection(fx.conn, pid))
+        is None
+    )
+    assert _protection(fx.conn, pid)["fallback_order_id"] is None
+
+    # 补 REARM 行但 fallback_requested_at 为空：仍无当前周期证据
+    with fx.conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO protection_actions (
+                public_id, protection_id, action, actor, reason,
+                idempotency_key, status, status_before, status_after,
+                result, created_at, applied_at
+            ) VALUES (
+                %s::uuid, %s, 'REARM', 'USER', 'half rearm',
+                'rearm-half', 'APPLIED', 'MANUAL_REVIEW', 'ATTACHING',
+                %s::jsonb, NOW(), NOW()
+            )
+            """,
+            (str(uuid.uuid4()), pid, json.dumps({"outcome": "REARMED"})),
+        )
+    fx.conn.commit()
+    assert (
+        protection._resolve_fallback_order_id(fx.conn, _protection(fx.conn, pid))
+        is None
+    )
+    assert _protection(fx.conn, pid)["fallback_order_id"] is None
+
+
+# ---------------------------------------------------------------------------
+# R30 F-70：撤单被拒后的复核（只有明确证据才收敛）
+# ---------------------------------------------------------------------------
+
+
+def _setup_cancel_reject_case(fx, stack):
+    """挂腿后置 cancel_requested_at 并有在途平仓单，使下一轮进入撤活腿路径。"""
+    seed = _entry_and_position(fx, stack)
+    pid = seed["protection_id"]
+    _scan(fx)
+    legs = _legs(fx.conn, pid)
+    sl = _latest_leg(legs, "STOP_LOSS")
+    tp = _latest_leg(legs, "TAKE_PROFIT")
+    p = _protection(fx.conn, pid)
+    _insert_close_order_and_intent(fx.conn, stack, p)
+    with fx.conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE position_protections
+            SET cancel_requested_at = NOW(), updated_at = NOW()
+            WHERE id = %s
+            """,
+            (pid,),
+        )
+    fx.conn.commit()
+    stack.fake.set_trigger_cancel_behavior("reject:51400")
+    return seed, pid, sl, tp
+
+
+def test_protection_cancel_reject_empty_lists_keeps_cancel_unknown(fx, stack):
+    """F-70：撤单被拒后复核遇空列表不得判 CANCELLED，保持 CANCEL_UNKNOWN。"""
+    seed, pid, sl, tp = _setup_cancel_reject_case(fx, stack)
+    with stack.fake._lock:
+        stack.fake.trigger_orders.clear()
+        stack.fake.trigger_orders_by_cl.clear()
+    posts_before = _post_count(stack.fake, "/deepcoin/trade/trigger-order")
+    counts = _scan(fx)
+    assert counts["errors"] == 0
+    assert counts["legs_cancelled"] == 0
+    legs2 = _legs(fx.conn, pid)
+    assert len(legs2) == 2
+    assert all(l["status"] == "CANCEL_UNKNOWN" for l in legs2)
+    p = _protection(fx.conn, pid)
+    assert p["status"] != "CLOSED"
+    assert p["closed_at"] is None
+    assert (
+        _post_count(stack.fake, "/deepcoin/trade/trigger-order")
+        == posts_before
+    )
+
+
+def test_protection_cancel_reject_without_clordid_echo_keeps_cancel_unknown(
+    fx, stack
+):
+    """F-70：挂单行不回显 clOrdId 且目标腿不在其中 -> 否定证据不完整，保持未决。"""
+    seed, pid, sl, tp = _setup_cancel_reject_case(fx, stack)
+    with stack.fake._lock:
+        stack.fake.trigger_orders.pop(str(sl["venue_order_id"]), None)
+        stack.fake.trigger_orders_by_cl.pop(str(sl["client_order_id"]), None)
+        stack.fake.trigger_echo_client_order_id = False
+    posts_before = _post_count(stack.fake, "/deepcoin/trade/trigger-order")
+    counts = _scan(fx)
+    assert counts["errors"] == 0
+    assert counts["legs_cancelled"] == 0
+    legs2 = _legs(fx.conn, pid)
+    sl_now = [l for l in legs2 if int(l["id"]) == int(sl["id"])][0]
+    tp_now = [l for l in legs2 if int(l["id"]) == int(tp["id"])][0]
+    assert sl_now["status"] == "CANCEL_UNKNOWN"
+    assert tp_now["status"] == "OPEN"  # 对应挂单仍按 ordId 匹配 -> 明确 OPEN
+    p = _protection(fx.conn, pid)
+    assert p["status"] != "CLOSED"
+    assert p["closed_at"] is None
+    assert (
+        _post_count(stack.fake, "/deepcoin/trade/trigger-order")
+        == posts_before
+    )
+
+
+def test_protection_cancel_reject_window_not_covering_keeps_cancel_unknown(
+    fx, stack
+):
+    """F-70：查询窗口未覆盖提交时刻（cTime 晚于 submitted_at）-> 保持未决。"""
+    seed, pid, sl, tp = _setup_cancel_reject_case(fx, stack)
+    with stack.fake._lock:
+        stack.fake.trigger_orders.pop(str(sl["venue_order_id"]), None)
+        stack.fake.trigger_orders_by_cl.pop(str(sl["client_order_id"]), None)
+        tp_trig = stack.fake.trigger_orders.get(str(tp["venue_order_id"]))
+        assert tp_trig is not None
+        tp_trig["cTime"] = int(time.time() * 1000) + 60_000
+    posts_before = _post_count(stack.fake, "/deepcoin/trade/trigger-order")
+    counts = _scan(fx)
+    assert counts["errors"] == 0
+    assert counts["legs_cancelled"] == 0
+    legs2 = _legs(fx.conn, pid)
+    sl_now = [l for l in legs2 if int(l["id"]) == int(sl["id"])][0]
+    tp_now = [l for l in legs2 if int(l["id"]) == int(tp["id"])][0]
+    assert sl_now["status"] == "CANCEL_UNKNOWN"
+    assert tp_now["status"] == "OPEN"
+    p = _protection(fx.conn, pid)
+    assert p["status"] != "CLOSED"
+    assert p["closed_at"] is None
+    assert (
+        _post_count(stack.fake, "/deepcoin/trade/trigger-order")
+        == posts_before
+    )
+
+
+def test_protection_cancel_reject_confirmed_cancelled_marks_cancelled(fx, stack):
+    """F-70：历史回显匹配且 triggerTime=0（明确已撤）-> 腿 CANCELLED。"""
+    seed, pid, sl, tp = _setup_cancel_reject_case(fx, stack)
+    assert stack.fake.cancel_trigger_order(sl["venue_order_id"]) is not None
+    posts_before = _post_count(stack.fake, "/deepcoin/trade/trigger-order")
+    counts = _scan(fx)
+    assert counts["errors"] == 0
+    assert counts["legs_cancelled"] == 1
+    legs2 = _legs(fx.conn, pid)
+    sl_now = [l for l in legs2 if int(l["id"]) == int(sl["id"])][0]
+    tp_now = [l for l in legs2 if int(l["id"]) == int(tp["id"])][0]
+    assert sl_now["status"] == "CANCELLED"
+    assert tp_now["status"] == "OPEN"
+    confirmed = [
+        e
+        for e in _events(fx.conn, pid, "leg_cancelled")
+        if int(e["leg_id"] or 0) == int(sl["id"])
+    ]
+    assert len(confirmed) == 1
+    assert (
+        confirmed[0]["detail"]["reason"]
+        == "CANCEL_REJECTED_CONFIRMED_TERMINAL"
+    )
+    p = _protection(fx.conn, pid)
+    assert p["status"] != "CLOSED"
+    assert (
+        _post_count(stack.fake, "/deepcoin/trade/trigger-order")
+        == posts_before
+    )
+
+
+# ---------------------------------------------------------------------------
+# R30 F-77：兜底可重试冲突上限/等待型不计入
+# ---------------------------------------------------------------------------
+
+
+def _sequence_retryable_handler(codes: list[str]):
+    queue = list(codes)
+    seen: list[dict] = []
+
+    def handler(payload: dict) -> dict:
+        seen.append(dict(payload))
+        code = queue.pop(0) if len(queue) > 1 else queue[0]
+        return {
+            "applied": False,
+            "code": code,
+            "retryable": True,
+            "statusBefore": "FALLBACK_CLOSE",
+            "statusAfter": "FALLBACK_CLOSE",
+            "orderPublicId": None,
+        }
+
+    handler.seen = seen  # type: ignore[attr-defined]
+    return handler
+
+
+def test_protection_fallback_conflict_retry_limit_escalates(
+    fx, stack, monkeypatch
+):
+    """F-77：连续 VENUE_POSITION_MISMATCH 达阈值 -> FAILED + MANUAL_REVIEW + 事件/告警各 1。"""
+    monkeypatch.setenv(
+        "TRADEPULSE_PROTECTION_FALLBACK_CONFLICT_LIMIT", "3"
+    )
+    seed = _entry_and_position(fx, stack)
+    pid = seed["protection_id"]
+    stack.fake.set_trigger_behavior(
+        "reject:44",
+        protection.format_trigger_client_order_id(pid, "STOP_LOSS", 1),
+    )
+    handler = _sequence_retryable_handler(["VENUE_POSITION_MISMATCH"] * 6)
+    stack.admission.protection_actions_handler = handler
+    counts1 = _scan(fx)
+    assert counts1["errors"] == 0
+    assert len(handler.seen) == 1
+    p1 = _protection(fx.conn, pid)
+    assert p1["status"] == "FALLBACK_CLOSE"
+    action1 = _query_one(
+        fx.conn,
+        """
+        SELECT * FROM protection_actions
+        WHERE protection_id = %s AND action = 'FALLBACK_CLOSE'
+        ORDER BY id DESC LIMIT 1
+        """,
+        (pid,),
+    )
+    assert action1["status"] == "PENDING"
+    assert int(action1["result"]["attempts"]) == 1
+    assert int(action1["result"]["consecutiveConflicts"]) == 1
+
+    counts2 = _scan(fx)
+    assert counts2["errors"] == 0
+    assert len(handler.seen) == 2
+    assert _protection(fx.conn, pid)["status"] == "FALLBACK_CLOSE"
+
+    counts3 = _scan(fx)
+    assert counts3["errors"] == 0
+    assert counts3["fallback_retry_exhausted"] == 1
+    assert counts3["manual_review"] == 1
+    assert counts3["naked_alerts"] == 1
+    assert len(handler.seen) == 3
+    p3 = _protection(fx.conn, pid)
+    assert p3["status"] == "MANUAL_REVIEW"
+    assert p3["last_error"] == "FALLBACK_RETRY_LIMIT"
+    action3 = _query_one(
+        fx.conn,
+        """
+        SELECT * FROM protection_actions
+        WHERE protection_id = %s AND action = 'FALLBACK_CLOSE'
+        ORDER BY id DESC LIMIT 1
+        """,
+        (pid,),
+    )
+    assert action3["status"] == "FAILED"
+    assert action3["error_code"] == "RETRYABLE_CONFLICT_LIMIT"
+    assert action3["applied_at"] is None
+    assert int(action3["result"]["attempts"]) == 3
+    assert action3["result"]["lastCode"] == "VENUE_POSITION_MISMATCH"
+    assert int(action3["result"]["consecutiveConflicts"]) == 3
+    exhausted = _events(fx.conn, pid, "fallback_retry_exhausted")
+    assert len(exhausted) == 1
+    assert exhausted[0]["detail"]["lastCode"] == "VENUE_POSITION_MISMATCH"
+    assert int(exhausted[0]["detail"]["attempts"]) == 3
+    alerts = [
+        e
+        for e in _events(fx.conn, pid, "naked_alert")
+        if (e["detail"] or {}).get("reason") == "FALLBACK_RETRY_LIMIT"
+    ]
+    assert len(alerts) == 1
+    assert int(alerts[0]["detail"]["attempts"]) == 3
+
+    # 此后不再派发，也不新建订单（仅入场单）
+    _scan(fx)
+    _scan(fx)
+    assert len(handler.seen) == 3
+    with fx.conn.cursor() as cur:
+        cur.execute(
+            "SELECT COUNT(*) AS n FROM orders WHERE trade_task_id = %s",
+            (fx.trade_task_id,),
+        )
+        assert int(cur.fetchone()["n"]) == 1
+    fx.conn.commit()
+
+
+def test_protection_fallback_waiting_code_resets_conflict_counter(
+    fx, stack, monkeypatch
+):
+    """F-77：N-1 次冲突后出现等待型结果 -> 连续冲突计数归零、不升级。"""
+    monkeypatch.setenv(
+        "TRADEPULSE_PROTECTION_FALLBACK_CONFLICT_LIMIT", "3"
+    )
+    seed = _entry_and_position(fx, stack)
+    pid = seed["protection_id"]
+    stack.fake.set_trigger_behavior(
+        "reject:44",
+        protection.format_trigger_client_order_id(pid, "STOP_LOSS", 1),
+    )
+    handler = _sequence_retryable_handler(
+        [
+            "VENUE_POSITION_MISMATCH",
+            "VENUE_POSITION_MISMATCH",
+            "PARTIAL_CLOSE_IN_FLIGHT",
+            "VENUE_POSITION_MISMATCH",
+            "VENUE_POSITION_MISMATCH",
+            "VENUE_POSITION_MISMATCH",
+        ]
+    )
+    stack.admission.protection_actions_handler = handler
+    for expected in range(1, 6):
+        counts = _scan(fx)
+        assert counts["errors"] == 0
+        assert len(handler.seen) == expected
+    p = _protection(fx.conn, pid)
+    assert p["status"] == "FALLBACK_CLOSE"
+    action = _query_one(
+        fx.conn,
+        """
+        SELECT * FROM protection_actions
+        WHERE protection_id = %s AND action = 'FALLBACK_CLOSE'
+        ORDER BY id DESC LIMIT 1
+        """,
+        (pid,),
+    )
+    assert action["status"] == "PENDING"
+    assert int(action["result"]["attempts"]) == 5
+    assert int(action["result"]["consecutiveConflicts"]) == 2
+    assert _events(fx.conn, pid, "fallback_retry_exhausted") == []
+    assert not any(
+        (e["detail"] or {}).get("reason") == "FALLBACK_RETRY_LIMIT"
+        for e in _events(fx.conn, pid, "naked_alert")
+    )
+
+
+def test_protection_fallback_waiting_code_repeatedly_never_escalates(
+    fx, stack, monkeypatch
+):
+    """F-77：连续等待型 PARTIAL_CLOSE_IN_FLIGHT 不计入冲突阈值、不升级。"""
+    monkeypatch.setenv(
+        "TRADEPULSE_PROTECTION_FALLBACK_CONFLICT_LIMIT", "2"
+    )
+    seed = _entry_and_position(fx, stack)
+    pid = seed["protection_id"]
+    stack.fake.set_trigger_behavior(
+        "reject:44",
+        protection.format_trigger_client_order_id(pid, "STOP_LOSS", 1),
+    )
+    handler = _sequence_retryable_handler(["PARTIAL_CLOSE_IN_FLIGHT"] * 5)
+    stack.admission.protection_actions_handler = handler
+    for expected in range(1, 5):
+        counts = _scan(fx)
+        assert counts["errors"] == 0
+        assert len(handler.seen) == expected
+    p = _protection(fx.conn, pid)
+    assert p["status"] == "FALLBACK_CLOSE"
+    action = _query_one(
+        fx.conn,
+        """
+        SELECT * FROM protection_actions
+        WHERE protection_id = %s AND action = 'FALLBACK_CLOSE'
+        ORDER BY id DESC LIMIT 1
+        """,
+        (pid,),
+    )
+    assert action["status"] == "PENDING"
+    assert int(action["result"]["attempts"]) == 4
+    assert int(action["result"]["consecutiveConflicts"]) == 0
+    assert _events(fx.conn, pid, "fallback_retry_exhausted") == []
+    assert _events(fx.conn, pid, "fallback_retry_scheduled") != []
+
+
+# ---------------------------------------------------------------------------
+# R30 F-80 / F-84：事故键去重与并发状态守卫
+# ---------------------------------------------------------------------------
+
+
+def test_manual_review_records_new_incident_per_event_key(fx, stack):
+    """F-80：同一错误码、不同腿集合/不同成交各有独立事件；同键不重复。"""
+    seed = _entry_and_position(fx, stack)
+    pid = seed["protection_id"]
+    _scan(fx)
+    legs = _legs(fx.conn, pid)
+    sl = _latest_leg(legs, "STOP_LOSS")
+    tp = _latest_leg(legs, "TAKE_PROFIT")
+    now = _now_utc()
+
+    counts = protection._empty_counts()
+    assert protection._set_manual_review(
+        fx.conn,
+        pid,
+        now=now,
+        error="OVERSELL_DETECTED",
+        detail=f"legId={sl['id']} tradeId=trade-a",
+        counts=counts,
+        event_type="oversell_detected",
+        event_detail={"legId": int(sl["id"]), "tradeId": "trade-a", "excess": "1"},
+        leg_id=int(sl["id"]),
+        observed_status="ATTACHED",
+    ) is True
+    assert len(_events(fx.conn, pid, "oversell_detected")) == 1
+    assert counts["manual_review"] == 1
+
+    # 同事故键重复：不重复写事件
+    assert protection._set_manual_review(
+        fx.conn,
+        pid,
+        now=now,
+        error="OVERSELL_DETECTED",
+        detail=f"legId={sl['id']} tradeId=trade-a",
+        counts=counts,
+        event_type="oversell_detected",
+        event_detail={"legId": int(sl["id"]), "tradeId": "trade-a", "excess": "1"},
+        leg_id=int(sl["id"]),
+        observed_status="MANUAL_REVIEW",
+    ) is False
+    assert len(_events(fx.conn, pid, "oversell_detected")) == 1
+
+    # 同错码、不同成交 -> 新事故事件
+    assert protection._set_manual_review(
+        fx.conn,
+        pid,
+        now=now,
+        error="OVERSELL_DETECTED",
+        detail=f"legId={sl['id']} tradeId=trade-b",
+        counts=counts,
+        event_type="oversell_detected",
+        event_detail={"legId": int(sl["id"]), "tradeId": "trade-b", "excess": "1"},
+        leg_id=int(sl["id"]),
+        observed_status="MANUAL_REVIEW",
+    ) is False
+    assert len(_events(fx.conn, pid, "oversell_detected")) == 2
+
+    # 同错码、不同腿集合 -> 新事故事件
+    assert protection._set_manual_review(
+        fx.conn,
+        pid,
+        now=now,
+        error="OVERSELL_DETECTED",
+        detail=f"legId={tp['id']} tradeId=trade-b",
+        counts=counts,
+        event_type="oversell_detected",
+        event_detail={"legId": int(tp["id"]), "tradeId": "trade-b", "excess": "1"},
+        leg_id=int(tp["id"]),
+        observed_status="MANUAL_REVIEW",
+    ) is False
+    events = _events(fx.conn, pid, "oversell_detected")
+    assert len(events) == 3
+    assert {e["leg_id"] for e in events} == {int(sl["id"]), int(tp["id"])}
+
+
+def test_set_manual_review_state_guard_skips_concurrent_rearm(fx, stack):
+    """F-84：A 持旧快照写回遇 B 的 REARM（ATTACHING）不覆盖；同轮 updated_at
+    变化不自失效；同一连接用新快照仍可正常升级。"""
+    seed = _entry_and_position(fx, stack)
+    pid = seed["protection_id"]
+    _scan(fx)
+    assert _protection(fx.conn, pid)["status"] == "ATTACHED"
+
+    # 对照：先取快照，再更新 updated_at（如写告警字段），仍能升级（不按 updated_at 校验）
+    snapshot = _protection(fx.conn, pid)
+    with fx.conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE position_protections
+            SET last_naked_alert_at = NOW(), updated_at = NOW()
+            WHERE id = %s
+            """,
+            (pid,),
+        )
+    fx.conn.commit()
+    counts1 = protection._empty_counts()
+    assert protection._set_manual_review(
+        fx.conn,
+        pid,
+        now=_now_utc(),
+        error="ESCALATE_CONTROL",
+        detail="control",
+        counts=counts1,
+        observed_status=snapshot["status"],
+    ) is True
+    p1 = _protection(fx.conn, pid)
+    assert p1["status"] == "MANUAL_REVIEW"
+    assert p1["last_error"] == "ESCALATE_CONTROL"
+
+    with fx.conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE position_protections
+            SET status = 'RETRY_EXHAUSTED', last_error = NULL,
+                updated_at = NOW()
+            WHERE id = %s
+            """,
+            (pid,),
+        )
+    fx.conn.commit()
+
+    conn_a = db.connect()
+    conn_b = db.connect()
+    try:
+        # 连接 A 持旧快照（等效跨 HTTP 调用期间 B 已迁移状态）
+        old_snapshot = _protection(conn_a, pid)
+        assert old_snapshot["status"] == "RETRY_EXHAUSTED"
+        # 连接 B：与 Java REARM 落库等效（REARM APPLIED 动作 + ATTACHING + 清闩锁）
+        with conn_b.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO protection_actions (
+                    public_id, protection_id, action, actor, reason,
+                    idempotency_key, status, status_before, status_after,
+                    result, created_at, applied_at
+                ) VALUES (
+                    %s::uuid, %s, 'REARM', 'USER', 'concurrent rearm',
+                    'rearm-r30-f84', 'APPLIED', 'MN_FAKE', 'ATTACHING',
+                    %s::jsonb, NOW(), NOW()
+                )
+                """,
+                (str(uuid.uuid4()), pid, json.dumps({"outcome": "REARMED"})),
+            )
+            cur.execute(
+                """
+                UPDATE position_protections
+                SET status = 'ATTACHING',
+                    retry_count = 0,
+                    next_retry_at = NOW(),
+                    last_error = NULL,
+                    last_detail = NULL,
+                    cancel_requested_at = NULL,
+                    fallback_order_id = NULL,
+                    fallback_requested_at = NULL,
+                    updated_at = NOW()
+                WHERE id = %s
+                """,
+                (pid,),
+            )
+        conn_b.commit()
+
+        # 连接 A 持旧快照写回：状态守卫拒绝，不覆盖 ATTACHING
+        counts2 = protection._empty_counts()
+        assert protection._set_manual_review(
+            conn_a,
+            pid,
+            now=_now_utc(),
+            error="ESCALATE_STALE",
+            detail="stale snapshot",
+            counts=counts2,
+            observed_status=old_snapshot["status"],
+        ) is False
+        p_after = _protection(fx.conn, pid)
+        assert p_after["status"] == "ATTACHING"
+        assert p_after["last_error"] is None
+        assert counts2["manual_review"] == 0
+        skipped = _events(fx.conn, pid, "manual_review_skipped_state_changed")
+        assert len(skipped) == 1
+        detail = skipped[0]["detail"]
+        assert detail["observedStatus"] == "RETRY_EXHAUSTED"
+        assert detail["freshStatus"] == "ATTACHING"
+        assert detail["error"] == "ESCALATE_STALE"
+
+        # 连接 A 重新读取当前状态（ATTACHING）后再调用 -> 正常升级（证明不失效）
+        conn_a.rollback()
+        fresh_snapshot = _protection(conn_a, pid)
+        assert fresh_snapshot["status"] == "ATTACHING"
+        counts3 = protection._empty_counts()
+        assert protection._set_manual_review(
+            conn_a,
+            pid,
+            now=_now_utc(),
+            error="ESCALATE_FRESH",
+            detail="fresh snapshot",
+            counts=counts3,
+            observed_status=fresh_snapshot["status"],
+        ) is True
+        p_fresh = _protection(fx.conn, pid)
+        assert p_fresh["status"] == "MANUAL_REVIEW"
+        assert p_fresh["last_error"] == "ESCALATE_FRESH"
+    finally:
+        conn_a.close()
+        conn_b.close()
+
+
+# ---------------------------------------------------------------------------
+# R30 F-81 / F-85：兜底请求传输异常与 429 Retry-After 处理
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "exc_factory, expected_category, expected_class",
+    [
+        (
+            lambda: TimeoutError(
+                f"read timed out token={base.ADMISSION_TOKEN}"
+            ),
+            "TRANSPORT_TIMEOUTERROR",
+            "TimeoutError",
+        ),
+        (
+            lambda: ConnectionResetError(
+                f"connection reset https://user:{base.ADMISSION_TOKEN}@host"
+            ),
+            "TRANSPORT_CONNECTIONRESETERROR",
+            "ConnectionResetError",
+        ),
+        (
+            lambda: http.client.RemoteDisconnected("remote closed"),
+            "TRANSPORT_REMOTEPROTOCOLERROR",
+            "RemoteDisconnected",
+        ),
+        (
+            lambda: http.client.IncompleteRead(b"partial"),
+            "TRANSPORT_REMOTEPROTOCOLERROR",
+            "IncompleteRead",
+        ),
+        (
+            lambda: http.client.BadStatusLine("bad status"),
+            "TRANSPORT_REMOTEPROTOCOLERROR",
+            "BadStatusLine",
+        ),
+    ],
+    ids=[
+        "timeout",
+        "reset",
+        "remote_disconnected",
+        "incomplete_read",
+        "bad_status",
+    ],
+)
+def test_protection_fallback_transport_timeout_or_disconnect_keeps_pending(
+    fx, stack, monkeypatch, exc_factory, expected_category, expected_class
+):
+    """F-85：read timeout/连接中断与 5xx 同语义：动作保持 PENDING，不重复下单。
+
+    同时校验 R30/F-85 诊断格式：分类码 + 异常类名 + 脱敏摘要，不含令牌/URL 凭据。
+    """
+    import tradepulse_runtime.execution_engine.admission_api as admission_mod
+
+    seed = _entry_and_position(fx, stack)
+    pid = seed["protection_id"]
+    stack.fake.set_trigger_behavior(
+        "reject:44",
+        protection.format_trigger_client_order_id(pid, "STOP_LOSS", 1),
+    )
+
+    def raise_transport(*args, **kwargs):
+        raise exc_factory()
+
+    monkeypatch.setattr(
+        admission_mod, "_post_protection_action", raise_transport
+    )
+    counts = _scan(fx)
+    assert counts["errors"] == 0
+    assert counts["fallback_unavailable"] == 1
+    assert counts["fallback_failed"] == 0
+    p = _protection(fx.conn, pid)
+    assert p["status"] == "FALLBACK_CLOSE"
+    action = _query_one(
+        fx.conn,
+        """
+        SELECT * FROM protection_actions
+        WHERE protection_id = %s AND action = 'FALLBACK_CLOSE'
+        ORDER BY id DESC LIMIT 1
+        """,
+        (pid,),
+    )
+    assert action["status"] == "PENDING"
+    assert action["applied_at"] is None
+    assert int(action["result"]["attempts"]) == 1
+    last_error = str(action["result"]["lastError"])
+    assert last_error.startswith(f"{expected_category}: {expected_class}")
+    assert expected_class in last_error
+    assert base.ADMISSION_TOKEN not in last_error
+    retry_events = _events(fx.conn, pid, "fallback_retry_scheduled")
+    assert len(retry_events) == 1
+    retry_detail = retry_events[0]["detail"] or {}
+    assert expected_class in str(retry_detail.get("reason") or "")
+    assert "TRANSPORT" in str(retry_detail.get("reason") or "")
+    assert base.ADMISSION_TOKEN not in json.dumps(retry_detail)
+    assert _events(fx.conn, pid, "fallback_dispatch_failed") == []
+    assert _events(fx.conn, pid, "fallback_dispatch_outcome") == []
+    with fx.conn.cursor() as cur:
+        cur.execute(
+            "SELECT COUNT(*) AS n FROM orders WHERE trade_task_id = %s",
+            (fx.trade_task_id,),
+        )
+        assert int(cur.fetchone()["n"]) == 1  # 仅入场单
+    fx.conn.commit()
+
+    counts2 = _scan(fx)
+    assert counts2["errors"] == 0
+    assert counts2["fallback_unavailable"] == 1
+    assert _post_count(stack.fake, "/deepcoin/trade/trigger-order") == 1
+    with fx.conn.cursor() as cur:
+        cur.execute(
+            "SELECT COUNT(*) AS n FROM orders WHERE trade_task_id = %s",
+            (fx.trade_task_id,),
+        )
+        assert int(cur.fetchone()["n"]) == 1
+    fx.conn.commit()
+    assert len(stack.admission.protection_actions_seen) == 0
+
+
+def test_protection_fallback_config_error_is_permanent_failure(fx, stack, monkeypatch):
+    """F-81：配置类 URLError（URL/scheme 非法）-> 永久失败 FAILED + MANUAL_REVIEW
+    + fallback_dispatch_failed/naked_alert；诊断不含内部令牌。"""
+    import tradepulse_runtime.execution_engine.admission_api as admission_mod
+
+    seed = _entry_and_position(fx, stack)
+    pid = seed["protection_id"]
+    stack.fake.set_trigger_behavior(
+        "reject:44",
+        protection.format_trigger_client_order_id(pid, "STOP_LOSS", 1),
+    )
+    secret = base.ADMISSION_TOKEN
+
+    def raise_config(*args, **kwargs):
+        raise urllib.error.URLError(
+            ValueError(f"unknown url type: ftp://{secret}@example")
+        )
+
+    monkeypatch.setattr(
+        admission_mod, "_post_protection_action", raise_config
+    )
+    counts = _scan(fx)
+    assert counts["errors"] == 0
+    assert counts["fallback_dispatch_failed"] == 1
+    assert counts["naked_alerts"] == 1
+    assert counts["fallback_failed"] == 0
+    p = _protection(fx.conn, pid)
+    assert p["status"] == "MANUAL_REVIEW"
+    assert p["last_error"] == "FALLBACK_REJECTED"
+    assert secret not in str(p["last_detail"] or "")
+    action = _query_one(
+        fx.conn,
+        """
+        SELECT * FROM protection_actions
+        WHERE protection_id = %s AND action = 'FALLBACK_CLOSE'
+        ORDER BY id DESC LIMIT 1
+        """,
+        (pid,),
+    )
+    assert action["status"] == "FAILED"
+    assert action["error_code"] == "CONFIG_ERROR"
+    assert action["applied_at"] is None
+    events = _events(fx.conn, pid, "fallback_dispatch_failed")
+    assert len(events) == 1
+    assert "CONFIG" in events[0]["detail"]["reason"]
+    assert secret not in json.dumps(events[0]["detail"])
+    assert secret not in str(events[0]["reason"] or "")
+    alerts = [
+        e
+        for e in _events(fx.conn, pid, "naked_alert")
+        if (e["detail"] or {}).get("reason") == "FALLBACK_DISPATCH_FAILED"
+    ]
+    assert len(alerts) == 1
+    with fx.conn.cursor() as cur:
+        cur.execute(
+            "SELECT COUNT(*) AS n FROM orders WHERE trade_task_id = %s",
+            (fx.trade_task_id,),
+        )
+        assert int(cur.fetchone()["n"]) == 1
+    fx.conn.commit()
+
+
+def test_protection_fallback_429_uses_retry_after_and_waits(fx, stack, monkeypatch):
+    """F-81：429 带 Retry-After -> unavailable + retry_after_sec，按该延迟退避。"""
+    import tradepulse_runtime.execution_engine.admission_api as admission_mod
+
+    seed = _entry_and_position(fx, stack)
+    pid = seed["protection_id"]
+    stack.fake.set_trigger_behavior(
+        "reject:44",
+        protection.format_trigger_client_order_id(pid, "STOP_LOSS", 1),
+    )
+    calls: list[dict] = []
+
+    def response_429(*args, **kwargs):
+        calls.append({"args": args, "kwargs": kwargs})
+        return httpx.Response(
+            429,
+            headers={"Retry-After": "2"},
+            json={
+                "code": "RATE_LIMITED",
+                "applied": False,
+                "retryable": False,
+            },
+        )
+
+    monkeypatch.setattr(
+        admission_mod, "_post_protection_action", response_429
+    )
+    t0 = _now_utc()
+    counts1 = _scan(fx, now=t0)
+    assert counts1["errors"] == 0
+    assert counts1["fallback_unavailable"] == 1
+    assert len(calls) == 1
+    p1 = _protection(fx.conn, pid)
+    assert p1["status"] == "FALLBACK_CLOSE"
+    action1 = _query_one(
+        fx.conn,
+        """
+        SELECT * FROM protection_actions
+        WHERE protection_id = %s AND action = 'FALLBACK_CLOSE'
+        ORDER BY id DESC LIMIT 1
+        """,
+        (pid,),
+    )
+    assert action1["status"] == "PENDING"
+    assert int(action1["result"]["attempts"]) == 1
+    assert action1["result"]["lastCode"] == "RATE_LIMITED"
+    assert float(action1["result"]["retryAfterSec"]) == 2.0
+    next_at = datetime.fromisoformat(action1["result"]["nextRetryAt"])
+    assert abs((next_at - (t0 + timedelta(seconds=2))).total_seconds()) < 1.0
+
+    # 未到 nextRetryAt 不派发
+    counts2 = _scan(fx, now=t0 + timedelta(seconds=1))
+    assert counts2["errors"] == 0
+    assert len(calls) == 1
+    # 到点后再次尝试，仍按 Retry-After 退避
+    counts3 = _scan(fx, now=t0 + timedelta(seconds=3))
+    assert counts3["errors"] == 0
+    assert len(calls) == 2
+    action3 = _query_one(
+        fx.conn,
+        """
+        SELECT * FROM protection_actions
+        WHERE protection_id = %s AND action = 'FALLBACK_CLOSE'
+        ORDER BY id DESC LIMIT 1
+        """,
+        (pid,),
+    )
+    assert action3["status"] == "PENDING"
+    assert int(action3["result"]["attempts"]) == 2
+    assert _protection(fx.conn, pid)["status"] == "FALLBACK_CLOSE"
+
+
+# ---------------------------------------------------------------------------
+# R30-7：UNKNOWN 六场景经真实 PG + 替身走完整路径
+# ---------------------------------------------------------------------------
+
+
+def test_protection_unknown_pagination_incomplete_keeps_unknown_no_resend(
+    fx, stack, monkeypatch
+):
+    """R30-7/F-92：分页未尽 -> 保持 UNKNOWN、不下新单、不 CLOSED、不可 REARM。"""
+    seed = _entry_and_position(fx, stack)
+    pid = seed["protection_id"]
+    sl_cl = protection.format_trigger_client_order_id(pid, "STOP_LOSS", 1)
+    stack.fake.set_trigger_behavior("timeout", sl_cl)
+    stack.fake.timeout_hold_sec = 0.25
+    monkeypatch.setattr(protection, "HTTP_TIMEOUT_SEC", 0.05)
+    _scan(fx)
+    legs = _legs(fx.conn, pid)
+    assert len(legs) == 1 and legs[0]["status"] == "UNKNOWN"
+    assert stack.fake.trigger_pending(DEEPCOIN_INST)
+    posts_before = _post_count(stack.fake, "/deepcoin/trade/trigger-order")
+    assert posts_before == 1
+    # 分页未尽：limit=1 且最多 1 页；页满仍有下一页 -> PAGINATION_INCOMPLETE
+    monkeypatch.setattr(deepcoin, "PAGE_LIMIT", 1)
+    monkeypatch.setattr(deepcoin, "MAX_PENDING_PAGES", 1)
+    counts = _scan(fx)
+    assert counts["errors"] == 0
+    p = _protection(fx.conn, pid)
+    assert p["status"] == "ATTACHING"
+    assert p["closed_at"] is None
+    legs2 = _legs(fx.conn, pid)
+    assert len(legs2) == 1
+    assert legs2[0]["status"] == "UNKNOWN"
+    assert legs2[0]["venue_order_id"] is None
+    assert (
+        _post_count(stack.fake, "/deepcoin/trade/trigger-order") == posts_before
+    )
+    assert not any(e["event_type"] == "closed" for e in _events(fx.conn, pid))
+    # 状态不可 REARM 且存在 UNKNOWN 腿（Java canRearm 需 REARMABLE + 无未知腿）
+    assert p["status"] not in ("MANUAL_REVIEW", "ALERT_ONLY", "RETRY_EXHAUSTED")
+    assert legs2[0]["status"] in ("SUBMITTING", "UNKNOWN", "CANCEL_UNKNOWN")
+
+
+def test_protection_unknown_read_failure_keeps_unknown_no_resend(
+    fx, stack, monkeypatch
+):
+    """R30-7/F-92：挂单/历史查询失败 -> 保持 UNKNOWN、不下新单、不 CLOSED。"""
+    seed = _entry_and_position(fx, stack)
+    pid = seed["protection_id"]
+    sl_cl = protection.format_trigger_client_order_id(pid, "STOP_LOSS", 1)
+    stack.fake.set_trigger_behavior("disconnect", sl_cl)
+    _scan(fx)
+    legs = _legs(fx.conn, pid)
+    assert len(legs) == 1 and legs[0]["status"] == "UNKNOWN"
+    posts_before = _post_count(stack.fake, "/deepcoin/trade/trigger-order")
+    assert posts_before == 1
+    monkeypatch.setattr(
+        deepcoin.DeepcoinClient,
+        "list_trigger_pending",
+        lambda self, inst_id: deepcoin.ReadFailed("HTTP_500"),
+    )
+    monkeypatch.setattr(
+        deepcoin.DeepcoinClient,
+        "list_trigger_history",
+        lambda self, inst_id: deepcoin.ReadFailed("HTTP_500"),
+    )
+    counts = _scan(fx)
+    assert counts["errors"] == 0
+    p = _protection(fx.conn, pid)
+    assert p["status"] == "ATTACHING"
+    assert p["closed_at"] is None
+    legs2 = _legs(fx.conn, pid)
+    assert len(legs2) == 1
+    assert legs2[0]["status"] == "UNKNOWN"
+    assert legs2[0]["venue_order_id"] is None
+    assert (
+        _post_count(stack.fake, "/deepcoin/trade/trigger-order") == posts_before
+    )
+    assert not any(e["event_type"] == "closed" for e in _events(fx.conn, pid))
+    assert p["status"] not in ("MANUAL_REVIEW", "ALERT_ONLY", "RETRY_EXHAUSTED")
+
+
+def test_protection_unknown_creation_rejected_marks_rejected_and_rearmable(
+    fx, stack, monkeypatch
+):
+    """R30-7/F-92：创建时确定业务拒绝 -> 腿 REJECTED（不进入 UNKNOWN），
+    不重发、不自动兜底时可 REARM。"""
+    monkeypatch.setenv("TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED", "false")
+    seed = _entry_and_position(fx, stack)
+    pid = seed["protection_id"]
+    sl_cl = protection.format_trigger_client_order_id(pid, "STOP_LOSS", 1)
+    stack.fake.set_trigger_behavior("reject:51000", sl_cl)
+    counts = _scan(fx)
+    assert counts["errors"] == 0
+    assert counts["legs_rejected"] == 1
+    assert counts["legs_unknown"] == 0
+    p = _protection(fx.conn, pid)
+    assert p["status"] == "MANUAL_REVIEW"
+    assert p["last_error"] == "RETRY_EXHAUSTED_AUTO_FALLBACK_DISABLED"
+    assert p["closed_at"] is None
+    legs = _legs(fx.conn, pid)
+    assert len(legs) == 1
+    assert legs[0]["status"] == "REJECTED"
+    assert legs[0]["error_code"] == "51000"
+    assert _post_count(stack.fake, "/deepcoin/trade/trigger-order") == 1
+    assert _events(fx.conn, pid, "fallback_filled") == []
+    assert not any(e["event_type"] == "closed" for e in _events(fx.conn, pid))
+    counts2 = _scan(fx)
+    assert counts2["errors"] == 0
+    assert _post_count(stack.fake, "/deepcoin/trade/trigger-order") == 1
+    p2 = _protection(fx.conn, pid)
+    assert p2["status"] in ("MANUAL_REVIEW", "ALERT_ONLY", "RETRY_EXHAUSTED")
+    assert all(
+        str(l["status"]).upper() not in ("SUBMITTING", "UNKNOWN", "CANCEL_UNKNOWN")
+        for l in _legs(fx.conn, pid)
+    )

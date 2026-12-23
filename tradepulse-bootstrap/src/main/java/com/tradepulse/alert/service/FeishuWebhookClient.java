@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -20,6 +21,10 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class FeishuWebhookClient {
 
+    /** 外发总开关关闭时的明确错误（R30 F-72：入口防御性校验，不构造/不发送请求）。 */
+    public static final String OUTBOUND_DISABLED_ERROR =
+            "告警外发已禁用（tradepulse.alerts.outbound-enabled=false）";
+
     private static final Pattern URL_IN_JSON = Pattern.compile("\"webhookUrl\"\\s*:\\s*\"([^\"]+)\"");
 
     private final RestClient restClient = RestClient.builder()
@@ -30,6 +35,13 @@ public class FeishuWebhookClient {
                 }
             })
             .build();
+
+    private final boolean outboundEnabled;
+
+    public FeishuWebhookClient(
+            @Value("${tradepulse.alerts.outbound-enabled:true}") boolean outboundEnabled) {
+        this.outboundEnabled = outboundEnabled;
+    }
 
     /** 从渠道配置里取出 webhook 地址：配置可以是纯 URL 或 JSON 文本。 */
     public static String extractUrl(String config) {
@@ -49,6 +61,9 @@ public class FeishuWebhookClient {
 
     /** 发送文本；成功返回 null，失败返回原因。 */
     public String sendText(String config, String text) {
+        if (!outboundEnabled) {
+            return OUTBOUND_DISABLED_ERROR;
+        }
         String url;
         try {
             url = extractUrl(config);

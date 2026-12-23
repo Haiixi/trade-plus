@@ -1,18 +1,19 @@
 # AC-7 验收准备清单（真实 Testnet/Demo 环境）与离线演练
 
-> 日期：2026-12-23（第 29 轮返修，PIR `2026-12-13-001-crypto-trade-lifecycle`；初稿 2026-12-22 第 28 轮）
+> 日期：2026-12-23（第 30 轮返修，PIR `2026-12-13-001-crypto-trade-lifecycle`；初稿 2026-12-22 第 28 轮）
 > 状态：**AC-7 仍为 `UNVERIFIED`**。本清单只做准备与提前约定，**不代表已获授权执行真实下单**；在用户提供真实 Testnet/Demo 环境、测试账户与测试资产并**另行书面授权**前，不得在真实环境执行任何下单、撤单或触发单写请求。本文档与 `scripts/e2e/ac7_acceptance_check.py` 的离线检查**不替代真实 AC-7**。
 > 关联文档：[持仓保护设计](./2026-12-22-position-protection-design.md) · [保护 API](../api/2026-12-22-position-protection-api.md) · [Deepcoin 真实执行设计](./2026-12-20-deepcoin-perpetual-real-execution-design.md)
 > 约束：禁止使用真实主网资金或生产账户；凭据只通过环境变量/密钥引用注入，不入库、不入日志、不入仓库、不入证据、不回显；所有示例/模板均为占位假数据。
 
 ## 0. 必须首先明确的边界
 
-1. **AC-7 当前是 `UNVERIFIED`**。仓库内没有已核实的 Deepcoin Testnet/Demo 入口；`Deepcoin` 连接在现有代码中要求 `network=MAINNET`（`ExchangeConnectionService` / 路由校验 `ROUTE_CONNECTION_NETWORK` / `VENUE_NETWORK_UNSUPPORTED`）。真实 AC-7 需要用户提供可用的 Testnet/Demo 访问方式（例如测试环境基址、测试账户），并明确该环境不是生产主网、资金为测试资产；若需要新增 Testnet 网络枚举或路由改造，属于范围变更，须另行授权设计，不在第 28/29 轮内完成。
-2. **Python 真实写发送门槛与保护开关**：`real_execution.send_allowed()` 要求 `TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED` 为真，且基址为回环地址或额外显式设置 `TRADEPULSE_ALLOW_MAINNET=true`。保护扫描另有独立总开关 `TRADEPULSE_PROTECTION_SCAN_ARMED`（默认 false，关闭时整轮跳过、不访问数据库/交易所）；自动 `FULL_CLOSE` 另受 `TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED`（默认 false）控制。AC-7 真实验证保护链路时必须显式开启 `TRADEPULSE_PROTECTION_SCAN_ARMED=true`；若验证自动兜底需开启 `TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED=true`（默认关闭时重试耗尽转 `MANUAL_REVIEW/RETRY_EXHAUSTED_AUTO_FALLBACK_DISABLED` 并告警，只观察不自动兜底）。若用户提供的是非回环 Testnet/Demo 基址，当前代码需要同时设置 `TRADEPULSE_ALLOW_MAINNET=true` 才能发出写请求——该变量名称面向主网，必须在书面授权中逐字确认（含环境基址、账号、最大手数/名义、时间窗）。
+1. **AC-7 当前是 `UNVERIFIED`**。仓库内没有已核实的 Deepcoin Testnet/Demo 入口；`Deepcoin` 连接在现有代码中要求 `network=MAINNET`（`ExchangeConnectionService` / 路由校验 `ROUTE_CONNECTION_NETWORK` / `VENUE_NETWORK_UNSUPPORTED`）。真实 AC-7 需要用户提供可用的 Testnet/Demo 访问方式（例如测试环境基址、测试账户），并明确该环境不是生产主网、资金为测试资产；若需要新增 Testnet 网络枚举或路由改造，属于范围变更，须另行授权设计，不在第 28/29/30 轮内完成。
+2. **Python 真实写发送门槛与保护开关**：`real_execution.send_allowed()` 要求 `TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED` 为真，且基址为回环地址或额外显式设置 `TRADEPULSE_ALLOW_MAINNET=true`。保护扫描总开关 `TRADEPULSE_PROTECTION_SCAN_ARMED`（默认 false，关闭时整轮跳过、不访问数据库/交易所）必须**与** `real_execution.send_allowed()` 同时为真才会扫描：只开保护开关而主开关未武装时 `run_protection_scan` 返回 `skipped_not_armed=1`，同样不访问数据库/交易所，**不提供只观察模式**（保护挂单是真实订单，必须受真实执行主开关约束）。自动 `FULL_CLOSE` 另受 `TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED`（默认 false）控制。AC-7 真实验证保护链路时必须显式开启 `TRADEPULSE_PROTECTION_SCAN_ARMED=true` 且真实执行主开关武装（`TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED=true`）；若验证自动兜底需开启 `TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED=true`（默认关闭时重试耗尽转 `MANUAL_REVIEW/RETRY_EXHAUSTED_AUTO_FALLBACK_DISABLED` 并告警，只观察不自动兜底）。若用户提供的是非回环 Testnet/Demo 基址，当前代码需要同时设置 `TRADEPULSE_ALLOW_MAINNET=true` 才能发出写请求——该变量名称面向主网，必须在书面授权中逐字确认（含环境基址、账号、最大手数/名义、时间窗）。
 3. **Deepcoin 触发单行为未验证**：触发单路径/字段/`clOrdId`/触发语义/成交关联均来自 CCXT 源码 `e6fea731` 推断；**触发单创建字段统一为「CCXT 字段 + clOrdId（真实交易所是否接受未验证）」**，真实环境可能拒绝 `clOrdId`、忽略或返回不同字段。AC-7 的职责之一就是把这些 `UNVERIFIED` 项变成真实证据；**在 AC-7 完成前不得声称真实触发单可用或可上线**。
 4. **脚本定位**：`scripts/e2e/ac7_acceptance_check.py` 是纯标准库、无网络、无数据库连接的离线工具：
    - `--plan` 打印步骤/检查清单；
-   - `--preflight` 只读检查环境变量**名称**是否设置、真实开关布尔状态（不打印任何值）、脚本不发起网络；`network.none` 来自脚本自身源码的静态 import 分析，`write_path.disarmed_by_design`/`write_path.send_allowed` 来自实际环境变量与 `application.yml` 默认值（`tradepulse.deepcoin.real-submit-armed`、`tradepulse.protection.*`）；必需环境变量缺失时 preflight 失败（未配置机器上退出码 1 属预期）；
+   - `--preflight` 只读检查环境变量**名称**是否设置、真实开关布尔状态（不打印任何值）、脚本不发起网络；`network.none` 来自脚本自身源码的静态 import 分析，`write_path.disarmed_by_design`/`write_path.send_allowed` 来自实际环境变量与 `application.yml` 默认值（`tradepulse.deepcoin.real-submit-armed`、`tradepulse.protection.*`、`tradepulse.exchange.allow-mainnet`、`tradepulse.ladder.allow-book-live`）；新增检查项 `config.allow_mainnet_valid`（`TRADEPULSE_ALLOW_MAINNET` 必须设置且为合法布尔）、`config.switch_values`（各布尔开关取值须为合法布尔拼写）、`config.application_yml.readable`（`application.yml` 不可读/异常时 fail-closed）、`protection.switch_requires_main_switch`（保护开关开启时必须 `real_execution.send_allowed()` 也为真，否则 FAIL 并提示 `skipped_not_armed=1`）以及外层 `preflight.fail_closed`（任何意外异常 fail-closed，只报异常类名，不打印路径/取值）；必需环境变量缺失时 preflight 失败（未配置机器上退出码 1 属预期）。
+   - disarm 开关（R30 F-88/F-89）：除真实发送/保护开关外，预检还检查并计入 `write_path.disarmed_by_design`：`TRADEPULSE_LIVE_TRADING`、`TRADEPULSE_EXCHANGE_ALLOW_MAINNET`、`TRADEPULSE_LADDER_ALLOW_BOOK_LIVE`（以及 `application.yml` 的 `tradepulse.exchange.allow-mainnet` 默认值；`tradepulse.ladder.allow-book-live` 在 `application.yml` 未显式配置时按代码默认 `false` 处理）。合法取值：`TRADEPULSE_LIVE_TRADING` 与 `TRADEPULSE_ALLOW_MAINNET` 只认精确 `1/true/TRUE`（真）与 `0/false/FALSE`（假）；`TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED`、`TRADEPULSE_PROTECTION_SCAN_ARMED`、`TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED` 按大小写不敏感匹配 `1/true/yes/on` 与 `0/false/no/off`；`TRADEPULSE_EXCHANGE_ALLOW_MAINNET`、`TRADEPULSE_LADDER_ALLOW_BOOK_LIVE` 与 `application.yml` 开关按 Spring 宽松绑定大小写不敏感 `1/true/yes/on` 与 `0/false/no/off`。空/未设置为 unset（取默认，`TRADEPULSE_ALLOW_MAINNET` 除外——未设置即 `config.allow_mainnet_valid` FAIL），非法拼写记 `config.switch_values` FAIL 且不回显原值。
    - `--verify <evidence.json>` 离线核对导出证据的订单/成交/手续费/持仓/保护腿/停用检查一致性；
    - `--rehearsal` 用内置假数据生成临时样例并立即校验，再验证故意损坏样例被拒绝（不依赖 PG/网络）。
    `--rehearsal` 的假数据与 `scripts/e2e/ac7_acceptance_evidence_sample.json` 都不能作为真实 AC-7 证据；只有真实环境产生的脱敏证据通过 `--verify` 且经 A 独立评审，才可讨论变更 AC-7 状态。
@@ -24,12 +25,12 @@
 | 1 | 测试环境 | 用户提供可用的 Deepcoin Testnet/Demo 环境；说明基址、是否为回环/隔离替身或真实测试网；确认不是生产主网、不含真实资金；若需改代码支持 Testnet 网络，另行授权 | 书面确认（会话/邮件） |
 | 2 | 测试账户与资产 | 测试账户具备合约交易权限；存入测试资产（如测试 USDT）；API Key 仅最小权限（读 + 交易，禁止提现/划转），绑定 IP；Passphrase；不使用真实生产账户 | 仅记录“测试账户”标识与 accountPublicId（脱敏） |
 | 3 | 凭据注入 | API Key/Secret/Passphrase、JWT/AES/内部令牌等只经环境变量或密钥管理注入；不写入仓库、数据库明文字段、日志、脚本输出、证据 JSON；使用占位符或环境变量引用 | 环境变量名清单，不记录值 |
-| 4 | 真实开关与路由 | Java：`TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED=true`、`TRADEPULSE_DEEPCOIN_BASE_URL=<测试环境>`、`TRADEPULSE_INTERNAL_TOKEN` 与 Python 一致；Python：同名武装变量、基址、`TRADEPULSE_INTERNAL_TOKEN`、`TRADEPULSE_RISK_API_BASE_URL`、`PG_DSN`，以及保护扫描总开关 `TRADEPULSE_PROTECTION_SCAN_ARMED=true`（自动兜底验证还需 `TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED` 按计划确认）；非回环基址需书面确认 `TRADEPULSE_ALLOW_MAINNET=true`；交易保存时 `executionChannel=REAL` 且连接为 DEEPCOIN/`ACTIVE` | 启动环境清单（仅变量名与布尔值） |
-| 5 | 保护配置 | 确认 `tradepulse.protection.default-fallback-mode`（默认 `FULL_CLOSE`，演练可用 `ALERT_ONLY` 做隔离对比）、`tradepulse.protection.max-retries`（默认 3）；Python 保护变量默认值（`PROTECTION_SCAN_SEC=5`、`TRADEPULSE_PROTECTION_SCAN_ARMED=false`、`TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED=false`、`TRADEPULSE_PROTECTION_*` 等，见设计 §3.2），并按授权范围设置保护扫描/自动兜底开关；确认执行器（Java）与保护扫描（Python `main.py`）及真实提交器/对账均在运行 | 配置核对表 |
-| 6 | 数据库与迁移 | 目标库已应用 `V71__position_protection.sql` 与 `V72__position_protection_retention.sql`（及此前全部迁移）；执行器角色：`protection_events` 仅 `SELECT, INSERT`，`position_protections`/`protection_legs`/`protection_actions` 仅 `SELECT, INSERT, UPDATE`，四表无 `DELETE`，四序列有 `USAGE, SELECT`（`create_runtime_executor_role.sql` 已包含）；单后端实例部署（既有约束） | 迁移版本查询结果（脱敏） |
+| 4 | 真实开关与路由 | Java：`TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED=true`、`TRADEPULSE_DEEPCOIN_BASE_URL=<测试环境>`、`TRADEPULSE_INTERNAL_TOKEN` 与 Python 一致；Python：同名武装变量、基址、`TRADEPULSE_INTERNAL_TOKEN`、`TRADEPULSE_RISK_API_BASE_URL`、`PG_DSN`，以及保护扫描总开关 `TRADEPULSE_PROTECTION_SCAN_ARMED=true`（须与 `real_execution.send_allowed()` 同时成立；自动兜底验证还需 `TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED` 按计划确认）；非回环基址需书面确认 `TRADEPULSE_ALLOW_MAINNET=true`；确认 disarm 开关 `TRADEPULSE_LIVE_TRADING=false`、`TRADEPULSE_EXCHANGE_ALLOW_MAINNET=false`、`TRADEPULSE_LADDER_ALLOW_BOOK_LIVE=false`（或未设置时按 `application.yml` 默认关闭）且各自取值拼写合法（合法真值 `1/true/TRUE` 或大小写不敏感 `1/true/yes/on`，合法假值 `0/false/FALSE` 或 `0/false/no/off`，详见 §0 第 4 条）；交易保存时 `executionChannel=REAL` 且连接为 DEEPCOIN/`ACTIVE` | 启动环境清单（仅变量名与布尔值） |
+| 5 | 保护配置 | 确认 `tradepulse.protection.default-fallback-mode`（默认 `FULL_CLOSE`，演练可用 `ALERT_ONLY` 做隔离对比）、`tradepulse.protection.max-retries`（默认 3）；Python 保护变量默认值（`PROTECTION_SCAN_SEC=5`、`TRADEPULSE_PROTECTION_SCAN_ARMED=false`、`TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED=false`、`TRADEPULSE_PROTECTION_FALLBACK_CONFLICT_LIMIT=10`、`TRADEPULSE_PROTECTION_*` 等，见设计 §3.2），并按授权范围设置保护扫描/自动兜底开关；确认执行器（Java）与保护扫描（Python `main.py`）及真实提交器/对账均在运行；确认 `tradepulse.alerts.outbound-enabled`（生产默认 `true`，测试配置 `false`）口径（关闭时告警只入站内、不重试不外发） | 配置核对表 |
+| 6 | 数据库与迁移 | 目标库已迁移到 `V71+V72`（`V71__position_protection.sql` 与 `V72__position_protection_retention.sql`，及此前全部迁移）；执行器角色（`create_runtime_executor_role.sql` 已包含）：`protection_events` 仅 `SELECT, INSERT`，`position_protections` 仅 `SELECT, UPDATE`（已 REVOKE INSERT），`protection_legs`/`protection_actions` 仅 `SELECT, INSERT, UPDATE`，四表无 `DELETE`，四序列有 `USAGE, SELECT`；单后端实例部署（既有约束） | 迁移版本查询结果（脱敏） |
 | 7 | 风险告知 | 向用户说明：真实测试网/测试环境仍可能产生真实委托与测试资产变动；触发单协议未经真实环境验证，可能被拒/表现不符预期；需要自担测试资产风险；严格限制单笔数量/名义与时间窗；明确停止方法 | 用户确认记录 |
 | 8 | 另行书面授权 | **必须**有用户书面授权：环境、账户、交易标的、最大张数/金额、允许时间段、执行人、是否允许 `TRADEPULSE_ALLOW_MAINNET=true`（如适用）、是否允许 AC-7 中触发保护并平仓；未授权前只允许 `--plan/--preflight/--verify/--rehearsal` 离线操作 | 授权原文粘贴至轮次记录（不含凭据） |
-| 9 | 离线预检 | 在正确注入的目标环境运行 `python scripts/e2e/ac7_acceptance_check.py --preflight --expect-armed armed`，确认退出码 0；在未配置/干净环境运行 `--preflight --expect-armed disarmed`，因必需环境变量缺失退出码 1 属预期（记录输出并确认不泄漏值）；运行 `--plan` 与 `--rehearsal` 自检 | 输出原文保存（脱敏） |
+| 9 | 离线预检 | 在正确注入的目标环境运行 `python scripts/e2e/ac7_acceptance_check.py --preflight --expect-armed armed`，确认退出码 0（须真实主开关与保护开关同时满足 `send_allowed()`，`config.allow_mainnet_valid`、`config.switch_values`、`config.application_yml.readable`、`protection.switch_requires_main_switch`、`write_path.send_allowed` 全部 PASS）；在干净环境运行 `--preflight --expect-armed disarmed`，因必需环境变量缺失退出码 1 属预期（记录输出并确认不泄漏值；未设置 `TRADEPULSE_ALLOW_MAINNET` 或设置非法布尔值会额外触发 `config.allow_mainnet_valid`/`config.switch_values` FAIL，属预期，正式 disarm 环境须显式设为合法假值如 `false`）；运行 `--plan` 与 `--rehearsal` 自检 | 输出原文保存（脱敏） |
 | 10 | 证据目录与脱敏规则 | 准备保存路径（PIR 对应轮次 `evidence/`）；只保存本清单 §4 允许字段；禁止凭据/签名/完整 DSN/真实账户隐私；先约定脱敏映射 | 目录与命名 |
 
 ## 2. 操作步骤（真实环境，仅在获得授权后执行）
@@ -53,11 +54,11 @@
    - 在本地核对：`orders`（`order_source=PLAN`，`position_effect=OPEN`，归属 `trade_task_id`）、`order_submit_intents`、`fills`（`venue=DEEPCOIN`、`venue_trade_id` 唯一）、`accounts.cash`、`positions`（数量/均价/保证金）、资金桶统计。
    - 确认成交数量与保护预期一致（完全成交或记录部分成交情况）。
 6. **保护登记与两腿挂出**
-   - 确认 Python 启动日志显示 `protection_scan_armed=true`（以及按授权范围确认 `protection_auto_fallback_armed` 状态），并确认 `position_protections` 已由开仓同事务登记；等待保护执行器扫描后状态从 `PENDING` → `ATTACHING` → `ATTACHED`。
+   - 确认 Python 启动日志显示 `protection_scan_armed=true`、`real_execution_send_allowed=true`（以及按授权范围确认 `protection_auto_fallback_armed` 状态），并确认 `position_protections` 已由开仓同事务登记；等待保护执行器扫描后状态从 `PENDING` → `ATTACHING` → `ATTACHED`。
    - 确认 `protection_legs` 有 `STOP_LOSS`/`TAKE_PROFIT` 两腿（按计划非空价格；两条 `client_order_id` 符合 `TPP`+7+`S/T`+3 = 14 字符，同保护两腿不同后缀/代次），状态 `OPEN`；`trigger_price` 分别等于计划 stop/target，`contracts` 与当前持仓换算一致，`base_quantity = contracts × ctVal`。
    - 确认本地 `orders` 有两条 `order_source=PROTECTION`、`order_type=MARKET`、`position_effect=CLOSE`、`mode=LIVE`、`status=SUBMITTED`（永不为 `NEW`），且无对应 `order_submit_intents`。
    - 在交易所核对：触发挂单列表应出现两条对应 `ordId`（`side/posSide` 为平仓方向、`triggerPx`、`sz`、`clOrdId` 若交易所回显）；触发单创建请求与响应是否与 CCXT 推断一致（字段、`clOrdId` 是否被接受/回显、分页/历史字段）。
-   - 通过 REST `GET /api/v1/trade-tasks/{taskPublicId}/protections` 核对只读视图字段（`status=ATTACHED`、legs 两条 OPEN、`allowedActions` 含 `FALLBACK_CLOSE`/`ACCEPT_ALERT_ONLY` 等）。
+   - 通过 REST `GET /api/v1/trade-tasks/{taskPublicId}/protections` 核对只读视图字段（`status=ATTACHED`、legs 两条 OPEN、`allowedActions` 含 `FALLBACK_CLOSE`/`ACCEPT_ALERT_ONLY` 等、`requiresUnknownLegAcknowledgement=false`）。
 7. **触发一腿并核对两腿互斥/平仓**
    - 在测试环境推动价格到止损或止盈触发条件（按 LONG：止损 `last <= stop`、止盈 `last >= target`；SHORT 相反；真实交易所触发语义以实际为准并记录）。
    - 观察：触发腿在交易所产生成交/进入历史；保护执行器识别触发 → 状态 `TRIGGERED` → 撤销另一腿（另一腿本地/交易所均 `CANCELLED`，`sibling_cancelled` 事件）并撤该触发腿自身残余委托（部分成交残余确认撤销时腿 `CANCELLED`、`error_code=RESIDUAL_CANCELLED`，事件 `leg_residual_cancelled`）→ 成交按 `tradeId` 入账 → 持仓归零且全部腿终态 → 保护 `CLOSED`（正常路径写 `closed`；仅当兜底单确有成交入账且持仓因此归零才写 `fallback_filled`）。
@@ -67,7 +68,7 @@
 8. **停用后无新提交**
    - 在保护 `CLOSED`、持仓归零后调用停用（`disable`，`closePositions=false` 或既有流程按授权选择）；记录 `disabledAt`（UTC）。
    - 等待/触发新信号或重复计划路径；确认停用后不再产生新的真实 `orders`（`order_source IN (PLAN, MANUAL)`）或 `order_submit_intents`，交易所无新委托提交（`newSubmissionsAfterDisable=0`）。已有保护腿若因停用（不并平仓）存在应继续有效（本演练若持仓已平则无活动腿）。
-   - 若在持仓未平时停用（可选，仅在授权时）：确认保护腿保持 `OPEN`、不被 `disable` 清扫；之后用既有平仓/人工/兜底路径使持仓归零，确认整笔全平的平仓路径置位 `cancel_requested_at`、执行器撤腿等待且不静默裸仓告警，全部腿终态后保护收敛 `CLOSED`；若测试部分平仓，确认不置位闩锁而在下一轮扫描按剩余持仓 resize（撤旧腿、新代次重挂；期间交易所端触发单实际数量仅在重挂后改变）。
+   - 若在持仓未平时停用（可选，仅在授权时）：确认保护腿保持 `OPEN`、不被 `disable` 清扫；之后用既有平仓/人工/兜底路径使持仓归零，确认覆盖式全平置位（`PositionProtectionCloseSupport.markProtectionCancelRequestedIfCovered`：本任务本标的同方向 eligible 在途平仓单未成交合计 ≥ 当前持仓合计时置位 `cancel_requested_at`；部分平仓不置位）、执行器撤腿等待且不静默裸仓告警，全部腿终态后保护收敛 `CLOSED`；若测试部分平仓，确认不置位闩锁而在下一轮扫描按剩余持仓 resize（撤旧腿、新代次重挂；期间交易所端触发单实际数量仅在重挂后改变）。
 9. **导出证据与离线校验**
    - 按 §4/§5 生成脱敏 `ac7-evidence.json`（字段完整、无凭据）；可选保存交易所页面截图/回执文本（先脱敏）。
    - 运行 `python scripts/e2e/ac7_acceptance_check.py --verify ac7-evidence.json`，要求退出码 0 且全部检查 PASS；保存完整输出。
@@ -123,7 +124,9 @@ runtime/python/.venv/bin/python scripts/e2e/ac7_acceptance_check.py --plan
 
 # 2) 前置检查（只读、无网络；不打印任何环境变量值；默认期望 disarmed）
 #    干净/未注入环境缺少必需环境变量时退出码 1 属预期；
-#    network.none 来自脚本源码静态 import 分析；write_path.* 来自实际环境变量与 application.yml 默认值
+#    network.none 来自脚本源码静态 import 分析；write_path.*、config.* 来自实际环境变量与 application.yml 默认值
+#    另检查 config.allow_mainnet_valid / config.switch_values / config.application_yml.readable /
+#    protection.switch_requires_main_switch；任何意外异常以 preflight.fail_closed FAIL（只报异常类名）
 runtime/python/.venv/bin/python scripts/e2e/ac7_acceptance_check.py --preflight --expect-armed disarmed
 
 #    真实 AC-7 环境（已获授权且武装后）期望 armed；
@@ -158,7 +161,7 @@ runtime/python/.venv/bin/python scripts/e2e/ac7_acceptance_check.py --verify /pa
 
 ### 5.1 失败判定（任一即 AC-7 不通过/阻塞）
 
-- `--preflight` 非 0（缺少必要环境变量、开关未按预期、非回环基址未确认 `TRADEPULSE_ALLOW_MAINNET`；干净环境缺少必需变量导致的非 0 仅用于确认预期拒绝，不视为通过证据）。
+- `--preflight` 非 0（缺少必要环境变量、开关未按预期、开关取值非法拼写导致 `config.switch_values` FAIL、`TRADEPULSE_ALLOW_MAINNET` 未设置或取值非法导致 `config.allow_mainnet_valid` FAIL、`application.yml` 不可读导致 `config.application_yml.readable` FAIL、只开保护开关而主开关未武装导致 `protection.switch_requires_main_switch` FAIL、非回环基址未确认 `TRADEPULSE_ALLOW_MAINNET`；干净环境缺少必需变量导致的非 0 仅用于确认预期拒绝，不视为通过证据）。
 - 计划/入场订单未生成、准入被拒、订单长期 `UNKNOWN/MANUAL_REVIEW/BOOKING_HELD` 或交易所未受理。
 - 入场成交后保护未在合理时延内登记/挂出两腿，或两腿未 `OPEN`；触发单被交易所明确拒绝（尤其 `clOrdId` 不兼容/字段错误/路径不存在）。
 - 触发后未识别、另一腿未撤销、成交未入账、账本/持仓/手续费/余额与交易所不一致、出现超卖或未解释的 `MANUAL_REVIEW`。
@@ -168,7 +171,7 @@ runtime/python/.venv/bin/python scripts/e2e/ac7_acceptance_check.py --verify /pa
 
 ### 5.2 回滚与止损（立即执行）
 
-1. **停止新提交**：将 `TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED`、`TRADEPULSE_PROTECTION_SCAN_ARMED`、`TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED`（及需要时的 `TRADEPULSE_ALLOW_MAINNET`）置回关闭并重启 Java/Python 相关服务，使保护扫描与真实提交停止外部写（保护扫描开关关闭时整轮跳过，不访问数据库/交易所；即使开启，`send_allowed()` 为假也不发起任何交易所读写）。
+1. **停止新提交**：将 `TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED`、`TRADEPULSE_PROTECTION_SCAN_ARMED`、`TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED`（及需要时的 `TRADEPULSE_ALLOW_MAINNET`、`TRADEPULSE_LIVE_TRADING`、`TRADEPULSE_EXCHANGE_ALLOW_MAINNET`、`TRADEPULSE_LADDER_ALLOW_BOOK_LIVE`）置回关闭并重启 Java/Python 相关服务，使保护扫描与真实提交停止外部写（保护扫描开关关闭时整轮跳过，不访问数据库/交易所；即使开启，`send_allowed()` 为假时返回 `skipped_not_armed=1`、同样不发起任何交易所读写）。
 2. **停用交易**：对测试任务执行停用；若持仓未平且授权允许，使用既有 `disable+close` 或人工平仓/保护人工 `FALLBACK_CLOSE` 平掉**仅本任务**测试持仓；不得使用其他任务/真实账户。
 3. **处理交易所残余触发单**：核对仅属于该测试任务的保护腿 `ordId`；通过交易所测试环境接口/页面撤销残余触发挂单（若本地处于 `MANUAL_REVIEW`/`UNKNOWN`，按保护 API 人工处置前先核实交易所事实；`REARM` 仅用于确认旧单已撤销/未创建后新代次重挂；`MARK_RESOLVED` 仅持仓=0）。
 4. **冻结证据**：保存失败现象、交易所原始错误（脱敏）、本地保护/腿/事件/订单/成交/动作记录与日志；不得删除/篡改审计行，不得修改 DB 伪造通过。

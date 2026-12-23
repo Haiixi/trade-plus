@@ -464,6 +464,36 @@ public class RealExecutionFixtureService {
         return intentRepository.saveAndFlush(intent);
     }
 
+    /** R30 F-67：为同一 REAL 交易的测试夹具创建第二策略 + 第二资金桶（不同 allocation 行）。 */
+    public StrategyAllocation newAllocationWithNewStrategy(Fixture fixture, String amount) {
+        Strategy strategy = newStrategy(fixture.user(), fixture.task().getInstrumentId());
+        return allocationRepository.saveAndFlush(StrategyAllocation.of(
+                fixture.user().getId(), fixture.account().getId(), strategy.getId(),
+                new BigDecimal(amount), null));
+    }
+
+    /** R30 F-78：为任意 REAL 交易落库订单与意图，并设置已成交张数（filledContracts>0）。 */
+    public OrderSubmitIntent seedOrderAndIntentForTaskWithFilledContracts(
+            Fixture fixture,
+            TradeTask task,
+            Long allocationId,
+            String intentState,
+            String direction,
+            String positionEffect,
+            BigDecimal quantity,
+            BigDecimal price,
+            BigDecimal estMargin,
+            BigDecimal filledContracts) {
+        OrderSubmitIntent intent = seedOrderAndIntentForTask(
+                fixture, task, allocationId, intentState, direction, positionEffect,
+                quantity, price, estMargin);
+        if (filledContracts != null) {
+            intent.setFilledContracts(filledContracts);
+            intent = intentRepository.saveAndFlush(intent);
+        }
+        return intent;
+    }
+
     /** F-34：为任意 REAL 交易落库持仓（allocationId 可为空，trade_task_id 必填）。 */
     public Position seedPositionForTask(
             Fixture fixture,

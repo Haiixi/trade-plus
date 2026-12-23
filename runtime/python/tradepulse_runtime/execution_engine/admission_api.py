@@ -16,8 +16,17 @@
 
 from __future__ import annotations
 
+import errno
+import http.client
+import math
 import os
+import re
+import socket
+import ssl
+import urllib.error
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 import httpx
@@ -39,6 +48,10 @@ CONSUME_MIN_TIMEOUT_SEC = 5.0
 TOKEN_ENV_VAR = "TRADEPULSE_INTERNAL_TOKEN"
 BASE_URL_ENV_VAR = "TRADEPULSE_RISK_API_BASE_URL"
 TIMEOUT_ENV_VAR = "TRADEPULSE_RISK_API_TIMEOUT_SEC"
+FALLBACK_TIMEOUT_ENV_VAR = "TRADEPULSE_PROTECTION_FALLBACK_TIMEOUT_SEC"
+FALLBACK_TIMEOUT_SEC_DEFAULT = 120.0
+# R30 F-81：408/425/429 是可重试的临时状态，不再当作永久失败。
+RETRYABLE_HTTP_STATUSES = frozenset({408, 425, 429})
 
 UNAVAILABLE_CHECK: dict[str, Any] = {"code": "ADMISSION_UNAVAILABLE", "passed": False}
 PERMIT_MISSING_CHECK: dict[str, Any] = {
@@ -137,6 +150,7 @@ class ProtectionActionOutcome:
     unavailable_reason: str | None = None
     permanent_failure_reason: str | None = None
     http_status: int | None = None
+    retry_after_sec: float | None = None
     response_valid: bool = False
     raw: dict[str, Any] | None = None
 
@@ -153,13 +167,222 @@ class ProtectionActionOutcome:
         return self.response_valid
 
 
+def _fallback_timeout_limit() -> float:
+    raw = os.environ.get(FALLBACK_TIMEOUT_ENV_VAR, "").strip()
+    if not raw:
+        return FALLBACK_TIMEOUT_SEC_DEFAULT
+    try:
+        value = float(raw)
+    except ValueError:
+        return FALLBACK_TIMEOUT_SEC_DEFAULT
+    if not math.isfinite(value) or value < 0:
+        return FALLBACK_TIMEOUT_SEC_DEFAULT
+    return value
+
+
+def _parse_retry_after(
+    raw: Any, *, now: datetime | None = None
+) -> float | None:
+    """解析 Retry-After（秒或 HTTP 日期）；缺失/非法返回 None（调用方用退避）。"""
+    if raw is None:
+        return None
+    text = str(raw).strip()
+    if not text:
+        return None
+    try:
+        value = float(text)
+    except ValueError:
+        pass
+    else:
+        if not math.isfinite(value) or value < 0:
+            return None
+        return value
+    try:
+        moment = parsedate_to_datetime(text)
+    except (TypeError, ValueError, IndexError, OverflowError):
+        return None
+    if moment is None:
+        return None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    current = now if now is not None else datetime.now(timezone.utc)
+    return max((moment - current).total_seconds(), 0.0)
+
+
+def _exception_chain(ex: BaseException) -> list[BaseException]:
+    chain: list[BaseException] = []
+    seen: set[int] = set()
+    stack: list[BaseException] = [ex]
+    while stack:
+        item = stack.pop()
+        if id(item) in seen:
+            continue
+        seen.add(id(item))
+        chain.append(item)
+        cause = item.__cause__ or item.__context__
+        if isinstance(cause, BaseException):
+            stack.append(cause)
+        reason = getattr(item, "reason", None)
+        if isinstance(reason, BaseException):
+            stack.append(reason)
+        for arg in getattr(item, "args", ()):
+            if isinstance(arg, BaseException):
+                stack.append(arg)
+    return chain
+
+
+_CONFIG_NEEDLES = (
+    "unknown url type",
+    "unknown scheme",
+    "unsupported protocol",
+    "invalid url",
+    "no host given",
+    "no scheme supplied",
+    "certificate_verify_failed",
+    "certificate verify failed",
+    "sslcertverification",
+)
+_REMOTE_PROTOCOL_TYPES = (
+    http.client.RemoteDisconnected,
+    http.client.IncompleteRead,
+    http.client.BadStatusLine,
+    httpx.RemoteProtocolError,
+    httpx.ProtocolError,
+)
+_TRANSPORT_TYPES = (
+    TimeoutError,
+    socket.timeout,
+    socket.gaierror,
+    ConnectionRefusedError,
+    ConnectionResetError,
+    ConnectionAbortedError,
+    BrokenPipeError,
+    http.client.HTTPException,
+    httpx.TimeoutException,
+    httpx.NetworkError,
+)
+
+
+def _sanitize_exception_message(
+    ex: BaseException, *, secrets: tuple[str, ...] = ()
+) -> str:
+    """异常消息脱敏（不含内部令牌/URL 凭据/DSN 口令），并压缩空白。"""
+    text = " ".join(str(ex or "").split())
+    candidates = [os.environ.get(TOKEN_ENV_VAR, "").strip(), *secrets]
+    for token in candidates:
+        if token:
+            text = text.replace(str(token), "***")
+    text = re.sub(r"(?i)(://)[^/\s@]+@", r"\1***@", text)
+    text = re.sub(
+        r"(?i)\b(password|passwd|secret|token|passphrase)=([^\s&]+)",
+        r"\1=***",
+        text,
+    )
+    text = re.sub(r"(?i)bearer\s+[A-Za-z0-9._~+/-]+=*", "Bearer ***", text)
+    if len(text) > 120:
+        text = text[:117] + "..."
+    return text
+
+
+def _format_exception_diagnostic(
+    ex: BaseException, category: str, *, secrets: tuple[str, ...] = ()
+) -> str:
+    """统一诊断格式：``分类码: 异常类名: 截断后的脱敏消息``。"""
+    class_name = type(ex).__name__
+    message = _sanitize_exception_message(ex, secrets=secrets)
+    if message:
+        return f"{category}: {class_name}: {message}"
+    return f"{category}: {class_name}"
+
+
+def classify_transport_exception(ex: BaseException) -> tuple[str, str]:
+    """把请求异常分类为 ``("retryable", category)`` 或 ``("permanent", category)``。
+
+    只有连接拒绝/连接或读超时/连接中断等传输类异常可重试；URL 非法、证书错误、
+    未知 scheme 等配置类错误是明确永久失败；诊断只写类别+异常类名+脱敏摘要，
+    绝不包含令牌/DSN。
+    """
+    chain = _exception_chain(ex)
+    for item in chain:
+        if isinstance(item, ssl.SSLError):
+            return "permanent", "CONFIG_TLS_CERT"
+        if isinstance(item, httpx.InvalidURL):
+            return "permanent", "CONFIG_INVALID_URL"
+        if isinstance(item, httpx.UnsupportedProtocol):
+            return "permanent", "CONFIG_UNSUPPORTED_PROTOCOL"
+    texts = [str(item) for item in chain]
+    for item in chain:
+        reason = getattr(item, "reason", None)
+        if isinstance(reason, str):
+            texts.append(reason)
+    for text in texts:
+        lowered = text.lower()
+        if any(needle in lowered for needle in _CONFIG_NEEDLES):
+            return "permanent", "CONFIG_INVALID_URL_OR_TLS"
+    for item in chain:
+        if isinstance(item, urllib.error.URLError):
+            reason = item.reason
+            if isinstance(reason, ssl.SSLError):
+                return "permanent", "CONFIG_TLS_CERT"
+            if isinstance(reason, str):
+                lowered = reason.lower()
+                if any(needle in lowered for needle in _CONFIG_NEEDLES):
+                    return "permanent", "CONFIG_INVALID_URL_OR_TLS"
+            return "retryable", "TRANSPORT_URLERROR"
+    for item in chain:
+        if isinstance(item, _REMOTE_PROTOCOL_TYPES):
+            return "retryable", "TRANSPORT_REMOTEPROTOCOLERROR"
+        if isinstance(item, _TRANSPORT_TYPES):
+            return "retryable", f"TRANSPORT_{type(item).__name__.upper()}"
+        if isinstance(item, OSError):
+            errno = getattr(item, "errno", None)
+            if errno in (
+                errno.ECONNREFUSED,
+                errno.ECONNRESET,
+                errno.ECONNABORTED,
+                errno.ETIMEDOUT,
+                errno.EPIPE,
+                errno.EHOSTUNREACH,
+                errno.ENETUNREACH,
+            ):
+                return "retryable", "TRANSPORT_OSERROR"
+    for item in chain:
+        if isinstance(item, httpx.TransportError):
+            return "retryable", f"TRANSPORT_{type(item).__name__.upper()}"
+    return "permanent", "UNEXPECTED_ERROR"
+
+
+def protection_action_outcome_from_exception(
+    ex: BaseException, *, secret: str | None = None
+) -> ProtectionActionOutcome:
+    """把请求异常转换为动作结果（R30 F-81/F-85）。
+
+    ``unavailable_reason`` / ``permanent_failure_reason`` 采用
+    ``分类码: 异常类名: 截断脱敏消息``（如
+    ``TRANSPORT_CONNECTERROR: ConnectError: All connection attempts failed``），
+    供跨语言断言与排障；不含令牌/DSN。
+    """
+    kind, category = classify_transport_exception(ex)
+    secrets = (secret,) if secret else ()
+    diagnostic = _format_exception_diagnostic(ex, category, secrets=secrets)
+    if kind == "permanent":
+        return _action_permanent(diagnostic, code="CONFIG_ERROR")
+    return _action_unavailable(diagnostic)
+
+
 def _action_unavailable(
-    detail: str, *, http_status: int | None = None
+    detail: str,
+    *,
+    code: str | None = None,
+    http_status: int | None = None,
+    retry_after_sec: float | None = None,
 ) -> ProtectionActionOutcome:
     return ProtectionActionOutcome(
         applied=False,
+        code=code,
         unavailable_reason=(detail or "UNAVAILABLE")[:200],
         http_status=http_status,
+        retry_after_sec=retry_after_sec,
     )
 
 
@@ -168,6 +391,7 @@ def _action_permanent(
     *,
     code: str | None = None,
     http_status: int | None = None,
+    retry_after_sec: float | None = None,
 ) -> ProtectionActionOutcome:
     return ProtectionActionOutcome(
         applied=False,
@@ -175,6 +399,7 @@ def _action_permanent(
         retryable=False,
         permanent_failure_reason=(detail or "PERMANENT_FAILURE")[:200],
         http_status=http_status,
+        retry_after_sec=retry_after_sec,
     )
 
 
@@ -214,8 +439,11 @@ def request_protection_action(
 ) -> ProtectionActionOutcome:
     """调用 Java 内部保护动作接口。
 
-    HTTP 4xx 与 200 但响应体不合约是永久失败（``permanent_failure``）；
-    仅 5xx/超时/网络错误按 ``unavailable`` 返回以便调用方退避重试。
+    HTTP 4xx（408/425/429 除外）与 200 但响应体不合约、配置类错误是永久失败
+    （``permanent_failure``）；408/425/429、5xx、超时/连接中断按 ``unavailable``
+    返回以便调用方退避重试，并带上解析后的 ``retry_after_sec``（缺失为 None，
+    由调用方使用退避）。单个响应的 ``Retry-After`` 超过兜底超时上限时按永久失败
+    处理并写诊断（不包含令牌）。
     """
     internal_token = (
         str(token).strip()
@@ -253,13 +481,44 @@ def request_protection_action(
             timeout_value,
             transport=transport,
         )
-    except httpx.HTTPError as ex:
-        return _action_unavailable(f"request failed: {type(ex).__name__}")
-    except Exception as ex:  # noqa: BLE001
-        return _action_unavailable(f"request error: {type(ex).__name__}")
+    except Exception as ex:  # noqa: BLE001 - 分类为可重试/永久失败
+        return protection_action_outcome_from_exception(
+            ex, secret=internal_token
+        )
     status_code = int(response.status_code)
-    if 400 <= status_code < 500:
+    headers = getattr(response, "headers", None)
+    retry_after_raw = (
+        headers.get("Retry-After") if headers is not None else None
+    )
+    retry_after = _parse_retry_after(retry_after_raw)
+    fallback_limit = _fallback_timeout_limit()
+    if status_code in RETRYABLE_HTTP_STATUSES:
         body: Any = None
+        try:
+            body = response.json()
+        except ValueError:
+            body = None
+        body_code = _response_code(body)
+        code = body_code or f"HTTP_{status_code}"
+        if retry_after is not None and retry_after > fallback_limit:
+            return _action_permanent(
+                f"HTTP {status_code} Retry-After={retry_after:.3f}s "
+                f"exceeds fallback timeout {fallback_limit:.3f}s",
+                code=code,
+                http_status=status_code,
+                retry_after_sec=retry_after,
+            )
+        reason = f"HTTP {status_code}"
+        if retry_after is not None:
+            reason += f" Retry-After={retry_after:.3f}s"
+        return _action_unavailable(
+            reason,
+            code=code,
+            http_status=status_code,
+            retry_after_sec=retry_after,
+        )
+    if 400 <= status_code < 500:
+        body = None
         try:
             body = response.json()
         except ValueError:
@@ -271,8 +530,21 @@ def request_protection_action(
             http_status=status_code,
         )
     if 500 <= status_code < 600:
+        if retry_after is not None and retry_after > fallback_limit:
+            return _action_permanent(
+                f"HTTP {status_code} Retry-After={retry_after:.3f}s "
+                f"exceeds fallback timeout {fallback_limit:.3f}s",
+                code=f"HTTP_{status_code}",
+                http_status=status_code,
+                retry_after_sec=retry_after,
+            )
+        reason = f"HTTP {status_code}"
+        if retry_after is not None:
+            reason += f" Retry-After={retry_after:.3f}s"
         return _action_unavailable(
-            f"HTTP {status_code}", http_status=status_code
+            reason,
+            http_status=status_code,
+            retry_after_sec=retry_after,
         )
     if status_code != 200:
         # 仅 5xx/超时/网络错误可重试；其余非 200（如 3xx/204）按永久失败处理。
@@ -385,10 +657,12 @@ def evaluate_order(order_id: int) -> AdmissionVerdict:
             {"X-Internal-Token": token},
             _timeout_sec(),
         )
-    except httpx.HTTPError as ex:
-        return _unavailable(f"request failed: {type(ex).__name__}")
     except Exception as ex:  # noqa: BLE001 - fetch must never break the worker
-        return _unavailable(f"request error: {type(ex).__name__}")
+        _kind, category = classify_transport_exception(ex)
+        return _unavailable(
+            "request failed: "
+            f"{_format_exception_diagnostic(ex, category, secrets=(token,))}"
+        )
 
     if response.status_code != 200:
         return _unavailable(f"HTTP {response.status_code}")
@@ -453,10 +727,12 @@ def consume_order(order_id: int, token: str) -> ConsumeVerdict:
             {"X-Internal-Token": internal_token},
             max(_timeout_sec(), CONSUME_MIN_TIMEOUT_SEC),
         )
-    except httpx.HTTPError as ex:
-        return _consume_unavailable(f"request failed: {type(ex).__name__}")
     except Exception as ex:  # noqa: BLE001 - consume must never break the worker
-        return _consume_unavailable(f"request error: {type(ex).__name__}")
+        _kind, category = classify_transport_exception(ex)
+        return _consume_unavailable(
+            "request failed: "
+            f"{_format_exception_diagnostic(ex, category, secrets=(internal_token, token))}"
+        )
 
     if response.status_code != 200:
         return _consume_unavailable(f"HTTP {response.status_code}")

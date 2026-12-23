@@ -52,8 +52,31 @@ public interface PositionProtectionRepository extends JpaRepository<PositionProt
                set p.cancelRequestedAt = :now,
                    p.updatedAt = :now
              where p.tradeTaskId = :taskId
+               and p.instrumentId = :instrumentId
+               and upper(p.direction) = :direction
                and p.cancelRequestedAt is null
                and p.status not in ('CLOSED', 'VOIDED')
             """)
-    int markCancelRequested(@Param("taskId") Long taskId, @Param("now") Instant now);
+    int markCancelRequestedForDirection(
+            @Param("taskId") Long taskId,
+            @Param("instrumentId") String instrumentId,
+            @Param("direction") String direction,
+            @Param("now") Instant now);
+
+    /**
+     * R30 F-76：策略仍有关联的保护历史（该策略订阅下的任务或策略入场订单存在保护行）时
+     * 删除策略应 409 PROTECTION_HISTORY_PRESENT，而不是被 V72 RESTRICT 抛 500。
+     */
+    @Query("""
+            select count(p) from PositionProtection p
+             where p.tradeTaskId in (
+                       select t.id from TradeTask t
+                        where t.strategyId = :strategyId
+                           or t.subscriptionId in (
+                               select s.id from StrategySubscription s
+                                where s.strategyId = :strategyId))
+                or p.entryOrderId in (
+                       select o.id from Order o where o.strategyId = :strategyId)
+            """)
+    long countHistoryByStrategyId(@Param("strategyId") Long strategyId);
 }

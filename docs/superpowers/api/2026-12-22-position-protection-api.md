@@ -1,7 +1,7 @@
 # 持仓保护 REST 与内部接口契约
 
-> 日期：2026-12-23（第 29 轮返修，PIR `2026-12-13-001-crypto-trade-lifecycle`；初稿 2026-12-22 第 28 轮）
-> 状态：第 29 轮返修后的契约（对齐 `tradepulse-bootstrap/src/main/java/com/tradepulse/protection/` 与 Python 保护执行器实现）。**AC-7 保持 `UNVERIFIED`；真实执行开关默认关闭；触发单创建字段为 CCXT 字段 + `clOrdId`（真实交易所是否接受未验证）；真实 Deepcoin 触发单行为未在真实环境验证。**
+> 日期：2026-12-23（第 30 轮返修，PIR `2026-12-13-001-crypto-trade-lifecycle`；初稿 2026-12-22 第 28 轮）
+> 状态：第 30 轮返修后的契约（对齐 `tradepulse-bootstrap/src/main/java/com/tradepulse/protection/` 与 Python 保护执行器实现）。**AC-7 保持 `UNVERIFIED`；真实执行开关默认关闭；触发单创建字段为 CCXT 字段 + `clOrdId`（真实交易所是否接受未验证）；真实 Deepcoin 触发单行为未在真实环境验证。**
 > 关联设计：[持仓保护设计](../specs/2026-12-22-position-protection-design.md) · [AC-7 验收清单](../specs/2026-12-22-ac7-acceptance-checklist.md)
 > 约束：所有示例为占位假数据（UUID、订单号、单号、金额均为伪造）；文档不包含任何真实凭据、账户信息或签名。
 
@@ -19,7 +19,8 @@
 - 时间：ISO-8601 UTC（如 `2026-12-22T00:00:00Z` 或带毫秒）；金额/数量：去尾零十进制字符串（如 `"1029.811"`、`"0"`）；空值 `null`。
 - 所有示例中的 UUID 均为占位值。错误分支中的中文 `messageZh` 说明以代码为准，下表给出主要取值。
 - 可重试冲突的处理因入口而异：REST 人工动作返回 **409** 并在独立事务落一条 `REJECTED` 审计行（`result` 含 `applied=false, retryable=true`）与 `manual_action_rejected` 事件，不改保护状态、不建单、不写 `fallback_failed`；内部接口返回 **200 `applied=false, retryable=true` 且零持久化**（Python 预插的 `PENDING` 行保持 `PENDING`）。
-- 删除保护记录相关接口：存在保护记录时，`DELETE /api/v1/paper/accounts/{publicId}`（含 `force`）、`DELETE /api/v1/exchange/connections/{publicId}`、`DELETE /api/v1/trade-tasks/{publicId}` 一律返回 **409 `PROTECTION_HISTORY_PRESENT`**（`messageZh="存在真实交易的保护与审计记录，只能归档不能删除"`），不删除任何行。计划执行（非本动作接口）的校验错误见 §4 的 `PROTECTION_SIDE_INVALID`/`PROTECTION_PRICE_INVALID`。
+- 删除保护记录相关接口：存在保护记录时，`DELETE /api/v1/paper/accounts/{publicId}`（含 `force`）、`DELETE /api/v1/exchange/connections/{publicId}`、`DELETE /api/v1/trade-tasks/{publicId}`、`DELETE /api/v1/strategies/{publicId}` 一律返回 **409 `PROTECTION_HISTORY_PRESENT`**（`messageZh="存在真实交易的保护与审计记录，只能归档不能删除"`），不删除任何行（策略删除按策略下订阅/任务的保护行、或策略入场订单的保护行统计，R30 F-76）。计划执行（非本动作接口）的校验错误见 §4 的 `PROTECTION_SIDE_INVALID`/`PROTECTION_PRICE_INVALID`。
+- 保护扫描与真实发送前提：只有 `TRADEPULSE_PROTECTION_SCAN_ARMED=true` 且 `real_execution.send_allowed()=true` 同时成立时执行器才扫描；只开保护开关返回 `skipped_not_armed=1`，不进入只观察模式（详见设计文档 §3.2）。
 
 ## 1. 读取交易保护列表
 
@@ -55,9 +56,10 @@
 | `cancelRequestedAt` | Instant \| null | 撤腿闩锁时间：既有平仓路径仅在本次平仓将使该任务该标的真实持仓全部归零时置位（部分平仓不置位）；执行器有在途平仓单时据此撤腿等待，无在途平仓单时自愈清除并写 `cancel_latch_cleared` |
 | `fallbackOrderPublicId` | UUID string \| null | 兜底全平单 publicId |
 | `fallbackRequestedAt` | Instant \| null | 兜底请求时间 |
-| `lastError` | string \| null | 最近错误码（如 `LEG_UNKNOWN_TIMEOUT`、`FALLBACK_REJECTED`、`OVERSELL_DETECTED`、`RETRY_EXHAUSTED_AUTO_FALLBACK_DISABLED`） |
+| `lastError` | string \| null | 最近错误码（如 `LEG_UNKNOWN_TIMEOUT`、`FALLBACK_REJECTED`、`FALLBACK_RETRY_LIMIT`、`FALLBACK_FILLED_ON_ZERO`、`CLOSED_WITH_OPEN_POSITION`、`OVERSELL_DETECTED`、`RETRY_EXHAUSTED_AUTO_FALLBACK_DISABLED`） |
 | `lastDetail` | string \| null | 最近错误明细 |
 | `allowedActions` | string[] | 允许动作列表（静态前置），计算规则见 §5.2 |
+| `requiresUnknownLegAcknowledgement` | boolean | 是否存在 `SUBMITTING`/`UNKNOWN`/`CANCEL_UNKNOWN` 腿（R30 F-74）；为 `true` 时 `REARM`/`MARK_RESOLVED` 需带 `acknowledgeUnknownLegs=true` + 非空 `reason`，且 `allowedActions` 不下发这两个动作 |
 | `createdAt` / `updatedAt` | Instant | 时间戳 |
 | `closedAt` | Instant \| null | 终态时间（`CLOSED`/`VOIDED`） |
 | `legs` | LegView[] | 该保护全部代次腿，按腿 `id` 升序 |
@@ -125,6 +127,7 @@
       "lastError": null,
       "lastDetail": null,
       "allowedActions": ["FALLBACK_CLOSE", "ACCEPT_ALERT_ONLY"],
+      "requiresUnknownLegAcknowledgement": false,
       "createdAt": "2026-12-22T00:00:00Z",
       "updatedAt": "2026-12-22T00:00:05Z",
       "closedAt": null,
@@ -257,7 +260,8 @@
     "nextRetryAt": "2026-12-22T00:10:00Z",
     "lastError": null,
     "lastDetail": null,
-    "allowedActions": ["FALLBACK_CLOSE", "ACCEPT_ALERT_ONLY"]
+    "allowedActions": ["FALLBACK_CLOSE", "ACCEPT_ALERT_ONLY"],
+    "requiresUnknownLegAcknowledgement": false
   }
 }
 ```
@@ -269,7 +273,7 @@
 | 动作 | 前置条件 / 拒绝条件 | 状态与字段效果 | `outcome` |
 | --- | --- | --- | --- |
 | `REARM` | 仅 `MANUAL_REVIEW` / `ALERT_ONLY` / `RETRY_EXHAUSTED`；否则 409 `PROTECTION_STATE_INVALID`。任务持仓须 >0；否则 409 `POSITION_EMPTY`。`fallback_order_id` 对应意图仍非终态 → 409 `FALLBACK_IN_FLIGHT`。任务存在在途非保护平仓单 → 409 `CLOSE_IN_FLIGHT`。存在 `SUBMITTING`/`UNKNOWN`/`CANCEL_UNKNOWN` 腿且未带 `acknowledgeUnknownLegs=true` → 409 `LEG_UNKNOWN_PENDING`（带确认但 `reason` 空 → 400） | 若有 `acknowledgeUnknownLegs=true`，先按 §3.1 映射并写 `leg_manual_resolved`；保护 → `ATTACHING`；`retry_count=0`；`next_retry_at=now`；清空 `cancel_requested_at`、`fallback_order_id`、`fallback_requested_at`、`last_error`、`last_detail`；写 `protection_actions(APPLIED)` 与 `manual_action_applied` 事件（ack 时 result/事件含 `acknowledgeUnknownLegs: true` 与 `resolvedLegIds`）。Python 执行器下一轮为缺失/已取消/已拒绝腿开新代次（`attempt_no+1` 新 `client_order_id`）；旧腿保留审计、不重发 | `REARMED` |
-| `FALLBACK_CLOSE` | 状态任意：终态 → 200 `ALREADY_CLOSED`；任务无持仓 → 200 `NO_POSITION`；存在本任务非保护在途 `CLOSE` 订单时：至少一张覆盖剩余全部持仓（未成交数量 = `quantity − filledContracts × contractValue`，下限 0，`≥` 任务当前该标的真实持仓合计）→ `EXISTING_CLOSE`，否则 409 `PARTIAL_CLOSE_IN_FLIGHT`；无在途平仓单时锁前预检（`RESTING_ORDER_PENDING`/`UNKNOWN_ORDER_PENDING`/`VENUE_POSITION_MISMATCH`/`POSITION_CHANGED`/`BUCKET_CHANGED` 为可重试冲突；`MARK_PRICE_UNAVAILABLE`/`REAL_ADMISSION_FAILED`/`ACCOUNT_OR_USER_MISSING`/内层异常为明确失败）通过后在既有全平链路建单 | 终态：不改状态，动作 `REJECTED`，事件 `fallback_already_closed`；无持仓：不改状态，动作 `REJECTED`，事件 `fallback_no_position`；`EXISTING_CLOSE`：保护置 `FALLBACK_CLOSE`、回填 `fallback_order_id/fallback_requested_at/cancel_requested_at`（仅空时），动作 `APPLIED`，事件 `fallback_existing_close`；新建成功：保护置 `FALLBACK_CLOSE`、`fallback_order_id`、`fallback_requested_at`、`cancel_requested_at`（仅空时），动作 `APPLIED`，事件 `fallback_submitted`；六类可重试冲突：REST 409 + 独立事务 `REJECTED` 审计行（result `applied=false, retryable=true`）+ `manual_action_rejected` 事件，不改状态/不建单/不写 `fallback_failed`；明确失败：保护置 `MANUAL_REVIEW`（非终态）、`last_error=FALLBACK_REJECTED`、动作 `FAILED`、事件 `fallback_failed`，REST 抛原始错误 | `ALREADY_CLOSED` / `NO_POSITION` / `EXISTING_CLOSE` / `CLOSE_SUBMITTED` |
+| `FALLBACK_CLOSE` | 状态任意：终态 → 200 `ALREADY_CLOSED`；任务无持仓 → 200 `NO_POSITION`；存在本任务非保护在途 `CLOSE` 订单时：eligible 候选（排除意图 `CANCEL_PENDING`/`CANCEL_SENDING` 及平台订单已 `FILLED/CANCELLED/CANCELED/REJECTED/EXPIRED`）的未成交数量（`quantity − filledContracts × contractValue`，下限 0）**合计** `≥` 任务当前该标的真实持仓合计 → `EXISTING_CLOSE`，否则若 eligible 集合为空 → 409 `CLOSE_CANCEL_IN_FLIGHT`，否则 409 `PARTIAL_CLOSE_IN_FLIGHT`；无在途平仓单时锁前预检（`RESTING_ORDER_PENDING`/`UNKNOWN_ORDER_PENDING`/`VENUE_POSITION_MISMATCH`/`POSITION_CHANGED`/`BUCKET_CHANGED` 为可重试冲突；`MARK_PRICE_UNAVAILABLE`/`REAL_ADMISSION_FAILED`/`ACCOUNT_OR_USER_MISSING`/内层异常为明确失败）通过后在既有全平链路建单 | 终态：不改状态，动作 `REJECTED`，事件 `fallback_already_closed`；无持仓：不改状态，动作 `REJECTED`，事件 `fallback_no_position`；`EXISTING_CLOSE`：保护置 `FALLBACK_CLOSE`、回填 `fallback_order_id`（id 最小的第一张 eligible 单）/`fallback_requested_at/cancel_requested_at`（仅空时），动作 `APPLIED`，事件 `fallback_existing_close`；新建成功：保护置 `FALLBACK_CLOSE`、`fallback_order_id`（多行份额时绑第一张单）、`fallback_requested_at`、`cancel_requested_at`（仅空时），动作 `APPLIED`，事件 `fallback_submitted`；七类可重试冲突（含 `CLOSE_CANCEL_IN_FLIGHT`）：REST 409 + 独立事务 `REJECTED` 审计行（result `applied=false, retryable=true`）+ `manual_action_rejected` 事件，不改状态/不建单/不写 `fallback_failed`；明确失败：保护置 `MANUAL_REVIEW`（非终态）、`last_error=FALLBACK_REJECTED`、动作 `FAILED`、事件 `fallback_failed`，REST 抛原始错误 | `ALREADY_CLOSED` / `NO_POSITION` / `EXISTING_CLOSE` / `CLOSE_SUBMITTED` |
 | `ACCEPT_ALERT_ONLY` | 非终态且非 `FALLBACK_CLOSE`；终态 → 409 `PROTECTION_STATE_INVALID`；`FALLBACK_CLOSE` → 409 `FALLBACK_IN_FLIGHT` | `fallback_mode=ALERT_ONLY`；若当前状态 ∈ `PENDING/RETRY_WAIT/RETRY_EXHAUSTED/MANUAL_REVIEW` → 状态置 `ALERT_ONLY`；否则状态保持（如 `ATTACHED` 继续保护）；写 `protection_actions(APPLIED)` 与 `alert_only_accepted` 事件（detail 含 action/outcome/statusBefore/statusAfter/fallbackMode） | `ALERT_ONLY_ACCEPTED` |
 | `MARK_RESOLVED` | 任务持仓 >0 → 409 `POSITION_OPEN`（先于终态检查）；终态（`CLOSED`/`VOIDED`）且持仓 0 → 200 `ALREADY_CLOSED`（动作 `APPLIED`，不改状态，事件 `manual_action_applied`）；存在 `PENDING`/`OPEN`/`TRIGGERED`/`CANCEL_PENDING` 阻塞腿 → 409 `LEG_IN_FLIGHT`（不可人工确认）；存在 `SUBMITTING`/`UNKNOWN`/`CANCEL_UNKNOWN` 腿且未带 `acknowledgeUnknownLegs=true` → 409 `LEG_UNKNOWN_PENDING` | 若有 `acknowledgeUnknownLegs=true`，先按 §3.1 映射并写 `leg_manual_resolved`；非终态且持仓 0 → 状态 `CLOSED`、`closed_at=now`、`cancel_requested_at=now`；写 `protection_actions(APPLIED)` 与 `closed` 事件（`detail.manual=true`，ack 时含 `acknowledgeUnknownLegs/resolvedLegIds`） | `RESOLVED` / `ALREADY_CLOSED` |
 
@@ -283,7 +287,7 @@
 ### 3.2 拒绝、可重试冲突与审计
 
 - 业务拒绝（`PROTECTION_STATE_INVALID` / `POSITION_EMPTY` / `POSITION_OPEN` / `FALLBACK_IN_FLIGHT` / `CLOSE_IN_FLIGHT` / `LEG_IN_FLIGHT` / `LEG_UNKNOWN_PENDING`）写 `protection_actions(REJECTED)` 与 `manual_action_rejected` 事件（actor `user:<userPublicId>` 或 `SYSTEM`），随后 REST 返回 409。
-- 六类可重试冲突（`PARTIAL_CLOSE_IN_FLIGHT` / `RESTING_ORDER_PENDING` / `UNKNOWN_ORDER_PENDING` / `VENUE_POSITION_MISMATCH` / `POSITION_CHANGED` / `BUCKET_CHANGED`）：REST 返回 409 原错误；门面以独立事务（`REQUIRES_NEW`）写一条 `REJECTED` 动作行（`result` 含 `applied=false, retryable=true`）与 `manual_action_rejected` 事件（detail 含 `errorCode`、`messageZh`、`retryable=true`）；不改保护状态、不建单、不写 `fallback_failed`。内部接口对同样六类**零持久化**（返回 200 `applied=false, retryable=true`）。
+- 七类可重试冲突（`PARTIAL_CLOSE_IN_FLIGHT` / `CLOSE_CANCEL_IN_FLIGHT` / `RESTING_ORDER_PENDING` / `UNKNOWN_ORDER_PENDING` / `VENUE_POSITION_MISMATCH` / `POSITION_CHANGED` / `BUCKET_CHANGED`）：REST 返回 409 原错误；门面以独立事务（`REQUIRES_NEW`）写一条 `REJECTED` 动作行（`result` 含 `applied=false, retryable=true`）与 `manual_action_rejected` 事件（detail 含 `errorCode`、`messageZh`、`retryable=true`）；不改保护状态、不建单、不写 `fallback_failed`。内部接口对同样七类**零持久化**（返回 200 `applied=false, retryable=true`）。其中冲突型码为 `VENUE_POSITION_MISMATCH`/`POSITION_CHANGED`/`BUCKET_CHANGED`/`UNKNOWN_ORDER_PENDING`，等待型码为 `PARTIAL_CLOSE_IN_FLIGHT`/`CLOSE_CANCEL_IN_FLIGHT`/`RESTING_ORDER_PENDING`（Python 连续冲突型达 `TRADEPULSE_PROTECTION_FALLBACK_CONFLICT_LIMIT` 默认 10 时升级 `MANUAL_REVIEW/FALLBACK_RETRY_LIMIT`，等待型不计入）。
 - 明确失败（`FALLBACK_CLOSE` 预检不可重试失败或内层链路异常）：写 `protection_actions(FAILED)` 与 `fallback_failed` 事件；非终态保护置 `MANUAL_REVIEW`、`last_error=FALLBACK_REJECTED`、`last_detail` 为失败摘要；REST 返回原始错误（见 §4）；内部接口返回 200 `applied=false, retryable=false`。内层 `closePositionShare*` 抛 `ApiException` 时用 `FallbackCloseFailedException` 让外层事务整体回滚，门面再调 `recordFallbackFailure`（独立事务、同锁序）落审计，避免 `UnexpectedRollbackException` 丢失审计。
 - `NO_POSITION`/`ALREADY_CLOSED`：动作 `REJECTED`（result `applied=false`）、保护状态不变、事件 `fallback_no_position`/`fallback_already_closed`；REST 仍返回 200。
 - 成功：动作 `APPLIED`（写 `applied_at`）与对应事件（`manual_action_applied`/`alert_only_accepted`/`closed`/`fallback_submitted`/`fallback_existing_close`）；`REJECTED`/`FAILED` 不写 `applied_at`。
@@ -312,7 +316,8 @@
 | 409 | `CONFLICT` | `CLOSE_IN_FLIGHT` | `REARM` 时任务存在在途非保护平仓单 |
 | 409 | `CONFLICT` | `LEG_UNKNOWN_PENDING` | `REARM`/`MARK_RESOLVED` 存在 `SUBMITTING`/`UNKNOWN`/`CANCEL_UNKNOWN` 腿且未带 `acknowledgeUnknownLegs=true` |
 | 409 | `CONFLICT` | `LEG_IN_FLIGHT` | `MARK_RESOLVED` 存在 `PENDING`/`OPEN`/`TRIGGERED`/`CANCEL_PENDING` 腿（不可人工确认） |
-| 409 | `CONFLICT` | `PARTIAL_CLOSE_IN_FLIGHT` | 可重试冲突：`FALLBACK_CLOSE` 时存在在途平仓单但均未覆盖剩余全部持仓 |
+| 409 | `CONFLICT` | `PARTIAL_CLOSE_IN_FLIGHT` | 可重试冲突（等待型）：`FALLBACK_CLOSE` 时存在 eligible 在途平仓单但其未成交合计未覆盖剩余全部持仓 |
+| 409 | `CONFLICT` | `CLOSE_CANCEL_IN_FLIGHT` | 可重试冲突（等待型，R30 F-73）：`FALLBACK_CLOSE` 时存在在途平仓单但全部处于撤单流程（意图 `CANCEL_PENDING`/`CANCEL_SENDING`）或平台订单已终态（`FILLED/CANCELLED/CANCELED/REJECTED/EXPIRED`） |
 | 409 | `CONFLICT` | `RESTING_ORDER_PENDING` | 可重试冲突：`FALLBACK_CLOSE` 预检发现本任务存在 `OPEN/PARTIAL/CANCEL_PENDING/CANCEL_SENDING` 意图 |
 | 409 | `CONFLICT` | `UNKNOWN_ORDER_PENDING` | 可重试冲突：`FALLBACK_CLOSE` 预检发现本任务存在 `SENDING/UNKNOWN/BOOKING_HELD/MANUAL_REVIEW` 意图 |
 | 409 | `CONFLICT` | `VENUE_POSITION_MISMATCH` | 可重试冲突：`FALLBACK_CLOSE` 的 `verifyClosePositions` 无法证明交易所持仓属于本任务（如合并持仓/交易所数量不符） |
@@ -321,7 +326,7 @@
 | 409 | `CONFLICT` | `TASK_CHANGED` | 动作等待期间任务被删除/已变化（内部接口同样 409 错误信封） |
 | 409 | `CONFLICT` | `ACCOUNT_OR_USER_MISSING` | `FALLBACK_CLOSE` 找不到任务所属账户或用户（明确失败：动作 `FAILED`、保护 `MANUAL_REVIEW` + `FALLBACK_REJECTED`、`fallback_failed`） |
 | 409 | `CONFLICT` | 其它平仓链路 `ApiException` 的原始 message（如测试替身 `SIMULATED_CLOSE_FAILURE`） | `FALLBACK_CLOSE` 内层平仓链路抛错（明确失败：保护转 `MANUAL_REVIEW`、动作 `FAILED`、`fallback_failed` 事件；`code=CONFLICT` 或按原异常枚举） |
-| 409 | `CONFLICT` | `PROTECTION_HISTORY_PRESENT` | 删除账户（`DELETE /api/v1/paper/accounts/{publicId}`，含 `force`）、删除交易连接（`DELETE /api/v1/exchange/connections/{publicId}`）、删除交易任务（`DELETE /api/v1/trade-tasks/{publicId}`）时存在保护记录；`messageZh="存在真实交易的保护与审计记录，只能归档不能删除"`，不删任何行 |
+| 409 | `CONFLICT` | `PROTECTION_HISTORY_PRESENT` | 删除账户（`DELETE /api/v1/paper/accounts/{publicId}`，含 `force`）、删除交易连接（`DELETE /api/v1/exchange/connections/{publicId}`）、删除交易任务（`DELETE /api/v1/trade-tasks/{publicId}`）、删除策略（`DELETE /api/v1/strategies/{publicId}`）时存在保护记录（按账户/连接/任务/策略订阅与策略持仓或策略入场订单关联查询）；`messageZh="存在真实交易的保护与审计记录，只能归档不能删除"`，不删任何行 |
 | 422 | `VALIDATION_ERROR` | `REAL_ADMISSION_FAILED: <CHECK_CODE>` | `FALLBACK_CLOSE` 预检的 `preflightOrder` 未通过（明确失败：保护转 `MANUAL_REVIEW`、动作 `FAILED`、`fallback_failed`） |
 | 422 | `VALIDATION_ERROR` | `PROTECTION_PRICE_INVALID: <原因>` | **计划执行**（非本动作接口）REAL 计划带 `stop`/`target` 但价格方向非法；真实开仓被拒、零残留；见设计文档 §5 |
 | 422 | `VALIDATION_ERROR` | `PROTECTION_SIDE_INVALID` | **计划执行**（非本动作接口）计划 `input.side` 去空白/大小写后不是严格 `LONG` 或 `SHORT`（不隐式映射 BUY/SELL/null）；真实开仓被拒、零残留；见设计文档 §5 |
@@ -330,7 +335,7 @@
 说明：
 
 - 动作业务拒绝（`PROTECTION_STATE_INVALID`/`POSITION_EMPTY`/`POSITION_OPEN`/`FALLBACK_IN_FLIGHT`/`CLOSE_IN_FLIGHT`/`LEG_IN_FLIGHT`/`LEG_UNKNOWN_PENDING`）的 `message` 就是上述稳定错误码本身（不拼接中文细节）；细节在 `messageZh`、`protection_actions.error_code` 与 `manual_action_rejected` 事件中。
-- 六类可重试冲突（`PARTIAL_CLOSE_IN_FLIGHT`、`RESTING_ORDER_PENDING`、`UNKNOWN_ORDER_PENDING`、`VENUE_POSITION_MISMATCH`、`POSITION_CHANGED`、`BUCKET_CHANGED`）在 REST 返回 409 并落独立审计行（见 §3.2），在内部接口返回 200 `applied=false, retryable=true` 且零持久化（见 §6）。
+- 七类可重试冲突（`PARTIAL_CLOSE_IN_FLIGHT`、`CLOSE_CANCEL_IN_FLIGHT`、`RESTING_ORDER_PENDING`、`UNKNOWN_ORDER_PENDING`、`VENUE_POSITION_MISMATCH`、`POSITION_CHANGED`、`BUCKET_CHANGED`）在 REST 返回 409 并落独立审计行（见 §3.2），在内部接口返回 200 `applied=false, retryable=true` 且零持久化（见 §6）。
 - `FALLBACK_CLOSE` 明确失败时，REST 返回的 `message` 可能是带前缀的原因码（如 `REAL_ADMISSION_FAILED: LEVERAGE_MISMATCH`）或内层原始 message（如测试替身 `SIMULATED_CLOSE_FAILURE`）；可重试冲突 `VENUE_POSITION_MISMATCH` 不进入明确失败分支。动作行 `error_code` 取冒号前的前缀（`errorCodeOf`）。
 - `FALLBACK_CLOSE` 明确失败时，保护状态若原为终态（`CLOSED`/`VOIDED`）则不被改写；非终态置 `MANUAL_REVIEW`。
 
@@ -355,10 +360,10 @@
 
 | 动作 | 加入条件 |
 | --- | --- |
-| `REARM` | `status ∈ {MANUAL_REVIEW, ALERT_ONLY, RETRY_EXHAUSTED}` ∧ `positionQuantity > 0` ∧ 任务无在途非保护平仓单 ∧ 无在途兜底（`fallback_order_id` 对应意图非终态）。存在 `SUBMITTING/UNKNOWN/CANCEL_UNKNOWN` 腿仍会列出；POST 需带 `acknowledgeUnknownLegs=true` + `reason`，否则 409 `LEG_UNKNOWN_PENDING` |
-| `FALLBACK_CLOSE` | `status ∉ {CLOSED, VOIDED}` ∧ `positionQuantity > 0` ∧ 若任务有在途非保护平仓单则至少一张覆盖剩余全部持仓，否则不列出；若任务无在途平仓单则无 `RESTING`（`OPEN/PARTIAL/CANCEL_PENDING/CANCEL_SENDING`）或 `UNKNOWN`（`SENDING/UNKNOWN/BOOKING_HELD/MANUAL_REVIEW`）类真实执行意图，否则不列出。存在覆盖剩余全部持仓的在途平仓单时仍列出（POST 返回 `EXISTING_CLOSE`） |
+| `REARM` | `status ∈ {MANUAL_REVIEW, ALERT_ONLY, RETRY_EXHAUSTED}` ∧ `positionQuantity > 0` ∧ 任务无在途非保护平仓单 ∧ 无在途兜底（`fallback_order_id` 对应意图非终态）∧ 无 `SUBMITTING/UNKNOWN/CANCEL_UNKNOWN` 腿（R30 F-74）。存在未知类腿时 `allowedActions` 不下发 `REARM`；`requiresUnknownLegAcknowledgement=true`，POST 需带 `acknowledgeUnknownLegs=true` + `reason`，否则 409 `LEG_UNKNOWN_PENDING` |
+| `FALLBACK_CLOSE` | `status ∉ {CLOSED, VOIDED}` ∧ `positionQuantity > 0` ∧ 若任务有在途非保护平仓单则 eligible 候选的未成交合计覆盖剩余全部持仓，否则不列出；若任务无在途平仓单则无 `RESTING`（`OPEN/PARTIAL/CANCEL_PENDING/CANCEL_SENDING`）或 `UNKNOWN`（`SENDING/UNKNOWN/BOOKING_HELD/MANUAL_REVIEW`）类真实执行意图，否则不列出。存在覆盖剩余全部持仓的在途平仓单时仍列出（POST 返回 `EXISTING_CLOSE`） |
 | `ACCEPT_ALERT_ONLY` | `status ∉ {CLOSED, VOIDED}` ∧ `status != FALLBACK_CLOSE` |
-| `MARK_RESOLVED` | `status ∉ {CLOSED, VOIDED}` ∧ `positionQuantity == 0` ∧ 无 `PENDING/OPEN/TRIGGERED/CANCEL_PENDING` 腿。存在 `SUBMITTING/UNKNOWN/CANCEL_UNKNOWN` 腿仍会列出；POST 需带 `acknowledgeUnknownLegs=true` + `reason`，否则 409 `LEG_UNKNOWN_PENDING` |
+| `MARK_RESOLVED` | `status ∉ {CLOSED, VOIDED}` ∧ `positionQuantity == 0` ∧ 无 `PENDING/OPEN/TRIGGERED/CANCEL_PENDING` 腿 ∧ 无 `SUBMITTING/UNKNOWN/CANCEL_UNKNOWN` 腿（R30 F-74）。存在未知类腿时 `allowedActions` 不下发 `MARK_RESOLVED`；`requiresUnknownLegAcknowledgement=true`，POST 需带 `acknowledgeUnknownLegs=true` + `reason`，否则 409 `LEG_UNKNOWN_PENDING` |
 
 顺序固定为 `REARM` → `FALLBACK_CLOSE` → `ACCEPT_ALERT_ONLY` → `MARK_RESOLVED`。`allowedActions` 不包含终态保护；若 GET 列出的动作在 POST 时因状态变化或运行时前置失败，仍以 POST 的 409/400/422 为准。
 
@@ -454,7 +459,7 @@
 ```
 
 - 状态码：200（常规业务结果，含 `applied=false` 的可重试冲突/明确失败/`NO_POSITION`/`ALREADY_CLOSED`）、400（参数/动作校验失败）、401（令牌缺失/不匹配）、404（令牌未配置、保护不存在/非法 UUID/所属任务不存在）、409（等待锁期间任务已变化 `TASK_CHANGED` 等，按统一错误信封）、500（未预期异常）。`BUCKET_CHANGED` 不走 409，按可重试冲突返回 200 `applied=false, retryable=true`。
-- 幂等与审计：同 §5.1；动作行 `actor=SYSTEM`；`EXISTING_CLOSE` 写 `fallback_existing_close`，新建写 `fallback_submitted`，`NO_POSITION`/`ALREADY_CLOSED` 写 `fallback_no_position`/`fallback_already_closed`，明确失败写 `fallback_failed`；六类可重试冲突不写任何行/事件。
+- 幂等与审计：同 §5.1；动作行 `actor=SYSTEM`；`EXISTING_CLOSE` 写 `fallback_existing_close`，新建写 `fallback_submitted`，`NO_POSITION`/`ALREADY_CLOSED` 写 `fallback_no_position`/`fallback_already_closed`，明确失败写 `fallback_failed`；七类可重试冲突不写任何行/事件。
 - Java 侧结果矩阵（`FALLBACK_CLOSE`）：
 
 | 场景 | HTTP | applied | retryable | 动作行 | 保护状态 | 事件 |
@@ -463,7 +468,7 @@
 | 复用覆盖全部持仓的在途平仓单 | 200 | true | false | `APPLIED` | `FALLBACK_CLOSE` + 回填 `fallback_order_id` 等 | `fallback_existing_close` |
 | 无持仓 | 200 | false | false | `REJECTED` | 不变 | `fallback_no_position` |
 | 已终态 | 200 | false | false | `REJECTED` | 不变 | `fallback_already_closed` |
-| 六类可重试冲突 | 200 | false | true | 不写/不改（零持久化） | 不变 | 无 |
+| 七类可重试冲突（含 `CLOSE_CANCEL_IN_FLIGHT`） | 200 | false | true | 不写/不改（零持久化） | 不变 | 无 |
 | 明确失败 | 200 | false | false | `FAILED` | `MANUAL_REVIEW` + `last_error=FALLBACK_REJECTED` | `fallback_failed` |
 | 同 key 已有 `APPLIED` 行 | 200 | 按持久化 | false | 不重复写 | 不变 | 不重复写 |
 
@@ -471,13 +476,14 @@
 
 | Python 侧收到 | 动作行/保护 | 事件/告警 |
 | --- | --- | --- |
-| 网络错误/超时/HTTP 5xx（`unavailable`）或 200 `retryable=true` | 动作保持 `PENDING`，`result.attempts/nextRetryAt` 每次更新；保护保持 `FALLBACK_CLOSE` | `fallback_retry_scheduled`（按首次、`code`/不可用原因变化、或距上一条超过 `TRADEPULSE_PROTECTION_NAKED_ALERT_SEC` 节流）；不建单 |
+| 网络错误/超时/连接中断等传输类异常、HTTP 5xx/408/425/429（`unavailable`，含可选 `Retry-After`）或 200 `retryable=true` | 动作保持 `PENDING`，`result.attempts/nextRetryAt/consecutiveConflicts` 每次更新（有 `Retry-After` 时按该延迟，否则按退避）；保护保持 `FALLBACK_CLOSE`。冲突型码（`VENUE_POSITION_MISMATCH`/`POSITION_CHANGED`/`BUCKET_CHANGED`/`UNKNOWN_ORDER_PENDING`）连续达 `TRADEPULSE_PROTECTION_FALLBACK_CONFLICT_LIMIT`（默认 10）时：动作 `FAILED`（`error_code=RETRYABLE_CONFLICT_LIMIT`，不写 `applied_at`）、保护 `MANUAL_REVIEW/FALLBACK_RETRY_LIMIT`；等待型码（`PARTIAL_CLOSE_IN_FLIGHT`/`CLOSE_CANCEL_IN_FLIGHT`/`RESTING_ORDER_PENDING`）清零连续计数且不计入阈值 | `fallback_retry_scheduled`（按首次、`code`/不可用原因变化、或距上一条超过 `TRADEPULSE_PROTECTION_NAKED_ALERT_SEC` 节流）；达阈值写 `fallback_retry_exhausted` + `naked_alert(FALLBACK_RETRY_LIMIT)`；不建单 |
 | 200 `applied=true, retryable=false`（`CLOSE_SUBMITTED`/`EXISTING_CLOSE`） | 动作 `APPLIED` 并写 `applied_at`；按 `orderPublicId` 回填 `fallback_order_id` | `fallback_dispatch_outcome{applied:true, code}`（不重复写 `fallback_submitted`） |
 | 200 `applied=false, code=NO_POSITION/ALREADY_CLOSED` | 不记 `APPLIED`、不发 `fallback_filled`；动作行同步/保持 `REJECTED`（不写 `applied_at`）；本地持仓 ≤0 走正常归零收敛；本地持仓 >0 → `MANUAL_REVIEW/POSITION_VIEW_MISMATCH` | `fallback_dispatch_outcome{applied:false, code, localPosition}` |
 | 200 `applied=false, retryable=false`（明确失败，Java 已持久化 FAILED + MANUAL_REVIEW） | 幂等确保动作 `FAILED`、保护 `MANUAL_REVIEW/FALLBACK_REJECTED` | 仅 `fallback_dispatch_outcome{applied:false, code, statusBefore/After}`（不重复 `fallback_dispatch_failed`） |
-| HTTP 4xx、其它非 200 非 5xx 状态、200 非 JSON/缺布尔 `applied` 或 `retryable`、未配置 `TRADEPULSE_INTERNAL_TOKEN` | 永久失败：动作 `FAILED`（不写 `applied_at`）、保护 `MANUAL_REVIEW/FALLBACK_REJECTED`，不再重试 | `fallback_dispatch_failed` + `naked_alert` |
+| HTTP 4xx（408/425/429 除外）、其它非 200 非 5xx 状态、200 非 JSON/缺布尔 `applied` 或 `retryable`、未配置 `TRADEPULSE_INTERNAL_TOKEN`、配置类异常（非法 URL/scheme、证书错误，`code=CONFIG_ERROR`） | 永久失败：动作 `FAILED`（不写 `applied_at`）、保护 `MANUAL_REVIEW/FALLBACK_REJECTED`，不再重试 | `fallback_dispatch_failed` + `naked_alert`；异常诊断格式 `TRANSPORT_<类别>: <异常类名>: <脱敏摘要>`（配置类 `CONFIG_*`），不含令牌/凭据 |
 | 兜底平仓意图监控（`_monitor_fallback`） | 意图 `REJECTED/CANCELED` → `MANUAL_REVIEW/FALLBACK_REJECTED`；意图 `UNKNOWN/BOOKING_HELD/MANUAL_REVIEW` → `MANUAL_REVIEW/FALLBACK_UNKNOWN`；超过 `TRADEPULSE_PROTECTION_FALLBACK_TIMEOUT_SEC` 仅节流告警并保持 `FALLBACK_CLOSE` | `fallback_close_failed` / `fallback_unknown` / `naked_alert(reason=FALLBACK_TIMEOUT)` |
 | 持仓经其它路径归零而自动兜底动作仍 `PENDING`（`_handle_zero_position`，零持仓且无未收敛腿） | 不调用 Java；最新一条 `SYSTEM/FALLBACK_CLOSE` 动作本地终结为 `REJECTED`、`error_code=POSITION_ZERO`、`result` 合并 `applied=false, code=POSITION_ZERO, cancelledAt`（不写 `applied_at`）；`APPLIED/FAILED/REJECTED` 行不改写 | `fallback_close_cancelled{actionId, idempotencyKey, reason=POSITION_ZERO}` |
+| 零持仓 + 当前周期 `APPLIED` 兜底动作绑定订单/意图在途（非 `FILLED/CANCELED/REJECTED` 或订单/意图缺失，R30 F-68） | 不 `CLOSED`、不发 `fallback_filled`，保护保持 `FALLBACK_CLOSE`；后续意图 `CANCELED/REJECTED` → `MANUAL_REVIEW/FALLBACK_REJECTED`；`FILLED` 且 `filled_contracts>0`（且曾观测零持仓）→ `MANUAL_REVIEW/FALLBACK_FILLED_ON_ZERO` | `naked_alert(FALLBACK_IN_FLIGHT_ON_ZERO)`（按 `NAKED_ALERT_SEC` 节流，首次必写）；后续 `fallback_close_failed` / `fallback_filled_on_zero` + `naked_alert(FALLBACK_FILLED_ON_ZERO)` |
 
 `fallback_dispatch_outcome` 只描述对 Java 的那次调用；同一动作不会出现 `applied` 由 true 反转为 false。兜底平仓单后续在交易所被拒/撤销由 `fallback_close_failed` 记录。
 
@@ -489,7 +495,7 @@
 | --- | --- |
 | 仅 Java | `registered`、`fallback_submitted`、`fallback_existing_close`、`fallback_failed`、`fallback_no_position`、`fallback_already_closed`、`leg_manual_resolved`、`manual_action_applied`、`manual_action_rejected`（`manual_action_failed` 为常量预留，当前未使用） |
 | Java 与 Python 均写 | `closed`（Java：人工 `MARK_RESOLVED`，detail `manual=true`；Python：正常/兜底归零且全部腿终态）；`alert_only_accepted`（Java：人工 `ACCEPT_ALERT_ONLY`；Python：`RETRY_EXHAUSTED` 且 `fallback_mode=ALERT_ONLY` 的系统迁移，detail `source=SYSTEM`） |
-| 仅 Python | `attach_started`、`attached`、`leg_created`、`leg_submitted`、`leg_accepted`、`leg_rejected`、`leg_unknown`、`leg_triggered`、`leg_reconciled`、`leg_cancel_requested`、`leg_cancelled`、`leg_cancelled_externally`、`leg_cancel_unknown`、`leg_residual_cancelled`、`sibling_cancelled`、`fill_booked`、`voided`、`retry_scheduled`、`retry_exhausted`、`naked_detected`、`naked_alert`、`fallback_requested`、`fallback_dispatch_outcome`、`fallback_retry_scheduled`、`fallback_dispatch_failed`、`fallback_close_failed`、`fallback_close_cancelled`、`fallback_unknown`、`fallback_filled`、`fallback_disabled`、`cancel_latch_cleared`、`resize_started`、`oversell_detected` |
+| 仅 Python | `attach_started`、`attached`、`leg_created`、`leg_submitted`、`leg_accepted`、`leg_rejected`、`leg_unknown`、`leg_triggered`、`leg_reconciled`、`leg_cancel_requested`、`leg_cancelled`、`leg_cancelled_externally`、`leg_cancel_unknown`、`leg_residual_cancelled`、`sibling_cancelled`、`fill_booked`、`voided`、`retry_scheduled`、`retry_exhausted`、`naked_detected`、`naked_alert`、`fallback_requested`、`fallback_dispatch_outcome`、`fallback_retry_scheduled`、`fallback_retry_exhausted`、`fallback_dispatch_failed`、`fallback_close_failed`、`fallback_close_cancelled`、`fallback_unknown`、`fallback_filled`、`fallback_filled_on_zero`、`fallback_disabled`、`cancel_latch_cleared`、`resize_started`、`oversell_detected`、`manual_review_skipped_state_changed` |
 
 ## 8. 开关与环境变量（默认值）
 
@@ -502,6 +508,9 @@
 | `tradepulse.deepcoin.real-submit-armed` / `TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED` | `false` | 真实提交总开关；默认关闭 |
 | `tradepulse.deepcoin.base-url` / `TRADEPULSE_DEEPCOIN_BASE_URL` | `https://api.deepcoin.com` | Deepcoin 基址 |
 | `tradepulse.internal-token` / `TRADEPULSE_INTERNAL_TOKEN` | 空 | 内部接口令牌；空时内部保护接口 404 |
+| `tradepulse.alerts.outbound-enabled` / `TRADEPULSE_ALERTS_OUTBOUND_ENABLED` | 生产 `true`（测试配置 `false`） | 告警外发总开关（R30 F-72）；关闭时告警只入站内（`INBOX_ONLY`）、不重试不外发 |
+| `tradepulse.exchange.allow-mainnet` / `TRADEPULSE_EXCHANGE_ALLOW_MAINNET` | `false` | 既有主网写允许开关；AC-7 预检计入 disarm 检查（Spring 宽松绑定大小写不敏感） |
+| `tradepulse.ladder.allow-book-live` / `TRADEPULSE_LADDER_ALLOW_BOOK_LIVE` | `false` | 既有多信号组合实盘下单允许开关；AC-7 预检计入 disarm 检查 |
 
 ### 8.2 Python 环境变量
 
@@ -518,17 +527,19 @@
 | `TRADEPULSE_PROTECTION_SUBMITTING_STALE_SEC` | `30` | `SUBMITTING` 超过该秒数转 `UNKNOWN`（不重发） |
 | `TRADEPULSE_PROTECTION_SCAN_LIMIT` | `50` | 单轮最多处理的保护数 |
 | `TRADEPULSE_PROTECTION_SCAN_TIME_BUDGET_SEC` | `10.0` | 单轮扫描时间预算（秒） |
+| `TRADEPULSE_PROTECTION_FALLBACK_CONFLICT_LIMIT` | `10` | 连续冲突型兜底重试上限（R30 F-77）；非法/`< 1` 回退默认。冲突型 `VENUE_POSITION_MISMATCH`/`POSITION_CHANGED`/`BUCKET_CHANGED`/`UNKNOWN_ORDER_PENDING`；等待型 `PARTIAL_CLOSE_IN_FLIGHT`/`CLOSE_CANCEL_IN_FLIGHT`/`RESTING_ORDER_PENDING`（不计入） |
 | `TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED` | 空/false | 真实发送武装开关；`send_allowed()` 前提之一 |
 | `TRADEPULSE_DEEPCOIN_BASE_URL` | `https://api.deepcoin.com` | 执行引擎 Deepcoin 基址 |
-| `TRADEPULSE_ALLOW_MAINNET` | 空/false | 仅 `1/true/TRUE` 视为允许非回环基址 |
+| `TRADEPULSE_ALLOW_MAINNET` | 空/false | 仅 `1/true/TRUE` 视为允许非回环基址；AC-7 预检未设置/非法值即 FAIL |
+| `TRADEPULSE_LIVE_TRADING` | 空/false | 既有 `live_broker` 实盘开关，仅精确 `1/true/TRUE` 为真；AC-7 预检计入 disarm 检查 |
 | `TRADEPULSE_INTERNAL_TOKEN` | 空 | Java 内部接口 `X-Internal-Token` |
 | `TRADEPULSE_RISK_API_BASE_URL` | `http://127.0.0.1:8080`（`risk_api` 缺省） | Python 调 Java 内部接口基址 |
 | `TRADEPULSE_RISK_API_TIMEOUT_SEC` | `3.0` | Python 调内部接口超时（秒） |
 | `PG_DSN` | 无（必填） | Python 直连 PostgreSQL DSN |
 
-扫描与写发送条件：`TRADEPULSE_PROTECTION_SCAN_ARMED` 为真且 `real_execution.send_allowed()` 为真（`TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED` 为真，且基址为回环 `127.0.0.1`/`localhost`/`::1` 或 `TRADEPULSE_ALLOW_MAINNET` 为真）才扫描；自动 `FULL_CLOSE` 另要求 `TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED` 为真。`main.py` 启动日志打印 `protection_scan_armed` 与 `protection_auto_fallback_armed` 两个保护开关的布尔状态。
+扫描与写发送条件：`TRADEPULSE_PROTECTION_SCAN_ARMED` 为真且 `real_execution.send_allowed()` 为真（`TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED` 为真，且基址为回环 `127.0.0.1`/`localhost`/`::1` 或 `TRADEPULSE_ALLOW_MAINNET` 为真）才扫描；只开保护开关返回 `skipped_not_armed=1`，不进入只观察模式。自动 `FULL_CLOSE` 另要求 `TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED` 为真。`main.py` 启动日志打印 `protection_scan_armed`、`protection_auto_fallback_armed` 与 `real_execution_send_allowed` 的布尔状态。
 
-`scripts/e2e/ac7_acceptance_check.py --preflight`：`network.none` 来自脚本自身源码的静态 import 分析；`write_path.disarmed_by_design` / `write_path.send_allowed` 来自实际环境变量与 `application.yml` 默认值（`tradepulse.deepcoin.real-submit-armed`、`tradepulse.protection.*`）；只输出布尔与名称，不输出秘密值；必需环境变量缺失时失败（未配置的机器上退出码 1 属预期）。
+`scripts/e2e/ac7_acceptance_check.py --preflight`：`network.none` 来自脚本自身源码的静态 import 分析；`write_path.disarmed_by_design` / `write_path.send_allowed` 来自实际环境变量与 `application.yml` 默认值（`tradepulse.deepcoin.real-submit-armed`、`tradepulse.protection.*`、`tradepulse.exchange.allow-mainnet`、`tradepulse.ladder.allow-book-live`）；新增 `config.allow_mainnet_valid`、`config.switch_values`、`config.application_yml.readable`、`protection.switch_requires_main_switch` 与外层 `preflight.fail_closed`；只输出布尔与名称，不输出秘密值；必需环境变量缺失时失败（未配置的机器上退出码 1 属预期）。
 
 ## 9. curl 示例（占位假数据）
 

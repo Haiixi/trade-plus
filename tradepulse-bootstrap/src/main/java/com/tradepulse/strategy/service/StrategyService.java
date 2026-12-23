@@ -49,6 +49,7 @@ import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 import com.tradepulse.paper.repo.OrderRepository;
 import com.tradepulse.paper.repo.PositionRepository;
+import com.tradepulse.protection.repo.PositionProtectionRepository;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -94,6 +95,7 @@ public class StrategyService {
     private final ChartSessionRegistry chartSessionRegistry;
     private final StrategyAllocationRepository allocationRepository;
     private final ExecutionBucketGate bucketGate;
+    private final PositionProtectionRepository protectionRepository;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -257,6 +259,16 @@ public class StrategyService {
                 throw new ApiException(ErrorCode.CONFLICT, HttpStatus.CONFLICT, "BUCKET_CHANGED")
                         .withMessageZh("策略资金桶归属在等待期间发生变化，请重试");
             }
+        }
+        // R30 F-76：策略的订阅/任务（含入场订单）存在保护历史时级联删除会被 V72
+        // position_protections.trade_task_id ON DELETE RESTRICT 拦截（原为 500）；此处显式
+        // 返回统一 409 PROTECTION_HISTORY_PRESENT 且不删除任何行。
+        if (protectionRepository.countHistoryByStrategyId(id) > 0) {
+            throw new ApiException(
+                            ErrorCode.CONFLICT,
+                            HttpStatus.CONFLICT,
+                            "PROTECTION_HISTORY_PRESENT")
+                    .withMessageZh("存在真实交易的保护与审计记录，只能归档不能删除");
         }
         // backtest_results.job_id 无 ON DELETE，必须先于任务删除（净值点由库级 CASCADE 处理）
         backtestResultRepository.deleteByStrategyId(id);

@@ -6,6 +6,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -23,6 +24,10 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class FeishuAppClient {
 
+    /** 外发总开关关闭时的明确错误（R30 F-72：入口防御性校验，不构造/不发送请求）。 */
+    public static final String OUTBOUND_DISABLED_ERROR =
+            "告警外发已禁用（tradepulse.alerts.outbound-enabled=false）";
+
     private static final String BASE = "https://open.feishu.cn/open-apis";
     private static final long REFRESH_AHEAD_SECONDS = 300;
 
@@ -39,7 +44,14 @@ public class FeishuAppClient {
             })
             .build();
 
+    private final boolean outboundEnabled;
+
     private final Map<String, CachedToken> tokens = new ConcurrentHashMap<>();
+
+    public FeishuAppClient(
+            @Value("${tradepulse.alerts.outbound-enabled:true}") boolean outboundEnabled) {
+        this.outboundEnabled = outboundEnabled;
+    }
 
     record CachedToken(String token, Instant expiresAt) {
         boolean valid() {
@@ -67,6 +79,9 @@ public class FeishuAppClient {
 
     /** 发送卡片，可选附带图表快照（image_key）；成功返回 null，失败返回原因。 */
     public String sendCard(String config, String text, String imageKey) {
+        if (!outboundEnabled) {
+            return OUTBOUND_DISABLED_ERROR;
+        }
         Config cfg;
         try {
             cfg = parseConfig(config);
@@ -99,6 +114,9 @@ public class FeishuAppClient {
 
     /** 上传图片（图表快照），返回 image_key。 */
     public String uploadImage(String config, byte[] png, String fileName) {
+        if (!outboundEnabled) {
+            throw new IllegalStateException(OUTBOUND_DISABLED_ERROR);
+        }
         Config cfg = parseConfig(config);
         String token = token(cfg);
         var body = new org.springframework.util.LinkedMultiValueMap<String, Object>();
@@ -126,6 +144,9 @@ public class FeishuAppClient {
     }
 
     String token(Config cfg) {
+        if (!outboundEnabled) {
+            throw new IllegalStateException(OUTBOUND_DISABLED_ERROR);
+        }
         CachedToken cached = tokens.get(cfg.appId());
         if (cached != null && cached.valid()) {
             return cached.token();

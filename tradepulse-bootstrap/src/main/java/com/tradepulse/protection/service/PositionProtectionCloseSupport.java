@@ -25,10 +25,14 @@ import com.tradepulse.paper.repo.OrderRepository;
 import com.tradepulse.paper.repo.PositionRepository;
 import com.tradepulse.position.service.AccountValuationService;
 import com.tradepulse.protection.domain.PositionProtection;
+import com.tradepulse.protection.repo.PositionProtectionRepository;
 import com.tradepulse.trade.domain.TradeTask;
+import com.tradepulse.trade.repo.TradeTaskRepository;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -53,13 +57,25 @@ public class PositionProtectionCloseSupport {
             OrderSubmitIntent.STATE_UNKNOWN,
             OrderSubmitIntent.STATE_BOOKING_HELD,
             OrderSubmitIntent.STATE_MANUAL_REVIEW);
+    /** R30 F-73：撤单流程中的意图不能被当作可复用的覆盖单。 */
+    private static final Set<String> CANCELLING_INTENT_STATES = Set.of(
+            OrderSubmitIntent.STATE_CANCEL_PENDING,
+            OrderSubmitIntent.STATE_CANCEL_SENDING);
+    /** R30 F-73：平台侧订单已终态（intent 尚未推进）时同样不构成覆盖。 */
+    private static final Set<String> PLATFORM_TERMINAL_ORDER_STATUSES = Set.of(
+            "FILLED", "CANCELLED", "CANCELED", "REJECTED", "EXPIRED");
 
     private final PositionRepository positionRepository;
     private final OrderRepository orderRepository;
     private final OrderSubmitIntentRepository intentRepository;
+    private final PositionProtectionRepository protectionRepository;
+    private final TradeTaskRepository taskRepository;
     private final RealExecutionAdmissionService admissionService;
     private final RealExecutionPreflightService preflightService;
     private final AccountValuationService valuationService;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     public static boolean isRealTask(TradeTask task) {
         return task != null && TradeTask.EXECUTION_CHANNEL_REAL.equals(task.getExecutionChannel());
@@ -158,11 +174,12 @@ public class PositionProtectionCloseSupport {
     }
 
     /**
-     * 覆盖该任务当前该标的真实持仓合计的在途平仓单（R29 F-50）：
-     * 未成交数量（quantity − 已成交）≥ 持仓合计。没有则返回 null。
+     * 覆盖该任务当前该标的真实持仓合计的在途平仓单（R30 F-73/F-78 集合覆盖）：
+     * eligible（非撤单中、非平台终态）在途平仓单的未成交数量合计 ≥ 持仓合计时返回其中 id 最小的
+     * 一张（与兜底首次提交绑定第一张单一致）；否则返回 null。
      */
     public Order findCoveringInFlightCloseOrder(TradeTask task) {
-        List<Order> candidates = findInFlightCloseOrders(task);
+        List<Order> candidates = findEligibleInFlightCloseOrders(task);
         if (candidates.isEmpty()) {
             return null;
         }
@@ -170,12 +187,40 @@ public class PositionProtectionCloseSupport {
         if (positionTotal.signum() <= 0) {
             return null;
         }
+        BigDecimal remainingTotal = BigDecimal.ZERO;
         for (Order order : candidates) {
-            if (remainingCloseQuantity(order).compareTo(positionTotal) >= 0) {
-                return order;
-            }
+            remainingTotal = remainingTotal.add(remainingCloseQuantity(order));
         }
-        return null;
+        if (remainingTotal.compareTo(positionTotal) < 0) {
+            return null;
+        }
+        return candidates.get(0);
+    }
+
+    /**
+     * R30 F-73/F-78：可用于全平覆盖的在途平仓单（id 升序）：排除意图 CANCEL_PENDING /
+     * CANCEL_SENDING，以及平台订单已 FILLED/CANCELLED/CANCELED/REJECTED/EXPIRED 而意图尚未终态的单。
+     */
+    public List<Order> findEligibleInFlightCloseOrders(TradeTask task) {
+        return findEligibleInFlightCloseOrders(task.getId());
+    }
+
+    public List<Order> findEligibleInFlightCloseOrders(Long tradeTaskId) {
+        return findInFlightCloseOrders(tradeTaskId).stream()
+                .filter(this::isEligibleCoverageOrder)
+                .toList();
+    }
+
+    private boolean isEligibleCoverageOrder(Order order) {
+        String status = order.getStatus();
+        if (status != null
+                && PLATFORM_TERMINAL_ORDER_STATUSES.contains(status.trim().toUpperCase(Locale.ROOT))) {
+            return false;
+        }
+        OrderSubmitIntent intent = intentRepository.findByOrderId(order.getId()).orElse(null);
+        return intent == null
+                || intent.getState() == null
+                || !CANCELLING_INTENT_STATES.contains(intent.getState());
     }
 
     /** 平仓单未成交数量（基础币数量）：quantity − filledContracts × contractValue，下限 0。 */
@@ -192,6 +237,74 @@ public class PositionProtectionCloseSupport {
         }
         BigDecimal remaining = quantity.subtract(filledBase);
         return remaining.signum() > 0 ? remaining : BigDecimal.ZERO;
+    }
+
+    /**
+     * R30 F-66/F-67：统一的全平置位入口（覆盖式判定）。
+     *
+     * <p>total = 该任务该账户该标的该方向 quantity>0 持仓合计；openClose = 同任务同方向非
+     * PROTECTION 来源、positionEffect=CLOSE 的在途平仓单未成交量合计。仅当 total > 0 且
+     * openClose ≥ total 时对同任务同标的同方向的非终态保护行置 cancel_requested_at（已置位不覆盖）。
+     * 部分平仓（openClose < total）绝不置位。
+     */
+    public boolean markProtectionCancelRequestedIfCovered(
+            Long taskId, String rawInstrumentId, String directionRaw) {
+        if (taskId == null) {
+            return false;
+        }
+        TradeTask task = taskRepository.findById(taskId).orElse(null);
+        if (!isRealTask(task)) {
+            return false;
+        }
+        String instrumentId = instrumentIdRawOrTask(rawInstrumentId, task);
+        if (instrumentId == null) {
+            return false;
+        }
+        String direction = normalizeDirection(directionRaw);
+        entityManager.flush();
+        BigDecimal total = BigDecimal.ZERO;
+        for (Position position : positionRepository
+                .findByAccountIdAndInstrumentIdAndTradeTaskIdOrderByIdAsc(
+                        task.getAccountId(), instrumentId, taskId)) {
+            if (position.getQuantity() != null
+                    && position.getQuantity().signum() > 0
+                    && direction.equals(normalizeDirection(position.getDirection()))) {
+                total = total.add(position.getQuantity());
+            }
+        }
+        if (total.signum() <= 0) {
+            return false;
+        }
+        BigDecimal openClose = BigDecimal.ZERO;
+        for (Order order : findEligibleInFlightCloseOrders(taskId)) {
+            if (!Objects.equals(instrumentId, order.getInstrumentId())
+                    || !direction.equals(normalizeDirection(order.getDirection()))) {
+                continue;
+            }
+            openClose = openClose.add(remainingCloseQuantity(order));
+        }
+        if (openClose.compareTo(total) < 0) {
+            return false;
+        }
+        return protectionRepository.markCancelRequestedForDirection(
+                taskId, instrumentId, direction, Instant.now()) > 0;
+    }
+
+    private static String instrumentIdRawOrTask(String instrumentId, TradeTask task) {
+        if (instrumentId != null && !instrumentId.isBlank()) {
+            return instrumentId;
+        }
+        return task.getInstrumentId();
+    }
+
+    private static String normalizeDirection(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return PositionProtection.DIRECTION_LONG;
+        }
+        String normalized = raw.trim().toUpperCase(Locale.ROOT);
+        return PositionProtection.DIRECTION_SHORT.equals(normalized)
+                ? PositionProtection.DIRECTION_SHORT
+                : PositionProtection.DIRECTION_LONG;
     }
 
     private boolean isInFlight(Order order) {

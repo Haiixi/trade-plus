@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+import http.client
+import ssl
+import urllib.error
+
+import httpx
 import pytest
 
 from support.fakes import FakeAdmissionServer, DEFAULT_TOKEN
@@ -304,3 +309,301 @@ def test_blocking_code_fallbacks():
         ).blocking_code()
         == "FAILED"
     )
+
+
+# ---------------------------------------------------------------------------
+# R30 F-81 / F-85：408/425/429、Retry-After、配置类与传输类异常分类
+# ---------------------------------------------------------------------------
+
+
+def _raising_transport(exc):
+    def handler(request):
+        raise exc
+
+    return httpx.MockTransport(handler)
+
+
+def _response_transport(status, body, *, headers=None):
+    def handler(request):
+        return httpx.Response(status, headers=headers or {}, json=body)
+
+    return httpx.MockTransport(handler)
+
+
+@pytest.mark.parametrize("status", [408, 425, 429])
+def test_protection_action_retryable_http_status_without_retry_after_is_unavailable(
+    status,
+):
+    outcome = admission_api.request_protection_action(
+        "p",
+        "FALLBACK_CLOSE",
+        transport=_response_transport(status, {"code": "TEMP"}),
+        base_url="http://fake-java",
+        token="tok",
+    )
+    assert outcome.unavailable is True
+    assert outcome.permanent_failure is False
+    assert outcome.http_status == status
+    assert outcome.code == "TEMP"
+    assert outcome.retry_after_sec is None
+    assert f"HTTP {status}" in (outcome.unavailable_reason or "")
+
+
+def test_protection_action_429_parses_retry_after_seconds():
+    outcome = admission_api.request_protection_action(
+        "p",
+        "FALLBACK_CLOSE",
+        transport=_response_transport(
+            429,
+            {"code": "RATE_LIMITED"},
+            headers={"Retry-After": "7"},
+        ),
+        base_url="http://fake-java",
+        token="tok",
+    )
+    assert outcome.unavailable is True
+    assert outcome.permanent_failure is False
+    assert outcome.http_status == 429
+    assert outcome.code == "RATE_LIMITED"
+    assert outcome.retry_after_sec == 7.0
+    assert "Retry-After=7.000s" in (outcome.unavailable_reason or "")
+
+
+def test_protection_action_408_parses_retry_after_http_date():
+    from datetime import datetime, timedelta, timezone
+    from email.utils import format_datetime
+
+    target = datetime.now(timezone.utc) + timedelta(seconds=30)
+    header = format_datetime(target, usegmt=True)
+    outcome = admission_api.request_protection_action(
+        "p",
+        "FALLBACK_CLOSE",
+        transport=_response_transport(
+            408, {"code": "TIMEOUT"}, headers={"Retry-After": header}
+        ),
+        base_url="http://fake-java",
+        token="tok",
+    )
+    assert outcome.unavailable is True
+    assert outcome.permanent_failure is False
+    assert outcome.retry_after_sec is not None
+    assert 20.0 <= outcome.retry_after_sec <= 35.0
+
+
+@pytest.mark.parametrize("status", [408, 425, 429])
+def test_protection_action_retry_after_over_fallback_timeout_is_permanent(
+    monkeypatch, status
+):
+    monkeypatch.setenv("TRADEPULSE_PROTECTION_FALLBACK_TIMEOUT_SEC", "10")
+    token = "secret-internal-token"
+    outcome = admission_api.request_protection_action(
+        "p",
+        "FALLBACK_CLOSE",
+        transport=_response_transport(
+            status,
+            {"code": "RATE_LIMITED"},
+            headers={"Retry-After": "60"},
+        ),
+        base_url="http://fake-java",
+        token=token,
+    )
+    assert outcome.permanent_failure is True
+    assert outcome.unavailable is False
+    assert outcome.http_status == status
+    assert outcome.retry_after_sec == 60.0
+    reason = outcome.permanent_failure_reason or ""
+    assert "Retry-After" in reason
+    assert "exceeds" in reason
+    assert token not in reason
+
+
+def test_protection_action_5xx_retry_after_over_fallback_timeout_is_permanent(
+    monkeypatch,
+):
+    monkeypatch.setenv("TRADEPULSE_PROTECTION_FALLBACK_TIMEOUT_SEC", "5")
+    outcome = admission_api.request_protection_action(
+        "p",
+        "FALLBACK_CLOSE",
+        transport=_response_transport(
+            503, {"code": "BUSY"}, headers={"Retry-After": "30"}
+        ),
+        base_url="http://fake-java",
+        token="tok",
+    )
+    assert outcome.permanent_failure is True
+    assert outcome.unavailable is False
+    assert "exceeds" in (outcome.permanent_failure_reason or "")
+
+
+@pytest.mark.parametrize(
+    "exc, expected_category, expected_class",
+    [
+        (
+            TimeoutError("read timed out token=secret-internal-token"),
+            "TRANSPORT_TIMEOUTERROR",
+            "TimeoutError",
+        ),
+        (
+            ConnectionResetError(
+                "connection reset https://user:secret-internal-token@host"
+            ),
+            "TRANSPORT_CONNECTIONRESETERROR",
+            "ConnectionResetError",
+        ),
+        (
+            ConnectionRefusedError("connection refused"),
+            "TRANSPORT_CONNECTIONREFUSEDERROR",
+            "ConnectionRefusedError",
+        ),
+        (
+            urllib.error.URLError(ConnectionRefusedError("connection refused")),
+            "TRANSPORT_URLERROR",
+            "URLError",
+        ),
+        (
+            urllib.error.URLError(TimeoutError("timed out")),
+            "TRANSPORT_URLERROR",
+            "URLError",
+        ),
+        (
+            http.client.RemoteDisconnected("remote closed"),
+            "TRANSPORT_REMOTEPROTOCOLERROR",
+            "RemoteDisconnected",
+        ),
+        (
+            http.client.IncompleteRead(b"partial"),
+            "TRANSPORT_REMOTEPROTOCOLERROR",
+            "IncompleteRead",
+        ),
+        (
+            http.client.BadStatusLine("bad status"),
+            "TRANSPORT_REMOTEPROTOCOLERROR",
+            "BadStatusLine",
+        ),
+        (
+            httpx.ReadTimeout("read timeout"),
+            "TRANSPORT_READTIMEOUT",
+            "ReadTimeout",
+        ),
+        (
+            httpx.ConnectTimeout("connect timeout"),
+            "TRANSPORT_CONNECTTIMEOUT",
+            "ConnectTimeout",
+        ),
+        (
+            httpx.ConnectError("connection refused"),
+            "TRANSPORT_CONNECTERROR",
+            "ConnectError",
+        ),
+    ],
+    ids=[
+        "timeout",
+        "reset",
+        "refused",
+        "urlerror_refused",
+        "urlerror_timeout",
+        "remote_disconnected",
+        "incomplete_read",
+        "bad_status_line",
+        "httpx_read_timeout",
+        "httpx_connect_timeout",
+        "httpx_connect_error",
+    ],
+)
+def test_protection_action_transport_errors_are_retryable_unavailable(
+    exc, expected_category, expected_class
+):
+    token = "secret-internal-token"
+    outcome = admission_api.request_protection_action(
+        "p",
+        "FALLBACK_CLOSE",
+        transport=_raising_transport(exc),
+        base_url="http://fake-java",
+        token=token,
+    )
+    assert outcome.unavailable is True
+    assert outcome.permanent_failure is False
+    reason = outcome.unavailable_reason or ""
+    assert reason.startswith(f"{expected_category}: {expected_class}")
+    assert expected_class in reason
+    assert token not in reason
+
+
+def test_protection_action_transport_diagnostic_sanitizes_explicit_token(
+    monkeypatch,
+):
+    monkeypatch.delenv(admission_api.TOKEN_ENV_VAR, raising=False)
+    token = "secret-explicit-token"
+    transport = _raising_transport(
+        httpx.ConnectError(
+            f"failed {token} dsn=postgresql://user:{token}@127.0.0.1/db"
+        )
+    )
+    outcome = admission_api.request_protection_action(
+        "p",
+        "FALLBACK_CLOSE",
+        transport=transport,
+        base_url="http://fake-java",
+        token=token,
+    )
+    assert outcome.unavailable is True
+    assert outcome.permanent_failure is False
+    reason = outcome.unavailable_reason or ""
+    assert reason.startswith("TRANSPORT_CONNECTERROR: ConnectError")
+    assert "ConnectError" in reason
+    assert token not in reason
+    assert "***" in reason
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        urllib.error.URLError(ValueError("unknown url type: ftp://host")),
+        urllib.error.URLError(ValueError("unknown scheme: gopher")),
+        urllib.error.URLError(
+            ssl.SSLCertVerificationError("certificate verify failed")
+        ),
+        ssl.SSLCertVerificationError("certificate verify failed"),
+        httpx.UnsupportedProtocol("unsupported protocol 'ftp://'"),
+        httpx.InvalidURL("Invalid URL: bad url"),
+    ],
+    ids=[
+        "urlerror_unknown_scheme",
+        "urlerror_unknown_scheme_2",
+        "urlerror_cert",
+        "ssl_cert",
+        "httpx_unsupported_protocol",
+        "httpx_invalid_url",
+    ],
+)
+def test_protection_action_config_errors_are_permanent_without_token(exc):
+    token = "secret-internal-token"
+    outcome = admission_api.request_protection_action(
+        "p",
+        "FALLBACK_CLOSE",
+        transport=_raising_transport(exc),
+        base_url="http://fake-java",
+        token=token,
+    )
+    assert outcome.permanent_failure is True
+    assert outcome.unavailable is False
+    assert outcome.code == "CONFIG_ERROR"
+    reason = outcome.permanent_failure_reason or ""
+    assert "CONFIG" in reason
+    assert type(exc).__name__ in reason
+    assert token not in reason
+
+
+def test_protection_action_outcome_from_exception_classifies():
+    retryable = admission_api.protection_action_outcome_from_exception(
+        TimeoutError("read timed out")
+    )
+    assert retryable.unavailable is True
+    assert retryable.unavailable_reason == "TRANSPORT_TIMEOUTERROR: TimeoutError: read timed out"
+    permanent = admission_api.protection_action_outcome_from_exception(
+        urllib.error.URLError(ValueError("unknown url type: ftp://x"))
+    )
+    assert permanent.permanent_failure is True
+    assert permanent.code == "CONFIG_ERROR"
+    assert "CONFIG" in (permanent.permanent_failure_reason or "")
+    assert "URLError" in (permanent.permanent_failure_reason or "")

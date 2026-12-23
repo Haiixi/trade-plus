@@ -1,4 +1,4 @@
-"""持仓保护执行器（R28-3 / R28-4 + 第 29 轮返修）：两腿互斥、成交入账、裸仓检测与自动兜底。
+"""持仓保护执行器（R28-3 / R28-4 + 第 29/30 轮返修）：两腿互斥、成交入账、裸仓检测与自动兜底。
 
 职责：
 - 对 ``position_protections`` 中需要保护的 REAL 交易任务持仓（**仅本交易**
@@ -12,23 +12,62 @@
   ``UNKNOWN``/``CANCEL_UNKNOWN``/陈旧 ``SUBMITTING`` 只在挂单/历史按
   ``clOrdId`` 回显匹配、已知 ``venue_order_id`` 的明确撤销/成交证据、创建时
   明确 Rejected，或完整分页且覆盖提交时刻的否定证据下收敛，否则保持未决并在
-  超期后转 ``MANUAL_REVIEW``；
+  超期后转 ``MANUAL_REVIEW``；撤单被拒后的复核同样只在明确否定证据下判
+  ``CANCELLED``，空列表/无回显/窗口未尽/查询失败保持 ``CANCEL_UNKNOWN``；
+- 历史 ``CLOSED``/``VOIDED`` 保护若仍有正持仓或非终态腿：先 ``_monitor_legs``
+  做成交查询/残余撤单/``_book_collected_fills`` 入账，再按结果显式重开
+  ``MANUAL_REVIEW``（``TERMINAL_LEGS_UNRESOLVED`` 或
+  ``CLOSED_WITH_OPEN_POSITION``）并持续裸仓告警，不静默撤活腿、不清裸仓告警字段；
+  同任务同标的同方向存在其它非终态保护行时保持 ``CLOSED`` 不误报；
+- 零持仓分支：当前周期存在 ``APPLIED`` 且绑定订单/意图非终态的兜底全平单时
+  不得 ``CLOSED``/发 ``fallback_filled``，保持 ``FALLBACK_CLOSE`` 并写节流
+  ``naked_alert``（reason ``FALLBACK_IN_FLIGHT_ON_ZERO``），由后续轮次收敛：
+  意图 ``CANCELED``/``REJECTED`` → ``MANUAL_REVIEW/FALLBACK_REJECTED``；意图在
+  持仓已归零后变为 ``FILLED`` 且 ``filled_contracts > 0`` →
+  ``MANUAL_REVIEW/FALLBACK_FILLED_ON_ZERO`` + 事件 ``fallback_filled_on_zero``
+  + ``naked_alert``（绝不发 ``fallback_filled``）；只有当前周期兜底单确为
+  ``FILLED`` 且 ``filled_contracts > 0`` 才发 ``fallback_filled``，否则正常
+  ``CLOSED`` 并在 ``closed`` 事件 detail 写 ``positionClosedBy=OTHER``；
 - 裸仓检测与告警事件（闩锁不得静默裸仓；闩锁在无在途平仓单时自愈）、可重试
   失败退避与重试耗尽、FULL_CLOSE 自动兜底（先撤全部活腿确认终态，再按周期
   幂等键 ``auto-fallback-<n>`` 经 Java 内部接口创建全平单，Python 绝不自行建
   orders/intents）、ALERT_ONLY、MANUAL_REVIEW 与人工动作后的新代次重挂；
+- 兜底可重试结果分类（R30 F-77）：
+  冲突型码 ``VENUE_POSITION_MISMATCH`` / ``POSITION_CHANGED`` / ``BUCKET_CHANGED`` /
+  ``UNKNOWN_ORDER_PENDING``；等待型码 ``PARTIAL_CLOSE_IN_FLIGHT`` /
+  ``CLOSE_CANCEL_IN_FLIGHT`` / ``RESTING_ORDER_PENDING``。对同一动作行连续
+  冲突型结果计数（等待型结果归零，其它不可用/未知码保持计数不变），达到
+  ``TRADEPULSE_PROTECTION_FALLBACK_CONFLICT_LIMIT``（默认 10，解析失败或 < 1 用默认）
+  时升级：动作行 → ``FAILED``（``error_code=RETRYABLE_CONFLICT_LIMIT``，``result``
+  保留最后码与 attempts，不写 ``applied_at``），保护 → ``MANUAL_REVIEW``
+  （``last_error=FALLBACK_RETRY_LIMIT``），写事件 ``fallback_retry_exhausted`` +
+  ``naked_alert``（reason ``FALLBACK_RETRY_LIMIT``），此后不再派发；等待型沿用
+  既有退避、节流 ``fallback_retry_scheduled`` 与超时裸仓告警，不计入阈值；
+- 当前兜底周期 = ``id`` 大于最近一条 ``action='REARM' AND status='APPLIED'`` 动作
+  （无则全部）的动作，且解析当前周期 ``APPLIED`` 兜底动作时要求保护行
+  ``fallback_requested_at`` 非空、动作 ``created_at >= fallback_requested_at``；
+  不满足视为无当前周期证据（不回填旧 ``fallback_order_id``）；
 - 并发安全：每个保护处理整体持有会话级 advisory try-lock；锁内创建腿前检查
   该保护该腿类型是否已有非终态腿，已存在则不得创建新代次；
+- ``_set_manual_review`` 写前在行锁内重读并按「调用方快照状态 == 当前状态」守卫
+  （不用 ``updated_at`` 做空校验，避免同轮数据更新自失效）：不一致或已
+  ``CLOSED``/``VOIDED``（显式重开路径除外）时不写、写节流事件
+  ``manual_review_skipped_state_changed`` 并返回 False；每次新事故按
+  「错误码 + 排序腿 id 集合 + tradeId/intentId/attempt 等关键 detail」去重，
+  新键必写事件；
 - 所有交易所写（创建/撤触发单/撤触发后残余委托）必须先通过
-  ``real_execution.send_allowed()``；`run_protection_scan` 另受独立开关
-  ``TRADEPULSE_PROTECTION_SCAN_ARMED``（默认 false）控制，自动 FULL_CLOSE 受
-  ``TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED``（默认 false）控制；HTTP 绝不在
-  持有门锁的事务内执行；
+  ``real_execution.send_allowed()``；``run_protection_scan`` 需要独立开关
+  ``TRADEPULSE_PROTECTION_SCAN_ARMED``（默认 false）**且**
+  ``real_execution.send_allowed()``（真实执行主开关）同时成立才执行扫描；只开
+  保护开关时返回 ``skipped_not_armed=1`` 且不访问数据库与交易所。自动 FULL_CLOSE
+  另受 ``TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED``（默认 false）控制；HTTP 绝不
+  在持有门锁的事务内执行；
 - 事件归属：Python 只写 ``fallback_requested`` / ``fallback_dispatch_outcome`` /
-  ``fallback_retry_scheduled`` / ``fallback_dispatch_failed`` / ``fallback_filled`` /
+  ``fallback_retry_scheduled`` / ``fallback_retry_exhausted`` /
+  ``fallback_dispatch_failed`` / ``fallback_filled`` / ``fallback_filled_on_zero`` /
   ``fallback_disabled`` / ``cancel_latch_cleared`` / ``fallback_close_failed`` /
-  ``fallback_close_cancelled`` 等本地事件，不重复写 Java 的
-  ``fallback_submitted`` / ``fallback_failed`` /
+  ``fallback_close_cancelled`` / ``manual_review_skipped_state_changed`` 等本地事件，
+  不重复写 Java 的 ``fallback_submitted`` / ``fallback_failed`` /
   ``fallback_existing_close`` 等；其中 ``fallback_dispatch_outcome`` 只描述 Python
   对 Java 动作接口的那次调用，兜底平仓单后续在交易所被拒/撤销用独立的
   ``fallback_close_failed`` 审计；持仓已归零时尚未派发的 PENDING 自动兜底动作
@@ -40,7 +79,8 @@ clOrdId 是否被接受/回显与触发后成交查询均未在真实环境验�
 
 环境变量（默认值）：
 - ``PROTECTION_SCAN_SEC``（5.0，仅 main 循环节拍）
-- ``TRADEPULSE_PROTECTION_SCAN_ARMED``（false，保护扫描总开关）
+- ``TRADEPULSE_PROTECTION_SCAN_ARMED``（false，保护扫描总开关；需与
+  ``real_execution.send_allowed()`` 同时为 true 才扫描）
 - ``TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED``（false，自动 FULL_CLOSE 开关）
 - ``TRADEPULSE_PROTECTION_RETRY_BACKOFF_SEC``（``5,15,60``，末值重复）
 - ``TRADEPULSE_PROTECTION_MAX_RETRIES``（3，仅新建保护行缺省，实际以行值为准）
@@ -50,6 +90,7 @@ clOrdId 是否被接受/回显与触发后成交查询均未在真实环境验�
 - ``TRADEPULSE_PROTECTION_SUBMITTING_STALE_SEC``（30）
 - ``TRADEPULSE_PROTECTION_SCAN_LIMIT``（50）
 - ``TRADEPULSE_PROTECTION_SCAN_TIME_BUDGET_SEC``（10）
+- ``TRADEPULSE_PROTECTION_FALLBACK_CONFLICT_LIMIT``（10，连续冲突型兜底重试上限）
 """
 
 from __future__ import annotations
@@ -99,6 +140,26 @@ FALLBACK_TIMEOUT_SEC_ENV_VAR = "TRADEPULSE_PROTECTION_FALLBACK_TIMEOUT_SEC"
 FALLBACK_TIMEOUT_SEC_DEFAULT = 120.0
 SUBMITTING_STALE_SEC_ENV_VAR = "TRADEPULSE_PROTECTION_SUBMITTING_STALE_SEC"
 SUBMITTING_STALE_SEC_DEFAULT = 30.0
+FALLBACK_CONFLICT_LIMIT_ENV_VAR = (
+    "TRADEPULSE_PROTECTION_FALLBACK_CONFLICT_LIMIT"
+)
+FALLBACK_CONFLICT_LIMIT_DEFAULT = 10
+# R30 F-77：兜底可重试结果分类。
+FALLBACK_CONFLICT_CODES = frozenset(
+    {
+        "VENUE_POSITION_MISMATCH",
+        "POSITION_CHANGED",
+        "BUCKET_CHANGED",
+        "UNKNOWN_ORDER_PENDING",
+    }
+)
+FALLBACK_WAIT_CODES = frozenset(
+    {
+        "PARTIAL_CLOSE_IN_FLIGHT",
+        "CLOSE_CANCEL_IN_FLIGHT",
+        "RESTING_ORDER_PENDING",
+    }
+)
 HTTP_TIMEOUT_SEC = 5.0
 SCAN_ARMED_ENV_VAR = "TRADEPULSE_PROTECTION_SCAN_ARMED"
 AUTO_FALLBACK_ARMED_ENV_VAR = "TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED"
@@ -173,7 +234,12 @@ def _env_truthy(name: str) -> bool:
 
 
 def protection_scan_armed() -> bool:
-    """保护扫描总开关（默认关闭；关闭时整轮跳过，不访问 DB/交易所）。"""
+    """保护扫描独立开关（默认关闭）。
+
+    注意：``run_protection_scan`` 实际要求本开关 **且**
+    ``real_execution.send_allowed()``（真实执行主开关）同时为 true 才扫描。
+    只开本开关时返回 ``skipped_not_armed=1``，不访问数据库与交易所。
+    """
     return _env_truthy(SCAN_ARMED_ENV_VAR)
 
 
@@ -274,6 +340,28 @@ def fallback_timeout_sec() -> float:
 
 def submitting_stale_sec() -> float:
     return _env_float(SUBMITTING_STALE_SEC_ENV_VAR, SUBMITTING_STALE_SEC_DEFAULT)
+
+
+def fallback_conflict_limit() -> int:
+    """连续冲突型兜底重试上限（默认 10；非法/小于 1 用默认）。"""
+    raw = os.environ.get(FALLBACK_CONFLICT_LIMIT_ENV_VAR, "").strip()
+    if not raw:
+        return FALLBACK_CONFLICT_LIMIT_DEFAULT
+    try:
+        value = int(raw)
+    except ValueError:
+        return FALLBACK_CONFLICT_LIMIT_DEFAULT
+    return value if value >= 1 else FALLBACK_CONFLICT_LIMIT_DEFAULT
+
+
+def classify_fallback_retry_code(code: Any) -> str:
+    """兜底 retryable 结果分类：返回 ``conflict`` / ``wait`` / ``other``。"""
+    text = str(code or "").strip().upper()
+    if text in FALLBACK_CONFLICT_CODES:
+        return "conflict"
+    if text in FALLBACK_WAIT_CODES:
+        return "wait"
+    return "other"
 
 
 def _utc(moment: datetime) -> datetime:
@@ -1321,6 +1409,122 @@ def _get_order_state(client: Any, inst_id: str, ord_id: Any) -> str | None:
 # ---------------------------------------------------------------------------
 
 
+def _manual_review_leg_ids(
+    leg_id: int | None, event_detail: dict[str, Any] | None
+) -> list[int]:
+    ids: set[int] = set()
+    if leg_id is not None:
+        try:
+            ids.add(int(leg_id))
+        except (TypeError, ValueError):
+            pass
+    detail = event_detail if isinstance(event_detail, dict) else {}
+    value = detail.get("legId")
+    if value is not None and not isinstance(value, bool):
+        try:
+            ids.add(int(value))
+        except (TypeError, ValueError):
+            pass
+    for key in ("legIds", "blockerLegIds"):
+        values = detail.get(key)
+        if isinstance(values, (list, tuple, set, frozenset)):
+            for item in values:
+                if item is None or isinstance(item, bool):
+                    continue
+                try:
+                    ids.add(int(item))
+                except (TypeError, ValueError):
+                    pass
+    return sorted(ids)
+
+
+def _manual_review_incident_key(
+    error: str,
+    leg_id: int | None,
+    event_detail: dict[str, Any] | None,
+) -> str:
+    """R30 F-80 事故键：错误码 + 排序后的腿 id 集合 + 关键 detail 标识。"""
+    detail = event_detail if isinstance(event_detail, dict) else {}
+    payload: dict[str, Any] = {
+        "error": str(error),
+        "legIds": _manual_review_leg_ids(leg_id, event_detail),
+    }
+    for key in (
+        "tradeId",
+        "attempt",
+        "attemptNo",
+        "intentId",
+        "fallbackOrderId",
+        "orderId",
+        "clientOrderId",
+        "code",
+        "closedAt",
+    ):
+        value = detail.get(key)
+        if value is not None and not isinstance(value, (dict, list)):
+            payload[key] = str(value)
+    return json.dumps(
+        payload, sort_keys=True, ensure_ascii=False, separators=(",", ":")
+    )
+
+
+def _insert_manual_review_skipped_event(
+    cur: Any,
+    protection_id: int,
+    *,
+    now: datetime,
+    observed_status: str | None,
+    fresh_status: str,
+    error: str,
+    detail: str | None,
+    leg_id: int | None,
+    counts: dict[str, int],
+) -> None:
+    """F-84 乐观校验跳过事件（按同一 observed/fresh/error 节流）。"""
+    cur.execute(
+        """
+        SELECT created_at FROM protection_events
+        WHERE protection_id = %s
+          AND event_type = 'manual_review_skipped_state_changed'
+          AND COALESCE(detail->>'observedStatus', '') = %s
+          AND COALESCE(detail->>'freshStatus', '') = %s
+          AND COALESCE(detail->>'error', '') = %s
+        ORDER BY id DESC
+        LIMIT 1
+        """,
+        (
+            int(protection_id),
+            str(observed_status or ""),
+            str(fresh_status or ""),
+            str(error),
+        ),
+    )
+    row = cur.fetchone()
+    last = _as_utc(row["created_at"]) if row is not None else None
+    alert_sec = naked_alert_sec()
+    due = last is None or (
+        (now - last).total_seconds() >= alert_sec and now > last
+    )
+    if not due:
+        return
+    _insert_event(
+        cur,
+        protection_id,
+        leg_id,
+        "manual_review_skipped_state_changed",
+        {
+            "error": str(error),
+            "observedStatus": observed_status,
+            "freshStatus": fresh_status,
+            "detail": (detail or "")[:500],
+        },
+        reason=(detail or error)[:500],
+    )
+    counts["manual_review_skipped"] = (
+        counts.get("manual_review_skipped", 0) + 1
+    )
+
+
 def _set_manual_review(
     conn: Any,
     protection_id: int,
@@ -1332,24 +1536,88 @@ def _set_manual_review(
     event_type: str = "leg_reconciled",
     event_detail: dict[str, Any] | None = None,
     leg_id: int | None = None,
+    observed_status: str | None = None,
+    allow_reopen_from_closed: bool = False,
+    clear_closed_at: bool = False,
 ) -> bool:
+    """升级 ``MANUAL_REVIEW``（R30 F-80/F-84）。
+
+    - 调用方快照状态与锁内 fresh 状态不一致（并发 REARM/迁移）时跳过并写节流
+      事件 ``manual_review_skipped_state_changed``（不使用 ``updated_at`` 比较，
+      避免同轮数据更新自失效）；
+    - fresh 为 ``CLOSED``/``VOIDED`` 时除显式重开（``allow_reopen_from_closed`` 且
+      ``observed_status == fresh_status``）外一律不写；
+    - 每次新事故按事故键（错误码 + 排序腿 id 集合 + 关键 detail）去重，新键必写事件。
+    """
+    if observed_status is None:
+        snapshot = _load_protection(conn, int(protection_id))
+        conn.commit()
+        observed_status = (
+            str(snapshot["status"]).upper() if snapshot is not None else None
+        )
+    else:
+        observed_status = str(observed_status).upper()
     with _locked_protection(conn, protection_id) as (cur, fresh):
-        status = str(fresh["status"]).upper()
-        if status in ("CLOSED", "VOIDED"):
+        fresh_status = str(fresh["status"]).upper()
+        if fresh_status in ("CLOSED", "VOIDED"):
+            reopen = (
+                allow_reopen_from_closed
+                and observed_status in ("CLOSED", "VOIDED")
+                and observed_status == fresh_status
+            )
+            if not reopen:
+                _insert_manual_review_skipped_event(
+                    cur,
+                    protection_id,
+                    now=now,
+                    observed_status=observed_status,
+                    fresh_status=fresh_status,
+                    error=error,
+                    detail=detail,
+                    leg_id=leg_id,
+                    counts=counts,
+                )
+                conn.commit()
+                return False
+        elif observed_status is not None and fresh_status != observed_status:
+            _insert_manual_review_skipped_event(
+                cur,
+                protection_id,
+                now=now,
+                observed_status=observed_status,
+                fresh_status=fresh_status,
+                error=error,
+                detail=detail,
+                leg_id=leg_id,
+                counts=counts,
+            )
             conn.commit()
             return False
-        transitioned = status != "MANUAL_REVIEW"
-        _update_protection_row(
-            cur,
-            protection_id,
-            status="MANUAL_REVIEW",
-            last_error=error,
-            last_detail=detail,
+        transitioned = fresh_status != "MANUAL_REVIEW"
+        fields: dict[str, Any] = {
+            "status": "MANUAL_REVIEW",
+            "last_error": error,
+            "last_detail": detail,
+        }
+        if clear_closed_at:
+            fields["closed_at"] = None
+        _update_protection_row(cur, protection_id, **fields)
+        incident_key = _manual_review_incident_key(error, leg_id, event_detail)
+        cur.execute(
+            """
+            SELECT 1 FROM protection_events
+            WHERE protection_id = %s
+              AND detail->>'incidentKey' = %s
+            LIMIT 1
+            """,
+            (int(protection_id), incident_key),
         )
-        if transitioned or str(fresh.get("last_error") or "") != error:
-            payload = {"error": error}
+        already = cur.fetchone() is not None
+        if not already:
+            payload: dict[str, Any] = {"error": error}
             if event_detail:
                 payload.update(event_detail)
+            payload["incidentKey"] = incident_key
             _insert_event(
                 cur,
                 protection_id,
@@ -1358,11 +1626,10 @@ def _set_manual_review(
                 payload,
                 reason=detail,
             )
-            if transitioned:
-                counts["manual_review"] += 1
+        if transitioned:
+            counts["manual_review"] += 1
         conn.commit()
         return transitioned
-
 
 def _schedule_retry_locked(
     cur: Any,
@@ -2029,6 +2296,12 @@ def _check_unknown_timeout(
     counts: dict[str, int],
     kind: str,
 ) -> None:
+    """UNKNOWN/CANCEL_UNKNOWN 超期升级 MANUAL_REVIEW（R30 F-79）。
+
+    只在状态/错码变化时写一次事件并更新 ``last_error``（首次升级后不再每轮
+    覆盖）；原始错误（保护行 ``last_error`` 或腿 ``error_code``/``last_error``）
+    保存在事件 detail 的 ``previousError`` 里。
+    """
     due, elapsed = unknown_review_due(leg, now)
     if not due:
         return
@@ -2045,36 +2318,56 @@ def _check_unknown_timeout(
         if p_status in ("CLOSED", "VOIDED"):
             conn.commit()
             return
+        fresh_error = str(fresh.get("last_error") or "")
         transitioned = p_status != "MANUAL_REVIEW"
+        error_changed = fresh_error != "LEG_UNKNOWN_TIMEOUT"
+        if not transitioned and not error_changed:
+            # 已升级且错码未变：不重复写事件、不覆盖 last_error/updated_at。
+            conn.commit()
+            return
+        leg_status = str(leg_row["status"]).upper()
+        detail_text = (
+            f"legId={leg_id} status={leg_status} elapsedSec={int(elapsed)}"
+        )
+        previous_error = (
+            fresh_error
+            or str(leg_row.get("error_code") or "")
+            or str(leg_row.get("last_error") or "")
+            or None
+        )
         _update_protection_row(
             cur,
             protection_id,
             status="MANUAL_REVIEW",
             last_error="LEG_UNKNOWN_TIMEOUT",
-            last_detail=(
-                f"legId={leg_id} status={leg_row['status']} "
-                f"elapsedSec={int(elapsed)}"
-            ),
+            last_detail=detail_text,
         )
+        payload: dict[str, Any] = {
+            "unresolved": True,
+            "legId": leg_id,
+            "status": leg_status,
+            "kind": kind,
+            "elapsedSec": elapsed,
+            "afterSec": unknown_manual_review_after_sec(),
+        }
+        if previous_error:
+            payload["previousError"] = previous_error
+        leg_original_error = str(
+            leg_row.get("error_code") or leg_row.get("last_error") or ""
+        )
+        if leg_original_error and leg_original_error != previous_error:
+            payload["legPreviousError"] = leg_original_error
         _insert_event(
             cur,
             protection_id,
             leg_id,
             "leg_reconciled",
-            {
-                "unresolved": True,
-                "legId": leg_id,
-                "status": leg_row["status"],
-                "kind": kind,
-                "elapsedSec": elapsed,
-                "afterSec": unknown_manual_review_after_sec(),
-            },
+            payload,
         )
         counts["legs_reconciled"] += 1
         if transitioned:
             counts["manual_review"] += 1
         conn.commit()
-
 
 def _reconcile_one_unresolved(
     conn: Any,
@@ -2233,6 +2526,17 @@ def _reconcile_scan_start_legs(
 def _verify_after_cancel_reject(
     client: Any, inst_id: str, leg: dict[str, Any]
 ) -> tuple[str | None, list[dict[str, Any]]]:
+    """撤单被拒后的复核（R30 F-70）。
+
+    只有明确证据才返回终态/开仓状态：
+    - 正向证据：挂单/成交/历史仍存在，或已知 ``venue_order_id`` 状态；
+    - 已撤证据：历史行 ``clOrdId`` 回显匹配且已撤（``triggerTime=0``），或
+      订单状态明确 ``canceled``；
+    - 否定证据：挂单与历史均完整分页、每行回显 ``clOrdId``、窗口覆盖提交时刻
+      且该腿 ``clOrdId`` 不在其中（复用 F-51 ``unknown_evidence`` 口径）。
+    其余（空列表、无回显、窗口未尽、结果不完整、查询失败/异常）返回 ``None``，
+    调用方保持 ``CANCEL_UNKNOWN``（不落终态、不允许新代次）。
+    """
     if client is None or not leg.get("venue_order_id"):
         return None, []
     reads = _ExchangeReads(client, inst_id)
@@ -2250,14 +2554,26 @@ def _verify_after_cancel_reject(
     order_state = _get_order_state(client, inst_id, leg.get("venue_order_id"))
     if order_state in ("filled", "partially_filled"):
         return "TRIGGERED", []
-    if order_state == "canceled":
+    if order_state in ("canceled", "cancelled"):
         return "CANCELLED", []
     if order_state == "live":
         return "OPEN", []
-    if pending is not None and history is not None:
+    evidence = unknown_evidence(
+        leg,
+        pending=pending,
+        history=history,
+        pending_complete=True,
+        history_complete=True,
+        fills=fills,
+        order_state=order_state,
+    )
+    if evidence in ("PROVEN_NOT_CREATED", "FOUND_CANCELLED"):
         return "CANCELLED", []
+    if evidence == "FOUND_OPEN":
+        return "OPEN", []
+    if evidence == "FOUND_FILLED":
+        return "TRIGGERED", []
     return None, []
-
 
 def _cancel_leg(
     conn: Any,
@@ -2485,11 +2801,52 @@ def _cancel_leg(
                 counts["legs_cancelled"] += 1
                 conn.commit()
                 return "CANCELLED"
-            # 无法确认已结束：恢复 OPEN，不重复撤单/不重下
+            if verify_state == "OPEN":
+                # 明确证据仍在挂单：恢复 OPEN，不重复撤单/不重下
+                cur.execute(
+                    """
+                    UPDATE protection_legs
+                    SET status = 'OPEN',
+                        last_error = %s,
+                        updated_at = NOW()
+                    WHERE id = %s
+                    """,
+                    (f"CANCEL_REJECTED:{result.code}", leg_id),
+                )
+                _insert_event(
+                    cur,
+                    protection_id,
+                    leg_id,
+                    "leg_reconciled",
+                    {
+                        "outcome": "cancel_rejected_reverted_open",
+                        "code": result.code,
+                        "msg": str(result.msg)[:500],
+                        "reason": reason,
+                    },
+                )
+                if sibling:
+                    _insert_event(
+                        cur,
+                        protection_id,
+                        leg_id,
+                        "sibling_cancelled",
+                        {
+                            "legId": leg_id,
+                            "legType": leg_row["leg_type"],
+                            "outcome": "OPEN",
+                            "reason": reason,
+                        },
+                        reason=reason,
+                    )
+                conn.commit()
+                return "OPEN"
+            # F-70：无明确证据（空列表/无回显/窗口未尽/查询失败）→ 保持
+            # CANCEL_UNKNOWN，不落终态、不恢复 OPEN、不重复撤单/重下。
             cur.execute(
                 """
                 UPDATE protection_legs
-                SET status = 'OPEN',
+                SET status = 'CANCEL_UNKNOWN',
                     last_error = %s,
                     updated_at = NOW()
                 WHERE id = %s
@@ -2500,13 +2857,17 @@ def _cancel_leg(
                 cur,
                 protection_id,
                 leg_id,
-                "leg_reconciled",
+                "leg_cancel_unknown",
                 {
-                    "outcome": "cancel_rejected_reverted_open",
+                    "legId": leg_id,
+                    "legType": leg_row["leg_type"],
+                    "ordId": leg_row.get("venue_order_id"),
+                    "reason": "CANCEL_REJECTED_UNVERIFIED",
                     "code": result.code,
                     "msg": str(result.msg)[:500],
-                    "reason": reason,
+                    "source_reason": reason,
                 },
+                reason=reason,
             )
             if sibling:
                 _insert_event(
@@ -2517,13 +2878,14 @@ def _cancel_leg(
                     {
                         "legId": leg_id,
                         "legType": leg_row["leg_type"],
-                        "outcome": "OPEN",
+                        "outcome": "CANCEL_UNKNOWN",
                         "reason": reason,
                     },
                     reason=reason,
                 )
+            counts["leg_cancel_unknown"] += 1
             conn.commit()
-            return "OPEN"
+            return "CANCEL_UNKNOWN"
 
     reason_text = (
         result.reason if isinstance(result, deepcoin.Unknown) else "UNKNOWN"
@@ -2853,6 +3215,111 @@ def _cleanup_terminal_legs(
         # SUBMITTING / UNKNOWN / CANCEL_UNKNOWN：保持未决，不做假收敛
 
 
+def _emit_manual_review_naked_alert(
+    conn: Any,
+    protection_id: int,
+    *,
+    reason: str,
+    detail: dict[str, Any] | None,
+    now: datetime,
+    counts: dict[str, int],
+    force: bool = False,
+) -> bool:
+    """MANUAL_REVIEW 裸仓告警（节流；``force`` 时强制写一次）。"""
+    with _locked_protection(conn, protection_id) as (cur, fresh):
+        if str(fresh["status"]).upper() != "MANUAL_REVIEW":
+            conn.commit()
+            return False
+        last = _as_utc(fresh.get("last_naked_alert_at"))
+        alert_sec = naked_alert_sec()
+        due = force or last is None or (
+            (now - last).total_seconds() >= alert_sec and now > last
+        )
+        if not due:
+            if fresh.get("naked_since") is None:
+                _update_protection_row(cur, protection_id, naked_since=now)
+            conn.commit()
+            return False
+        cur.execute(
+            """
+            UPDATE position_protections
+            SET naked_since = COALESCE(naked_since, %s),
+                last_naked_alert_at = %s,
+                updated_at = NOW()
+            WHERE id = %s
+            """,
+            (now, now, int(protection_id)),
+        )
+        payload: dict[str, Any] = {"reason": reason}
+        if detail:
+            for key, value in detail.items():
+                if value is not None:
+                    payload[key] = value
+        _insert_event(cur, protection_id, None, "naked_alert", payload)
+        counts["naked_alerts"] += 1
+        conn.commit()
+        return True
+
+
+def _reopen_closed_to_manual_review(
+    conn: Any,
+    protection_id: int,
+    *,
+    now: datetime,
+    counts: dict[str, int],
+    error: str,
+    outcome: str,
+    event_detail: dict[str, Any],
+    reason: str,
+) -> bool:
+    """F-69：历史 CLOSED/VOIDED 显式重开 MANUAL_REVIEW（不清裸仓告警字段）。"""
+    protection = _load_protection(conn, protection_id)
+    conn.commit()
+    if protection is None:
+        return False
+    observed = str(protection["status"]).upper()
+    if observed not in ("CLOSED", "VOIDED"):
+        return False
+    changed = _set_manual_review(
+        conn,
+        protection_id,
+        now=now,
+        error=error,
+        detail=reason,
+        counts=counts,
+        event_type="leg_reconciled",
+        event_detail={
+            "error": error,
+            "outcome": outcome,
+            "previousStatus": observed,
+            "reopenedFrom": observed,
+            "closedAt": str(protection.get("closed_at")),
+            **event_detail,
+        },
+        observed_status=observed,
+        allow_reopen_from_closed=True,
+        clear_closed_at=True,
+    )
+    if not changed:
+        return False
+    _emit_manual_review_naked_alert(
+        conn,
+        protection_id,
+        reason=error,
+        detail={
+            "previousStatus": observed,
+            "reopenedFrom": observed,
+            "legIds": event_detail.get("legIds"),
+            "blockers": event_detail.get("blockers"),
+            "fillsBooked": event_detail.get("fillsBooked"),
+            "positionQuantity": event_detail.get("positionQuantity"),
+        },
+        now=now,
+        counts=counts,
+    )
+    return True
+
+
 def _escalate_terminal_unresolved_legs(
     conn: Any,
     protection_id: int,
@@ -2860,77 +3327,178 @@ def _escalate_terminal_unresolved_legs(
     now: datetime,
     counts: dict[str, int],
 ) -> bool:
-    """F-53/C4：已 CLOSED 的保护若仍残留非终态腿，显式转 MANUAL_REVIEW 并告警。"""
+    """F-53/F-69：CLOSED/VOIDED 若仍残留非终态腿，显式重开 MANUAL_REVIEW 并告警。"""
     protection = _load_protection(conn, protection_id)
     conn.commit()
-    if protection is None or str(protection["status"]).upper() != "CLOSED":
+    if protection is None or str(protection["status"]).upper() not in (
+        "CLOSED",
+        "VOIDED",
+    ):
         return False
     legs = _load_legs(conn, protection_id)
     conn.commit()
-    if not any(
-        str(l["status"]).upper() not in _TERMINAL_LEG_STATUSES for l in legs
-    ):
+    blockers = [
+        l
+        for l in legs
+        if str(l["status"]).upper() not in _TERMINAL_LEG_STATUSES
+    ]
+    if not blockers:
         return False
-    with _locked_protection(conn, protection_id) as (cur, fresh):
-        if str(fresh["status"]).upper() != "CLOSED":
-            conn.commit()
-            return False
-        cur.execute(
-            "SELECT id, status FROM protection_legs WHERE protection_id = %s",
-            (int(protection_id),),
-        )
-        blockers = [
-            dict(row)
-            for row in cur.fetchall()
-            if str(row["status"]).upper() not in _TERMINAL_LEG_STATUSES
-        ]
-        if not blockers:
-            conn.commit()
-            return False
-        statuses = sorted({str(l["status"]).upper() for l in blockers})
-        leg_ids = [int(l["id"]) for l in blockers]
-        detail = f"stale CLOSED has unresolved legs statuses={statuses} ids={leg_ids}"
-        _update_protection_row(
-            cur,
-            protection_id,
-            status="MANUAL_REVIEW",
-            closed_at=None,
-            last_error="TERMINAL_LEGS_UNRESOLVED",
-            last_detail=detail[:4000],
-            naked_since=fresh.get("naked_since") or now,
-            last_naked_alert_at=now,
-        )
-        _insert_event(
-            cur,
-            protection_id,
-            None,
-            "leg_reconciled",
-            {
-                "error": "TERMINAL_LEGS_UNRESOLVED",
-                "outcome": "terminal_legs_unresolved",
-                "blockers": statuses,
-                "legIds": leg_ids,
+    statuses = sorted({str(l["status"]).upper() for l in blockers})
+    leg_ids = [int(l["id"]) for l in blockers]
+    reason = (
+        f"stale {protection['status']} has unresolved legs "
+        f"statuses={statuses} ids={leg_ids}"
+    )
+    return _reopen_closed_to_manual_review(
+        conn,
+        protection_id,
+        now=now,
+        counts=counts,
+        error="TERMINAL_LEGS_UNRESOLVED",
+        outcome="terminal_legs_unresolved",
+        event_detail={
+            "blockers": statuses,
+            "legIds": leg_ids,
+            "fillsBooked": 0,
+            "legStatuses": {
+                str(l["id"]): str(l["status"]) for l in legs
             },
-            reason=detail[:500],
-        )
-        _insert_event(
-            cur,
-            protection_id,
-            None,
-            "naked_alert",
-            {
-                "reason": "TERMINAL_LEGS_UNRESOLVED",
-                "blockers": statuses,
-                "legIds": leg_ids,
-                "reopenedFrom": "CLOSED",
-            },
-            reason=detail[:500],
-        )
-        counts["manual_review"] += 1
-        counts["naked_alerts"] += 1
-        conn.commit()
-        return True
+        },
+        reason=reason,
+    )
 
+
+def _handle_terminal_protection(
+    conn: Any,
+    protection_id: int,
+    *,
+    now: datetime,
+    client: Any,
+    counts: dict[str, int],
+) -> None:
+    """F-69/F-82：历史 CLOSED/VOIDED 分支（进入时持仓 > 0）。
+
+    先对 TRIGGERED/OPEN 腿做监控、成交入账与终态收敛，再按结果处理：
+    - 仍有非终态腿 -> 显式重开 MANUAL_REVIEW（TERMINAL_LEGS_UNRESOLVED），
+      不静默撤活腿、不清裸仓告警字段；
+    - 腿全终态且持仓 > 0 -> 同任务同标的同方向无其它非终态保护行时重开
+      MANUAL_REVIEW（CLOSED_WITH_OPEN_POSITION）+ 裸仓告警；存在其它非终态
+      保护行时保持 CLOSED 不误报；
+    - 监控期间成交把持仓归零且腿全终态 -> 正常收敛，清裸仓告警字段。
+    """
+    protection = _load_protection(conn, protection_id)
+    conn.commit()
+    if protection is None:
+        return
+    prior_status = str(protection["status"]).upper()
+    if prior_status not in ("CLOSED", "VOIDED"):
+        return
+    fills_before = int(counts.get("fills_booked", 0))
+    _monitor_legs(conn, protection, now=now, client=client, counts=counts)
+    protection = _load_protection(conn, protection_id)
+    conn.commit()
+    if protection is None:
+        return
+    if str(protection["status"]).upper() not in ("CLOSED", "VOIDED"):
+        return
+    legs = _load_legs(conn, protection_id)
+    positions = _task_positions(conn, protection)
+    conn.commit()
+    pos_qty = sum(
+        (Decimal(str(row["quantity"])) for row in positions), Decimal("0")
+    )
+    fills_delta = int(counts.get("fills_booked", 0)) - fills_before
+    leg_statuses = {str(l["id"]): str(l["status"]) for l in legs}
+    blockers = [
+        l
+        for l in legs
+        if str(l["status"]).upper() not in _TERMINAL_LEG_STATUSES
+    ]
+    if blockers:
+        blocker_statuses = sorted({str(l["status"]).upper() for l in blockers})
+        leg_ids = [int(l["id"]) for l in blockers]
+        reason = (
+            f"stale {prior_status} positionQty={pos_qty} has unresolved legs "
+            f"statuses={blocker_statuses} ids={leg_ids} fillsBooked={fills_delta}"
+        )
+        _reopen_closed_to_manual_review(
+            conn,
+            protection_id,
+            now=now,
+            counts=counts,
+            error="TERMINAL_LEGS_UNRESOLVED",
+            outcome="terminal_legs_unresolved",
+            event_detail={
+                "blockers": blocker_statuses,
+                "legIds": leg_ids,
+                "fillsBooked": fills_delta,
+                "positionQuantity": str(pos_qty),
+                "legStatuses": leg_statuses,
+            },
+            reason=reason,
+        )
+        return
+    if pos_qty <= 0:
+        _clear_naked(conn, protection, now)
+        return
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT id, status FROM position_protections
+            WHERE trade_task_id = %s
+              AND instrument_id = %s
+              AND UPPER(direction) = %s
+              AND id <> %s
+              AND status NOT IN ('CLOSED', 'VOIDED')
+            ORDER BY id DESC
+            LIMIT 1
+            """,
+            (
+                protection["trade_task_id"],
+                protection["instrument_id"],
+                str(protection["direction"]).upper(),
+                int(protection_id),
+            ),
+        )
+        other = cur.fetchone()
+    conn.commit()
+    if other is not None:
+        if isinstance(other, dict):
+            other_id, other_status = other.get("id"), other.get("status")
+        else:
+            other_id, other_status = other[0], other[1]
+        logger.debug(
+            "protection %s stale %s with position %s left CLOSED: "
+            "other active protection id=%s status=%s",
+            protection_id,
+            prior_status,
+            pos_qty,
+            other_id,
+            other_status,
+        )
+        return
+    leg_ids = [int(l["id"]) for l in legs]
+    reason = (
+        f"stale {prior_status} has open position qty={pos_qty} "
+        f"without active protection legs={leg_ids} fillsBooked={fills_delta}"
+    )
+    _reopen_closed_to_manual_review(
+        conn,
+        protection_id,
+        now=now,
+        counts=counts,
+        error="CLOSED_WITH_OPEN_POSITION",
+        outcome="closed_with_open_position",
+        event_detail={
+            "blockers": [],
+            "legIds": leg_ids,
+            "fillsBooked": fills_delta,
+            "positionQuantity": str(pos_qty),
+            "legStatuses": leg_statuses,
+        },
+        reason=reason,
+    )
 
 # ---------------------------------------------------------------------------
 # 下单与重挂
@@ -3292,6 +3860,7 @@ def _attach_missing_legs(
                 error="CLIENT_ORDER_ID_INVALID",
                 detail=f"legType={leg_type} attemptNo={attempt_no}",
                 counts=counts,
+                observed_status=protection["status"],
             )
             return
         base_quantity = Decimal(desired_contracts) * contract_value
@@ -3510,6 +4079,8 @@ def _maybe_resize(
                 error="RESIZE_CANCEL_UNKNOWN",
                 detail=f"legId={leg['id']} cancel unknown during resize",
                 counts=counts,
+                leg_id=int(leg["id"]),
+                observed_status=protection["status"],
             )
             return False
         if outcome in ("TRIGGERED", "OPEN", None):
@@ -3708,6 +4279,7 @@ def _book_collected_fills(
                         event_type="oversell_detected",
                         event_detail=detail,
                         leg_id=leg_id,
+                        observed_status=protection["status"],
                     )
                     counts["oversell_detected"] += 1
                     return
@@ -3756,6 +4328,7 @@ def _book_collected_fills(
                         "detail": str(leg.get("last_error") or "") if leg else "",
                     },
                     leg_id=leg_id,
+                    observed_status=protection["status"],
                 )
                 counts["oversell_detected"] += 1
                 return
@@ -3777,6 +4350,7 @@ def _book_collected_fills(
                     "code": error_code,
                 },
                 leg_id=leg_id,
+                observed_status=protection["status"],
             )
             return
 
@@ -4286,20 +4860,132 @@ def _dispatch_fallback_action(
         return
     attempts = int(meta.get("attempts") or 0)
     idempotency_key = str(action.get("idempotency_key") or "")
-    outcome = admission_api.request_protection_action(
-        str(protection["public_id"]),
-        "FALLBACK_CLOSE",
-        reason=str(action.get("reason") or "AUTO_FALLBACK"),
-        idempotency_key=idempotency_key,
-    )
+    try:
+        outcome = admission_api.request_protection_action(
+            str(protection["public_id"]),
+            "FALLBACK_CLOSE",
+            reason=str(action.get("reason") or "AUTO_FALLBACK"),
+            idempotency_key=idempotency_key,
+        )
+    except Exception as ex:  # noqa: BLE001 - 防御性分类（与 5xx 同类语义）
+        outcome = admission_api.protection_action_outcome_from_exception(ex)
 
-    # (1)/(2) 不可用（网络/超时/5xx）或 200+retryable=true：动作保持 PENDING 退避
+    # (1)/(2) 不可用（网络/超时/5xx）或 200+retryable=true：动作保持 PENDING 退避；
+    # F-77 冲突型连续达到上限时升级 FAILED + MANUAL_REVIEW + 告警。
     if outcome.unavailable or (
         outcome.is_contract_response and not outcome.applied and outcome.retryable
     ):
         attempts += 1
+        retry_kind = (
+            classify_fallback_retry_code(outcome.code)
+            if (outcome.is_contract_response and outcome.retryable)
+            else "other"
+        )
+        consecutive_conflicts = int(meta.get("consecutiveConflicts") or 0)
+        if retry_kind == "conflict":
+            consecutive_conflicts += 1
+        elif retry_kind == "wait":
+            consecutive_conflicts = 0
+        conflict_limit = fallback_conflict_limit()
+        if retry_kind == "conflict" and consecutive_conflicts >= conflict_limit:
+            last_code = (
+                outcome.code or outcome.unavailable_reason or "UNKNOWN"
+            )
+            exhausted_meta = {
+                "attempts": attempts,
+                "consecutiveConflicts": consecutive_conflicts,
+                "lastError": outcome.unavailable_reason,
+                "lastCode": outcome.code,
+                "lastRetryable": bool(outcome.retryable),
+                "conflictLimit": conflict_limit,
+                "updatedAt": now.isoformat(),
+            }
+            with _locked_protection(conn, protection_id) as (cur, fresh):
+                cur.execute(
+                    "SELECT id, status FROM protection_actions WHERE id = %s FOR UPDATE",
+                    (action["id"],),
+                )
+                arow = cur.fetchone()
+                if arow is not None and str(arow["status"]).upper() == "PENDING":
+                    cur.execute(
+                        """
+                        UPDATE protection_actions
+                        SET status = 'FAILED',
+                            error_code = %s,
+                            result = %s::jsonb
+                        WHERE id = %s
+                        """,
+                        (
+                            "RETRYABLE_CONFLICT_LIMIT",
+                            json.dumps(
+                                exhausted_meta, ensure_ascii=False, default=str
+                            ),
+                            action["id"],
+                        ),
+                    )
+                fresh_status = str(fresh["status"]).upper()
+                if fresh_status == "FALLBACK_CLOSE":
+                    _update_protection_row(
+                        cur,
+                        protection_id,
+                        status="MANUAL_REVIEW",
+                        last_error="FALLBACK_RETRY_LIMIT",
+                        last_detail=(
+                            f"consecutiveConflicts={consecutive_conflicts} "
+                            f"limit={conflict_limit} lastCode={last_code}"
+                        )[:4000],
+                        naked_since=fresh.get("naked_since") or now,
+                        last_naked_alert_at=now,
+                    )
+                    counts["manual_review"] += 1
+                _insert_event(
+                    cur,
+                    protection_id,
+                    None,
+                    "fallback_retry_exhausted",
+                    {
+                        "actionId": int(action["id"]),
+                        "idempotencyKey": idempotency_key,
+                        "code": outcome.code,
+                        "lastCode": last_code,
+                        "attempts": attempts,
+                        "consecutiveConflicts": consecutive_conflicts,
+                        "limit": conflict_limit,
+                        "lastRetryable": bool(outcome.retryable),
+                    },
+                    reason=f"conflict retry limit reached: {last_code}",
+                )
+                _insert_event(
+                    cur,
+                    protection_id,
+                    None,
+                    "naked_alert",
+                    {
+                        "reason": "FALLBACK_RETRY_LIMIT",
+                        "actionId": int(action["id"]),
+                        "idempotencyKey": idempotency_key,
+                        "code": outcome.code,
+                        "attempts": attempts,
+                        "consecutiveConflicts": consecutive_conflicts,
+                        "limit": conflict_limit,
+                    },
+                )
+                counts["fallback_retry_exhausted"] = (
+                    counts.get("fallback_retry_exhausted", 0) + 1
+                )
+                counts["naked_alerts"] += 1
+                conn.commit()
+            return
         backoff = retry_backoff_seconds()
-        delay = backoff[min(attempts - 1, len(backoff) - 1)] if backoff else 0.0
+        retry_after_sec = getattr(outcome, "retry_after_sec", None)
+        if retry_after_sec is not None:
+            delay = max(float(retry_after_sec), 0.0)
+        else:
+            delay = (
+                backoff[min(attempts - 1, len(backoff) - 1)]
+                if backoff
+                else 0.0
+            )
         next_retry = now + timedelta(seconds=delay)
         retry_event_key = json.dumps(
             [outcome.code, outcome.unavailable_reason], ensure_ascii=False
@@ -4318,10 +5004,12 @@ def _dispatch_fallback_action(
             last_event_key = retry_event_key
         meta_new = {
             "attempts": attempts,
+            "consecutiveConflicts": consecutive_conflicts,
             "nextRetryAt": next_retry.isoformat(),
             "lastError": outcome.unavailable_reason,
             "lastCode": outcome.code,
             "lastRetryable": bool(outcome.retryable),
+            "retryAfterSec": retry_after_sec,
             "updatedAt": now.isoformat(),
             "lastRetryEventAt": (
                 last_event_at.isoformat() if last_event_at is not None else None
@@ -4364,6 +5052,7 @@ def _dispatch_fallback_action(
                             "retryable": bool(outcome.retryable),
                             "unavailable": outcome.unavailable,
                             "reason": outcome.unavailable_reason or outcome.code,
+                            "consecutiveConflicts": consecutive_conflicts,
                         },
                         reason=(outcome.unavailable_reason or outcome.code),
                     )
@@ -4656,27 +5345,72 @@ def _dispatch_fallback_action(
     counts["fallbacks_submitted"] += 1
 
 
+def _current_cycle_rearm_floor_id(cur: Any, protection_id: int) -> int:
+    """当前兜底周期边界：最近一条 APPLIED REARM 动作的 id（无则为 0）。"""
+    cur.execute(
+        """
+        SELECT COALESCE(MAX(id), 0) AS max_id
+        FROM protection_actions
+        WHERE protection_id = %s
+          AND action = 'REARM'
+          AND status = 'APPLIED'
+        """,
+        (int(protection_id),),
+    )
+    row = cur.fetchone()
+    if row is None:
+        return 0
+    value = row["max_id"] if isinstance(row, dict) else row[0]
+    return int(value or 0)
+
+
+def _current_cycle_applied_fallback_actions(
+    conn: Any, protection: dict[str, Any], *, status: str = "APPLIED"
+) -> list[dict[str, Any]]:
+    """当前周期的 FALLBACK_CLOSE 动作（R30 F-71）。
+
+    当前周期 = ``id`` 大于最近一条 APPLIED REARM 动作的全部动作；并且必须满足
+    保护行 ``fallback_requested_at`` 非空、动作 ``created_at >= fallback_requested_at``，
+    作为 REARM 动作行缺失时的防御性二次校验。
+    """
+    with conn.cursor() as cur:
+        floor = _current_cycle_rearm_floor_id(cur, int(protection["id"]))
+        fallback_at = _as_utc(protection.get("fallback_requested_at"))
+        if fallback_at is None:
+            conn.commit()
+            return []
+        cur.execute(
+            """
+            SELECT * FROM protection_actions
+            WHERE protection_id = %s
+              AND action = 'FALLBACK_CLOSE'
+              AND status = %s
+              AND id > %s
+              AND created_at >= %s
+            ORDER BY id DESC
+            """,
+            (int(protection["id"]), str(status), floor, fallback_at),
+        )
+        rows = [dict(row) for row in cur.fetchall()]
+    conn.commit()
+    return rows
+
+
 def _resolve_fallback_order_id(
     conn: Any, protection: dict[str, Any]
 ) -> int | None:
+    """解析当前周期兜底全平单 id（不回填旧周期 APPLIED 动作）。"""
     fallback_order_id = protection.get("fallback_order_id")
     if fallback_order_id is not None:
         return int(fallback_order_id)
-    with conn.cursor() as cur:
-        cur.execute(
-            """
-            SELECT result FROM protection_actions
-            WHERE protection_id = %s
-              AND action = 'FALLBACK_CLOSE'
-              AND status = 'APPLIED'
-            ORDER BY id DESC
-            LIMIT 1
-            """,
-            (protection["id"],),
-        )
-        row = cur.fetchone()
-    conn.commit()
-    result = row.get("result") if row and isinstance(row.get("result"), dict) else {}
+    actions = _current_cycle_applied_fallback_actions(conn, protection)
+    if not actions:
+        return None
+    result = (
+        actions[0].get("result")
+        if isinstance(actions[0].get("result"), dict)
+        else {}
+    )
     order_pub = result.get("orderPublicId")
     if not order_pub:
         return None
@@ -4698,6 +5432,209 @@ def _resolve_fallback_order_id(
         conn.commit()
     return resolved
 
+
+def _current_cycle_fallback_state(
+    conn: Any, protection: dict[str, Any]
+) -> dict[str, Any] | None:
+    """当前周期最新 APPLIED 兜底动作及其绑定订单/意图状态（F-68/F-71 共用）。"""
+    actions = _current_cycle_applied_fallback_actions(conn, protection)
+    if not actions:
+        return None
+    action = actions[0]
+    action_id = int(action["id"])
+    result = action.get("result") if isinstance(action.get("result"), dict) else {}
+    order_id: int | None = None
+    order_pub = result.get("orderPublicId")
+    if order_pub:
+        try:
+            uuid.UUID(str(order_pub))
+        except ValueError:
+            order_pub = None
+    with conn.cursor() as cur:
+        if order_pub:
+            cur.execute(
+                "SELECT id FROM orders WHERE public_id = %s::uuid",
+                (str(order_pub),),
+            )
+            orow = cur.fetchone()
+            if orow is not None:
+                order_id = int(orow["id"])
+        if order_id is None and protection.get("fallback_order_id") is not None:
+            order_id = int(protection["fallback_order_id"])
+        intent: dict[str, Any] | None = None
+        if order_id is not None:
+            cur.execute(
+                """
+                SELECT id, state, order_id, filled_contracts
+                FROM order_submit_intents
+                WHERE order_id = %s
+                """,
+                (order_id,),
+            )
+            irow = cur.fetchone()
+            intent = dict(irow) if irow is not None else None
+    conn.commit()
+    intent_state = (
+        str(intent.get("state") or "").upper() if intent is not None else None
+    )
+    try:
+        filled = (
+            Decimal(str(intent.get("filled_contracts") or 0))
+            if intent is not None
+            else Decimal("0")
+        )
+    except (InvalidOperation, ValueError):
+        filled = Decimal("0")
+    order_missing = order_id is None or intent is None
+    in_flight = order_missing or intent_state not in (
+        "FILLED",
+        "CANCELED",
+        "REJECTED",
+    )
+    return {
+        "action": action,
+        "actionId": action_id,
+        "fallbackOrderId": order_id,
+        "intent": intent,
+        "intentState": intent_state,
+        "filledContracts": filled,
+        "orderMissing": order_missing,
+        "inFlight": in_flight,
+    }
+
+
+def _fallback_zero_observed(
+    cur: Any, protection_id: int, action_id: int
+) -> bool:
+    """该兜底动作是否曾在持仓归零且订单未终态时被观测到（F-68 标记）。"""
+    cur.execute(
+        """
+        SELECT 1 FROM protection_events
+        WHERE protection_id = %s
+          AND event_type = 'naked_alert'
+          AND detail->>'reason' = 'FALLBACK_IN_FLIGHT_ON_ZERO'
+          AND detail->>'actionId' = %s
+        LIMIT 1
+        """,
+        (int(protection_id), str(int(action_id))),
+    )
+    return cur.fetchone() is not None
+
+
+def _emit_fallback_in_flight_on_zero_alert(
+    conn: Any,
+    protection_id: int,
+    *,
+    action_id: int,
+    fallback_order_id: int | None,
+    intent_state: str | None,
+    now: datetime,
+    counts: dict[str, int],
+) -> None:
+    """零持仓 + 在途 APPLIED 兜底单：保持 FALLBACK_CLOSE，写节流 naked_alert。"""
+    with _locked_protection(conn, protection_id) as (cur, fresh):
+        if str(fresh["status"]).upper() != "FALLBACK_CLOSE":
+            conn.commit()
+            return
+        cur.execute(
+            """
+            SELECT created_at FROM protection_events
+            WHERE protection_id = %s
+              AND event_type = 'naked_alert'
+              AND detail->>'reason' = 'FALLBACK_IN_FLIGHT_ON_ZERO'
+            ORDER BY id DESC
+            LIMIT 1
+            """,
+            (int(protection_id),),
+        )
+        last_row = cur.fetchone()
+        already_for_action = _fallback_zero_observed(cur, protection_id, action_id)
+        last_alert = _as_utc(last_row["created_at"]) if last_row is not None else None
+        alert_sec = naked_alert_sec()
+        due = (
+            not already_for_action
+            or last_alert is None
+            or ((now - last_alert).total_seconds() >= alert_sec and now > last_alert)
+        )
+        if not due:
+            conn.commit()
+            return
+        cur.execute(
+            """
+            UPDATE position_protections
+            SET last_naked_alert_at = %s,
+                updated_at = NOW()
+            WHERE id = %s
+            """,
+            (now, int(protection_id)),
+        )
+        _insert_event(
+            cur,
+            protection_id,
+            None,
+            "naked_alert",
+            {
+                "reason": "FALLBACK_IN_FLIGHT_ON_ZERO",
+                "actionId": int(action_id),
+                "fallbackOrderId": fallback_order_id,
+                "intentState": intent_state,
+            },
+        )
+        counts["naked_alerts"] += 1
+        conn.commit()
+
+
+def _handle_fallback_filled_on_zero(
+    conn: Any,
+    protection: dict[str, Any],
+    fallback_state: dict[str, Any],
+    *,
+    now: datetime,
+    counts: dict[str, int],
+) -> None:
+    """F-68：持仓已归零后兜底单才 FILLED（filled>0）→ MANUAL_REVIEW + 审计事件。"""
+    protection_id = int(protection["id"])
+    intent = fallback_state.get("intent") or {}
+    detail = {
+        "fallbackOrderId": fallback_state.get("fallbackOrderId"),
+        "actionId": int(fallback_state["actionId"]),
+        "intentId": int(intent["id"]) if intent.get("id") is not None else None,
+        "intentState": "FILLED",
+        "filledContracts": str(fallback_state.get("filledContracts")),
+        "positionQuantity": "0",
+    }
+    text = (
+        f"fallbackOrderId={detail['fallbackOrderId']} "
+        f"filledContracts={detail['filledContracts']} "
+        "position was zero before fallback order reached FILLED"
+    )
+    _set_manual_review(
+        conn,
+        protection_id,
+        now=now,
+        error="FALLBACK_FILLED_ON_ZERO",
+        detail=text,
+        counts=counts,
+        event_type="fallback_filled_on_zero",
+        event_detail=detail,
+        observed_status="FALLBACK_CLOSE",
+    )
+    _emit_manual_review_naked_alert(
+        conn,
+        protection_id,
+        reason="FALLBACK_FILLED_ON_ZERO",
+        detail={
+            "fallbackOrderId": detail["fallbackOrderId"],
+            "actionId": detail["actionId"],
+            "intentId": detail["intentId"],
+            "intentState": "FILLED",
+            "filledContracts": detail["filledContracts"],
+            "positionQuantity": "0",
+        },
+        now=now,
+        counts=counts,
+        force=True,
+    )
 
 def _monitor_fallback(
     conn: Any,
@@ -4754,6 +5691,7 @@ def _monitor_fallback(
                         "fallbackOrderId": fallback_order_id,
                         "fallbackOrderIdPublicId": fallback_order_public_id,
                     },
+                    observed_status=protection["status"],
                 )
                 counts["fallback_failed"] += 1
                 return
@@ -4771,6 +5709,7 @@ def _monitor_fallback(
                         "intentState": intent_state,
                         "fallbackOrderId": fallback_order_id,
                     },
+                    observed_status=protection["status"],
                 )
                 counts["fallback_unknown"] += 1
                 return
@@ -4893,16 +5832,17 @@ def _fallback_order_filled_info(
 
 def _emit_fallback_filled_once(
     conn: Any, protection_id: int, *, now: datetime, counts: dict[str, int]
-) -> None:
+) -> dict[str, Any] | None:
+    """仅在当前周期兜底单确有成交证据时发 ``fallback_filled``（F-68）。"""
     protection = _load_protection(conn, protection_id)
     conn.commit()
     if protection is None:
-        return
+        return None
     info = _fallback_order_filled_info(conn, protection)
     if info is None:
         # 无真实兜底成交入账（含 NO_POSITION/ALREADY_CLOSED/外部平仓归零）：
         # 只写通用 closed，不发 fallback_filled。
-        return
+        return None
     with _locked_protection(conn, protection_id) as (cur, fresh):
         cur.execute(
             """
@@ -4927,10 +5867,16 @@ def _emit_fallback_filled_once(
             )
             counts["fallback_filled"] += 1
         conn.commit()
+    return info
 
 
 def _transition_closed(
-    conn: Any, protection_id: int, *, now: datetime, counts: dict[str, int]
+    conn: Any,
+    protection_id: int,
+    *,
+    now: datetime,
+    counts: dict[str, int],
+    detail: dict[str, Any] | None = None,
 ) -> bool:
     with _locked_protection(conn, protection_id) as (cur, fresh):
         status = str(fresh["status"]).upper()
@@ -4957,12 +5903,18 @@ def _transition_closed(
             naked_since=None,
             last_naked_alert_at=None,
         )
+        closed_payload: dict[str, Any] = {
+            "previousStatus": previous,
+            "positionQuantity": "0",
+        }
+        if detail:
+            closed_payload.update(detail)
         _insert_event(
             cur,
             protection_id,
             None,
             "closed",
-            {"previousStatus": previous, "positionQuantity": "0"},
+            closed_payload,
         )
         counts["closed"] += 1
         conn.commit()
@@ -5196,11 +6148,56 @@ def _handle_zero_position(
                     "blockers": blocker_statuses,
                     "legIds": [int(l["id"]) for l in blockers],
                 },
+                observed_status=status,
             )
         _emit_unresolved_on_zero_alert(
             conn, protection_id, blockers, now=now, counts=counts
         )
         return
+    # F-68：零持仓且无 blockers，先检查当前周期 APPLIED 兜底动作是否仍在途。
+    fallback_state = (
+        _current_cycle_fallback_state(conn, protection)
+        if status == "FALLBACK_CLOSE"
+        else None
+    )
+    if fallback_state is not None and fallback_state["intentState"] in (
+        "CANCELED",
+        "REJECTED",
+    ):
+        # 既有 _monitor_fallback 收敛：MANUAL_REVIEW/FALLBACK_REJECTED。
+        _monitor_fallback(conn, protection_id, now=now, counts=counts)
+        return
+    if fallback_state is not None and fallback_state["inFlight"]:
+        intent_state = fallback_state["intentState"]
+        _emit_fallback_in_flight_on_zero_alert(
+            conn,
+            protection_id,
+            action_id=int(fallback_state["actionId"]),
+            fallback_order_id=fallback_state["fallbackOrderId"],
+            intent_state=intent_state,
+            now=now,
+            counts=counts,
+        )
+        return
+    if (
+        fallback_state is not None
+        and fallback_state["intentState"] == "FILLED"
+        and fallback_state["filledContracts"] > 0
+    ):
+        with conn.cursor() as cur:
+            zero_seen = _fallback_zero_observed(
+                cur, protection_id, int(fallback_state["actionId"])
+            )
+        conn.commit()
+        if zero_seen:
+            _handle_fallback_filled_on_zero(
+                conn,
+                protection,
+                fallback_state,
+                now=now,
+                counts=counts,
+            )
+            return
     # R29 返工 5：零持仓且无 blockers，先本地终结仍未派发的 PENDING 自动兜底
     # 动作（不调用 Java），再按既有状态分支发 fallback_filled/零持仓收敛。
     _cancel_pending_fallback_action_on_zero(
@@ -5209,11 +6206,20 @@ def _handle_zero_position(
     if status == "MANUAL_REVIEW":
         _clear_naked(conn, protection, now)
         return
+    closed_detail = {"positionClosedBy": "OTHER"}
     if status == "FALLBACK_CLOSE":
-        _emit_fallback_filled_once(
+        filled_info = _emit_fallback_filled_once(
             conn, protection_id, now=now, counts=counts
         )
-    _transition_closed(conn, protection_id, now=now, counts=counts)
+        if filled_info is not None:
+            closed_detail = {"positionClosedBy": "FALLBACK_FILLED"}
+    _transition_closed(
+        conn,
+        protection_id,
+        now=now,
+        counts=counts,
+        detail=closed_detail,
+    )
 
 
 def _update_naked(
@@ -5362,9 +6368,11 @@ def _empty_counts() -> dict[str, int]:
         "skipped_locked": 0,
         "cancel_latch_cleared": 0,
         "fallback_retry_scheduled": 0,
+        "fallback_retry_exhausted": 0,
         "fallback_disabled": 0,
         "fallback_dispatch_failed": 0,
         "legs_residual_cancelled": 0,
+        "manual_review_skipped": 0,
         "errors": 0,
     }
 
@@ -5397,23 +6405,25 @@ def _process_protection(
             conn.commit()
             if protection is None:
                 return
+            position_rows = _task_positions(conn, protection)
+            pos_qty = sum(
+                (Decimal(str(row["quantity"])) for row in position_rows),
+                Decimal("0"),
+            )
+            conn.commit()
+            if pos_qty <= 0:
+                _handle_zero_position(
+                    conn, protection, now=now, client=client, counts=counts
+                )
+                return
             if str(protection["status"]).upper() in ("CLOSED", "VOIDED"):
-                _cleanup_terminal_legs(
+                _handle_terminal_protection(
                     conn,
                     protection_id,
                     now=now,
                     client=client,
                     counts=counts,
                 )
-                if str(protection["status"]).upper() == "CLOSED":
-                    _escalate_terminal_unresolved_legs(
-                        conn, protection_id, now=now, counts=counts
-                    )
-                    protection = _load_protection(conn, protection_id)
-                    conn.commit()
-                    if protection is None:
-                        return
-                _clear_naked(conn, protection, now)
                 return
 
             if protection.get("cancel_requested_at") is not None:
@@ -5508,6 +6518,7 @@ def _process_protection(
                     error=invalid_reason[0],
                     detail=invalid_reason[1],
                     counts=counts,
+                    observed_status=protection["status"],
                 )
             else:
                 _persist_contract_progress(
@@ -5714,6 +6725,12 @@ def _list_scan_protections(
                       'CANCEL_PENDING', 'UNKNOWN', 'CANCEL_UNKNOWN'
                   )
             )
+            OR EXISTS (
+                SELECT 1 FROM positions pos
+                WHERE pos.trade_task_id = p.trade_task_id
+                  AND pos.instrument_id = p.instrument_id
+                  AND pos.quantity > 0
+            )
         )"""
     ]
     params: list[Any] = []
@@ -5745,12 +6762,17 @@ def run_protection_scan(
 ) -> dict[str, int]:
     """执行一轮保护扫描；返回处理计数。
 
-    独立开关 ``TRADEPULSE_PROTECTION_SCAN_ARMED``（默认 false）关闭时整轮跳过
-    （``skipped_scan_disabled=1``）：不访问数据库/交易所、不修改任何状态。
-    开关打开但 ``real_execution.send_allowed()`` 仍为 False 时返回
-    ``skipped_not_armed=1``（保持第 28 轮行为）。两者都满足时按模块级轮转游标
-    处理，每轮从上次处理的 id 之后继续（到末尾回绕），避免靠后的保护被时间预算
-    饿死；每个保护处理整体持有会话级 advisory try-lock，拿不到则本轮跳过。
+    **扫描门控（R30 F-83，代码行为不变）**：必须同时满足两个条件才扫描——
+    ``TRADEPULSE_PROTECTION_SCAN_ARMED`` 为 true **且**
+    ``real_execution.send_allowed()``（真实执行主开关）为 true。保护挂单是真实
+    订单，必须受真实执行主开关约束；本轮不提供只观察模式。
+
+    - 保护开关关闭（默认 false）：整轮跳过，``skipped_scan_disabled=1``，不访问
+      数据库/交易所、不修改任何状态；
+    - 只开保护开关而主开关关闭：``skipped_not_armed=1``，同样不访问数据库与交易所；
+    - 两者同时成立：按模块级轮转游标处理，每轮从上次处理的 id 之后继续（到末尾
+      回绕），避免靠后的保护被时间预算饿死；每个保护处理整体持有会话级 advisory
+      try-lock，拿不到则本轮跳过。
     """
     global _protection_scan_cursor_id
     moment = _utc(now) if now is not None else datetime.now(timezone.utc)

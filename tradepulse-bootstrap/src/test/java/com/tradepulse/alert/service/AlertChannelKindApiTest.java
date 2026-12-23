@@ -8,8 +8,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -48,6 +51,19 @@ class AlertChannelKindApiTest {
     @Autowired
     private UserRepository userRepository;
 
+    private final List<String> createdChannelPublicIds = new ArrayList<>();
+
+    @AfterEach
+    void cleanupCreatedChannels() {
+        // 清理本测试创建的渠道，避免污染共享 Testcontainers 库
+        for (AlertChannel channel : channelRepository.findAll()) {
+            if (createdChannelPublicIds.contains(channel.getPublicId().toString())) {
+                channelRepository.delete(channel);
+            }
+        }
+        createdChannelPublicIds.clear();
+    }
+
     /** 每个用例注册独立用户，避免与种子用户或其它用例的渠道/规则互相影响。 */
     private record TestUser(String token, long userId) {
     }
@@ -76,12 +92,13 @@ class AlertChannelKindApiTest {
                                 .header(HttpHeaders.AUTHORIZATION, bearer(user.token()))
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"kind\":\"FEISHU_WEBHOOK\",\"name\":\"飞书机器人\","
-                                        + "\"config\":\"https://open.feishu.cn/open-apis/bot/v2/hook/abc123\"}"))
+                                        + "\"config\":\"http://127.0.0.1:1/alert-abc123\"}"))
                 .andExpect(status().isOk())
                 .andReturn();
         JsonNode view = readJson(created);
         assertThat(view.path("kind").asString()).isEqualTo("FEISHU_WEBHOOK");
         assertThat(view.path("supported").asBoolean()).isTrue();
+        createdChannelPublicIds.add(view.path("publicId").asString());
     }
 
     /** PATCH：kind=SMS → 400 且渠道不被改动；不带 kind 时改名、启停与现状一致。 */
@@ -128,7 +145,7 @@ class AlertChannelKindApiTest {
     @Test
     void legacyEmailRow_listedRead_withSupportedFalse() throws Exception {
         TestUser user = newUser();
-        AlertChannel legacy = channelRepository.save(
+        AlertChannel legacy = saveChannel(
                 AlertChannel.of(user.userId(), "EMAIL", "存量邮件渠道", "smtp://legacy.example"));
 
         MvcResult result = mockMvc.perform(
@@ -149,13 +166,14 @@ class AlertChannelKindApiTest {
     }
 
     /**
-     * 投递兜底：规则只选中存量 EMAIL 渠道时，发布事件 → FAILED 且 note 含「暂无投递实现」、
-     * attempts 为 0；对该渠道测试发送同样返回 FAILED。
+     * R30 F-72 新契约：测试上下文外发总开关默认关闭，规则只选中存量 EMAIL 渠道时，
+     * 发布事件与测试发送均返回 INBOX_ONLY（不进入渠道循环、零 attempts、note 含「已禁用」）；
+     * EMAIL 的「暂无投递实现」失败语义由 {@link AlertDispatcherUnsupportedKindTest} 显式开启开关单测覆盖。
      */
     @Test
     void emailOnlyChannel_publishFails_andTestSendFails() throws Exception {
         TestUser user = newUser();
-        AlertChannel legacy = channelRepository.save(
+        AlertChannel legacy = saveChannel(
                 AlertChannel.of(user.userId(), "EMAIL", "存量邮件渠道", "smtp://legacy.example"));
 
         mockMvc.perform(
@@ -177,9 +195,9 @@ class AlertChannelKindApiTest {
                 .andExpect(status().isOk())
                 .andReturn();
         JsonNode event = readJson(published);
-        assertThat(event.path("status").asString()).isEqualTo("FAILED");
+        assertThat(event.path("status").asString()).isEqualTo("INBOX_ONLY");
         assertThat(event.path("attempts").asInt()).isZero();
-        assertThat(event.path("deliveryNote").asString()).contains("暂无投递实现");
+        assertThat(event.path("deliveryNote").asString()).contains("已禁用");
 
         MvcResult test = mockMvc.perform(
                         post("/api/v1/alert-channels/" + legacy.getPublicId() + "/test")
@@ -188,7 +206,7 @@ class AlertChannelKindApiTest {
                                 .content("{\"text\":\"渠道测试\"}"))
                 .andExpect(status().isOk())
                 .andReturn();
-        assertThat(readJson(test).path("status").asString()).isEqualTo("FAILED");
+        assertThat(readJson(test).path("status").asString()).isEqualTo("INBOX_ONLY");
     }
 
     /** 企业微信已下线：POST / PATCH 均 400 且 message 含「企业微信已下线」。 */
@@ -222,12 +240,13 @@ class AlertChannelKindApiTest {
 
     /**
      * 存量 WECOM 行：列表 supported=false；测试发送 400（不下发）；
-     * 规则只选中它时发布事件 → INBOX_ONLY（不是 FAILED / PARTIAL）、attempts 为 0、note 含「已下线」。
+     * 测试上下文外发关闭时规则选中它发布事件 → INBOX_ONLY（不是 FAILED / PARTIAL）、attempts 为 0、
+     * note 含「已禁用」；「已下线渠道被忽略」的明细由 {@link AlertDispatcherUnsupportedKindTest} 覆盖。
      */
     @Test
     void legacyWecomRow_ignoredOnDelivery_andTestSendRejected() throws Exception {
         TestUser user = newUser();
-        AlertChannel retired = channelRepository.save(
+        AlertChannel retired = saveChannel(
                 AlertChannel.of(user.userId(), "WECOM_GROUP", "存量企微渠道", "legacy-wecom-config"));
 
         MvcResult listed = mockMvc.perform(
@@ -273,7 +292,7 @@ class AlertChannelKindApiTest {
         JsonNode event = readJson(published);
         assertThat(event.path("status").asString()).isEqualTo("INBOX_ONLY");
         assertThat(event.path("attempts").asInt()).isZero();
-        assertThat(event.path("deliveryNote").asString()).contains("已下线");
+        assertThat(event.path("deliveryNote").asString()).contains("已禁用");
     }
 
     private TestUser newUser() throws Exception {
@@ -295,10 +314,18 @@ class AlertChannelKindApiTest {
                                 .header(HttpHeaders.AUTHORIZATION, bearer(token))
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"kind\":\"" + kind + "\",\"name\":\"" + name + "\","
-                                        + "\"config\":\"https://open.feishu.cn/open-apis/bot/v2/hook/abc123\"}"))
+                                        + "\"config\":\"http://127.0.0.1:1/alert-abc123\"}"))
                 .andExpect(status().isOk())
                 .andReturn();
-        return readJson(result).path("publicId").asString();
+        String publicId = readJson(result).path("publicId").asString();
+        createdChannelPublicIds.add(publicId);
+        return publicId;
+    }
+
+    private AlertChannel saveChannel(AlertChannel channel) {
+        AlertChannel saved = channelRepository.save(channel);
+        createdChannelPublicIds.add(saved.getPublicId().toString());
+        return saved;
     }
 
     private AlertChannel byPublicId(String publicId) {

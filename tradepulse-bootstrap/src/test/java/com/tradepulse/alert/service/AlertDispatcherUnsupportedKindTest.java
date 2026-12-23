@@ -124,6 +124,7 @@ class AlertDispatcherUnsupportedKindTest {
                 mock(FeishuAppClient.class),
                 mock(ChartSnapshotService.class),
                 new OutboundRateLimiter(),
-                channelCrypto);
+                channelCrypto,
+                true);
     }
 }

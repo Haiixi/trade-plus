@@ -58,6 +58,7 @@ import com.tradepulse.position.repo.StrategyAllocationRepository;
 import com.tradepulse.position.service.AccountValuationService;
 import com.tradepulse.position.service.ExecutionModeService;
 import com.tradepulse.protection.repo.PositionProtectionRepository;
+import com.tradepulse.protection.service.PositionProtectionCloseSupport;
 import com.tradepulse.strategy.domain.Strategy;
 import com.tradepulse.strategy.dto.request.UpdateExecutionRequest;
 import com.tradepulse.strategy.repo.SignalRepository;
@@ -160,6 +161,7 @@ public class TradeTaskService {
     private final RealExecutionLockedInputsLoader lockedInputsLoader;
     private final RealExecutionPreflightService preflightService;
     private final PositionProtectionRepository protectionRepository;
+    private final PositionProtectionCloseSupport closeSupport;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -1110,6 +1112,18 @@ public class TradeTaskService {
                 paperPositionService.closePositionShareWithPreflight(
                         principal, account.getPublicId().toString(), position, null, pf);
                 closedPositions++;
+            }
+            // R30 F-67：同事务多行全平在循环结束后再按覆盖口径统一置位一次（幂等）。
+            java.util.Set<String> directions = new java.util.LinkedHashSet<>();
+            for (Position position : taskPositions) {
+                String raw = position.getDirection();
+                directions.add(raw == null || raw.isBlank()
+                        ? "LONG"
+                        : raw.trim().toUpperCase(java.util.Locale.ROOT));
+            }
+            for (String direction : directions) {
+                closeSupport.markProtectionCancelRequestedIfCovered(
+                        task.getId(), task.getInstrumentId(), direction);
             }
         }
 

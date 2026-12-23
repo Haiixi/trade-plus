@@ -467,10 +467,11 @@ def build_trigger_order_payload(
     client_order_id: str,
     tick_sz: Any,
 ) -> dict[str, Any]:
-    """构造保护触发单请求体（字段集合恰为 CCXT e6fea731 推断的契约字段）。
+    """构造保护触发单请求体（触发单字段为 CCXT 字段 + clOrdId；真实交易所是否接受未验证）。
 
     请求体字段：instId/productGroup/sz/side/orderType/triggerPrice/isCrossMargin/
-    tdMode/posSide/mrgPosition/clOrdId；不发送 instType/triggerPxType/price。
+    tdMode/posSide/mrgPosition/clOrdId（真实交易所是否接受 clOrdId 未验证）；
+    不发送 instType/triggerPxType/price。
     ``triggerPrice`` 按 ``round_price`` 以 tick 取整：买入(tick)向下、卖出(tick)向上——
     与既有 round_price 方向约定一致（多头平仓 sell 向上、空头平仓 buy 向下）。
     """

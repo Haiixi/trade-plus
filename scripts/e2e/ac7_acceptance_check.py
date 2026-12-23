@@ -87,8 +87,22 @@ OPTIONAL_ENV_NAMES = (
     "TRADEPULSE_PROTECTION_DEFAULT_FALLBACK_MODE",
     "TRADEPULSE_PROTECTION_SCAN_ARMED",
     "TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED",
+    "TRADEPULSE_LIVE_TRADING",
+    "TRADEPULSE_EXCHANGE_ALLOW_MAINNET",
+    "TRADEPULSE_LADDER_ALLOW_BOOK_LIVE",
     "REAL_RECONCILE_SEC",
 )
+
+# 开关取值按代码实际解析口径校验，避免把非法拼写静默当作关闭（F-88）。
+# live_broker.live_trading_enabled / allow_mainnet 只认精确的 1/true/TRUE；
+PY_EXACT_TRUE_TOKENS = ("1", "true", "TRUE")
+PY_EXACT_FALSE_TOKENS = ("0", "false", "FALSE")
+# real_execution._truthy / protection._env_truthy 先 lower() 再匹配。
+PY_CI_TRUE_TOKENS = ("1", "true", "yes", "on")
+PY_CI_FALSE_TOKENS = ("0", "false", "no", "off")
+# Java @Value boolean 经 Spring 宽松绑定（真/假布尔词均大小写不敏感）。
+SPRING_CI_TRUE_TOKENS = ("1", "true", "yes", "on")
+SPRING_CI_FALSE_TOKENS = ("0", "false", "no", "off")
 
 PROTECTION_STATUSES = {
     "PENDING", "ATTACHING", "ATTACHED", "TRIGGERED", "RETRY_WAIT",
@@ -133,7 +147,9 @@ PLAN_TEXT = """AC-7 验收准备计划（真实 Testnet/Demo 环境执行；当�
   1. 用户提供可用 Testnet/Demo 环境与测试账户/资产；确认不是生产主网、不含真实资金。
   2. 凭据只经环境变量/密钥注入，不入库、不入日志、不入证据；API Key 最小权限、禁止提现。
   3. Java/Python 武装开关与基址按授权配置；非回环基址需书面确认 TRADEPULSE_ALLOW_MAINNET=true。
-  4. 数据库已迁移到 V71；执行器角色已授予四表权限；Java/Python 执行器与真实提交/对账在运行。
+  4. 数据库已迁移到 V71+V72；执行器角色按最小权限授权（position_protections 仅 SELECT, UPDATE；
+     protection_legs/protection_actions 仅 SELECT, INSERT, UPDATE；protection_events 仅
+     SELECT, INSERT；四表无 DELETE）；Java/Python 执行器与真实提交/对账在运行。
   5. 用户风险告知与另行书面授权（环境/账户/标的/最大数量/时间窗/是否允许触发平仓）。
   6. 离线自检通过：--plan、--preflight --expect-armed armed、--rehearsal。
 
@@ -143,7 +159,7 @@ PLAN_TEXT = """AC-7 验收准备计划（真实 Testnet/Demo 环境执行；当�
   3. enable 交易：确认 RUNNING、realSubmitArmed=true；记录 enabled 时间。
   4. 等信号 -> 计划（input 带 entry/stop/target）-> 真实开仓单 + order_submit_intents。
   5. 核对入场成交：交易所 ordId/clOrdId/tradeId/fillSz/fillPx/fee 与本地 orders/fills/positions/accounts。
-  6. 核对保护登记：protection_protections PENDING->ATTACHING->ATTACHED；两腿 STOP_LOSS/TAKE_PROFIT
+  6. 核对保护登记：position_protections PENDING->ATTACHING->ATTACHED；两腿 STOP_LOSS/TAKE_PROFIT
      clientOrderId 符合 TPP+7位+S/T+3位（14 字符），本地 orders=PROTECTION/MARKET/CLOSE/SUBMITTED
      且无 order_submit_intents；交易所触发挂单可见（ordId/triggerPx/sz/clOrdId 若回显）。
   7. 触发一腿：交易所成交；保护 TRIGGERED -> 另一腿撤销（CANCELLED）-> 成交入账（tradeId 唯一）
@@ -198,7 +214,54 @@ def _env_bool_or_default(name: str, default: bool) -> bool:
 
 def _env_allow_mainnet() -> bool:
     # 与 runtime/python/tradepulse_runtime/execution_engine/live_broker.py 一致
-    return os.environ.get("TRADEPULSE_ALLOW_MAINNET", "").strip() in ("1", "true", "TRUE")
+    return os.environ.get("TRADEPULSE_ALLOW_MAINNET", "").strip() in PY_EXACT_TRUE_TOKENS
+
+
+def _env_switch_state(
+    name: str,
+    *,
+    true_tokens: tuple[str, ...],
+    false_tokens: tuple[str, ...],
+    case_insensitive: bool = False,
+) -> tuple[bool, str]:
+    """返回 (有效布尔值, 状态)；状态为 "unset" | "valid" | "invalid"。
+
+    未设置或空值按 unset 处理（由调用方取默认值）；非法取值返回 False + invalid，
+    调用方必须记 FAIL。绝不返回或打印原始取值。
+    """
+    raw = os.environ.get(name)
+    if raw is None or not str(raw).strip():
+        return False, "unset"
+    text = str(raw).strip()
+    if case_insensitive:
+        text = text.lower()
+        true_set = tuple(token.lower() for token in true_tokens)
+        false_set = tuple(token.lower() for token in false_tokens)
+    else:
+        true_set, false_set = true_tokens, false_tokens
+    if text in true_set:
+        return True, "valid"
+    if text in false_set:
+        return False, "valid"
+    return False, "invalid"
+
+
+def _yaml_switch_state(
+    values: dict[str, str], keys: tuple[str, ...]
+) -> tuple[bool, str]:
+    """读取 YAML 布尔开关默认值，返回 (有效布尔值, 状态：unset|valid|invalid)。"""
+    for key in keys:
+        if key in values:
+            raw = values[key]
+            if raw is None or not str(raw).strip():
+                return False, "unset"
+            text = str(raw).strip().lower()
+            if text in PY_CI_TRUE_TOKENS:
+                return True, "valid"
+            if text in PY_CI_FALSE_TOKENS:
+                return False, "valid"
+            return False, "invalid"
+    return False, "unset"
 
 
 def _host_from_url(raw_url: str) -> str:
@@ -240,13 +303,11 @@ def _yaml_scalar(raw: str) -> str:
 def read_application_yaml_defaults(path: Path | None = None) -> dict[str, str]:
     """读取 application.yml 的标量默认值（极简缩进解析，只用于读取已知键）。
 
-    不输出/记录任何秘密值；调用方只展示布尔或键名。
+    不输出/记录任何秘密值；调用方只展示布尔或键名。读取失败（OSError 等）不在此
+    吞掉，由 run_preflight 按 fail-closed 记 FAIL（异常消息含路径也不外显）。
     """
     target = path if path is not None else APPLICATION_YML_PATH
-    try:
-        raw_text = target.read_text(encoding="utf-8")
-    except OSError:
-        return {}
+    raw_text = target.read_text(encoding="utf-8")
     values: dict[str, str] = {}
     stack: list[tuple[int, str]] = []
     for raw_line in raw_text.splitlines():
@@ -438,7 +499,20 @@ def _scan_forbidden(value: Any, path: str = "$") -> list[str]:
 def run_preflight(expect_armed: str) -> int:
     print("AC-7 preflight (read-only, offline; environment variable values are never printed)")
     report = Report()
+    try:
+        _run_preflight_checks(expect_armed, report)
+    except Exception as exc:  # noqa: BLE001 - fail-closed; never echo paths/values
+        report.add(
+            "preflight.fail_closed",
+            False,
+            f"unexpected {type(exc).__name__} during preflight; failing closed "
+            "(paths and environment values not printed)",
+        )
+    report.print()
+    return 0 if not report.failed else 1
 
+
+def _run_preflight_checks(expect_armed: str, report: Report) -> None:
     for name in REQUIRED_ENV_NAMES:
         present = _env_set(name)
         report.add(f"env.{name}", present, "set" if present else "unset or empty (value not printed)")
@@ -446,12 +520,33 @@ def run_preflight(expect_armed: str) -> int:
         present = _env_set(name)
         print(f"[INFO] env.{name}: {'set' if present else 'unset or empty'}")
 
-    yaml_values = read_application_yaml_defaults()
-    yaml_real_submit = _yaml_bool(
+    yaml_values: dict[str, str] = {}
+    yaml_error: str | None = None
+    try:
+        yaml_values = read_application_yaml_defaults()
+    except Exception as exc:  # noqa: BLE001 - OSError(ENOENT) 等必须 fail-closed
+        yaml_error = type(exc).__name__
+    report.add(
+        "config.application_yml.readable",
+        yaml_error is None,
+        (
+            "application.yml defaults read (paths/values not printed)"
+            if yaml_error is None
+            else f"failed to read application.yml defaults: {yaml_error} "
+            "(path and values not printed)"
+        ),
+    )
+    yaml_real_submit, yaml_real_submit_state = _yaml_switch_state(
         yaml_values, ("tradepulse.deepcoin.real-submit-armed",)
     )
     yaml_scan_armed = _yaml_protection_scan_default(yaml_values)
     yaml_auto_fallback_armed = _yaml_protection_auto_fallback_default(yaml_values)
+    yaml_exchange_allow_mainnet, yaml_exchange_allow_mainnet_state = (
+        _yaml_switch_state(yaml_values, ("tradepulse.exchange.allow-mainnet",))
+    )
+    yaml_ladder_allow_book_live, yaml_ladder_allow_book_live_state = (
+        _yaml_switch_state(yaml_values, ("tradepulse.ladder.allow-book-live",))
+    )
     protection_cfg = {
         key: value
         for key, value in sorted(yaml_values.items())
@@ -469,16 +564,111 @@ def run_preflight(expect_armed: str) -> int:
             else "none"
         )
     )
-    effective_real_submit = _env_bool_or_default(
-        "TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED", yaml_real_submit
+
+    real_submit_value, real_submit_state = _env_switch_state(
+        "TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED",
+        true_tokens=PY_CI_TRUE_TOKENS,
+        false_tokens=PY_CI_FALSE_TOKENS,
+        case_insensitive=True,
     )
-    effective_allow_mainnet = _env_allow_mainnet()
-    effective_scan_armed = _env_bool_or_default(
-        "TRADEPULSE_PROTECTION_SCAN_ARMED", yaml_scan_armed
+    effective_real_submit = (
+        yaml_real_submit if real_submit_state == "unset" else real_submit_value
     )
-    effective_auto_fallback_armed = _env_bool_or_default(
-        "TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED", yaml_auto_fallback_armed
+    scan_value, scan_state = _env_switch_state(
+        "TRADEPULSE_PROTECTION_SCAN_ARMED",
+        true_tokens=PY_CI_TRUE_TOKENS,
+        false_tokens=PY_CI_FALSE_TOKENS,
+        case_insensitive=True,
     )
+    effective_scan_armed = yaml_scan_armed if scan_state == "unset" else scan_value
+    auto_fallback_value, auto_fallback_state = _env_switch_state(
+        "TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED",
+        true_tokens=PY_CI_TRUE_TOKENS,
+        false_tokens=PY_CI_FALSE_TOKENS,
+        case_insensitive=True,
+    )
+    effective_auto_fallback_armed = (
+        yaml_auto_fallback_armed
+        if auto_fallback_state == "unset"
+        else auto_fallback_value
+    )
+    allow_mainnet_value, allow_mainnet_state = _env_switch_state(
+        "TRADEPULSE_ALLOW_MAINNET",
+        true_tokens=PY_EXACT_TRUE_TOKENS,
+        false_tokens=PY_EXACT_FALSE_TOKENS,
+    )
+    effective_allow_mainnet = allow_mainnet_value
+    live_trading_value, live_trading_state = _env_switch_state(
+        "TRADEPULSE_LIVE_TRADING",
+        true_tokens=PY_EXACT_TRUE_TOKENS,
+        false_tokens=PY_EXACT_FALSE_TOKENS,
+    )
+    effective_live_trading = live_trading_value
+    exchange_mainnet_value, exchange_mainnet_state = _env_switch_state(
+        "TRADEPULSE_EXCHANGE_ALLOW_MAINNET",
+        true_tokens=SPRING_CI_TRUE_TOKENS,
+        false_tokens=SPRING_CI_FALSE_TOKENS,
+        case_insensitive=True,
+    )
+    effective_exchange_allow_mainnet = (
+        yaml_exchange_allow_mainnet
+        if exchange_mainnet_state == "unset"
+        else exchange_mainnet_value
+    )
+    ladder_value, ladder_state = _env_switch_state(
+        "TRADEPULSE_LADDER_ALLOW_BOOK_LIVE",
+        true_tokens=SPRING_CI_TRUE_TOKENS,
+        false_tokens=SPRING_CI_FALSE_TOKENS,
+        case_insensitive=True,
+    )
+    effective_ladder_allow_book_live = (
+        yaml_ladder_allow_book_live if ladder_state == "unset" else ladder_value
+    )
+
+    report.add(
+        "config.allow_mainnet_valid",
+        allow_mainnet_state == "valid",
+        (
+            "TRADEPULSE_ALLOW_MAINNET set to a valid boolean (value not printed)"
+            if allow_mainnet_state == "valid"
+            else (
+                "TRADEPULSE_ALLOW_MAINNET unset or empty (value not printed)"
+                if allow_mainnet_state == "unset"
+                else "TRADEPULSE_ALLOW_MAINNET has an invalid boolean value (value not printed)"
+            )
+        ),
+    )
+    invalid_switches: list[str] = []
+    if real_submit_state == "invalid":
+        invalid_switches.append("TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED")
+    if scan_state == "invalid":
+        invalid_switches.append("TRADEPULSE_PROTECTION_SCAN_ARMED")
+    if auto_fallback_state == "invalid":
+        invalid_switches.append("TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED")
+    if live_trading_state == "invalid":
+        invalid_switches.append("TRADEPULSE_LIVE_TRADING")
+    if exchange_mainnet_state == "invalid":
+        invalid_switches.append("TRADEPULSE_EXCHANGE_ALLOW_MAINNET")
+    if ladder_state == "invalid":
+        invalid_switches.append("TRADEPULSE_LADDER_ALLOW_BOOK_LIVE")
+    if yaml_real_submit_state == "invalid":
+        invalid_switches.append("tradepulse.deepcoin.real-submit-armed")
+    if yaml_exchange_allow_mainnet_state == "invalid":
+        invalid_switches.append("tradepulse.exchange.allow-mainnet")
+    if yaml_ladder_allow_book_live_state == "invalid":
+        invalid_switches.append("tradepulse.ladder.allow-book-live")
+    report.add(
+        "config.switch_values",
+        not invalid_switches,
+        (
+            "all boolean switch values valid"
+            if not invalid_switches
+            else "invalid boolean value for: "
+            + ", ".join(invalid_switches)
+            + " (values not printed)"
+        ),
+    )
+
     print(
         "[INFO] config.switches: "
         f"real_submit_armed={str(effective_real_submit).lower()} "
@@ -488,7 +678,10 @@ def run_preflight(expect_armed: str) -> int:
         f"protection_scan_armed={str(effective_scan_armed).lower()} "
         f"(yaml_default={str(yaml_scan_armed).lower()}), "
         f"protection_auto_fallback_armed={str(effective_auto_fallback_armed).lower()} "
-        f"(yaml_default={str(yaml_auto_fallback_armed).lower()})"
+        f"(yaml_default={str(yaml_auto_fallback_armed).lower()}), "
+        f"live_trading={str(effective_live_trading).lower()}, "
+        f"exchange_allow_mainnet={str(effective_exchange_allow_mainnet).lower()}, "
+        f"ladder_allow_book_live={str(effective_ladder_allow_book_live).lower()}"
     )
 
     expected = expect_armed == "armed"
@@ -524,12 +717,17 @@ def run_preflight(expect_armed: str) -> int:
         f"allow_mainnet={str(effective_allow_mainnet).lower()}, "
         f"protection_scan_armed={str(effective_scan_armed).lower()}, "
         f"protection_auto_fallback_armed={str(effective_auto_fallback_armed).lower()}, "
+        f"live_trading={str(effective_live_trading).lower()}, "
+        f"exchange_allow_mainnet={str(effective_exchange_allow_mainnet).lower()}, "
+        f"ladder_allow_book_live={str(effective_ladder_allow_book_live).lower()}, "
         f"loopback={str(loopback).lower()}, "
         f"internal_token_empty={str(internal_token_empty).lower()}, "
         f"credentials_env_present={str(credential_env_present).lower()}, "
         f"yaml: real-submit-armed={str(yaml_real_submit).lower()}, "
         f"scan-armed={str(yaml_scan_armed).lower()}, "
-        f"auto-fallback-armed={str(yaml_auto_fallback_armed).lower()}"
+        f"auto-fallback-armed={str(yaml_auto_fallback_armed).lower()}, "
+        f"exchange-allow-mainnet={str(yaml_exchange_allow_mainnet).lower()}, "
+        f"ladder-allow-book-live={str(yaml_ladder_allow_book_live).lower()}"
     )
     if expect_armed == "disarmed":
         disarmed = not (
@@ -537,6 +735,9 @@ def run_preflight(expect_armed: str) -> int:
             or effective_allow_mainnet
             or effective_scan_armed
             or effective_auto_fallback_armed
+            or effective_live_trading
+            or effective_exchange_allow_mainnet
+            or effective_ladder_allow_book_live
         )
         report.add(
             "write_path.disarmed_by_design",
@@ -559,11 +760,34 @@ def run_preflight(expect_armed: str) -> int:
             + f", send_allowed_would_be={str(write_allowed).lower()}",
         )
 
+    protection_switch_on = effective_scan_armed or effective_auto_fallback_armed
+    # 扫描真正门控是 real_execution.send_allowed() = 主开关开 且 (回环基址 或 allow_mainnet)。
+    scan_would_run = effective_real_submit and (
+        loopback or effective_allow_mainnet
+    )
+    report.add(
+        "protection.switch_requires_main_switch",
+        (not protection_switch_on) or scan_would_run,
+        (
+            f"protection_scan_armed={str(effective_scan_armed).lower()}, "
+            f"protection_auto_fallback_armed={str(effective_auto_fallback_armed).lower()}, "
+            f"real_submit_armed={str(effective_real_submit).lower()}, "
+            f"send_allowed_would_be={str(scan_would_run).lower()}"
+            + (
+                "; protection switch enabled but the scan would not run "
+                "(send_allowed() is false: real submit off, or non-loopback base URL "
+                "without allow_mainnet); scan would be skipped_not_armed=1"
+                if protection_switch_on and not scan_would_run
+                else ""
+            )
+        ),
+    )
+
     try:
         source_text = SCRIPT_SOURCE_PATH.read_text(encoding="utf-8")
         network_imports = analyze_network_imports(source_text)
-    except OSError as ex:
-        network_imports = [f"<source-unreadable:{type(ex).__name__}>"]
+    except Exception as exc:  # noqa: BLE001 - OSError 等必须 fail-closed，只报类型名
+        network_imports = [f"<source-unreadable:{type(exc).__name__}>"]
     report.add(
         "network.none",
         not network_imports,
@@ -573,8 +797,6 @@ def run_preflight(expect_armed: str) -> int:
             else f"forbidden network imports: {', '.join(network_imports)}"
         ),
     )
-    report.print()
-    return 0 if not report.failed else 1
 
 
 # ---------------------------------------------------------------------------

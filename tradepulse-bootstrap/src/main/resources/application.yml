@@ -27,6 +27,8 @@ management:
 
 tradepulse:
   contract-version: "1"
+  alerts:
+    outbound-enabled: ${TRADEPULSE_ALERTS_OUTBOUND_ENABLED:true}
   internal-token: "${TRADEPULSE_INTERNAL_TOKEN:}"
   protection:
     default-fallback-mode: FULL_CLOSE

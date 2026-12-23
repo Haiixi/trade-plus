@@ -36,6 +36,7 @@ public record ProtectionView(
         String lastError,
         String lastDetail,
         List<String> allowedActions,
+        boolean requiresUnknownLegAcknowledgement,
         Instant createdAt,
         Instant updatedAt,
         Instant closedAt,

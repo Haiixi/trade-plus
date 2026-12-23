@@ -33,11 +33,13 @@ public final class PositionProtectionRules {
             String status,
             boolean hasPosition,
             boolean hasInFlightCloseOrder,
-            boolean hasInFlightFallback) {
+            boolean hasInFlightFallback,
+            boolean hasUnknownLegs) {
         return PositionProtection.REARMABLE_STATUSES.contains(status)
                 && hasPosition
                 && !hasInFlightCloseOrder
-                && !hasInFlightFallback;
+                && !hasInFlightFallback
+                && !hasUnknownLegs;
     }
 
     public static boolean canFallbackClose(
@@ -55,7 +57,8 @@ public final class PositionProtectionRules {
     public static boolean canMarkResolved(String status, boolean hasPosition, List<ProtectionLeg> legs) {
         return !PositionProtection.TERMINAL_STATUSES.contains(status)
                 && !hasPosition
-                && !hasBlockingLegs(legs);
+                && !hasBlockingLegs(legs)
+                && unknownLegs(legs).isEmpty();
     }
 
     public static boolean hasBlockingLegs(List<ProtectionLeg> legs) {

@@ -18,12 +18,16 @@ from tradepulse_runtime.execution_engine import db
 from tradepulse_runtime.execution_engine.engine import process_order
 from tradepulse_runtime.execution_engine.liquidation import run_liquidation_scan
 from tradepulse_runtime.execution_engine.protection import (
+    SCAN_ARMED_ENV_VAR,
     protection_auto_fallback_armed,
     protection_scan_armed,
     protection_scan_interval,
     run_protection_scan,
 )
-from tradepulse_runtime.execution_engine.real_execution import reconcile_real_intents
+from tradepulse_runtime.execution_engine.real_execution import (
+    reconcile_real_intents,
+    send_allowed as real_execution_send_allowed,
+)
 from tradepulse_runtime.execution_engine.reconcile import reconcile_submitted_live_orders
 from tradepulse_runtime.execution_engine.signal_flow import drain_book_signals, drain_signals
 from tradepulse_runtime.execution_engine.signal_route import (
@@ -113,6 +117,9 @@ def _maybe_run_protection_scan(
     """Run the protection scan when due; never raises.
 
     ``PROTECTION_SCAN_SEC`` 覆盖 5 秒默认值；单轮失败只记日志并回滚，不退出 worker。
+    实际扫描需要 ``TRADEPULSE_PROTECTION_SCAN_ARMED`` 与
+    ``real_execution.send_allowed()`` 同时为 true；只开保护开关时
+    ``run_protection_scan`` 返回 ``skipped_not_armed=1`` 且不访问数据库/交易所。
     """
     if now - last_scan < interval:
         return last_scan
@@ -165,6 +172,8 @@ def main() -> None:
         "execution worker starting runner_id=%s live_reconcile_sec=%s "
         "real_reconcile_sec=%s protection_scan_sec=%s "
         "protection_scan_armed=%s protection_auto_fallback_armed=%s "
+        "real_execution_send_allowed=%s "
+        "protection_scan_gate=%s+real_execution.send_allowed() "
         "listen=signal_created",
         runner_id,
         reconcile_sec,
@@ -172,6 +181,14 @@ def main() -> None:
         protection_sec,
         str(protection_scan_armed()).lower(),
         str(protection_auto_fallback_armed()).lower(),
+        str(real_execution_send_allowed()).lower(),
+        SCAN_ARMED_ENV_VAR,
+    )
+    logger.info(
+        "protection scan gate: 仅当 %s=true 且 real_execution.send_allowed()=true "
+        "两者同时成立才扫描；只开保护开关时 run_protection_scan 返回 "
+        "skipped_not_armed=1，不访问数据库与交易所",
+        SCAN_ARMED_ENV_VAR,
     )
     if signal_execution_route() == ROUTE_LEGACY:
         logger.warning(

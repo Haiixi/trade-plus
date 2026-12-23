@@ -1,6 +1,7 @@
 package com.tradepulse.protection;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -63,6 +64,9 @@ import com.tradepulse.protection.repo.PositionProtectionRepository;
 import com.tradepulse.protection.repo.ProtectionActionRepository;
 import com.tradepulse.protection.repo.ProtectionEventRepository;
 import com.tradepulse.protection.repo.ProtectionLegRepository;
+import com.tradepulse.protection.service.PositionProtectionCloseSupport;
+import com.tradepulse.strategy.repo.StrategyRepository;
+import com.tradepulse.subscription.repo.StrategySubscriptionRepository;
 import com.tradepulse.trade.domain.TradeTask;
 import com.tradepulse.trade.repo.TradeTaskRepository;
 import com.tradepulse.trade.service.TradeTaskService;
@@ -145,6 +149,12 @@ class PositionProtectionApiIntegrationTest {
     private PositionRepository positionRepository;
     @Autowired
     private InternalProtectionController internalController;
+    @Autowired
+    private PositionProtectionCloseSupport closeSupport;
+    @Autowired
+    private StrategyRepository strategyRepository;
+    @Autowired
+    private StrategySubscriptionRepository subscriptionRepository;
 
     @MockitoSpyBean
     private PaperPositionService paperPositionService;
@@ -2057,25 +2067,70 @@ class PositionProtectionApiIntegrationTest {
         assertThat(jsonMapper.readTree(unknownIntentPost.getResponse().getContentAsString())
                 .get("message").asString()).isEqualTo("UNKNOWN_ORDER_PENDING");
 
-        // UNKNOWN 腿 + 有持仓 + MANUAL_REVIEW → GET 含 REARM、不含 MARK_RESOLVED
+        // R30 F-74：UNKNOWN 腿 + 有持仓 + MANUAL_REVIEW → GET 不下发 REARM/MARK_RESOLVED，
+        // 但显式标志 requiresUnknownLegAcknowledgement=true；POST 无确认 409，带确认+reason 成功。
         Fixture unknownWithPosition = newFixture();
         seedPosition(unknownWithPosition, unknownWithPosition.allocation().getId(), "LONG", "0.01");
         PositionProtection unknownProtection = seedProtection(unknownWithPosition, "MANUAL_REVIEW");
-        seedLeg(unknownWithPosition, unknownProtection, "STOP_LOSS", 1, "UNKNOWN", legClientOrderId());
+        ProtectionLeg unknownLeg = seedLeg(
+                unknownWithPosition, unknownProtection, "STOP_LOSS", 1, "UNKNOWN", legClientOrderId());
         JsonNode unknownItem = getProtectionItem(
                 unknownWithPosition, unknownWithPosition.task().getPublicId().toString(),
                 unknownProtection.getPublicId().toString());
-        assertThat(allowedActionsOf(unknownItem)).contains("REARM");
+        assertThat(allowedActionsOf(unknownItem)).doesNotContain("REARM");
         assertThat(allowedActionsOf(unknownItem)).doesNotContain("MARK_RESOLVED");
+        assertThat(unknownItem.get("requiresUnknownLegAcknowledgement").asBoolean()).isTrue();
+        MvcResult unknownRearmNoAck = performAction(unknownWithPosition,
+                unknownWithPosition.task().getPublicId().toString(),
+                unknownProtection.getPublicId().toString(), "REARM", "no ack");
+        assertThat(unknownRearmNoAck.getResponse().getStatus()).isEqualTo(409);
+        assertThat(jsonMapper.readTree(unknownRearmNoAck.getResponse().getContentAsString())
+                .get("message").asString()).isEqualTo("LEG_UNKNOWN_PENDING");
+        assertThat(protectionRepository.findById(unknownProtection.getId()).orElseThrow().getStatus())
+                .isEqualTo("MANUAL_REVIEW");
+        MvcResult unknownRearmAck = performAction(unknownWithPosition,
+                unknownWithPosition.task().getPublicId().toString(),
+                unknownProtection.getPublicId().toString(), "REARM", "已人工核对", true);
+        assertThat(unknownRearmAck.getResponse().getStatus()).isEqualTo(200);
+        JsonNode unknownRearmBody = jsonMapper.readTree(unknownRearmAck.getResponse().getContentAsString());
+        assertThat(unknownRearmBody.get("outcome").asString()).isEqualTo("REARMED");
+        assertThat(unknownRearmBody.get("statusAfter").asString()).isEqualTo("ATTACHING");
+        assertThat(protectionRepository.findById(unknownProtection.getId()).orElseThrow().getStatus())
+                .isEqualTo("ATTACHING");
+        assertThat(legRepository.findById(unknownLeg.getId()).orElseThrow().getStatus())
+                .isEqualTo("REJECTED");
 
-        // 无持仓 + ALERT_ONLY + 仅 UNKNOWN 腿 → GET 含 MARK_RESOLVED（可带确认）
+        // 无持仓 + ALERT_ONLY + 仅 UNKNOWN 腿 → GET 不下发 MARK_RESOLVED、标志 true；
+        // POST 无确认 409，带确认+reason → RESOLVED/CLOSED。
         Fixture unknownOnly = newFixture();
         PositionProtection unknownOnlyProtection = seedProtection(unknownOnly, "ALERT_ONLY");
-        seedLeg(unknownOnly, unknownOnlyProtection, "STOP_LOSS", 1, "UNKNOWN", legClientOrderId());
+        ProtectionLeg unknownOnlyLeg = seedLeg(
+                unknownOnly, unknownOnlyProtection, "STOP_LOSS", 1, "UNKNOWN", legClientOrderId());
         JsonNode unknownOnlyItem = getProtectionItem(
                 unknownOnly, unknownOnly.task().getPublicId().toString(),
                 unknownOnlyProtection.getPublicId().toString());
-        assertThat(allowedActionsOf(unknownOnlyItem)).contains("MARK_RESOLVED");
+        assertThat(allowedActionsOf(unknownOnlyItem)).doesNotContain("MARK_RESOLVED");
+        assertThat(allowedActionsOf(unknownOnlyItem)).doesNotContain("REARM");
+        assertThat(unknownOnlyItem.get("requiresUnknownLegAcknowledgement").asBoolean()).isTrue();
+        MvcResult unknownResolveNoAck = performAction(unknownOnly,
+                unknownOnly.task().getPublicId().toString(),
+                unknownOnlyProtection.getPublicId().toString(), "MARK_RESOLVED", "no ack");
+        assertThat(unknownResolveNoAck.getResponse().getStatus()).isEqualTo(409);
+        assertThat(jsonMapper.readTree(unknownResolveNoAck.getResponse().getContentAsString())
+                .get("message").asString()).isEqualTo("LEG_UNKNOWN_PENDING");
+        assertThat(protectionRepository.findById(unknownOnlyProtection.getId()).orElseThrow().getStatus())
+                .isEqualTo("ALERT_ONLY");
+        MvcResult unknownResolveAck = performAction(unknownOnly,
+                unknownOnly.task().getPublicId().toString(),
+                unknownOnlyProtection.getPublicId().toString(), "MARK_RESOLVED", "已人工核对", true);
+        assertThat(unknownResolveAck.getResponse().getStatus()).isEqualTo(200);
+        JsonNode unknownResolveBody = jsonMapper.readTree(unknownResolveAck.getResponse().getContentAsString());
+        assertThat(unknownResolveBody.get("outcome").asString()).isEqualTo("RESOLVED");
+        assertThat(unknownResolveBody.get("statusAfter").asString()).isEqualTo("CLOSED");
+        assertThat(protectionRepository.findById(unknownOnlyProtection.getId()).orElseThrow().getStatus())
+                .isEqualTo("CLOSED");
+        assertThat(legRepository.findById(unknownOnlyLeg.getId()).orElseThrow().getStatus())
+                .isEqualTo("REJECTED");
 
         // 无持仓 + ALERT_ONLY + OPEN 腿（另有 UNKNOWN）→ GET 不含 MARK_RESOLVED
         Fixture openLeg = newFixture();
@@ -2087,13 +2142,456 @@ class PositionProtectionApiIntegrationTest {
                 openProtection.getPublicId().toString());
         assertThat(allowedActionsOf(openItem)).doesNotContain("MARK_RESOLVED");
 
-        // 无腿且持仓=0 → GET 含 MARK_RESOLVED
+        // 无腿且持仓=0 → GET 含 MARK_RESOLVED，requiresUnknownLegAcknowledgement=false
         Fixture noLegs = newFixture();
         PositionProtection noLegsProtection = seedProtection(noLegs, "ALERT_ONLY");
         JsonNode noLegsItem = getProtectionItem(
                 noLegs, noLegs.task().getPublicId().toString(),
                 noLegsProtection.getPublicId().toString());
         assertThat(allowedActionsOf(noLegsItem)).contains("MARK_RESOLVED");
+        assertThat(noLegsItem.get("requiresUnknownLegAcknowledgement").asBoolean()).isFalse();
+    }
+
+    // ------------------------------------------------------------------
+    // R30 F-66 / F-67 / F-73 / F-76 / F-78
+
+    private Map<String, Object> closeOrderBody(
+            Fixture f, String side, String quantity, String direction, String positionEffect) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("accountPublicId", f.account().getPublicId().toString());
+        body.put("instrumentId", BTC);
+        body.put("side", side);
+        body.put("quantity", quantity);
+        body.put("price", "100000");
+        body.put("mode", "LIVE");
+        body.put("direction", direction);
+        body.put("positionEffect", positionEffect);
+        return body;
+    }
+
+    @Test
+    void f66_postOrdersClose_fullSetsCancelRequested_partialDoesNot() throws Exception {
+        // CreateOrderRequest 无 targetPositionId/tradeTaskId 字段；/api/v1/paper/orders 目前可直达
+        // createRealOrder 的形式是自动定位目标持仓且目标杠杆=1（DEEPCOIN 规格同步 lever=1），
+        // 旧 LIVE 非真实杠杆校验不拦。使用 LONG + leverage=1 走该既有入口。
+
+        // 部分平仓 0.2 / 1.0：不置位
+        Fixture partial = newFixture();
+        fixtures.seedPositionForTask(
+                partial, partial.task(), partial.allocation().getId(),
+                "LONG", "1", "100000", 1, "200");
+        PositionProtection partialProtection = seedProtection(partial, "ATTACHED");
+        DEEPCOIN.setPositionsJson(POS_1000_LONG);
+        DEEPCOIN.setLever("1");
+        mockMvc.perform(post("/api/v1/paper/orders")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + partial.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(
+                                closeOrderBody(partial, "SELL", "0.2", "LONG", "CLOSE"))))
+                .andExpect(status().isCreated());
+        assertThat(closeOrdersOf(partial.task())).hasSize(1);
+        assertThat(closeOrdersOf(partial.task()).get(0).getQuantity())
+                .isEqualByComparingTo("0.2");
+        assertThat(protectionRepository.findById(partialProtection.getId()).orElseThrow()
+                .getCancelRequestedAt()).isNull();
+
+        // 全平 1.0 / 1.0（显式 direction/positionEffect）：置位
+        Fixture full = newFixture();
+        fixtures.seedPositionForTask(
+                full, full.task(), full.allocation().getId(),
+                "LONG", "1", "100000", 1, "200");
+        PositionProtection fullProtection = seedProtection(full, "ATTACHED");
+        DEEPCOIN.setPositionsJson(POS_1000_LONG);
+        DEEPCOIN.setLever("1");
+        mockMvc.perform(post("/api/v1/paper/orders")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + full.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(
+                                closeOrderBody(full, "SELL", "1", "LONG", "CLOSE"))))
+                .andExpect(status().isCreated());
+        assertThat(closeOrdersOf(full.task())).hasSize(1);
+        assertThat(closeOrdersOf(full.task()).get(0).getQuantity())
+                .isEqualByComparingTo("1");
+        assertThat(protectionRepository.findById(fullProtection.getId()).orElseThrow()
+                .getCancelRequestedAt()).isNotNull();
+
+        // 第二形式：省略 direction/positionEffect，由 SELL 推断 LONG + CLOSE 的全平同样置位
+        Fixture inferred = newFixture();
+        fixtures.seedPositionForTask(
+                inferred, inferred.task(), inferred.allocation().getId(),
+                "LONG", "1", "100000", 1, "200");
+        PositionProtection inferredProtection = seedProtection(inferred, "ATTACHED");
+        DEEPCOIN.setPositionsJson(POS_1000_LONG);
+        DEEPCOIN.setLever("1");
+        Map<String, Object> inferredBody = new LinkedHashMap<>();
+        inferredBody.put("accountPublicId", inferred.account().getPublicId().toString());
+        inferredBody.put("instrumentId", BTC);
+        inferredBody.put("side", "SELL");
+        inferredBody.put("quantity", "1");
+        inferredBody.put("price", "100000");
+        inferredBody.put("mode", "LIVE");
+        mockMvc.perform(post("/api/v1/paper/orders")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + inferred.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(inferredBody)))
+                .andExpect(status().isCreated());
+        assertThat(closeOrdersOf(inferred.task())).hasSize(1);
+        assertThat(closeOrdersOf(inferred.task()).get(0).getDirection()).isEqualTo("LONG");
+        assertThat(closeOrdersOf(inferred.task()).get(0).getPositionEffect()).isEqualTo("CLOSE");
+        assertThat(closeOrdersOf(inferred.task()).get(0).getQuantity())
+                .isEqualByComparingTo("1");
+        assertThat(protectionRepository.findById(inferredProtection.getId()).orElseThrow()
+                .getCancelRequestedAt()).isNotNull();
+    }
+
+    @Test
+    void f67_multiRowDisableWithClose_twoRowsAndThreeRows_setsCancelRequested() {
+        // 两行 0.5 + 0.5（不同 allocation）：同一事务内全平 → 置位
+        Fixture two = newFixture();
+        seedPosition(two, two.allocation().getId(), "LONG", "0.5");
+        fixtures.seedPositionForTask(
+                two, two.task(), null, "LONG", "0.5", "100000", 5, "200");
+        PositionProtection twoProtection = seedProtection(two, "ATTACHED");
+        DEEPCOIN.setPositionsJson(POS_1000_LONG);
+        tradeTaskService.disable(two.principal(), two.task().getPublicId().toString(), true);
+        List<Order> twoCloses = closeOrdersOf(two.task());
+        assertThat(twoCloses).hasSize(2);
+        assertThat(twoCloses).allSatisfy(order -> assertThat(order.getQuantity())
+                .isEqualByComparingTo("0.5"));
+        assertThat(protectionRepository.findById(twoProtection.getId()).orElseThrow()
+                .getCancelRequestedAt()).isNotNull();
+
+        // 三行 0.3 + 0.3 + 0.4（不同 allocation）：同一事务内全平 → 置位
+        Fixture three = newFixture();
+        var thirdAllocation = fixtures.newAllocationWithNewStrategy(three, "20000");
+        seedPosition(three, three.allocation().getId(), "LONG", "0.3");
+        fixtures.seedPositionForTask(
+                three, three.task(), null, "LONG", "0.3", "100000", 5, "200");
+        fixtures.seedPositionForTask(
+                three, three.task(), thirdAllocation.getId(), "LONG", "0.4", "100000", 5, "200");
+        PositionProtection threeProtection = seedProtection(three, "ATTACHED");
+        DEEPCOIN.setPositionsJson(POS_1000_LONG);
+        tradeTaskService.disable(three.principal(), three.task().getPublicId().toString(), true);
+        List<Order> threeCloses = closeOrdersOf(three.task());
+        assertThat(threeCloses).hasSize(3);
+        assertThat(threeCloses.stream().map(Order::getQuantity)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)).isEqualByComparingTo("1");
+        assertThat(protectionRepository.findById(threeProtection.getId()).orElseThrow()
+                .getCancelRequestedAt()).isNotNull();
+    }
+
+    @Test
+    void f67_sequentialPerPositionClose_twoRowsSetsOnSecond_onlyOneLeavesNull()
+            throws Exception {
+        Fixture f = newFixture();
+        Position row1 = seedPosition(f, f.allocation().getId(), "LONG", "0.5");
+        Position row2 = fixtures.seedPositionForTask(
+                f, f.task(), null, "LONG", "0.5", "100000", 5, "200");
+        PositionProtection protection = seedProtection(f, "ATTACHED");
+        DEEPCOIN.setPositionsJson(POS_1000_LONG);
+
+        // 首单未成交前只平第一行（0.5 / 1.0）：不置位
+        mockMvc.perform(post("/api/v1/paper/accounts/{accountId}/positions/{instrumentId}/close",
+                        f.account().getPublicId(), BTC)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + f.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"positionId\":" + row1.getId()
+                                + ",\"direction\":\"LONG\",\"quantity\":\"0.5\"}"))
+                .andExpect(status().isCreated());
+        assertThat(closeOrdersOf(f.task())).hasSize(1);
+        assertThat(protectionRepository.findById(protection.getId()).orElseThrow()
+                .getCancelRequestedAt()).isNull();
+
+        // 首单未成交前再平第二行（合计 1.0 / 1.0）：第二单后置位
+        mockMvc.perform(post("/api/v1/paper/accounts/{accountId}/positions/{instrumentId}/close",
+                        f.account().getPublicId(), BTC)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + f.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"positionId\":" + row2.getId()
+                                + ",\"direction\":\"LONG\",\"quantity\":\"0.5\"}"))
+                .andExpect(status().isCreated());
+        assertThat(closeOrdersOf(f.task())).hasSize(2);
+        assertThat(protectionRepository.findById(protection.getId()).orElseThrow()
+                .getCancelRequestedAt()).isNotNull();
+    }
+
+    @Test
+    void f73_coveringCloseOrderInCancelFlow_returnsRetryable_thenSubmitsAfterTerminal()
+            throws Exception {
+        Fixture f = newFixture();
+        seedPosition(f, f.allocation().getId(), "LONG", "1");
+        PositionProtection protection = seedProtection(f, "ATTACHED");
+        DEEPCOIN.setPositionsJson(POS_1000_LONG);
+        OrderSubmitIntent cancelling = fixtures.seedOrderAndIntentForTask(
+                f, f.task(), f.allocation().getId(), "CANCEL_PENDING", "LONG", "CLOSE",
+                new BigDecimal("1"), new BigDecimal("100000"), new BigDecimal("200"));
+        Order oldOrder = orderRepository.findById(cancelling.getOrderId()).orElseThrow();
+        ProtectionAction pending = seedPendingAction(protection, "FALLBACK_CLOSE", "auto-cancel-1");
+
+        JsonNode first = performInternal(
+                INTERNAL_TOKEN, protection.getPublicId().toString(),
+                "FALLBACK_CLOSE", "auto-cancel-1");
+        assertThat(first.get("applied").asBoolean()).isFalse();
+        assertThat(first.get("retryable").asBoolean()).isTrue();
+        assertThat(first.get("code").asString()).isEqualTo("CLOSE_CANCEL_IN_FLIGHT");
+        assertThat(first.get("statusBefore").asString()).isEqualTo("ATTACHED");
+        assertThat(first.get("statusAfter").asString()).isEqualTo("ATTACHED");
+        assertThat(first.get("orderPublicId").isNull()).isTrue();
+        ProtectActionRow pendingRow = loadKeyed(protection.getId(), "FALLBACK_CLOSE", "auto-cancel-1");
+        assertThat(pendingRow.count).isEqualTo(1);
+        assertThat(pendingRow.action.getId()).isEqualTo(pending.getId());
+        assertThat(pendingRow.action.getStatus()).isEqualTo("PENDING");
+        assertThat(eventRepository.findByProtectionIdOrderByIdAsc(protection.getId())).isEmpty();
+        PositionProtection afterRetry = protectionRepository.findById(protection.getId()).orElseThrow();
+        assertThat(afterRetry.getStatus()).isEqualTo("ATTACHED");
+        assertThat(afterRetry.getCancelRequestedAt()).isNull();
+        assertThat(closeOrdersOf(f.task())).hasSize(1);
+        assertThat(intentRepository.findByTradeTaskId(f.task().getId())).hasSize(1);
+        assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+        Mockito.verify(paperPositionService, Mockito.never()).closePositionShareWithPreflight(
+                ArgumentMatchers.any(),
+                ArgumentMatchers.any(),
+                ArgumentMatchers.any(),
+                ArgumentMatchers.any(),
+                ArgumentMatchers.any());
+
+        // 旧单终态 CANCELED 后再次调用 → 新建全平单（仅一张在途全平单）
+        oldOrder.setStatus("CANCELLED");
+        orderRepository.saveAndFlush(oldOrder);
+        cancelling.setState("CANCELED");
+        intentRepository.saveAndFlush(cancelling);
+        seedPendingAction(protection, "FALLBACK_CLOSE", "auto-cancel-2");
+        JsonNode second = performInternal(
+                INTERNAL_TOKEN, protection.getPublicId().toString(),
+                "FALLBACK_CLOSE", "auto-cancel-2");
+        assertThat(second.get("applied").asBoolean()).isTrue();
+        assertThat(second.get("retryable").asBoolean()).isFalse();
+        assertThat(second.get("code").asString()).isEqualTo("CLOSE_SUBMITTED");
+        String newOrderPublicId = second.get("orderPublicId").asString();
+        assertThat(newOrderPublicId).isNotBlank();
+        assertThat(newOrderPublicId).isNotEqualTo(oldOrder.getPublicId().toString());
+        List<Order> closes = closeOrdersOf(f.task());
+        assertThat(closes).hasSize(2);
+        Order newClose = closes.stream()
+                .filter(order -> order.getPublicId().toString().equals(newOrderPublicId))
+                .findFirst().orElseThrow();
+        assertThat(newClose.getQuantity()).isEqualByComparingTo("1");
+        assertThat(newClose.getStatus()).isEqualTo("NEW");
+        assertThat(closes.stream().filter(order -> "NEW".equalsIgnoreCase(order.getStatus())).count())
+                .isEqualTo(1);
+        PositionProtection afterSubmit = protectionRepository.findById(protection.getId())
+                .orElseThrow();
+        assertThat(afterSubmit.getStatus()).isEqualTo("FALLBACK_CLOSE");
+        assertThat(afterSubmit.getFallbackOrderId()).isEqualTo(newClose.getId());
+        assertThat(afterSubmit.getCancelRequestedAt()).isNotNull();
+        Mockito.verify(paperPositionService, Mockito.times(1)).closePositionShareWithPreflight(
+                ArgumentMatchers.any(),
+                ArgumentMatchers.any(),
+                ArgumentMatchers.any(),
+                ArgumentMatchers.any(),
+                ArgumentMatchers.any());
+        assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+
+        // 平台订单已 CANCELLED 而意图仍 OPEN（未终态）→ 同样不可作为覆盖，返回可重试
+        Fixture platform = newFixture();
+        seedPosition(platform, platform.allocation().getId(), "LONG", "1");
+        PositionProtection platformProtection = seedProtection(platform, "ATTACHED");
+        DEEPCOIN.setPositionsJson(POS_1000_LONG);
+        OrderSubmitIntent openIntent = fixtures.seedOrderAndIntentForTask(
+                platform, platform.task(), platform.allocation().getId(), "OPEN", "LONG", "CLOSE",
+                new BigDecimal("1"), new BigDecimal("100000"), new BigDecimal("200"));
+        Order platformOrder = orderRepository.findById(openIntent.getOrderId()).orElseThrow();
+        platformOrder.setStatus("CANCELLED");
+        orderRepository.saveAndFlush(platformOrder);
+        JsonNode platformResp = performInternal(
+                INTERNAL_TOKEN, platformProtection.getPublicId().toString(),
+                "FALLBACK_CLOSE", "auto-platform-1");
+        assertThat(platformResp.get("applied").asBoolean()).isFalse();
+        assertThat(platformResp.get("retryable").asBoolean()).isTrue();
+        assertThat(platformResp.get("code").asString()).isEqualTo("CLOSE_CANCEL_IN_FLIGHT");
+        assertThat(closeOrdersOf(platform.task())).hasSize(1);
+        assertThat(protectionRepository.findById(platformProtection.getId()).orElseThrow()
+                .getCancelRequestedAt()).isNull();
+        assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+
+        // REST 人工调用沿用 retryable 语义：409 + REJECTED 动作行 + manual_action_rejected 事件
+        MvcResult rest = performAction(platform,
+                platform.task().getPublicId().toString(),
+                platformProtection.getPublicId().toString(), "FALLBACK_CLOSE", "manual retry");
+        assertThat(rest.getResponse().getStatus()).isEqualTo(409);
+        assertThat(jsonMapper.readTree(rest.getResponse().getContentAsString())
+                .get("message").asString()).isEqualTo("CLOSE_CANCEL_IN_FLIGHT");
+        List<ProtectionAction> rejectedActions =
+                actionRepository.findByProtectionIdOrderByIdDesc(platformProtection.getId());
+        assertThat(rejectedActions).hasSize(1);
+        assertThat(rejectedActions.get(0).getAction()).isEqualTo("FALLBACK_CLOSE");
+        assertThat(rejectedActions.get(0).getStatus()).isEqualTo("REJECTED");
+        assertThat(rejectedActions.get(0).getErrorCode()).isEqualTo("CLOSE_CANCEL_IN_FLIGHT");
+        JsonNode rejectedResult = jsonMapper.readTree(rejectedActions.get(0).getResult());
+        assertThat(rejectedResult.get("applied").asBoolean()).isFalse();
+        assertThat(rejectedResult.get("retryable").asBoolean()).isTrue();
+        assertThat(rejectedResult.get("code").asString()).isEqualTo("CLOSE_CANCEL_IN_FLIGHT");
+        List<ProtectionEvent> rejectedEvents =
+                eventRepository.findByProtectionIdOrderByIdAsc(platformProtection.getId());
+        assertThat(rejectedEvents).hasSize(1);
+        assertThat(rejectedEvents.get(0).getEventType()).isEqualTo("manual_action_rejected");
+        assertThat(jsonMapper.readTree(rejectedEvents.get(0).getDetail()).get("errorCode").asString())
+                .isEqualTo("CLOSE_CANCEL_IN_FLIGHT");
+        assertThat(protectionRepository.findById(platformProtection.getId()).orElseThrow()
+                .getStatus()).isEqualTo("ATTACHED");
+        assertThat(protectionRepository.findById(platformProtection.getId()).orElseThrow()
+                .getCancelRequestedAt()).isNull();
+        assertThat(closeOrdersOf(platform.task())).hasSize(1);
+        assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+    }
+
+    @Test
+    void f78_multiRowFallback_repeatedCallWithNewKeyReturnsExistingClose_notPartial()
+            throws Exception {
+        Fixture f = newFixture();
+        Position row1 = seedPosition(f, f.allocation().getId(), "LONG", "0.5");
+        Position row2 = fixtures.seedPositionForTask(
+                f, f.task(), null, "LONG", "0.5", "100000", 5, "200");
+        PositionProtection protection = seedProtection(f, "ATTACHED");
+        DEEPCOIN.setPositionsJson(POS_1000_LONG);
+
+        JsonNode first = performInternal(
+                INTERNAL_TOKEN, protection.getPublicId().toString(),
+                "FALLBACK_CLOSE", "multi-1");
+        assertThat(first.get("applied").asBoolean()).isTrue();
+        assertThat(first.get("code").asString()).isEqualTo("CLOSE_SUBMITTED");
+        List<Order> closes = closeOrdersOf(f.task()).stream()
+                .sorted(java.util.Comparator.comparing(Order::getId))
+                .toList();
+        assertThat(closes).hasSize(2);
+        assertThat(closes).allSatisfy(order -> assertThat(order.getQuantity())
+                .isEqualByComparingTo("0.5"));
+        assertThat(intentRepository.findByTradeTaskId(f.task().getId())).hasSize(2);
+        Order firstOrder = closes.get(0);
+        assertThat(first.get("orderPublicId").asString())
+                .isEqualTo(firstOrder.getPublicId().toString());
+        PositionProtection afterFirst = protectionRepository.findById(protection.getId())
+                .orElseThrow();
+        assertThat(afterFirst.getStatus()).isEqualTo("FALLBACK_CLOSE");
+        assertThat(afterFirst.getFallbackOrderId()).isEqualTo(firstOrder.getId());
+
+        // 新幂等键重复调用：集合覆盖成立 → EXISTING_CLOSE，绑定 id 最小的第一张单，不建第三张
+        JsonNode repeated = performInternal(
+                INTERNAL_TOKEN, protection.getPublicId().toString(),
+                "FALLBACK_CLOSE", "multi-2");
+        assertThat(repeated.get("applied").asBoolean()).isTrue();
+        assertThat(repeated.get("retryable").asBoolean()).isFalse();
+        assertThat(repeated.get("code").asString()).isEqualTo("EXISTING_CLOSE");
+        assertThat(repeated.get("orderPublicId").asString())
+                .isEqualTo(firstOrder.getPublicId().toString());
+        assertThat(closeOrdersOf(f.task())).hasSize(2);
+        assertThat(intentRepository.findByTradeTaskId(f.task().getId())).hasSize(2);
+        PositionProtection afterRepeat = protectionRepository.findById(protection.getId())
+                .orElseThrow();
+        assertThat(afterRepeat.getFallbackOrderId()).isEqualTo(firstOrder.getId());
+        assertThat(row1.getId()).isLessThan(row2.getId());
+        assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+    }
+
+    @Test
+    void f78_partialFillOrCancelledPair_existingCloseOrPartialRetryable() throws Exception {
+        // 一张成交 0.5（持仓剩 0.5、另一张在途 0.5）→ 覆盖 → EXISTING_CLOSE
+        Fixture filled = newFixture();
+        seedPosition(filled, filled.allocation().getId(), "LONG", "0.5");
+        PositionProtection filledProtection = seedProtection(filled, "ATTACHED");
+        DEEPCOIN.setPositionsJson(POS_1000_LONG);
+        OrderSubmitIntent filledIntent = fixtures.seedOrderAndIntentForTaskWithFilledContracts(
+                filled, filled.task(), filled.allocation().getId(), "FILLED", "LONG", "CLOSE",
+                new BigDecimal("0.5"), new BigDecimal("100000"), new BigDecimal("200"),
+                new BigDecimal("500"));
+        Order filledOrder = orderRepository.findById(filledIntent.getOrderId()).orElseThrow();
+        filledOrder.setStatus("FILLED");
+        orderRepository.saveAndFlush(filledOrder);
+        OrderSubmitIntent remainingIntent = fixtures.seedOrderAndIntentForTask(
+                filled, filled.task(), filled.allocation().getId(), "PENDING", "LONG", "CLOSE",
+                new BigDecimal("0.5"), new BigDecimal("100000"), new BigDecimal("200"));
+        Order remainingOrder = orderRepository.findById(remainingIntent.getOrderId()).orElseThrow();
+
+        JsonNode existing = performInternal(
+                INTERNAL_TOKEN, filledProtection.getPublicId().toString(),
+                "FALLBACK_CLOSE", "fill-1");
+        assertThat(existing.get("applied").asBoolean()).isTrue();
+        assertThat(existing.get("retryable").asBoolean()).isFalse();
+        assertThat(existing.get("code").asString()).isEqualTo("EXISTING_CLOSE");
+        assertThat(existing.get("orderPublicId").asString())
+                .isEqualTo(remainingOrder.getPublicId().toString());
+        assertThat(closeOrdersOf(filled.task())).hasSize(2);
+        assertThat(protectionRepository.findById(filledProtection.getId()).orElseThrow()
+                .getFallbackOrderId()).isEqualTo(remainingOrder.getId());
+        assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+
+        // 两张中一张被撤（合计在途 0.5 < 1.0）→ PARTIAL_CLOSE_IN_FLIGHT 可重试
+        Fixture cancelled = newFixture();
+        seedPosition(cancelled, cancelled.allocation().getId(), "LONG", "1");
+        PositionProtection cancelledProtection = seedProtection(cancelled, "ATTACHED");
+        DEEPCOIN.setPositionsJson(POS_1000_LONG);
+        OrderSubmitIntent cancelledIntent = fixtures.seedOrderAndIntentForTask(
+                cancelled, cancelled.task(), cancelled.allocation().getId(), "OPEN", "LONG", "CLOSE",
+                new BigDecimal("0.5"), new BigDecimal("100000"), new BigDecimal("200"));
+        Order cancelledOrder = orderRepository.findById(cancelledIntent.getOrderId()).orElseThrow();
+        cancelledOrder.setStatus("CANCELLED");
+        orderRepository.saveAndFlush(cancelledOrder);
+        cancelledIntent.setState("CANCELED");
+        intentRepository.saveAndFlush(cancelledIntent);
+        fixtures.seedOrderAndIntentForTask(
+                cancelled, cancelled.task(), cancelled.allocation().getId(), "PENDING", "LONG", "CLOSE",
+                new BigDecimal("0.5"), new BigDecimal("100000"), new BigDecimal("200"));
+        JsonNode partial = performInternal(
+                INTERNAL_TOKEN, cancelledProtection.getPublicId().toString(),
+                "FALLBACK_CLOSE", "partial-1");
+        assertThat(partial.get("applied").asBoolean()).isFalse();
+        assertThat(partial.get("retryable").asBoolean()).isTrue();
+        assertThat(partial.get("code").asString()).isEqualTo("PARTIAL_CLOSE_IN_FLIGHT");
+        assertThat(closeOrdersOf(cancelled.task())).hasSize(2);
+        assertThat(protectionRepository.findById(cancelledProtection.getId()).orElseThrow()
+                .getCancelRequestedAt()).isNull();
+        assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
+    }
+
+    @Test
+    void f78_remainingCloseQuantityDeductsFilledContracts_andCoverageFollows() throws Exception {
+        Fixture f = newFixture();
+        seedPosition(f, f.allocation().getId(), "LONG", "0.7");
+        PositionProtection protection = seedProtection(f, "ATTACHED");
+        DEEPCOIN.setPositionsJson(POS_1000_LONG);
+        OrderSubmitIntent partial = fixtures.seedOrderAndIntentForTaskWithFilledContracts(
+                f, f.task(), f.allocation().getId(), "PENDING", "LONG", "CLOSE",
+                new BigDecimal("1"), new BigDecimal("100000"), new BigDecimal("200"),
+                new BigDecimal("300"));
+        Order order = orderRepository.findById(partial.getOrderId()).orElseThrow();
+        // 1.0 的单成交 0.3（300 张 × ctVal 0.001）→ 剩余 0.7
+        assertThat(closeSupport.remainingCloseQuantity(order)).isEqualByComparingTo("0.7");
+
+        // 持仓 0.7 → 剩余 0.7 覆盖 → EXISTING_CLOSE
+        JsonNode covered = performInternal(
+                INTERNAL_TOKEN, protection.getPublicId().toString(),
+                "FALLBACK_CLOSE", "deduct-1");
+        assertThat(covered.get("applied").asBoolean()).isTrue();
+        assertThat(covered.get("code").asString()).isEqualTo("EXISTING_CLOSE");
+        assertThat(covered.get("orderPublicId").asString())
+                .isEqualTo(order.getPublicId().toString());
+        assertThat(closeOrdersOf(f.task())).hasSize(1);
+
+        // 持仓变为 0.8 → 剩余 0.7 不再覆盖 → PARTIAL_CLOSE_IN_FLIGHT 可重试
+        Position position = positionRepository.findAllByAccountIdAndInstrumentId(
+                        f.account().getId(), BTC).stream()
+                .filter(p -> f.task().getId().equals(p.getTradeTaskId()))
+                .findFirst().orElseThrow();
+        position.setQuantity(new BigDecimal("0.8"));
+        positionRepository.saveAndFlush(position);
+        JsonNode notCovered = performInternal(
+                INTERNAL_TOKEN, protection.getPublicId().toString(),
+                "FALLBACK_CLOSE", "deduct-2");
+        assertThat(notCovered.get("applied").asBoolean()).isFalse();
+        assertThat(notCovered.get("retryable").asBoolean()).isTrue();
+        assertThat(notCovered.get("code").asString()).isEqualTo("PARTIAL_CLOSE_IN_FLIGHT");
+        assertThat(closeOrdersOf(f.task())).hasSize(1);
+        assertThat(DEEPCOIN.tradeWriteRequests()).isZero();
     }
 
     // ------------------------------------------------------------------
@@ -2192,5 +2690,75 @@ class PositionProtectionApiIntegrationTest {
         assertThat(tradeTaskRepository.findById(taskId)).isPresent();
         assertThat(protectionRepository.findById(protection.getId())).isPresent();
         assertThat(legRepository.findByProtectionIdOrderByIdAsc(protection.getId())).hasSize(1);
+    }
+
+    @Test
+    void k_deleteStrategyWithProtection_rejectedWithProtectionHistoryPresent_allRowsRetained()
+            throws Exception {
+        DEEPCOIN.reset();
+        Fixture f = fixtures.newRealFixture(BTC, "100000", "60000", false, true);
+        PositionProtection protection = seedProtection(f, "CLOSED");
+        ProtectionLeg leg = seedLeg(f, protection, "STOP_LOSS", legClientOrderId());
+        Order legOrder = seedLegOrder(f, protection, leg);
+        Order entryOrder = orderRepository.findById(protection.getEntryOrderId()).orElseThrow();
+        OrderSubmitIntent pendingIntent = fixtures.seedOrderAndIntentForTask(
+                f, f.task(), f.allocation().getId(), "PENDING", "LONG", "OPEN",
+                new BigDecimal("0.01"), new BigDecimal("100000"), new BigDecimal("200"));
+        Order pendingOrder = orderRepository.findById(pendingIntent.getOrderId()).orElseThrow();
+
+        Instant now = Instant.now();
+        ProtectionEvent event = new ProtectionEvent();
+        event.setProtectionId(protection.getId());
+        event.setEventType("closed");
+        event.setDetail("{\"manual\":true}");
+        event.setActor("SYSTEM");
+        event.setCreatedAt(now);
+        event = eventRepository.saveAndFlush(event);
+        ProtectionAction action = new ProtectionAction();
+        action.setPublicId(UUID.randomUUID());
+        action.setProtectionId(protection.getId());
+        action.setAction("MARK_RESOLVED");
+        action.setActor("user:" + f.user().getPublicId());
+        action.setStatus("APPLIED");
+        action.setCreatedAt(now);
+        action.setAppliedAt(now);
+        action = actionRepository.saveAndFlush(action);
+
+        UUID strategyPublicId = f.strategy().getPublicId();
+        long strategyId = f.strategy().getId();
+        long subscriptionId = f.subscription().getId();
+        long taskId = f.task().getId();
+        long entryOrderId = entryOrder.getId();
+        long pendingOrderId = pendingOrder.getId();
+        long pendingIntentId = pendingIntent.getId();
+        long protectionId = protection.getId();
+        long legId = leg.getId();
+        long legOrderId = legOrder.getId();
+        long eventId = event.getId();
+        long actionId = action.getId();
+
+        MvcResult result = mockMvc.perform(
+                        delete("/api/v1/strategies/{strategyId}", strategyPublicId)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + f.token()))
+                .andReturn();
+        assertThat(result.getResponse().getStatus()).isEqualTo(409);
+        JsonNode error = jsonMapper.readTree(result.getResponse().getContentAsString());
+        assertThat(error.get("message").asString()).isEqualTo("PROTECTION_HISTORY_PRESENT");
+
+        // 全部行保留（事务回滚，不删任何行）
+        assertThat(strategyRepository.findByPublicId(strategyPublicId)).isPresent();
+        assertThat(subscriptionRepository.findById(subscriptionId)).isPresent();
+        assertThat(tradeTaskRepository.findById(taskId)).isPresent();
+        assertThat(orderRepository.findById(entryOrderId)).isPresent();
+        assertThat(orderRepository.findById(legOrderId)).isPresent();
+        assertThat(orderRepository.findById(pendingOrderId)).isPresent();
+        assertThat(intentRepository.findById(pendingIntentId)).isPresent();
+        assertThat(protectionRepository.findById(protectionId)).isPresent();
+        assertThat(legRepository.findById(legId)).isPresent();
+        assertThat(eventRepository.findById(eventId)).isPresent();
+        assertThat(actionRepository.findById(actionId)).isPresent();
+        assertThat(protectionRepository.findByTradeTaskIdOrderByIdDesc(taskId)).hasSize(1);
+        assertThat(orderRepository.findByTradeTaskId(taskId)).hasSize(3);
+        assertThat(intentRepository.findByTradeTaskId(taskId)).hasSize(1);
     }
 }

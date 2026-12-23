@@ -69,6 +69,7 @@ import com.tradepulse.position.domain.ClosedTradeCalculator;
 import com.tradepulse.position.repo.StrategyAllocationRepository;
 import com.tradepulse.position.service.AccountValuationService;
 import com.tradepulse.protection.repo.PositionProtectionRepository;
+import com.tradepulse.protection.service.PositionProtectionCloseSupport;
 import com.tradepulse.strategy.domain.Strategy;
 import com.tradepulse.strategy.repo.StrategyRepository;
 import com.tradepulse.strategy.support.ExecutionConfigFactory;
@@ -76,10 +77,12 @@ import com.tradepulse.subscription.domain.StrategySubscription;
 import com.tradepulse.subscription.repo.StrategySubscriptionRepository;
 import com.tradepulse.trade.domain.TradeTask;
 import com.tradepulse.trade.repo.TradeTaskRepository;
+import com.tradepulse.trade.service.TradeTaskLock;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityNotFoundException;
 import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 
@@ -134,6 +137,8 @@ public class PaperService {
     private final RealExecutionPreflightService preflightService;
     private final RealExecutionLockedInputsLoader lockedInputsLoader;
     private final PositionProtectionRepository positionProtectionRepository;
+    private final TradeTaskLock tradeTaskLock;
+    private final PositionProtectionCloseSupport closeSupport;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -874,6 +879,21 @@ public class PaperService {
         entityManager.flush();
         entityManager.clear();
 
+        // 4.5) R30 F-66/F-67：真实平仓单创建与覆盖置位判定放在同一把任务行级锁内串行化
+        // （锁序：桶门 → trade_tasks 行锁 → 业务行，与 disable / 保护动作执行器一致），
+        // 使后到事务能读到先到事务已提交的在途平仓单。
+        if (EFFECT_CLOSE.equals(intent.positionEffect())) {
+            TradeTask lockTarget = tradeTaskRepository.findById(taskId).orElse(null);
+            if (lockTarget == null) {
+                throw realAdmissionFailure("TASK_CHANGED", "交易不存在或已删除");
+            }
+            try {
+                tradeTaskLock.lock(lockTarget);
+            } catch (EntityNotFoundException ex) {
+                throw realAdmissionFailure("TASK_CHANGED", "交易不存在或已删除");
+            }
+        }
+
         // 5) 门后重新解析桶键与平仓目标归属，核对未变成未持门的键。
         ExecutionBucketKeyResolver.TaskScope freshTaskScope;
         try {
@@ -988,6 +1008,11 @@ public class PaperService {
         // 8) 最终通过：订单与 PENDING 意图同事务同门落库，门持有到 commit。
         Order saved = orderRepository.saveAndFlush(order);
         createRealSubmitIntent(saved, loaded.task(), admissionResult);
+        if (EFFECT_CLOSE.equals(intent.positionEffect())) {
+            // R30 F-66：/orders 直接 CLOSE 全平也走统一置位判定（订单与意图已落库）。
+            closeSupport.markProtectionCancelRequestedIfCovered(
+                    taskId, instrumentId, intent.direction());
+        }
         notifyPublisher.publishOrderCreated(saved.getPublicId());
         return toOrderResponse(saved, accountPublicId);
     }

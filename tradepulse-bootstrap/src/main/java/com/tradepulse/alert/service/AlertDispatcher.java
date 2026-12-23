@@ -4,34 +4,57 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import com.tradepulse.alert.domain.AlertChannel;
 import com.tradepulse.alert.domain.AlertEvent;
 import com.tradepulse.alert.support.AlertChannelKinds;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /** 出站分发：限流、重试与结果汇总（设计 §8）。 */
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class AlertDispatcher {
 
     /** 单渠道最多尝试次数（需求 §3.4 A7）；退避 1s / 3s / 9s，之后维持 9s 上限。 */
     private static final int MAX_ATTEMPTS = 5;
 
+    /** 外发总开关关闭时的站内结果说明（R30 F-72：测试配置默认关闭，零外网）。 */
+    public static final String OUTBOUND_DISABLED_NOTE =
+            "告警外发已禁用（tradepulse.alerts.outbound-enabled=false），仅站内信";
+
     private final FeishuWebhookClient feishuClient;
     private final FeishuAppClient feishuAppClient;
     private final ChartSnapshotService chartSnapshotService;
     private final OutboundRateLimiter rateLimiter;
     private final AlertChannelCrypto channelCrypto;
+    private final boolean outboundEnabled;
+
+    public AlertDispatcher(
+            FeishuWebhookClient feishuClient,
+            FeishuAppClient feishuAppClient,
+            ChartSnapshotService chartSnapshotService,
+            OutboundRateLimiter rateLimiter,
+            AlertChannelCrypto channelCrypto,
+            @Value("${tradepulse.alerts.outbound-enabled:true}") boolean outboundEnabled) {
+        this.feishuClient = feishuClient;
+        this.feishuAppClient = feishuAppClient;
+        this.chartSnapshotService = chartSnapshotService;
+        this.rateLimiter = rateLimiter;
+        this.channelCrypto = channelCrypto;
+        this.outboundEnabled = outboundEnabled;
+    }
 
     public record Result(String status, int attempts, String note) {
     }
 
     public Result dispatch(AlertEvent event, List<AlertChannel> channels) {
+        if (!outboundEnabled) {
+            // 外发总开关关闭：不进入渠道循环、不重试、不 sleep、不解密配置。
+            return new Result("INBOX_ONLY", 0, OUTBOUND_DISABLED_NOTE);
+        }
         if (channels == null || channels.isEmpty()) {
             return new Result("INBOX_ONLY", 0, "无外部渠道，仅站内信");
         }

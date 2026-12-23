@@ -1,7 +1,6 @@
 package com.tradepulse.paper.service;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -28,9 +27,7 @@ import com.tradepulse.paper.repo.OrderRepository;
 import com.tradepulse.paper.repo.PositionRepository;
 import com.tradepulse.position.repo.StrategyAllocationRepository;
 import com.tradepulse.position.service.AccountValuationService;
-import com.tradepulse.protection.repo.PositionProtectionRepository;
-import com.tradepulse.trade.domain.TradeTask;
-import com.tradepulse.trade.repo.TradeTaskRepository;
+import com.tradepulse.protection.service.PositionProtectionCloseSupport;
 import com.tradepulse.web.ApiException;
 import com.tradepulse.web.ErrorCode;
 
@@ -79,8 +76,7 @@ public class PaperPositionService {
     private final PaperAuditService auditService;
     private final ExecutionBucketGate bucketGate;
     private final ExecutionBucketKeyResolver bucketKeyResolver;
-    private final TradeTaskRepository tradeTaskRepository;
-    private final PositionProtectionRepository positionProtectionRepository;
+    private final PositionProtectionCloseSupport closeSupport;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -214,40 +210,19 @@ public class PaperPositionService {
                 direction,
                 EFFECT_CLOSE,
                 position.getLeverage());
+        // R30 F-66/F-67：落单后统一走覆盖式置位判定（在途平仓单未成交合计 ≥ 任务持仓合计才置位；
+        // 部分平仓/减仓不置位；同事务多行全平在最后一张单创建后满足覆盖条件）。
+        Long taskId = position.getTradeTaskId();
+        String positionInstrumentId = position.getInstrumentId();
+        String positionDirection = direction;
         OrderResponse response = preflight != null
                 ? paperService.createCloseOrderWithPreflight(
                         principal, closeRequest, position.getId(), preflight)
                 : paperService.createCloseOrder(
                         principal, closeRequest, position.getId());
-        // R29 F-44/C1：只有本次平仓单将使该任务在该标的上的真实持仓全部归零时才标记撤腿
-        // （本次＝持仓行全量，且同任务同标的其余持仓行 quantity>0 合计为 0）。部分平仓/减仓不置位。
-        if (fullClose) {
-            markProtectionCancelRequested(position);
-        }
+        closeSupport.markProtectionCancelRequestedIfCovered(
+                taskId, positionInstrumentId, positionDirection);
         return response;
-    }
-
-    private void markProtectionCancelRequested(Position position) {
-        Long taskId = position.getTradeTaskId();
-        if (taskId == null) {
-            return;
-        }
-        TradeTask task = tradeTaskRepository.findById(taskId).orElse(null);
-        if (task == null || !TradeTask.EXECUTION_CHANNEL_REAL.equals(task.getExecutionChannel())) {
-            return;
-        }
-        BigDecimal otherRowsQuantity = positionRepository
-                .findByAccountIdAndInstrumentIdAndTradeTaskIdOrderByIdAsc(
-                        position.getAccountId(), position.getInstrumentId(), taskId)
-                .stream()
-                .filter(row -> !Objects.equals(row.getId(), position.getId()))
-                .map(Position::getQuantity)
-                .filter(qty -> qty != null && qty.signum() > 0)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        if (otherRowsQuantity.signum() > 0) {
-            return;
-        }
-        positionProtectionRepository.markCancelRequested(taskId, Instant.now());
     }
 
     /**

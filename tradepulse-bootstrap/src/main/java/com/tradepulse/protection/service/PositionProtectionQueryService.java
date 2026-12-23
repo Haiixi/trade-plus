@@ -109,6 +109,8 @@ public class PositionProtectionQueryService {
                         event.getReason(),
                         event.getCreatedAt()))
                 .toList();
+        boolean requiresUnknownLegAcknowledgement =
+                !PositionProtectionRules.unknownLegs(legs).isEmpty();
         return new ProtectionView(
                 protection.getPublicId(),
                 protection.getStatus(),
@@ -135,6 +137,7 @@ public class PositionProtectionQueryService {
                 protection.getLastError(),
                 protection.getLastDetail(),
                 allowedActions(protection, positionQty, legs),
+                requiresUnknownLegAcknowledgement,
                 protection.getCreatedAt(),
                 protection.getUpdatedAt(),
                 protection.getClosedAt(),
@@ -184,8 +187,9 @@ public class PositionProtectionQueryService {
         boolean hasInFlightFallback = rearmCandidate
                 && closeSupport.hasInFlightFallback(protection);
         List<String> actions = new ArrayList<>();
+        boolean hasUnknownLegs = !PositionProtectionRules.unknownLegs(legs).isEmpty();
         if (PositionProtectionRules.canRearm(
-                status, hasPosition, hasInFlightClose, hasInFlightFallback)) {
+                status, hasPosition, hasInFlightClose, hasInFlightFallback, hasUnknownLegs)) {
             actions.add(ACTION_REARM);
         }
         boolean fallbackBlockedByInFlightState = false;

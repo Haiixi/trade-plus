@@ -19,9 +19,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -701,6 +704,316 @@ class ProtectionCrossLanguageContractTest {
     }
 
     // ------------------------------------------------------------------
+    // 场景 8（R30 F-85）：真实套接字读超时 / 断开 / 5xx 均按可重试保留 PENDING
+
+    @Test
+    @org.junit.jupiter.api.Order(8)
+    void scenario8_transportFaults_retryablePending_noDuplicateOrders() throws Exception {
+        CrossFixture cf = prepareFixture();
+        runPytest(
+                cf,
+                "r30_transport_faults",
+                PYTHON_TEST_NODE + "test_r30_cross_language_transport_faults",
+                null,
+                List.of(
+                        "internal/v1/execution/protections/actions -> ERROR ReadTimeout",
+                        "internal/v1/execution/protections/actions -> ERROR RemoteProtocolError",
+                        "internal/v1/execution/protections/actions -> 500"),
+                Map.of());
+
+        PositionProtection p = reloadProtection(cf);
+        assertThat(p.getStatus()).isEqualTo("FALLBACK_CLOSE");
+        assertThat(p.getFallbackOrderId()).isNull();
+        assertThat(p.getClosedAt()).isNull();
+
+        List<ProtectionAction> actions = actions(cf);
+        assertThat(actions).hasSize(1);
+        ProtectionAction action = actions.get(0);
+        assertThat(action.getAction()).isEqualTo("FALLBACK_CLOSE");
+        assertThat(action.getActor()).isEqualTo("SYSTEM");
+        assertThat(action.getIdempotencyKey()).isEqualTo("auto-fallback-1");
+        assertThat(action.getStatus()).isEqualTo("PENDING");
+        assertThat(action.getAppliedAt()).isNull();
+        JsonNode result = readJson(action.getResult());
+        assertThat(result.get("attempts").asInt()).isEqualTo(3);
+        assertThat(result.get("lastError").asString()).contains("HTTP 500");
+        assertThat(result.get("nextRetryAt").asString()).isNotBlank();
+
+        List<ProtectionEvent> retryEvents = eventsOfType(cf, "fallback_retry_scheduled");
+        assertThat(retryEvents).hasSize(3);
+        assertThat(retryEvents.stream()
+                        .map(event -> readJson(event.getDetail()).get("attempts").asInt())
+                        .toList())
+                .containsExactly(1, 2, 3);
+        assertThat(retryEvents).allSatisfy(event -> {
+            JsonNode d = readJson(event.getDetail());
+            assertThat(d.get("unavailable").asBoolean()).isTrue();
+            assertThat(d.get("idempotencyKey").asString()).isEqualTo("auto-fallback-1");
+            assertThat(d.get("reason").asString()).isNotBlank();
+        });
+        assertThat(retryEvents.get(0).getDetail()).contains("ReadTimeout");
+        assertThat(retryEvents.get(1).getDetail()).contains("RemoteProtocolError");
+        assertThat(retryEvents.get(2).getDetail()).contains("HTTP 500");
+        assertThat(eventCount(cf, "fallback_dispatch_outcome")).isZero();
+        assertThat(eventCount(cf, "fallback_submitted")).isZero();
+        assertThat(eventCount(cf, "fallback_filled")).isZero();
+        assertThat(eventCount(cf, "fallback_failed")).isZero();
+        assertThat(eventCount(cf, "closed")).isZero();
+
+        assertThat(count("SELECT COUNT(*) FROM orders WHERE trade_task_id = ?", taskId(cf)))
+                .isEqualTo(1); // 仅入场单，故障不建兜底单、不重复下单
+        List<OrderSubmitIntent> intents =
+                intentRepository.findByTradeTaskIdOrderByIdDesc(taskId(cf));
+        assertThat(intents).hasSize(1);
+        assertThat(intents.get(0).getState()).isEqualTo("FILLED");
+        assertThat(count(
+                        "SELECT COUNT(*) FROM fills WHERE order_id IN "
+                                + "(SELECT id FROM orders WHERE trade_task_id = ?)",
+                        taskId(cf)))
+                .isEqualTo(1);
+        assertThat(positionQuantity(cf)).isEqualByComparingTo("0.01");
+        assertRejectedStopLossLegs(cf, 4);
+        assertNoPendingTriggerOrders();
+    }
+
+    // ------------------------------------------------------------------
+    // 场景 9（R30 F-86）：真实 Java 返回 NO_POSITION 且扫描开始本地仓为正
+
+    @Test
+    @org.junit.jupiter.api.Order(9)
+    void scenario9_noPositionWithLocalPositive_javaRejectsAndNoFallbackFilled()
+            throws Exception {
+        CrossFixture cf = prepareFixture();
+        runPytest(
+                cf,
+                "r30_no_position_local_positive",
+                PYTHON_TEST_NODE + "test_r30_cross_language_no_position_local_positive",
+                null,
+                List.of(
+                        protectionActionsUrl(),
+                        "\"code\":\"NO_POSITION\""),
+                Map.of());
+
+        PositionProtection p = reloadProtection(cf);
+        assertThat(p.getStatus()).isEqualTo("CLOSED");
+        assertThat(p.getClosedAt()).isNotNull();
+        assertThat(p.getFallbackOrderId()).isNull();
+        assertThat(p.getFallbackRequestedAt()).isNotNull();
+
+        List<ProtectionAction> actions = actions(cf);
+        assertThat(actions).hasSize(1);
+        ProtectionAction action = actions.get(0);
+        assertThat(action.getAction()).isEqualTo("FALLBACK_CLOSE");
+        assertThat(action.getActor()).isEqualTo("SYSTEM");
+        assertThat(action.getIdempotencyKey()).isEqualTo("auto-fallback-1");
+        assertThat(action.getStatus()).isEqualTo("REJECTED");
+        assertThat(action.getErrorCode()).isEqualTo("NO_POSITION");
+        assertThat(action.getAppliedAt()).isNull();
+        JsonNode result = readJson(action.getResult());
+        assertThat(result.get("applied").asBoolean()).isFalse();
+        assertThat(result.get("code").asString()).isEqualTo("NO_POSITION");
+
+        List<ProtectionEvent> noPosition = eventsOfType(cf, "fallback_no_position");
+        assertThat(noPosition).hasSize(1);
+        List<ProtectionEvent> outcome = eventsOfType(cf, "fallback_dispatch_outcome");
+        assertThat(outcome).hasSize(1);
+        JsonNode outcomeDetail = readJson(outcome.get(0).getDetail());
+        assertThat(outcomeDetail.get("applied").asBoolean()).isFalse();
+        assertThat(outcomeDetail.get("code").asString()).isEqualTo("NO_POSITION");
+        assertThat(outcomeDetail.get("localPosition").asString()).isEqualTo("0");
+        assertThat(eventCount(cf, "fallback_filled")).isZero();
+        assertThat(eventCount(cf, "fallback_submitted")).isZero();
+        assertThat(eventCount(cf, "fallback_failed")).isZero();
+        assertThat(eventCount(cf, "fallback_retry_scheduled")).isZero();
+        assertThat(eventCount(cf, "closed")).isEqualTo(1);
+
+        assertThat(count("SELECT COUNT(*) FROM orders WHERE trade_task_id = ?", taskId(cf)))
+                .isEqualTo(2); // 入场单 + 真实 REST 全平单，无兜底新单
+        List<Order> closes = nonProtectionCloseOrders(cf);
+        assertThat(closes).hasSize(1);
+        Order close = closes.get(0);
+        assertThat(close.getStatus()).isEqualTo("FILLED");
+        assertThat(close.getQuantity()).isEqualByComparingTo("0.01");
+        assertThat(close.getPositionEffect()).isEqualTo("CLOSE");
+        List<OrderSubmitIntent> intents =
+                intentRepository.findByTradeTaskIdOrderByIdDesc(taskId(cf));
+        assertThat(intents).hasSize(2);
+        assertThat(intents).allSatisfy(intent -> assertThat(intent.getState()).isEqualTo("FILLED"));
+        assertThat(count(
+                        "SELECT COUNT(*) FROM fills WHERE order_id IN "
+                                + "(SELECT id FROM orders WHERE trade_task_id = ?)",
+                        taskId(cf)))
+                .isEqualTo(2);
+        assertThat(positionQuantity(cf)).isEqualByComparingTo("0");
+        assertRejectedStopLossLegs(cf, 4);
+        assertNoPendingTriggerOrders();
+    }
+
+    // ------------------------------------------------------------------
+    // 场景 10（R30-7）：真实 REST REARM 后新代次 clOrdId 实际挂单
+
+    @Test
+    @org.junit.jupiter.api.Order(10)
+    void scenario10_restRearm_createsNewGenerationOrdersWithNewClOrdIds()
+            throws Exception {
+        CrossFixture cf = prepareFixture();
+        runPytest(
+                cf,
+                "r30_rearm_new_generation",
+                PYTHON_TEST_NODE + "test_r30_cross_language_rearm_new_generation",
+                null,
+                List.of(
+                        "/actions",
+                        "ALERT_ONLY_ACCEPTED",
+                        "\"outcome\":\"REARMED\"",
+                        "\"statusAfter\":\"ATTACHING\""),
+                Map.of());
+
+        PositionProtection p = reloadProtection(cf);
+        assertThat(p.getStatus()).isEqualTo("ATTACHED");
+        assertThat(p.getRetryCount()).isEqualTo(0);
+        assertThat(p.getCancelRequestedAt()).isNull();
+        assertThat(p.getFallbackOrderId()).isNull();
+        assertThat(p.getFallbackRequestedAt()).isNull();
+        assertThat(p.getLastError()).isNull();
+        assertThat(p.getFallbackMode()).isEqualTo("ALERT_ONLY");
+
+        List<ProtectionAction> actions = actions(cf);
+        assertThat(actions).hasSize(2);
+        ProtectionAction accept = actions.get(0);
+        assertThat(accept.getAction()).isEqualTo("ACCEPT_ALERT_ONLY");
+        assertThat(accept.getActor()).startsWith("user:");
+        assertThat(accept.getStatus()).isEqualTo("APPLIED");
+        assertThat(accept.getStatusBefore()).isEqualTo("ATTACHED");
+        assertThat(accept.getStatusAfter()).isEqualTo("ATTACHED");
+        ProtectionAction rearm = actions.get(1);
+        assertThat(rearm.getAction()).isEqualTo("REARM");
+        assertThat(rearm.getActor()).startsWith("user:");
+        assertThat(rearm.getStatus()).isEqualTo("APPLIED");
+        assertThat(rearm.getStatusBefore()).isEqualTo("ALERT_ONLY");
+        assertThat(rearm.getStatusAfter()).isEqualTo("ATTACHING");
+        assertThat(rearm.getAppliedAt()).isNotNull();
+
+        List<ProtectionLeg> legs = legs(cf);
+        assertThat(legs).hasSize(6);
+        List<ProtectionLeg> oldLegs = legs.subList(0, 4);
+        List<ProtectionLeg> newLegs = legs.subList(4, 6);
+        assertThat(oldLegs).allSatisfy(leg -> {
+            assertThat(leg.getStatus()).isEqualTo("CANCELLED");
+            assertThat(leg.getErrorCode()).isEqualTo("CANCELLED_EXTERNALLY");
+            assertThat(leg.getAttemptNo()).isIn(1, 2);
+        });
+        assertThat(newLegs).allSatisfy(leg -> {
+            assertThat(leg.getStatus()).isEqualTo("OPEN");
+            assertThat(leg.getAttemptNo()).isEqualTo(3);
+            assertThat(leg.getVenueOrderId()).isNotBlank();
+        });
+        assertThat(newLegs.stream().map(ProtectionLeg::getLegType).toList())
+                .containsExactlyInAnyOrder("STOP_LOSS", "TAKE_PROFIT");
+        assertThat(legs.stream()
+                        .filter(leg -> "STOP_LOSS".equals(leg.getLegType()))
+                        .map(ProtectionLeg::getAttemptNo)
+                        .toList())
+                .containsExactly(1, 2, 3);
+        assertThat(legs.stream()
+                        .filter(leg -> "TAKE_PROFIT".equals(leg.getLegType()))
+                        .map(ProtectionLeg::getAttemptNo)
+                        .toList())
+                .containsExactly(1, 2, 3);
+        Set<String> oldIds = new HashSet<>();
+        oldLegs.forEach(leg -> oldIds.add(leg.getClientOrderId()));
+        Set<String> newIds = new HashSet<>();
+        newLegs.forEach(leg -> newIds.add(leg.getClientOrderId()));
+        assertThat(oldIds).hasSize(4);
+        assertThat(newIds).hasSize(2);
+        assertThat(newIds).doesNotContainAnyElementsOf(oldIds);
+
+        // 本地 orders：入场单 + 6 条保护腿本地 orders 行（PROTECTION/LIVE/CLOSE）
+        assertThat(count("SELECT COUNT(*) FROM orders WHERE trade_task_id = ?", taskId(cf)))
+                .isEqualTo(7);
+        assertThat(count(
+                        "SELECT COUNT(*) FROM orders WHERE trade_task_id = ? "
+                                + "AND order_source = 'PROTECTION'",
+                        taskId(cf)))
+                .isEqualTo(6);
+        assertThat(count(
+                        "SELECT COUNT(*) FROM orders WHERE trade_task_id = ? "
+                                + "AND order_source = 'PROTECTION' AND status = 'CANCELLED'",
+                        taskId(cf)))
+                .isEqualTo(4);
+        assertThat(count(
+                        "SELECT COUNT(*) FROM orders WHERE trade_task_id = ? "
+                                + "AND order_source = 'PROTECTION' AND status = 'SUBMITTED'",
+                        taskId(cf)))
+                .isEqualTo(2);
+        assertThat(nonProtectionCloseOrders(cf)).isEmpty();
+        for (ProtectionLeg leg : newLegs) {
+            assertThat(leg.getOrderId()).isNotNull();
+            Map<String, Object> row = jdbcTemplate.queryForMap(
+                    "SELECT status, order_source, position_effect, client_order_id, "
+                            + "venue_order_id FROM orders WHERE id = ?",
+                    leg.getOrderId());
+            assertThat(row.get("status")).isEqualTo("SUBMITTED");
+            assertThat(row.get("order_source")).isEqualTo("PROTECTION");
+            assertThat(row.get("position_effect")).isEqualTo("CLOSE");
+            assertThat(row.get("client_order_id")).isEqualTo(leg.getClientOrderId());
+            assertThat(row.get("venue_order_id")).isEqualTo(leg.getVenueOrderId());
+        }
+        List<OrderSubmitIntent> intents =
+                intentRepository.findByTradeTaskIdOrderByIdDesc(taskId(cf));
+        assertThat(intents).hasSize(1);
+        assertThat(intents.get(0).getState()).isEqualTo("FILLED");
+        assertThat(positionQuantity(cf)).isEqualByComparingTo("0.01");
+        assertThat(count(
+                        "SELECT COUNT(*) FROM fills WHERE order_id IN "
+                                + "(SELECT id FROM orders WHERE trade_task_id = ?)",
+                        taskId(cf)))
+                .isEqualTo(1);
+
+        // 独立核对替身交易所：新代次双腿正在挂单，旧腿全部进入历史且终态
+        JsonNode state = fakeState();
+        JsonNode pending = state.get("triggerOrders");
+        assertThat(pending.size()).isEqualTo(2);
+        Set<String> pendingIds = new HashSet<>();
+        for (JsonNode row : pending) {
+            pendingIds.add(row.get("clOrdId").asString());
+        }
+        assertThat(pendingIds).containsExactlyInAnyOrderElementsOf(newIds);
+
+        Set<String> allIds = new HashSet<>(oldIds);
+        allIds.addAll(newIds);
+        Set<String> historyIds = new HashSet<>();
+        for (JsonNode row : state.get("triggerHistory")) {
+            JsonNode cl = row.get("clOrdId");
+            if (cl != null && !cl.isNull() && allIds.contains(cl.asString())) {
+                historyIds.add(cl.asString());
+            }
+        }
+        assertThat(historyIds).containsExactlyInAnyOrderElementsOf(oldIds);
+
+        Map<String, Integer> placeCounts = new HashMap<>();
+        for (JsonNode request : state.get("requestsSeen")) {
+            if (!"POST".equals(request.get("method").asString())) {
+                continue;
+            }
+            if (!"/deepcoin/trade/trigger-order".equals(request.get("path").asString())) {
+                continue;
+            }
+            JsonNode body = request.get("body");
+            JsonNode cl = body == null ? null : body.get("clOrdId");
+            if (cl == null || cl.isNull()) {
+                continue;
+            }
+            String clText = cl.asString();
+            if (allIds.contains(clText)) {
+                placeCounts.merge(clText, 1, Integer::sum);
+            }
+        }
+        assertThat(placeCounts.keySet()).containsExactlyInAnyOrderElementsOf(allIds);
+        assertThat(placeCounts.values()).allMatch(value -> value == 1);
+    }
+
+    // ------------------------------------------------------------------
     // fixture & helpers
 
     private record CrossFixture(
@@ -937,7 +1250,7 @@ class ProtectionCrossLanguageContractTest {
         assertThat(response.statusCode()).isEqualTo(200);
     }
 
-    private void assertNoPendingTriggerOrders() throws Exception {
+    private JsonNode fakeState() throws Exception {
         HttpRequest request = HttpRequest.newBuilder(
                         URI.create(FAKE.baseUrl() + "/__control/state"))
                 .timeout(Duration.ofSeconds(10))
@@ -946,7 +1259,19 @@ class ProtectionCrossLanguageContractTest {
         HttpResponse<String> response =
                 HTTP.send(request, HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).isEqualTo(200);
-        JsonNode state = jsonMapper.readTree(response.body());
+        return jsonMapper.readTree(response.body());
+    }
+
+    private JsonNode readJson(String raw) {
+        try {
+            return jsonMapper.readTree(raw);
+        } catch (Exception ex) {
+            throw new IllegalStateException("invalid json: " + raw, ex);
+        }
+    }
+
+    private void assertNoPendingTriggerOrders() throws Exception {
+        JsonNode state = fakeState();
         assertThat(state.get("triggerOrders").size()).isZero();
     }
 

@@ -58,6 +58,11 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>动作结果在事务内提交（含 409 拒绝与兜底失败记录），facade 在提交后再决定抛错，
  * 确保每次动作都留下 protection_actions 与 protection_events；C2 可重试冲突不落任何持久化记录。
+ *
+ * <p>F-77（R30）：可重试码分类（与 Python 执行器一致，Python 连续达阈值后升级 MANUAL_REVIEW）：
+ * 冲突型 {@code VENUE_POSITION_MISMATCH / POSITION_CHANGED / BUCKET_CHANGED /
+ * UNKNOWN_ORDER_PENDING}；等待型（不计入升级阈值）{@code PARTIAL_CLOSE_IN_FLIGHT /
+ * CLOSE_CANCEL_IN_FLIGHT / RESTING_ORDER_PENDING}。
  */
 @Service
 @RequiredArgsConstructor
@@ -71,6 +76,7 @@ public class PositionProtectionActionExecutor {
     /** 内部接口返回 retryable=true 且零持久化的冲突码（R29 C2）。 */
     private static final Set<String> RETRYABLE_FALLBACK_CODES = Set.of(
             "PARTIAL_CLOSE_IN_FLIGHT",
+            "CLOSE_CANCEL_IN_FLIGHT",
             "RESTING_ORDER_PENDING",
             "UNKNOWN_ORDER_PENDING",
             "VENUE_POSITION_MISMATCH",
@@ -330,6 +336,12 @@ public class PositionProtectionActionExecutor {
         if (!inFlight.isEmpty()) {
             Order covering = closeSupport.findCoveringInFlightCloseOrder(task);
             if (covering == null) {
+                if (closeSupport.findEligibleInFlightCloseOrders(task).isEmpty()) {
+                    // R30 F-73：在途单全处于撤单流程或平台已终态，不能当作可复用覆盖；
+                    // 等待其终态后再兜底全平。
+                    return retryable(cmd, statusBefore, "CLOSE_CANCEL_IN_FLIGHT",
+                            "在途平仓单处于撤单流程或平台已终态，等待其终态后再兜底全平");
+                }
                 return retryable(cmd, statusBefore, "PARTIAL_CLOSE_IN_FLIGHT",
                         "在途平仓单未覆盖该交易全部剩余持仓，等待其终态后再兜底全平");
             }
