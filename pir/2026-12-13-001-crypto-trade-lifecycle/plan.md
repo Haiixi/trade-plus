@@ -76,3 +76,8 @@
 - 用户于 2026-12-22 选择 C：先补齐 AC-7 前置能力（保护性止损、两腿互斥、裸仓兜底与异常处置），再准备 AC-7 验收。第 28 轮据此交付 `V71__position_protection.sql` 与 Java/Python 两侧实现，详见 [持仓保护设计](../../docs/superpowers/specs/2026-12-22-position-protection-design.md)、[保护 API](../../docs/superpowers/api/2026-12-22-position-protection-api.md) 与 [AC-7 验收清单](../../docs/superpowers/specs/2026-12-22-ac7-acceptance-checklist.md)。
 - 触发单字段以重新核对的 CCXT 源码（提交 `e6fea731`）为准；真实 Deepcoin 触发单行为在真实环境验证前不视为已验证。本节不改变「P1 范围裁决」中的任何授权边界：真实启用仍须用户另行授权，AC-7 仍 `UNVERIFIED`，真实执行开关默认关闭。
 - 保护仅覆盖 REAL 任务经计划开仓且 input 带 `stop`/`target` 的路径；两者皆空保持既有行为。REAL 开仓带方向非法的 `stop`/`target` 时在零写入阶段 fail-closed 拒绝。
+
+### 第 33 轮说明（2026-12-23，仅追加；上文已裁决结论未改动）
+
+- 用户于 2026-12-23 明确指示「明确推进 AC-7」。第 33 轮据此推进 AC-7 的离线执行准备：AC-7 脱敏证据导出器（R33-1）、真实 PostgreSQL + 本地回环替身全链路证据闭环演练（R33-2）、文档与干净树证据（R33-3），派工见 `iterations/033/repair-prompt.md`。
+- 本轮不执行真实 Testnet/Demo 下单，不访问真实交易所/测试网，不使用或回显真实凭据，零外网；不改变上方「P1 范围裁决」的授权边界。真实 AC-7 仍为 `UNVERIFIED`，整体 6/7；待用户提供已确认的 Testnet/Demo 环境、测试账户/测试资产、凭据注入方式并另行书面授权（环境、账户、标的、最大张数/名义、时间窗、执行人、`TRADEPULSE_ALLOW_MAINNET` 是否允许及是否允许触发保护并平仓）后另行派工。
