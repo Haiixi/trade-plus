@@ -1,9 +1,9 @@
 task_id: 2026-12-13-001-crypto-trade-lifecycle
 bundle: pir/2026-12-13-001-crypto-trade-lifecycle
 pir_version: "2.3.0"
-phase: READY_FOR_REVIEW
-status: IMPLEMENTING
-iteration: 30
+phase: ITERATING
+status: CHANGES_REQUESTED
+iteration: 31
 planning_source: PIR
 acp_source: null
 objective: 让用户从账户、指标、策略和新建交易的正常入口启停数字货币交易，验证模拟成交并接通经对账验证的实盘执行。
@@ -30,7 +30,7 @@ excluded_paths:
   - gui-test-screenshots-r2/
   - gui-test-screenshots/
 constraints:
-  - 当前分支内推进。P0（AC-1 至 AC-4）及 AC-5、AC-6 保持 PASS（6/7）；第 29 轮 A 独立评审为 CHANGES_REQUESTED（64/100）：R29-3、R29-8 PASS，R29-1、R29-2、R29-4、R29-5、R29-6、R29-7 FAIL；新增发现 7 项 S1（F-66..F-72）与 20 项 S2（F-73..F-92），其中 F-66..F-71 为保护生命周期旁路与并发清理缺陷，F-72 为 Java 全量回归中 FeishuWebhookClient 向 open.feishu.cn 发出 839 条哑值请求（无真实凭据/交易数据，实施报告"未触及真实网络=否"不实）；F-44..F-65 22 项中 10 项关闭、12 项未关闭或部分修复。AC-7 仍 UNVERIFIED，整体 6/7。下一轮范围以 iterations/030/repair-prompt.md 为准（R30-1..R30-8）：仅返修生命周期置位/并发清理、兜底覆盖与重试、契约/最小权限/删除路径、事件告警错误分类与独立开关、跨语言超时与测试卫生、AC-7 脚本/文档、测试覆盖补齐与干净树回归证据（测试与回归期间零外网）；真实执行与保护开关仍默认关闭且不授权真实使用；AC-5、AC-6 通过不等于可上线。
+  - 当前分支内推进。P0（AC-1 至 AC-4）及 AC-5、AC-6 保持 PASS（6/7）；第 30 轮 A 独立评审为 CHANGES_REQUESTED（78/100）：R30-3、R30-4、R30-7、R30-8 PASS，R30-1、R30-2、R30-5、R30-6 FAIL；新增 S1 1 项 F-93（F-69/F-53 残余：历史 CLOSED/VOIDED + 零持仓路径静默清理活腿并吞掉 TRIGGERED 成交/超卖）与 S2 3 项残留 F-84（_set_manual_review 调用点守卫与源状态白名单）、F-86（跨语言场景 9 本地仓归零）、F-91（证据头/零外网扫描覆盖/报告口径）；F-66..F-92 27 项中 23 项关闭（F-66/67/68/70/71/72/73/74/75/76/77/78/79/80/81/82/83/85/87/88/89/90/92），F-69、F-84、F-86、F-91 未关闭；旧 F-44/F-45/F-48/F-50/F-52/F-57/F-58/F-61/F-63/F-65 经其复开项或本轮修复关闭，F-53、F-54 仍未关闭。AC-7 仍 UNVERIFIED，整体 6/7。下一轮范围以 iterations/031/repair-prompt.md 为准（R31-1..R31-5）：仅返修 F-93/F-69 终态零持仓旁路、F-84 并发守卫、F-86 跨语言 local-positive NO_POSITION 覆盖、F-91 证据头/报告口径与干净树回归证据；真实执行与保护开关仍默认关闭且不授权真实使用；AC-5、AC-6 通过不等于可上线。
   - D3 裁决（2026-12-18）：仅本交易。反向信号只可读取、平掉本交易自身持仓；不得以同账户、同标的、同策略、同订阅或同资金桶推定归属，也不得复用或关闭其他交易的待成交平仓单。交易详情持仓与停用并平仓按同一作用域；原归属不明的存量持仓不追认，账户级人工平仓保留并须安全消歧。
   - 通过隔离库、正式业务入口与默认计划路由验证。沿用现有风控与资金桶口径，保留此前的用户文件。
   - 用户于 2026-12-20 选择“暂不做真实下单”：AC-7 保持 UNVERIFIED，不为 AC-7 使用真实凭据或发送真实订单。用户提供的 Deepcoin 凭据仅用于后续授权阶段，不得回显或写入仓库、报告、证据、日志；本轮验收只用测试凭据、加密替身和本地回环 HTTP 替身。
@@ -70,9 +70,9 @@ artifacts:
   plan: plan.md
   implementation_prompt: implementation-prompt.md
   acp_plan: null
-  repair_prompt: iterations/030/repair-prompt.md
-  implementation_report: iterations/030/implementation-report.md
-  review_report: iterations/029/review-report.md
+  repair_prompt: iterations/031/repair-prompt.md
+  implementation_report: null
+  review_report: iterations/030/review-report.md
 history:
   - iteration: 1
     conclusion: CHANGES_REQUESTED
@@ -404,7 +404,19 @@ history:
     closed_findings: [F-46, F-47, F-49, F-51, F-55, F-56, F-59, F-60, F-62, F-64]
     open_findings: [F-44, F-45, F-48, F-50, F-52, F-53, F-54, F-66, F-67, F-68, F-69, F-70, F-71, F-72]
     executor_score: 64
-next_action: 第 30 轮 B 返修完成并交 A 独立复核（COMPLETED；2026-12-23 09:19:26 +0800 开工 → 2026-12-23 14:00:00 +0800 结束，有效工作约 228 分钟；拉取前 7c18d4cceaa4da8b76eadf698de097c725c9b9fe → 拉取后 67e234561f5650233daecae0e2ac429cfce75943；源码提交 12fee0db24b1a310d308921e87c76edaffe6280a；干净树 Java 定向 473/0/0/0、Java 全量 1614/0/0/0、Python 全量 1489 passed/13 skipped）。R30-1..R30-8 已返修并自验，27 项发现 F-66..F-92 B 自验全部关闭（方案取舍与覆盖边界见实施报告 §十一，待 A 裁决）；本轮测试与回归零外网，上一轮 839 条飞书哑值 webhook 请求及更早轮次的同类请求已在实施报告如实披露。评审报告见 iterations/030/implementation-report.md，证据 iterations/030/evidence/。待办：等待 A 独立复核第 30 轮；B 不自动开始下一轮。AC-1..AC-6 保持 PASS、AC-7 仍 UNVERIFIED，整体 6/7；真实执行与保护开关默认关闭，不授权真实使用。——[A 原记录] 第 29 轮 A 独立评审完成（CHANGES_REQUESTED，64/100）：R29-3、R29-8 PASS，R29-1、R29-2、R29-4、R29-5、R29-6、R29-7 FAIL；新增 S1 7 项 F-66..F-72、S2 20 项 F-73..F-92；F-44..F-65 22 项中 10 项关闭、12 项未关闭或部分修复（F-72：Java 全量回归中 FeishuWebhookClient 向 open.feishu.cn 发出 839 条哑值请求，无真实凭据/交易数据，实施报告"未触及真实网络=否"与证据不符）。评审报告见 iterations/029/review-report.md；第 30 轮返修提示词 iterations/030/repair-prompt.md 已就绪（R30-1..R30-8，预估约 150 分钟/90–240）。等待 B 按 R30 返修并交独立复核；AC-1..AC-6 保持 PASS、AC-7 仍 UNVERIFIED，整体 6/7；真实执行与保护开关默认关闭，不授权真实使用。——[A 原记录] 第 29 轮 B 返修完成并交 A 独立复核（COMPLETED；拉取前 0cad10fc238087201654174726da7ab51dd598b3 → 拉取后 b817910099108ed1616242093dd40d88117f4db2；源码提交 3036322e619f3a6ec0eb1f7fe1a4ce140f2fd14d；Java 全量 1598/0/0/0）。待办：等待 A 独立复核第 29 轮；B 不自动开始下一轮。
+  - iteration: 30
+    conclusion: CHANGES_REQUESTED
+    repair_prompt: iterations/031/repair-prompt.md
+    implementation_report: iterations/030/implementation-report.md
+    review_report: iterations/030/review-report.md
+    passed_criteria: [AC-1, AC-2, AC-3, AC-4, AC-5, AC-6]
+    failed_criteria: []
+    passed_round_items: [R30-3, R30-4, R30-7, R30-8]
+    failed_round_items: [R30-1, R30-2, R30-5, R30-6]
+    closed_findings: [F-44, F-45, F-48, F-50, F-52, F-57, F-58, F-61, F-63, F-65, F-66, F-67, F-68, F-70, F-71, F-72, F-73, F-74, F-75, F-76, F-77, F-78, F-79, F-80, F-81, F-82, F-83, F-85, F-87, F-88, F-89, F-90, F-92]
+    open_findings: [F-53, F-54, F-69, F-84, F-86, F-91, F-93]
+    executor_score: 78
+next_action: 第 30 轮 A 独立评审完成（CHANGES_REQUESTED，78/100）：R30-3、R30-4、R30-7、R30-8 PASS，R30-1、R30-2、R30-5、R30-6 FAIL；新增 S1 1 项 F-93（F-69/F-53 残余：CLOSED/VOIDED + 零持仓静默撤活腿并吞 TRIGGERED 成交/超卖）与 S2 3 项残留 F-84（_set_manual_review 调用点守卫与源状态白名单）、F-86（跨语言场景 9 本地仓归零）、F-91（证据头/零外网扫描覆盖/报告口径）；F-66..F-92 23 项关闭、F-69/F-84/F-86/F-91 未关闭，旧 F-44/F-45/F-48/F-50/F-52/F-57/F-58/F-61/F-63/F-65 关闭，F-53/F-54 经 F-93/F-86 仍未关闭。评审报告见 iterations/030/review-report.md（含用户授权子智能体审查与 4 项独立复核采纳）；第 31 轮返修提示词 iterations/031/repair-prompt.md 已就绪（R31-1..R31-5，预估约 100 分钟/60–150）。等待 B 按 R31 返修并交独立复核；AC-1..AC-6 保持 PASS、AC-7 仍 UNVERIFIED，整体 6/7；真实执行与保护开关默认关闭，不授权真实使用。——[A 原记录] 第 30 轮 B 返修完成并交 A 独立复核（COMPLETED；2026-12-23 09:19:26 +0800 开工 → 2026-12-23 14:00:00 +0800 结束，有效工作约 228 分钟；拉取前 7c18d4cceaa4da8b76eadf698de097c725c9b9fe → 拉取后 67e234561f5650233daecae0e2ac429cfce75943；源码提交 12fee0db24b1a310d308921e87c76edaffe6280a；干净树 Java 定向 473/0/0/0、Java 全量 1614/0/0/0、Python 全量 1489 passed/13 skipped）。R30-1..R30-8 已返修并自验，27 项发现 F-66..F-92 B 自验全部关闭（方案取舍与覆盖边界见实施报告 §十一，待 A 裁决）；本轮测试与回归零外网，上一轮 839 条飞书哑值 webhook 请求及更早轮次的同类请求已在实施报告如实披露。评审报告见 iterations/030/implementation-report.md，证据 iterations/030/evidence/。待办：等待 A 独立复核第 30 轮；B 不自动开始下一轮。AC-1..AC-6 保持 PASS、AC-7 仍 UNVERIFIED，整体 6/7；真实执行与保护开关默认关闭，不授权真实使用。——[A 原记录] 第 29 轮 A 独立评审完成（CHANGES_REQUESTED，64/100）：R29-3、R29-8 PASS，R29-1、R29-2、R29-4、R29-5、R29-6、R29-7 FAIL；新增 S1 7 项 F-66..F-72、S2 20 项 F-73..F-92；F-44..F-65 22 项中 10 项关闭、12 项未关闭或部分修复（F-72：Java 全量回归中 FeishuWebhookClient 向 open.feishu.cn 发出 839 条哑值请求，无真实凭据/交易数据，实施报告"未触及真实网络=否"与证据不符）。评审报告见 iterations/029/review-report.md；第 30 轮返修提示词 iterations/030/repair-prompt.md 已就绪（R30-1..R30-8，预估约 150 分钟/90–240）。等待 B 按 R30 返修并交独立复核；AC-1..AC-6 保持 PASS、AC-7 仍 UNVERIFIED，整体 6/7；真实执行与保护开关默认关闭，不授权真实使用。——[A 原记录] 第 29 轮 B 返修完成并交 A 独立复核（COMPLETED；拉取前 0cad10fc238087201654174726da7ab51dd598b3 → 拉取后 b817910099108ed1616242093dd40d88117f4db2；源码提交 3036322e619f3a6ec0eb1f7fe1a4ce140f2fd14d；Java 全量 1598/0/0/0）。待办：等待 A 独立复核第 29 轮；B 不自动开始下一轮。
 open_questions:
   - 工作区 runtime/python/tradepulse_runtime/chart_compute.py 于 2026-12-14 17:24 被外部同步（与 trade-pulse-deploy 克隆 merge/track-ab-20261212 的同名文件一致），同次操作替换了仓库 target 下 jar 并启动了新的 Java 进程；不属本批，未回退，合并本批前需用户确认该文件的处置。
 blocker: null
