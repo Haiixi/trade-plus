@@ -1,0 +1,41 @@
+# r34 clean tree: zero external network verification over ALL logs of this run (written LAST; the only file not scanned is this file itself)
+# started 2026-12-23T23:56:27+08:00
+# git rev-parse HEAD: 93bf42ed2be58dd3b647d48d271a9f23724ae365
+# expected source commit S: 93bf42ed2be58dd3b647d48d271a9f23724ae365
+# worktree: /tmp/r34-clean (detached; created with: git worktree add --detach /tmp/r34-clean 93bf42ed2be58dd3b647d48d271a9f23724ae365)
+# git status --porcelain (before): []
+# cmd: for every r34-clean-*.txt in /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/034/evidence except r34-clean-99-zero-external-network.txt (so including r34-clean-98-final.txt, r34-clean-connections-observed.txt and every test/script log): grep counts for feishu/deepcoin/external hosts, throwaway DB password, test credential sentinels, Authorization/DC-ACCESS/private key/Bearer patterns; grep -ohE 'https?://[A-Za-z0-9._-]+' | sort -u and reject any host except 127.0.0.1/localhost/javadoc.io/docs.pytest.org; verify uniform header/footer fields, HEAD=93bf42ed2be58dd3b647d48d271a9f23724ae365, empty before/after porcelain, required EXIT values; verify connection sampler RESULT PASS and exit 0
+# scanning all r34-clean-*.txt except this scan file itself
+# r34-clean-00-worktree.txt: feishu_send_failed=0 feishu_host=0 deepcoin_host=0 other_external_host=0 pw_lines=0 test_sentinels=0 header_like=0 hosts=[] unexpected_hosts=[] uniform_fields=OK head_matches_S=yes expected_S_line=yes porcelain_before_empty=yes porcelain_after_empty=yes
+# r34-clean-98-final.txt: feishu_send_failed=0 feishu_host=0 deepcoin_host=0 other_external_host=0 pw_lines=0 test_sentinels=0 header_like=0 hosts=[] unexpected_hosts=[] uniform_fields=OK head_matches_S=yes expected_S_line=yes porcelain_before_empty=yes porcelain_after_empty=yes
+# r34-clean-ac7-preflight-unconfigured.txt: feishu_send_failed=0 feishu_host=0 deepcoin_host=0 other_external_host=0 pw_lines=0 test_sentinels=0 header_like=0 hosts=[] unexpected_hosts=[] uniform_fields=OK head_matches_S=yes expected_S_line=yes porcelain_before_empty=yes porcelain_after_empty=yes
+# r34-clean-ac7-rehearsal.txt: feishu_send_failed=0 feishu_host=0 deepcoin_host=0 other_external_host=0 pw_lines=0 test_sentinels=0 header_like=0 hosts=[] unexpected_hosts=[] uniform_fields=OK head_matches_S=yes expected_S_line=yes porcelain_before_empty=yes porcelain_after_empty=yes
+# r34-clean-connections-observed.txt: feishu_send_failed=0 feishu_host=0 deepcoin_host=0 other_external_host=0 pw_lines=0 test_sentinels=0 header_like=0 hosts=[] unexpected_hosts=[] uniform_fields=OK head_matches_S=yes expected_S_line=yes porcelain_before_empty=yes porcelain_after_empty=yes
+# r34-clean-pg-migrate.txt: feishu_send_failed=0 feishu_host=0 deepcoin_host=0 other_external_host=0 pw_lines=0 test_sentinels=0 header_like=0 hosts=[] unexpected_hosts=[] uniform_fields=OK head_matches_S=yes expected_S_line=yes porcelain_before_empty=yes porcelain_after_empty=yes
+# r34-clean-python-full.txt: feishu_send_failed=0 feishu_host=0 deepcoin_host=0 other_external_host=0 pw_lines=0 test_sentinels=0 header_like=0 hosts=[docs.pytest.org ] unexpected_hosts=[] uniform_fields=OK head_matches_S=yes expected_S_line=yes porcelain_before_empty=yes porcelain_after_empty=yes
+#   1 line(s) mention an allowed non-loopback host name (tool self-help text); exact hit lines:
+#     137:-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+# r34-clean-python-integration.txt: feishu_send_failed=0 feishu_host=0 deepcoin_host=0 other_external_host=0 pw_lines=0 test_sentinels=0 header_like=0 hosts=[] unexpected_hosts=[] uniform_fields=OK head_matches_S=yes expected_S_line=yes porcelain_before_empty=yes porcelain_after_empty=yes
+# r34-clean-python-unit.txt: feishu_send_failed=0 feishu_host=0 deepcoin_host=0 other_external_host=0 pw_lines=0 test_sentinels=0 header_like=0 hosts=[] unexpected_hosts=[] uniform_fields=OK head_matches_S=yes expected_S_line=yes porcelain_before_empty=yes porcelain_after_empty=yes
+# r34-clean-r34-tests.txt: feishu_send_failed=0 feishu_host=0 deepcoin_host=0 other_external_host=0 pw_lines=0 test_sentinels=0 header_like=0 hosts=[] unexpected_hosts=[] uniform_fields=OK head_matches_S=yes expected_S_line=yes porcelain_before_empty=yes porcelain_after_empty=yes
+# files scanned (10): r34-clean-00-worktree.txt r34-clean-98-final.txt r34-clean-ac7-preflight-unconfigured.txt r34-clean-ac7-rehearsal.txt r34-clean-connections-observed.txt r34-clean-pg-migrate.txt r34-clean-python-full.txt r34-clean-python-integration.txt r34-clean-python-unit.txt r34-clean-r34-tests.txt 
+# allowed non-loopback host names: javadoc.io and docs.pytest.org only (tool self-help text: Mockito self-attach warning / pytest warnings-summary footer); neither is requested. 127.0.0.1 and localhost are loopback.
+# explicit external host checks performed on every scanned log: open.feishu.cn, api.deepcoin.com, gitee.com, github.com, binance.com, okx.com, binancefuture.com (all counts must be 0 above).
+# connection sampler (see r34-clean-connections-observed.txt): # samples: 608;# sockets owned by processes of the evidence run (owner or an ancestor has its cwd under /tmp/r34-clean), observations by peer class: loopback=467 host-interface=0 docker-bridge=0 link-local=0 EXTERNAL=0 unparsed=0;# RESULT: PASS (0 EXTERNAL observations attributed to a process of the evidence run);
+# sampler RESULT PASS: OK
+# sampler process exit code: 0
+# required log r34-clean-00-worktree.txt: EXIT=0 OK
+# required log r34-clean-pg-migrate.txt: EXIT=0 OK
+# required log r34-clean-r34-tests.txt: EXIT=0 OK
+# required log r34-clean-python-unit.txt: EXIT=0 OK
+# required log r34-clean-python-integration.txt: EXIT=0 OK
+# required log r34-clean-python-full.txt: EXIT=0 OK
+# required log r34-clean-ac7-rehearsal.txt: EXIT=0 OK
+# required log r34-clean-connections-observed.txt: EXIT=0 OK
+# required log r34-clean-98-final.txt: EXIT=0 OK
+# required log r34-clean-ac7-preflight-unconfigured.txt: EXIT=1 as expected (unconfigured preflight must be non-zero) OK
+# the ONLY file of this run not scanned is this scan file itself: r34-clean-99-zero-external-network.txt. It is generated LAST, after all test and script processes have ended, and contains only the scan output plus its own uniform header/footer. There is no other post-hoc added log; temporary worktree cleanup happens after this file is written and writes no log.
+# RESULT: PASS (no outbound attempt of the test processes in any log; no external TCP connection attributed to the evidence run; all logs carry uniform fields with HEAD=S and empty before/after porcelain)
+# EXIT=0
+# git status --porcelain (after): []
+# finished 2026-12-23T23:56:27+08:00

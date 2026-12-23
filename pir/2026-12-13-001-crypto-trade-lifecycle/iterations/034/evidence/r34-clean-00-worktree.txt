@@ -1,0 +1,30 @@
+# r34 clean-tree evidence: worktree proof
+# started 2026-12-23T23:45:42+08:00
+# git rev-parse HEAD: 93bf42ed2be58dd3b647d48d271a9f23724ae365
+# expected source commit S: 93bf42ed2be58dd3b647d48d271a9f23724ae365
+# worktree: /tmp/r34-clean (detached; created with: git worktree add --detach /tmp/r34-clean 93bf42ed2be58dd3b647d48d271a9f23724ae365)
+# git status --porcelain (before): []
+# cmd: git rev-parse HEAD; git status --porcelain; git log -1 --format='%H %cI %s'; git log -1 --format='%P'; git worktree list; git -C /root/workspace/projects/trade-pulse merge-base --is-ancestor 93bf42ed2be58dd3b647d48d271a9f23724ae365 HEAD; ls -la /tmp/r34-clean/runtime/python/.venv; readlink /tmp/r34-clean/apps/web/node_modules; git check-ignore -q runtime/python/.venv; (cd /tmp/r34-clean/runtime/python && /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -c "import tradepulse_runtime, sys; print('tradepulse_runtime from', tradepulse_runtime.__file__); print('python', sys.version.split()[0])"); ls /tmp/r34-clean/tradepulse-bootstrap/src/main/resources/db/migration/ | sort -V | tail -1; ls /tmp/r34-clean/tradepulse-bootstrap/src/main/resources/db/migration/ | grep -c '^V'; env | cut -d= -f1 | grep -E '^(TRADEPULSE|PAPER_|PG|MAVEN_OPTS|JAVA_TOOL_OPTIONS|_JAVA_OPTIONS|JDK_JAVA_OPTIONS|SPRING_|DEEPCOIN|FEISHU|HTTP_PROXY|HTTPS_PROXY|ALL_PROXY|http_proxy|https_proxy|all_proxy|NO_PROXY|no_proxy)' | sort
+# commit: 93bf42ed2be58dd3b647d48d271a9f23724ae365 2026-12-23T23:45:04+08:00 fix(ac7): real Java external clientOrderId, non-integer plan quantity, DB authoritative disable check (R34)
+# parent: 92bef2e5275b5f0efc12be4e7535e4bc2ada8ff8
+# git worktree list:
+/root/workspace/projects/trade-pulse  93bf42e [features/261213-trend-smc-full-chain]
+/tmp/r34-clean                        93bf42e (detached HEAD)
+# HEAD/ancestor check (main repo):
+#   S 93bf42ed2be58dd3b647d48d271a9f23724ae365 is reachable from main worktree HEAD (93bf42ed2be58dd3b647d48d271a9f23724ae365)
+# local toolchain (gitignored, provided from main checkout; not part of source tree):
+#   runtime/python/.venv/ entries: bin->/root/workspace/projects/trade-pulse/runtime/python/.venv/bin; include->/root/workspace/projects/trade-pulse/runtime/python/.venv/include; lib->/root/workspace/projects/trade-pulse/runtime/python/.venv/lib; lib64->/root/workspace/projects/trade-pulse/runtime/python/.venv/lib64; pyvenv.cfg->/root/workspace/projects/trade-pulse/runtime/python/.venv/pyvenv.cfg; 
+#   apps/web/node_modules -> /root/workspace/projects/trade-pulse/apps/web/node_modules
+#   ignored by git: .venv ignored node_modules ignored
+# python: /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python
+tradepulse_runtime from /tmp/r34-clean/runtime/python/tradepulse_runtime/__init__.py
+python 3.12.3
+# migrations present: V72__position_protection_retention.sql (total 72)
+# environment variables that could influence the run (names only; values never printed):
+#   PAPER_ENGINE_PYTHON
+#   (names only; PG_DSN is exported by this runner only for the Python steps and is redacted in command headers)
+# Java/Maven is NOT re-run in round 34: no Java source or migration changed in source commit 93bf42ed2be58dd3b647d48d271a9f23724ae365 (see report: not applicable).
+# porcelain entries after toolchain links (must be empty): []
+# EXIT=0
+# git status --porcelain (after): []
+# finished 2026-12-23T23:45:43+08:00
