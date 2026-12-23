@@ -14,10 +14,11 @@
   明确 Rejected，或完整分页且覆盖提交时刻的否定证据下收敛，否则保持未决并在
   超期后转 ``MANUAL_REVIEW``；撤单被拒后的复核同样只在明确否定证据下判
   ``CANCELLED``，空列表/无回显/窗口未尽/查询失败保持 ``CANCEL_UNKNOWN``；
-- 历史 ``CLOSED``/``VOIDED`` 保护若仍有正持仓或非终态腿：先 ``_monitor_legs``
-  做成交查询/残余撤单/``_book_collected_fills`` 入账，再按结果显式重开
-  ``MANUAL_REVIEW``（``TERMINAL_LEGS_UNRESOLVED`` 或
-  ``CLOSED_WITH_OPEN_POSITION``）并持续裸仓告警，不静默撤活腿、不清裸仓告警字段；
+- 历史 ``CLOSED``/``VOIDED`` 保护（含零持仓，统一先走终态处理再进入零持仓
+  分支）若仍有非终态腿、正持仓或成交/超卖：先 ``_monitor_legs`` 做成交查询/
+  残余撤单/``_book_collected_fills`` 入账或超卖升级，再按结果显式重开
+  ``MANUAL_REVIEW``（``TERMINAL_LEGS_UNRESOLVED``、``CLOSED_WITH_OPEN_POSITION``
+  或 ``OVERSELL_DETECTED``）并持续裸仓告警，不静默撤活腿、不清裸仓告警字段；
   同任务同标的同方向存在其它非终态保护行时保持 ``CLOSED`` 不误报；
 - 零持仓分支：当前周期存在 ``APPLIED`` 且绑定订单/意图非终态的兜底全平单时
   不得 ``CLOSED``/发 ``fallback_filled``，保持 ``FALLBACK_CLOSE`` 并写节流
@@ -49,8 +50,9 @@
   不满足视为无当前周期证据（不回填旧 ``fallback_order_id``）；
 - 并发安全：每个保护处理整体持有会话级 advisory try-lock；锁内创建腿前检查
   该保护该腿类型是否已有非终态腿，已存在则不得创建新代次；
-- ``_set_manual_review`` 写前在行锁内重读并按「调用方快照状态 == 当前状态」守卫
-  （不用 ``updated_at`` 做空校验，避免同轮数据更新自失效）：不一致或已
+- ``_set_manual_review`` 写前在行锁内重读并按「调用方开头快照状态 == 当前状态」
+  守卫（不用 ``updated_at`` 做空校验，避免同轮数据更新自失效）：未传快照
+  fail-closed，源状态不在合法白名单（含并发 REARM 的 ``ATTACHING``）或已
   ``CLOSED``/``VOIDED``（显式重开路径除外）时不写、写节流事件
   ``manual_review_skipped_state_changed`` 并返回 False；每次新事故按
   「错误码 + 排序腿 id 集合 + tradeId/intentId/attempt 等关键 detail」去重，
@@ -183,6 +185,20 @@ _ACTIVE_LEG_STATUSES = (
     "CANCEL_UNKNOWN",
 )
 _TERMINAL_LEG_STATUSES = ("FILLED", "CANCELLED", "REJECTED")
+# R31 F-84：可升级 MANUAL_REVIEW 的合法源状态白名单。ATTACHING 属并发 REARM
+# 刚开启的新周期，不得被旧快照/自读覆盖；CLOSED/VOIDED 仅允许显式重开。
+_MANUAL_REVIEW_SOURCE_STATUSES = frozenset(
+    {
+        "PENDING",
+        "ATTACHED",
+        "TRIGGERED",
+        "RETRY_WAIT",
+        "RETRY_EXHAUSTED",
+        "ALERT_ONLY",
+        "FALLBACK_CLOSE",
+        "MANUAL_REVIEW",
+    }
+)
 
 _BASE36_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
@@ -1548,29 +1564,43 @@ def _set_manual_review(
     - fresh 为 ``CLOSED``/``VOIDED`` 时除显式重开（``allow_reopen_from_closed`` 且
       ``observed_status == fresh_status``）外一律不写；
     - 每次新事故按事故键（错误码 + 排序腿 id 集合 + 关键 detail）去重，新键必写事件。
+    - R31 F-84：调用方必须传入其开头快照 ``observed_status``；未传时 fail-closed
+      只写 ``manual_review_skipped_state_changed`` 诊断事件并拒绝写入。锁内源状态
+      白名单排除 ``ATTACHING``（并发 REARM 新周期）等非合法来源；``CLOSED``/
+      ``VOIDED`` 仅允许显式重开（``allow_reopen_from_closed`` 且
+      ``observed_status == fresh_status``）。
     """
-    if observed_status is None:
-        snapshot = _load_protection(conn, int(protection_id))
-        conn.commit()
-        observed_status = (
-            str(snapshot["status"]).upper() if snapshot is not None else None
-        )
-    else:
-        observed_status = str(observed_status).upper()
+    observed_norm = (
+        str(observed_status).upper() if observed_status is not None else None
+    )
     with _locked_protection(conn, protection_id) as (cur, fresh):
         fresh_status = str(fresh["status"]).upper()
+        if observed_norm is None:
+            _insert_manual_review_skipped_event(
+                cur,
+                protection_id,
+                now=now,
+                observed_status=None,
+                fresh_status=fresh_status,
+                error=error,
+                detail=detail,
+                leg_id=leg_id,
+                counts=counts,
+            )
+            conn.commit()
+            return False
         if fresh_status in ("CLOSED", "VOIDED"):
             reopen = (
                 allow_reopen_from_closed
-                and observed_status in ("CLOSED", "VOIDED")
-                and observed_status == fresh_status
+                and observed_norm in ("CLOSED", "VOIDED")
+                and observed_norm == fresh_status
             )
             if not reopen:
                 _insert_manual_review_skipped_event(
                     cur,
                     protection_id,
                     now=now,
-                    observed_status=observed_status,
+                    observed_status=observed_norm,
                     fresh_status=fresh_status,
                     error=error,
                     detail=detail,
@@ -1579,12 +1609,26 @@ def _set_manual_review(
                 )
                 conn.commit()
                 return False
-        elif observed_status is not None and fresh_status != observed_status:
+        elif fresh_status not in _MANUAL_REVIEW_SOURCE_STATUSES:
             _insert_manual_review_skipped_event(
                 cur,
                 protection_id,
                 now=now,
-                observed_status=observed_status,
+                observed_status=observed_norm,
+                fresh_status=fresh_status,
+                error=error,
+                detail=detail,
+                leg_id=leg_id,
+                counts=counts,
+            )
+            conn.commit()
+            return False
+        elif fresh_status != observed_norm:
+            _insert_manual_review_skipped_event(
+                cur,
+                protection_id,
+                now=now,
+                observed_status=observed_norm,
                 fresh_status=fresh_status,
                 error=error,
                 detail=detail,
@@ -3377,11 +3421,13 @@ def _handle_terminal_protection(
     client: Any,
     counts: dict[str, int],
 ) -> None:
-    """F-69/F-82：历史 CLOSED/VOIDED 分支（进入时持仓 > 0）。
+    """F-69/F-82/R31 F-93：历史 CLOSED/VOIDED 分支（含零持仓统一分派）。
 
     先对 TRIGGERED/OPEN 腿做监控、成交入账与终态收敛，再按结果处理：
     - 仍有非终态腿 -> 显式重开 MANUAL_REVIEW（TERMINAL_LEGS_UNRESOLVED），
       不静默撤活腿、不清裸仓告警字段；
+    - 监控期间发现成交/超卖 -> ``_book_collected_fills`` 按终态显式重开
+      MANUAL_REVIEW（OVERSELL_DETECTED）+ 告警；
     - 腿全终态且持仓 > 0 -> 同任务同标的同方向无其它非终态保护行时重开
       MANUAL_REVIEW（CLOSED_WITH_OPEN_POSITION）+ 裸仓告警；存在其它非终态
       保护行时保持 CLOSED 不误报；
@@ -3791,6 +3837,12 @@ def _attach_missing_legs(
     if not real_execution.send_allowed():
         counts["writes_blocked"] += 1
         return
+    # R31 F-84：在调用开头取快照，后续 _set_manual_review 显式回传该状态，
+    # 防止并发 REARM 置 ATTACHING 后被旧快照写回覆盖。
+    protection = _load_protection(conn, protection_id)
+    conn.commit()
+    if protection is None:
+        return
     tick_sz = spec.get("tick_sz")
     if tick_sz is None:
         _set_manual_review(
@@ -3800,11 +3852,8 @@ def _attach_missing_legs(
             error="INSTRUMENT_SPEC_UNAVAILABLE",
             detail="tickSz unavailable for protection trigger order",
             counts=counts,
+            observed_status=protection["status"],
         )
-        return
-    protection = _load_protection(conn, protection_id)
-    conn.commit()
-    if protection is None:
         return
     for leg_type, trigger_price in _required_legs(protection):
         protection = _load_protection(conn, protection_id)
@@ -4121,6 +4170,13 @@ def _cancel_oversized_legs_in_review(
     这些异常状态下不自动创建新腿；若撤单结果未知则升级 MANUAL_REVIEW 并
     记录 OVERSIZED_CANCEL_UNKNOWN，由人工处置。
     """
+    # R31 F-84：撤单 HTTP 窗口前记录调用开头快照状态，窗口期间并发 REARM
+    # 置 ATTACHING 时由 _set_manual_review 守卫拒绝旧快照写回。
+    protection = _load_protection(conn, protection_id)
+    conn.commit()
+    if protection is None:
+        return
+    observed_status = str(protection["status"]).upper()
     desired = Decimal(desired_contracts)
     oversized: list[tuple[dict[str, Any], Decimal]] = []
     for leg in legs:
@@ -4168,6 +4224,7 @@ def _cancel_oversized_legs_in_review(
                     **extra_detail,
                 },
                 leg_id=leg_id,
+                observed_status=observed_status,
             )
             return
         if outcome is None:
@@ -4192,6 +4249,58 @@ def _book_collected_fills(
     conn.commit()
     if protection is None:
         return
+    terminal_status = str(protection["status"]).upper()
+    terminal_reopen = terminal_status in ("CLOSED", "VOIDED")
+    terminal_detail: dict[str, Any] = {}
+    if terminal_reopen:
+        terminal_detail = {
+            "previousStatus": terminal_status,
+            "reopenedFrom": terminal_status,
+            "closedAt": str(protection.get("closed_at")),
+        }
+
+    def _escalate_fill(
+        *,
+        error: str,
+        detail_text: str,
+        event_type: str,
+        event_detail: dict[str, Any],
+        leg_id: int,
+        alert_detail: dict[str, Any] | None = None,
+    ) -> None:
+        payload = dict(event_detail)
+        payload.update(terminal_detail)
+        changed = _set_manual_review(
+            conn,
+            protection_id,
+            now=now,
+            error=error,
+            detail=detail_text,
+            counts=counts,
+            event_type=event_type,
+            event_detail=payload,
+            leg_id=leg_id,
+            observed_status=protection["status"],
+            allow_reopen_from_closed=terminal_reopen,
+            clear_closed_at=terminal_reopen,
+        )
+        if terminal_reopen and changed:
+            alert_payload: dict[str, Any] = {
+                "previousStatus": terminal_status,
+                "reopenedFrom": terminal_status,
+                "legId": leg_id,
+            }
+            if alert_detail:
+                alert_payload.update(alert_detail)
+            _emit_manual_review_naked_alert(
+                conn,
+                protection_id,
+                reason=error,
+                detail=alert_payload,
+                now=now,
+                counts=counts,
+            )
+
     leg_order = sorted(triggered_ids)
     for leg_id in leg_order:
         fills = fills_by_leg.get(leg_id) or []
@@ -4265,21 +4374,22 @@ def _book_collected_fills(
                         conn.commit()
                         if already_flagged:
                             return
-                    _set_manual_review(
-                        conn,
-                        protection_id,
-                        now=now,
+                    _escalate_fill(
                         error="OVERSELL_DETECTED",
-                        detail=(
+                        detail_text=(
                             f"legId={leg_id} tradeId={trade_id} "
                             f"fillQty={fill_qty} remaining={remaining_text} "
                             f"excess={excess}"
                         ),
-                        counts=counts,
                         event_type="oversell_detected",
                         event_detail=detail,
                         leg_id=leg_id,
-                        observed_status=protection["status"],
+                        alert_detail={
+                            "tradeId": trade_id,
+                            "fillQty": str(fill_qty),
+                            "positionRemaining": remaining_text,
+                            "excess": str(excess),
+                        },
                     )
                     counts["oversell_detected"] += 1
                     return
@@ -4310,13 +4420,9 @@ def _book_collected_fills(
                     if contract_value is not None
                     else Decimal("0")
                 )
-                _set_manual_review(
-                    conn,
-                    protection_id,
-                    now=now,
+                _escalate_fill(
                     error="OVERSELL_DETECTED",
-                    detail=f"legId={leg_id} tradeId={trade_id} code={error_code}",
-                    counts=counts,
+                    detail_text=f"legId={leg_id} tradeId={trade_id} code={error_code}",
                     event_type="oversell_detected",
                     event_detail={
                         "legId": leg_id,
@@ -4328,20 +4434,25 @@ def _book_collected_fills(
                         "detail": str(leg.get("last_error") or "") if leg else "",
                     },
                     leg_id=leg_id,
-                    observed_status=protection["status"],
+                    alert_detail={
+                        "tradeId": trade_id,
+                        "code": error_code,
+                        "fillQty": str(fill_qty),
+                        "positionRemaining": remaining_text,
+                        "excess": str(fill_qty),
+                    },
                 )
                 counts["oversell_detected"] += 1
                 return
-            _set_manual_review(
-                conn,
-                protection_id,
-                now=now,
-                error="FILL_BOOKING_FAILED" if result == "HELD" else "FILL_CONFLICT",
-                detail=(
+            fill_error = (
+                "FILL_BOOKING_FAILED" if result == "HELD" else "FILL_CONFLICT"
+            )
+            _escalate_fill(
+                error=fill_error,
+                detail_text=(
                     f"legId={leg_id} tradeId={trade_id} result={result} "
                     f"code={error_code}"
                 ),
-                counts=counts,
                 event_type="leg_reconciled",
                 event_detail={
                     "outcome": "fill_held" if result == "HELD" else "fill_conflict",
@@ -4350,7 +4461,12 @@ def _book_collected_fills(
                     "code": error_code,
                 },
                 leg_id=leg_id,
-                observed_status=protection["status"],
+                alert_detail={
+                    "tradeId": trade_id,
+                    "code": error_code,
+                    "fillQty": str(fill_qty),
+                    "result": result,
+                },
             )
             return
 
@@ -5617,7 +5733,7 @@ def _handle_fallback_filled_on_zero(
         counts=counts,
         event_type="fallback_filled_on_zero",
         event_detail=detail,
-        observed_status="FALLBACK_CLOSE",
+        observed_status=protection["status"],
     )
     _emit_manual_review_naked_alert(
         conn,
@@ -6072,6 +6188,13 @@ def _handle_zero_position(
     counts: dict[str, int],
 ) -> None:
     protection_id = int(protection["id"])
+    # R31 F-93：CLOSED/VOIDED 走终态分派，先核腿/成交/超卖并显式重开人工复核，
+    # 不得在本函数内静默撤销 OPEN/PENDING 活腿。
+    if str(protection["status"]).upper() in ("CLOSED", "VOIDED"):
+        _handle_terminal_protection(
+            conn, protection_id, now=now, client=client, counts=counts
+        )
+        return
     # F-46：零持仓也必须先对 TRIGGERED / 可能已成交腿做成交查询、残余撤单、
     # 入账与终态收敛，再判断是否允许 CLOSED。
     _monitor_legs(
@@ -6115,6 +6238,10 @@ def _handle_zero_position(
         return
     status = str(protection["status"]).upper()
     if status in ("CLOSED", "VOIDED"):
+        # R31 F-93：终态不得无条件 return 跳过 blockers/告警/人工升级。
+        _handle_terminal_protection(
+            conn, protection_id, now=now, client=client, counts=counts
+        )
         return
     if status in ("PENDING", "ATTACHING") and not legs:
         entry_state = _entry_state(conn, protection)
@@ -6411,11 +6538,8 @@ def _process_protection(
                 Decimal("0"),
             )
             conn.commit()
-            if pos_qty <= 0:
-                _handle_zero_position(
-                    conn, protection, now=now, client=client, counts=counts
-                )
-                return
+            # R31 F-93：CLOSED/VOIDED（含零持仓）统一先走终态处理，核腿/成交/
+            # 超卖并显式重开人工复核，不得先进入零持仓静默清理分支。
             if str(protection["status"]).upper() in ("CLOSED", "VOIDED"):
                 _handle_terminal_protection(
                     conn,
@@ -6423,6 +6547,11 @@ def _process_protection(
                     now=now,
                     client=client,
                     counts=counts,
+                )
+                return
+            if pos_qty <= 0:
+                _handle_zero_position(
+                    conn, protection, now=now, client=client, counts=counts
                 )
                 return
 

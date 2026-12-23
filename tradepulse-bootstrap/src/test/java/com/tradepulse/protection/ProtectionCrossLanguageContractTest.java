@@ -1014,6 +1014,89 @@ class ProtectionCrossLanguageContractTest {
     }
 
     // ------------------------------------------------------------------
+    // 场景 11（R31 F-86）：真实 Java 返回 NO_POSITION 且 Python 响应处理时本地仓 > 0
+
+    @Test
+    @org.junit.jupiter.api.Order(11)
+    void scenario11_noPositionLocalPositive_marksManualReviewViewMismatch()
+            throws Exception {
+        CrossFixture cf = prepareFixture();
+        runPytest(
+                cf,
+                "r31_no_position_local_positive_view_mismatch",
+                PYTHON_TEST_NODE
+                        + "test_r31_cross_language_no_position_local_positive_marks_view_mismatch",
+                null,
+                List.of(
+                        protectionActionsUrl(),
+                        protectionActionsUrl() + " -> 200",
+                        "\"code\":\"NO_POSITION\""),
+                Map.of());
+
+        PositionProtection p = reloadProtection(cf);
+        assertThat(p.getStatus()).isEqualTo("MANUAL_REVIEW");
+        assertThat(p.getLastError()).isEqualTo("POSITION_VIEW_MISMATCH");
+        assertThat(p.getLastDetail()).contains("code=NO_POSITION");
+        assertThat(p.getLastDetail()).contains("localPosition=");
+        assertThat(p.getClosedAt()).isNull();
+        assertThat(p.getFallbackOrderId()).isNull();
+        assertThat(p.getFallbackRequestedAt()).isNotNull();
+
+        List<ProtectionAction> actions = actions(cf);
+        assertThat(actions).hasSize(1);
+        ProtectionAction action = actions.get(0);
+        assertThat(action.getAction()).isEqualTo("FALLBACK_CLOSE");
+        assertThat(action.getActor()).isEqualTo("SYSTEM");
+        assertThat(action.getIdempotencyKey()).isEqualTo("auto-fallback-1");
+        assertThat(action.getStatus()).isEqualTo("REJECTED");
+        assertThat(action.getStatus()).isNotEqualTo("APPLIED");
+        assertThat(action.getErrorCode()).isEqualTo("NO_POSITION");
+        assertThat(action.getAppliedAt()).isNull();
+        JsonNode result = readJson(action.getResult());
+        assertThat(result.get("applied").asBoolean()).isFalse();
+        assertThat(result.get("code").asString()).isEqualTo("NO_POSITION");
+        assertThat(result.get("orderPublicId").isNull()).isTrue();
+
+        List<ProtectionEvent> noPosition = eventsOfType(cf, "fallback_no_position");
+        assertThat(noPosition).hasSize(1); // Java 写，真实端点判定 NO_POSITION
+        List<ProtectionEvent> outcome = eventsOfType(cf, "fallback_dispatch_outcome");
+        assertThat(outcome).hasSize(1);
+        JsonNode outcomeDetail = readJson(outcome.get(0).getDetail());
+        assertThat(outcomeDetail.get("applied").asBoolean()).isFalse();
+        assertThat(outcomeDetail.get("code").asString()).isEqualTo("NO_POSITION");
+        BigDecimal localPosition =
+                new BigDecimal(outcomeDetail.get("localPosition").asString());
+        assertThat(localPosition.signum()).isGreaterThan(0);
+        assertThat(localPosition).isEqualByComparingTo("0.01");
+        assertThat(eventCount(cf, "fallback_filled")).isZero();
+        assertThat(eventCount(cf, "fallback_submitted")).isZero();
+        assertThat(eventCount(cf, "fallback_failed")).isZero();
+        assertThat(eventCount(cf, "closed")).isZero();
+        assertThat(eventCount(cf, "fallback_requested")).isEqualTo(1);
+        assertThat(eventCount(cf, "fallback_retry_scheduled")).isEqualTo(1);
+
+        // 无兜底新单/平仓单：仅入场单与已成交入场意图；本地正仓在响应处理后仍为正
+        assertThat(count("SELECT COUNT(*) FROM orders WHERE trade_task_id = ?", taskId(cf)))
+                .isEqualTo(1);
+        assertThat(nonProtectionCloseOrders(cf)).isEmpty();
+        List<OrderSubmitIntent> intents =
+                intentRepository.findByTradeTaskIdOrderByIdDesc(taskId(cf));
+        assertThat(intents).hasSize(1);
+        assertThat(intents.get(0).getState()).isEqualTo("FILLED");
+        assertThat(count(
+                        "SELECT COUNT(*) FROM fills WHERE order_id IN "
+                                + "(SELECT id FROM orders WHERE trade_task_id = ?)",
+                        taskId(cf)))
+                .isEqualTo(1);
+        assertThat(count(
+                        "SELECT COUNT(*) FROM positions WHERE trade_task_id = ? AND quantity > 0",
+                        taskId(cf)))
+                .isEqualTo(1);
+        assertThat(positionQuantity(cf)).isEqualByComparingTo("0.01");
+        assertRejectedStopLossLegs(cf, 4);
+    }
+
+    // ------------------------------------------------------------------
     // fixture & helpers
 
     private record CrossFixture(

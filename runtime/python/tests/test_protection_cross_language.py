@@ -14,14 +14,17 @@ Testcontainers PostgreSQL 与回环替身交易所（``scripts/e2e/deepcoin_fake
 - 本文件不直接写业务表（orders / order_submit_intents / position_protections /
   protection_legs / protection_events / protection_actions / fills / positions 的
   写入全部来自真实 Java/Python 模块）；仅调用替身控制 API 注入行为/推进成交/同步
-  交易所持仓视图，并读写断言数据库状态。
+  交易所持仓视图，并读写断言数据库状态。唯一例外是 R31/F-86 场景 11：Java 与
+  Python 读取同一 positions 表，为在单库下确定性制造视图分歧，测试在转发真实保护
+  动作 HTTP 前经受控测试钩子把该交易持仓临时置 0（让真实 Spring 端点判定无持仓并
+  返回真实 NO_POSITION），收到真实响应后、``_dispatch_fallback_action`` 读取本地
+  持仓前恢复原正持仓；不伪造或篡改 HTTP 响应。
 
 环境变量由 JUnit 注入：``R29_*`` 标识夹具，``TRADEPULSE_*`` 为 Python 运行时配置。
 场景 5 分 ``R29_PHASE=prepare|dispatch`` 两阶段（JUnit 在中间清除 K 线）。
-场景 4 的 ``POSITION_VIEW_MISMATCH`` 分支无法在单一共享 PostgreSQL 下用真实 Java
-确定性触发（Java 与 Python 读取同一 positions 表，仅并发写入竞态可造成分歧），
-因此真实跨语言覆盖“本地持仓为零 + 真实 Java 返回 NO_POSITION → 正常收敛 CLOSED”，
-该分支的 Python 语义由既有集成/单元测试覆盖。
+场景 9 覆盖“本地持仓为零 + 真实 Java 返回 NO_POSITION → 正常收敛 CLOSED”；
+场景 11（R31 F-86）在真实 Java 返回 NO_POSITION 后恢复本地正持仓，覆盖
+``localPosition > 0`` 的 ``MANUAL_REVIEW / POSITION_VIEW_MISMATCH`` 分支。
 """
 
 from __future__ import annotations
@@ -121,6 +124,7 @@ def _env(name: str) -> str:
 
 
 _PRE_PROTECTION_ACTION_HOOK = None
+_POST_PROTECTION_ACTION_HOOK = None
 
 
 def _set_pre_protection_action_hook(hook) -> None:
@@ -129,11 +133,19 @@ def _set_pre_protection_action_hook(hook) -> None:
     _PRE_PROTECTION_ACTION_HOOK = hook
 
 
+def _set_post_protection_action_hook(hook) -> None:
+    """R31/F-86 测试侧时序钩子：在收到真实内部动作响应后、返回调用方前执行一次操作。"""
+    global _POST_PROTECTION_ACTION_HOOK
+    _POST_PROTECTION_ACTION_HOOK = hook
+
+
 def _instrument_cross_language(monkeypatch) -> None:
     """给真实 HTTP 客户端加只读日志包装（不改请求/响应，不打印令牌）。
 
     可选测试钩子 ``_PRE_PROTECTION_ACTION_HOOK`` 仅在场景显式设置时、在转发内部
-    保护动作请求之前执行一次真实业务操作（B3/F-86 时序构造），不伪造响应。
+    保护动作请求之前执行一次真实业务操作（B3/F-86 时序构造），不伪造响应；
+    ``_POST_PROTECTION_ACTION_HOOK`` 在真实响应返回后、返回调用方前执行一次
+    （R31/F-86 视图分歧构造）。
     """
     orig_admission = admission_api._post_admission
     orig_protection = admission_api._post_protection_action
@@ -156,11 +168,11 @@ def _instrument_cross_language(monkeypatch) -> None:
         return response
 
     def logged_protection(url, payload, headers, timeout, transport=None):
-        global _PRE_PROTECTION_ACTION_HOOK
-        hook = _PRE_PROTECTION_ACTION_HOOK
-        if hook is not None:
+        global _PRE_PROTECTION_ACTION_HOOK, _POST_PROTECTION_ACTION_HOOK
+        pre_hook = _PRE_PROTECTION_ACTION_HOOK
+        if pre_hook is not None:
             _PRE_PROTECTION_ACTION_HOOK = None
-            hook()
+            pre_hook()
         try:
             response = orig_protection(url, payload, headers, timeout, transport)
         except Exception as ex:  # noqa: BLE001 - re-raise after evidence log
@@ -175,6 +187,10 @@ def _instrument_cross_language(monkeypatch) -> None:
             f"{_one_line_log(response.text)}",
             flush=True,
         )
+        post_hook = _POST_PROTECTION_ACTION_HOOK
+        if post_hook is not None:
+            _POST_PROTECTION_ACTION_HOOK = None
+            post_hook()
         return response
 
     monkeypatch.setattr(admission_api, "_post_admission", logged_admission)
@@ -1571,3 +1587,171 @@ def test_r30_cross_language_rearm_new_generation(env):
     }, pending
     assert len(_task_position_rows(ctx)) == 1
     assert _fills_count(ctx) == 1  # 仅入场成交，无触发出场
+
+
+# ---------------------------------------------------------------------------
+# 场景 11（R31 F-86）：真实 Java 返回 NO_POSITION 且 Python 响应处理时本地仓 > 0
+# ---------------------------------------------------------------------------
+
+
+def test_r31_cross_language_no_position_local_positive_marks_view_mismatch(
+    env, monkeypatch
+):
+    """真实 Java 返回 NO_POSITION 后本地仓为正 → MANUAL_REVIEW/POSITION_VIEW_MISMATCH。
+
+    单库下 Java 与 Python 读取同一 positions 表，无法同时看到 0 与 >0。这里复用场景 4
+    的真实夹具：先用不可达端口准备出 FALLBACK_CLOSE + PENDING 兜底动作（本地仓仍为正），
+    再在测试包装的 ``admission_api._post_protection_action`` 两侧受控操作该交易持仓：
+    - 转发真实 HTTP 前把持仓数量临时置 0（真实 Spring 端点据此判定无持仓并返回真实
+      ``NO_POSITION`` 响应）；
+    - 收到真实响应后、返回给 ``_dispatch_fallback_action`` 前恢复原正持仓（Python 随后
+      ``_task_position_qty`` 读到 >0，触发 POSITION_VIEW_MISMATCH 分支）。
+    不伪造或篡改 Java 响应体。
+    """
+    ctx = env
+    _prepare_entry_position(ctx, contracts=10)
+    _fail_stop_loss_and_retry_cycles(ctx)
+
+    closed_port = _reserve_closed_port(ctx)
+    monkeypatch.setenv(
+        "TRADEPULSE_RISK_API_BASE_URL", f"http://127.0.0.1:{closed_port}"
+    )
+    counts4 = _scan_target(ctx)
+    assert counts4.get("fallback_unavailable") == 1, counts4
+    p = _protection(ctx)
+    assert p["status"] == "FALLBACK_CLOSE", p
+    assert p["fallback_order_id"] is None, p
+    actions = _action_rows(ctx)
+    assert len(actions) == 1 and actions[0]["status"] == "PENDING", actions
+    assert len(_events(ctx, "fallback_retry_scheduled")) == 1
+
+    monkeypatch.setenv("TRADEPULSE_RISK_API_BASE_URL", ctx.java_base_url)
+
+    positions = _task_position_rows(ctx)
+    assert len(positions) == 1, positions
+    assert D(str(positions[0]["quantity"])) == D("0.01"), positions[0]
+    position_id = int(positions[0]["id"])
+    original_quantity = positions[0]["quantity"]
+
+    phases: list[str] = []
+
+    def hide_position_before_real_java_call() -> None:
+        assert phases == [], phases
+        child = CrossContext(db.connect(), **_context_ids(ctx))
+        try:
+            with child.conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE positions SET quantity = 0 WHERE id = %s",
+                    (position_id,),
+                )
+                assert cur.rowcount == 1
+            child.conn.commit()
+            assert _task_position_rows(child) == []
+        finally:
+            child.conn.close()
+        phases.append("hidden")
+
+    def restore_positive_position_after_response() -> None:
+        assert phases == ["hidden"], phases
+        child = CrossContext(db.connect(), **_context_ids(ctx))
+        try:
+            with child.conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE positions SET quantity = %s WHERE id = %s",
+                    (original_quantity, position_id),
+                )
+                assert cur.rowcount == 1
+            child.conn.commit()
+            restored = _task_position_rows(child)
+            assert len(restored) == 1, restored
+            assert D(str(restored[0]["quantity"])) == D("0.01"), restored[0]
+        finally:
+            child.conn.close()
+        phases.append("restored")
+
+    _set_pre_protection_action_hook(hide_position_before_real_java_call)
+    _set_post_protection_action_hook(restore_positive_position_after_response)
+    try:
+        counts = _scan_target(ctx)
+    finally:
+        _set_pre_protection_action_hook(None)
+        _set_post_protection_action_hook(None)
+    assert phases == ["hidden", "restored"], phases
+    assert counts["errors"] == 0, counts
+    assert counts.get("manual_review", 0) == 1, counts
+    assert counts.get("fallbacks_submitted", 0) == 0, counts
+    assert counts.get("fallback_failed", 0) == 0, counts
+
+    p = _protection(ctx)
+    assert p["status"] == "MANUAL_REVIEW", p
+    assert p["last_error"] == "POSITION_VIEW_MISMATCH", p
+    assert "code=NO_POSITION" in str(p["last_detail"]), p
+    assert p["closed_at"] is None, p
+    assert p["fallback_order_id"] is None, p
+    assert p["fallback_requested_at"] is not None, p
+
+    actions = _action_rows(ctx)
+    assert len(actions) == 1, actions
+    action = actions[0]
+    assert action["status"] == "REJECTED", action
+    assert action["status"] != "APPLIED", action
+    assert action["error_code"] == "NO_POSITION", action
+    assert action["applied_at"] is None, action
+    assert action["idempotency_key"] == "auto-fallback-1", action
+    result = action["result"] or {}
+    assert result.get("applied") is False, result
+    assert result.get("code") == "NO_POSITION", result
+    assert result.get("orderPublicId") is None, result
+
+    outcome = _events(ctx, "fallback_dispatch_outcome")
+    assert len(outcome) == 1, outcome
+    assert outcome[0]["detail"]["applied"] is False
+    assert outcome[0]["detail"]["code"] == "NO_POSITION"
+    local_position = D(str(outcome[0]["detail"]["localPosition"]))
+    assert local_position > 0, outcome[0]["detail"]
+    assert local_position == D("0.01"), outcome[0]["detail"]
+    assert len(_events(ctx, "fallback_no_position")) == 1  # Java 侧
+    assert len(_events(ctx, "fallback_filled")) == 0
+    assert len(_events(ctx, "fallback_submitted")) == 0
+    assert len(_events(ctx, "fallback_failed")) == 0
+    assert len(_events(ctx, "closed")) == 0
+    assert len(_events(ctx, "fallback_retry_scheduled")) == 1
+
+    # 无兜底新单/平仓单：仅入场单与已成交入场意图
+    orders = _task_orders(ctx)
+    assert len(orders) == 1, orders
+    assert str(orders[0]["position_effect"]).upper() == "OPEN", orders[0]
+    assert orders[0]["status"] == "FILLED", orders[0]
+    intents = _task_intents(ctx)
+    assert len(intents) == 1, intents
+    assert intents[0]["state"] == "FILLED", intents[0]
+    assert _fills_count(ctx) == 1
+    assert _non_protection_close_orders(ctx) == []
+    restored_positions = _task_position_rows(ctx)
+    assert len(restored_positions) == 1, restored_positions
+    assert D(str(restored_positions[0]["quantity"])) == D("0.01"), restored_positions[0]
+    assert len(_legs(ctx)) == 4
+    assert all(
+        leg["leg_type"] == "STOP_LOSS"
+        and leg["status"] == "REJECTED"
+        and int(leg["attempt_no"]) == pos
+        for pos, leg in enumerate(_legs(ctx), start=1)
+    ), _legs(ctx)
+
+    # 再次扫描：保护保持 MANUAL_REVIEW/POSITION_VIEW_MISMATCH，无新动作/事件/订单
+    counts2 = _scan_any(ctx)
+    assert counts2["errors"] == 0, counts2
+    p_final = _protection(ctx)
+    assert p_final["status"] == "MANUAL_REVIEW", p_final
+    assert p_final["last_error"] == "POSITION_VIEW_MISMATCH", p_final
+    assert p_final["fallback_order_id"] is None, p_final
+    assert len(_action_rows(ctx)) == 1
+    assert _action_rows(ctx)[0]["status"] == "REJECTED"
+    assert len(_events(ctx, "fallback_dispatch_outcome")) == 1
+    assert len(_events(ctx, "fallback_no_position")) == 1
+    assert len(_events(ctx, "fallback_filled")) == 0
+    assert len(_events(ctx, "fallback_submitted")) == 0
+    assert len(_events(ctx, "fallback_failed")) == 0
+    assert len(_task_orders(ctx)) == 1
+    assert len(_task_intents(ctx)) == 1
+    assert len(_legs(ctx)) == 4

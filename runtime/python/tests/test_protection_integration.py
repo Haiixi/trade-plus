@@ -5041,6 +5041,163 @@ def test_protection_terminal_with_position_and_all_legs_terminal_reopens_closed_
 
 
 # ---------------------------------------------------------------------------
+# R31 F-93/F-69：终态（CLOSED/VOIDED）+ 零持仓不得静默清理/吞成交
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("terminal_status", ["CLOSED", "VOIDED"])
+def test_protection_terminal_zero_position_live_leg_reopens_not_cancels(
+    fx, stack, terminal_status
+):
+    """R31 F-93：CLOSED/VOIDED + 零持仓 + OPEN 活腿：不静默撤腿，显式重开
+    MANUAL_REVIEW/TERMINAL_LEGS_UNRESOLVED + 裸仓告警。"""
+    seed = _entry_and_position(fx, stack)
+    pid = seed["protection_id"]
+    _scan(fx)
+    assert len(stack.fake.trigger_pending(DEEPCOIN_INST)) == 2
+    with fx.conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE positions
+            SET quantity = 0, margin = 0
+            WHERE trade_task_id = %s AND instrument_id = %s
+            """,
+            (fx.trade_task_id, MARKET_INSTRUMENT),
+        )
+        cur.execute(
+            """
+            UPDATE position_protections
+            SET status = %s, closed_at = NOW(), updated_at = NOW()
+            WHERE id = %s
+            """,
+            (terminal_status, pid),
+        )
+    fx.conn.commit()
+    stack.fake.clear_requests()
+    counts = _scan(fx)
+    assert counts["errors"] == 0
+    assert counts["closed"] == 0
+    assert counts["legs_cancelled"] == 0
+    assert counts["manual_review"] == 1
+    assert counts["naked_alerts"] == 1
+    assert _post_count(stack.fake, "/deepcoin/trade/cancel-trigger-order") == 0
+    assert _post_count(stack.fake, "/deepcoin/trade/trigger-order") == 0
+    p = _protection(fx.conn, pid)
+    assert p["status"] == "MANUAL_REVIEW"
+    assert p["last_error"] == "TERMINAL_LEGS_UNRESOLVED"
+    assert p["closed_at"] is None
+    assert p["naked_since"] is not None
+    assert p["last_naked_alert_at"] is not None
+    legs = _legs(fx.conn, pid)
+    assert len(legs) == 2
+    assert all(l["status"] == "OPEN" for l in legs)
+    assert len(stack.fake.trigger_pending(DEEPCOIN_INST)) == 2
+    reopened = [
+        e
+        for e in _events(fx.conn, pid, "leg_reconciled")
+        if (e["detail"] or {}).get("outcome") == "terminal_legs_unresolved"
+    ]
+    assert len(reopened) == 1
+    detail = reopened[0]["detail"]
+    assert detail["previousStatus"] == terminal_status
+    assert detail["reopenedFrom"] == terminal_status
+    assert detail["blockers"] == ["OPEN"]
+    assert detail["positionQuantity"] == "0"
+    assert detail["fillsBooked"] == 0
+    alerts = [
+        e
+        for e in _events(fx.conn, pid, "naked_alert")
+        if (e["detail"] or {}).get("reason") == "TERMINAL_LEGS_UNRESOLVED"
+    ]
+    assert len(alerts) == 1
+
+
+@pytest.mark.parametrize("terminal_status", ["CLOSED", "VOIDED"])
+def test_protection_terminal_zero_position_triggered_fill_reopens_oversell(
+    fx, stack, terminal_status
+):
+    """R31 F-93：CLOSED/VOIDED + 零持仓 + TRIGGERED 成交超卖：显式重开
+    MANUAL_REVIEW/OVERSELL_DETECTED、写 oversell_detected + naked_alert，不吞成交/超卖。"""
+    seed = _entry_and_position(fx, stack)
+    pid = seed["protection_id"]
+    _scan(fx)
+    legs = _legs(fx.conn, pid)
+    sl = _latest_leg(legs, "STOP_LOSS")
+    tp = _latest_leg(legs, "TAKE_PROFIT")
+    triggered = stack.fake.tick("90000", DEEPCOIN_INST)
+    assert len(triggered) == 1 and triggered[0]["ordId"] == sl["venue_order_id"]
+    with fx.conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE positions
+            SET quantity = 0, margin = 0
+            WHERE trade_task_id = %s AND instrument_id = %s
+            """,
+            (fx.trade_task_id, MARKET_INSTRUMENT),
+        )
+        cur.execute(
+            """
+            UPDATE protection_legs
+            SET status = 'CANCELLED', cancelled_at = NOW(), updated_at = NOW()
+            WHERE id = %s
+            """,
+            (int(tp["id"]),),
+        )
+        cur.execute(
+            """
+            UPDATE protection_legs
+            SET status = 'TRIGGERED',
+                triggered_at = COALESCE(triggered_at, NOW()),
+                updated_at = NOW()
+            WHERE id = %s
+            """,
+            (int(sl["id"]),),
+        )
+        cur.execute(
+            """
+            UPDATE position_protections
+            SET status = %s, closed_at = NOW(), updated_at = NOW()
+            WHERE id = %s
+            """,
+            (terminal_status, pid),
+        )
+    fx.conn.commit()
+    counts = _scan(fx)
+    assert counts["errors"] == 0
+    assert counts["fills_booked"] == 0
+    assert counts["oversell_detected"] == 1
+    assert counts["manual_review"] == 1
+    assert counts["manual_review_skipped"] == 0
+    assert counts["naked_alerts"] == 1
+    p = _protection(fx.conn, pid)
+    assert p["status"] == "MANUAL_REVIEW"
+    assert p["last_error"] == "OVERSELL_DETECTED"
+    assert p["closed_at"] is None
+    assert p["naked_since"] is not None
+    assert p["last_naked_alert_at"] is not None
+    legs2 = _legs(fx.conn, pid)
+    sl2 = [l for l in legs2 if int(l["id"]) == int(sl["id"])][0]
+    tp2 = [l for l in legs2 if int(l["id"]) == int(tp["id"])][0]
+    assert sl2["status"] == "TRIGGERED"
+    assert tp2["status"] == "CANCELLED"
+    oversell = _events(fx.conn, pid, "oversell_detected")
+    assert len(oversell) == 1
+    detail = oversell[0]["detail"]
+    assert int(detail["legId"]) == int(sl["id"])
+    assert D(str(detail["fillQty"])) == D("3")
+    assert D(str(detail["positionRemaining"])) == D("0")
+    assert D(str(detail["excess"])) == D("3")
+    assert detail["previousStatus"] == terminal_status
+    assert detail["reopenedFrom"] == terminal_status
+    alerts = [
+        e
+        for e in _events(fx.conn, pid, "naked_alert")
+        if (e["detail"] or {}).get("reason") == "OVERSELL_DETECTED"
+    ]
+    assert len(alerts) == 1
+
+
+# ---------------------------------------------------------------------------
 # R30 F-71：REARM 后不复活旧周期 APPLIED 兜底动作
 # ---------------------------------------------------------------------------
 
@@ -5701,8 +5858,8 @@ def test_manual_review_records_new_incident_per_event_key(fx, stack):
 
 
 def test_set_manual_review_state_guard_skips_concurrent_rearm(fx, stack):
-    """F-84：A 持旧快照写回遇 B 的 REARM（ATTACHING）不覆盖；同轮 updated_at
-    变化不自失效；同一连接用新快照仍可正常升级。"""
+    """F-84/R31：A 持旧快照写回遇 B 的 REARM（ATTACHING）不覆盖；ATTACHING 即使
+    读到最新快照也不可覆盖；同轮 updated_at 变化不自失效；合法源状态新快照可正常升级。"""
     seed = _entry_and_position(fx, stack)
     pid = seed["protection_id"]
     _scan(fx)
@@ -5808,7 +5965,8 @@ def test_set_manual_review_state_guard_skips_concurrent_rearm(fx, stack):
         assert detail["freshStatus"] == "ATTACHING"
         assert detail["error"] == "ESCALATE_STALE"
 
-        # 连接 A 重新读取当前状态（ATTACHING）后再调用 -> 正常升级（证明不失效）
+        # R31 F-84 新契约：ATTACHING 属并发 REARM 新周期，即使调用方读到最新
+        # ATTACHING 快照也不得覆盖；写 skipped 事件且状态保持。
         conn_a.rollback()
         fresh_snapshot = _protection(conn_a, pid)
         assert fresh_snapshot["status"] == "ATTACHING"
@@ -5817,10 +5975,42 @@ def test_set_manual_review_state_guard_skips_concurrent_rearm(fx, stack):
             conn_a,
             pid,
             now=_now_utc(),
-            error="ESCALATE_FRESH",
-            detail="fresh snapshot",
+            error="ESCALATE_ATTACHING",
+            detail="attaching source not allowed",
             counts=counts3,
             observed_status=fresh_snapshot["status"],
+        ) is False
+        p_attaching = _protection(fx.conn, pid)
+        assert p_attaching["status"] == "ATTACHING"
+        assert p_attaching["last_error"] is None
+        assert counts3["manual_review"] == 0
+        assert counts3["manual_review_skipped"] == 1
+        skipped2 = _events(fx.conn, pid, "manual_review_skipped_state_changed")
+        assert len(skipped2) == 2
+        detail2 = skipped2[-1]["detail"]
+        assert detail2["observedStatus"] == "ATTACHING"
+        assert detail2["freshStatus"] == "ATTACHING"
+        assert detail2["error"] == "ESCALATE_ATTACHING"
+
+        # 同一连接用合法源状态（ATTACHED）的新快照仍可正常升级（证明守卫不失效）
+        with fx.conn.cursor() as cur:
+            cur.execute(
+                "UPDATE position_protections SET status = 'ATTACHED' WHERE id = %s",
+                (pid,),
+            )
+        fx.conn.commit()
+        conn_a.rollback()
+        attached_snapshot = _protection(conn_a, pid)
+        assert attached_snapshot["status"] == "ATTACHED"
+        counts4 = protection._empty_counts()
+        assert protection._set_manual_review(
+            conn_a,
+            pid,
+            now=_now_utc(),
+            error="ESCALATE_FRESH",
+            detail="fresh snapshot",
+            counts=counts4,
+            observed_status=attached_snapshot["status"],
         ) is True
         p_fresh = _protection(fx.conn, pid)
         assert p_fresh["status"] == "MANUAL_REVIEW"
@@ -5828,6 +6018,238 @@ def test_set_manual_review_state_guard_skips_concurrent_rearm(fx, stack):
     finally:
         conn_a.close()
         conn_b.close()
+
+
+def test_set_manual_review_without_observed_status_fails_closed(fx, stack):
+    """R31 F-84：未传调用开头快照时 fail-closed：不写 MANUAL_REVIEW，仅写
+    manual_review_skipped_state_changed 诊断事件。"""
+    seed = _entry_and_position(fx, stack)
+    pid = seed["protection_id"]
+    _scan(fx)
+    assert _protection(fx.conn, pid)["status"] == "ATTACHED"
+    counts = protection._empty_counts()
+    assert protection._set_manual_review(
+        fx.conn,
+        pid,
+        now=_now_utc(),
+        error="MISSING_OBSERVED_STATUS",
+        detail="caller snapshot missing",
+        counts=counts,
+    ) is False
+    p = _protection(fx.conn, pid)
+    assert p["status"] == "ATTACHED"
+    assert p["last_error"] is None
+    assert counts["manual_review"] == 0
+    assert counts["manual_review_skipped"] == 1
+    skipped = _events(fx.conn, pid, "manual_review_skipped_state_changed")
+    assert len(skipped) == 1
+    detail = skipped[0]["detail"]
+    assert detail["error"] == "MISSING_OBSERVED_STATUS"
+    assert detail["observedStatus"] is None
+    assert detail["freshStatus"] == "ATTACHED"
+
+
+def _simulate_concurrent_rearm(
+    conn, protection_id: int, *, status_before: str, idempotency_key: str
+) -> None:
+    """独立连接模拟 Java REARM APPLIED 落库（置 ATTACHING、清错误/闩锁）。"""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO protection_actions (
+                public_id, protection_id, action, actor, reason,
+                idempotency_key, status, status_before, status_after,
+                result, created_at, applied_at
+            ) VALUES (
+                %s::uuid, %s, 'REARM', 'USER', 'concurrent rearm',
+                %s, 'APPLIED', %s, 'ATTACHING',
+                %s::jsonb, NOW(), NOW()
+            )
+            """,
+            (
+                str(uuid.uuid4()),
+                int(protection_id),
+                idempotency_key,
+                status_before,
+                json.dumps({"outcome": "REARMED"}),
+            ),
+        )
+        cur.execute(
+            """
+            UPDATE position_protections
+            SET status = 'ATTACHING',
+                retry_count = 0,
+                next_retry_at = NOW(),
+                last_error = NULL,
+                last_detail = NULL,
+                cancel_requested_at = NULL,
+                fallback_order_id = NULL,
+                fallback_requested_at = NULL,
+                updated_at = NOW()
+            WHERE id = %s
+            """,
+            (int(protection_id),),
+        )
+    conn.commit()
+
+
+def test_attach_missing_legs_spec_unavailable_skips_concurrent_rearm(
+    fx, stack, monkeypatch
+):
+    """R31 F-84：_attach_missing_legs 的 INSTRUMENT_SPEC_UNAVAILABLE 显式传入
+    调用开头快照；并发 REARM 置 ATTACHING 后旧快照写回被跳过，不覆盖新周期。"""
+    seed = _entry_and_position(fx, stack)
+    pid = seed["protection_id"]
+    _scan(fx)
+    with fx.conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE position_protections
+            SET status = 'RETRY_EXHAUSTED', last_error = NULL, last_detail = NULL,
+                updated_at = NOW()
+            WHERE id = %s
+            """,
+            (pid,),
+        )
+    fx.conn.commit()
+
+    conn_a = db.connect()
+    conn_b = db.connect()
+    original_load = protection._load_protection
+    seen_snapshots: list[str] = []
+
+    def load_with_concurrent_rearm(conn, protection_id):
+        row = original_load(conn, protection_id)
+        if (
+            int(protection_id) == int(pid)
+            and conn is conn_a
+            and not seen_snapshots
+            and row is not None
+        ):
+            seen_snapshots.append(str(row["status"]).upper())
+            # 连接 A 取到旧快照后、写回前，连接 B 完成 Java REARM 落库
+            _simulate_concurrent_rearm(
+                conn_b,
+                pid,
+                status_before="RETRY_EXHAUSTED",
+                idempotency_key=f"rearm-r31-attach-{pid}",
+            )
+        return row
+
+    monkeypatch.setattr(protection, "_load_protection", load_with_concurrent_rearm)
+    try:
+        counts = protection._empty_counts()
+        protection._attach_missing_legs(
+            conn_a,
+            pid,
+            desired_contracts=3,
+            contract_value=D("0.001"),
+            spec={"tick_sz": None, "contract_value": D("0.001")},
+            now=_now_utc(),
+            client=None,
+            counts=counts,
+        )
+    finally:
+        conn_a.close()
+        conn_b.close()
+
+    assert seen_snapshots == ["RETRY_EXHAUSTED"]
+    p = _protection(fx.conn, pid)
+    assert p["status"] == "ATTACHING"
+    assert p["last_error"] is None
+    assert counts["manual_review"] == 0
+    assert counts["manual_review_skipped"] == 1
+    skipped = _events(fx.conn, pid, "manual_review_skipped_state_changed")
+    assert len(skipped) == 1
+    detail = skipped[0]["detail"]
+    assert detail["error"] == "INSTRUMENT_SPEC_UNAVAILABLE"
+    assert detail["observedStatus"] == "RETRY_EXHAUSTED"
+    assert detail["freshStatus"] == "ATTACHING"
+
+
+def test_cancel_oversized_unknown_skips_concurrent_rearm_during_http_window(
+    fx, stack, monkeypatch
+):
+    """R31 F-84：_cancel_oversized_legs_in_review 在 _cancel_leg 撤单 HTTP 窗口
+    期间遇并发 REARM（ATTACHING）时旧快照写回被跳过，不覆盖新周期。"""
+    seed, pid, sl, tp, fills_before = _seed_oversized_review_case(
+        fx, stack, "ALERT_ONLY"
+    )
+    with fx.conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE position_protections
+            SET last_error = NULL, last_detail = NULL,
+                naked_since = NULL, last_naked_alert_at = NULL,
+                updated_at = NOW()
+            WHERE id = %s
+            """,
+            (pid,),
+        )
+    fx.conn.commit()
+    stack.fake.set_trigger_cancel_behavior("http500", tp["venue_order_id"])
+    conn_a = db.connect()
+    conn_b = db.connect()
+    original_cancel = deepcoin.DeepcoinClient.cancel_trigger_order
+    window = {"hit": False}
+
+    def cancel_with_concurrent_rearm(self, inst_id, ord_id):
+        if not window["hit"] and str(ord_id) == str(tp["venue_order_id"]):
+            window["hit"] = True
+            # 撤单请求已在途：连接 B 模拟 Java REARM 落库为 ATTACHING
+            _simulate_concurrent_rearm(
+                conn_b,
+                pid,
+                status_before="ALERT_ONLY",
+                idempotency_key=f"rearm-r31-oversized-{pid}",
+            )
+        return original_cancel(self, inst_id, ord_id)
+
+    monkeypatch.setattr(
+        deepcoin.DeepcoinClient,
+        "cancel_trigger_order",
+        cancel_with_concurrent_rearm,
+    )
+    http = httpx.Client(timeout=2.0)
+    try:
+        client = deepcoin.DeepcoinClient(
+            http,
+            base_url=stack.fake.base_url,
+            creds=deepcoin.DeepcoinCredentials(
+                "test-key", "test-secret", "test-pass"
+            ),
+        )
+        legs = protection._load_legs(conn_a, pid)
+        conn_a.commit()
+        counts = protection._empty_counts()
+        protection._cancel_oversized_legs_in_review(
+            conn_a,
+            pid,
+            legs,
+            desired_contracts=8,
+            now=_now_utc(),
+            client=client,
+            counts=counts,
+        )
+    finally:
+        http.close()
+        conn_a.close()
+        conn_b.close()
+
+    assert window["hit"] is True
+    p = _protection(fx.conn, pid)
+    assert p["status"] == "ATTACHING"
+    assert p["last_error"] is None
+    assert counts["manual_review"] == 0
+    assert counts["manual_review_skipped"] == 1
+    tp_now = [l for l in _legs(fx.conn, pid) if int(l["id"]) == int(tp["id"])][0]
+    assert tp_now["status"] == "CANCEL_UNKNOWN"
+    skipped = _events(fx.conn, pid, "manual_review_skipped_state_changed")
+    assert len(skipped) == 1
+    detail = skipped[0]["detail"]
+    assert detail["error"] == "OVERSIZED_CANCEL_UNKNOWN"
+    assert detail["observedStatus"] == "ALERT_ONLY"
+    assert detail["freshStatus"] == "ATTACHING"
 
 
 # ---------------------------------------------------------------------------
