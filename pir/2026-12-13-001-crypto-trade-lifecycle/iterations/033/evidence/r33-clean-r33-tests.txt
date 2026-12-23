@@ -1,0 +1,12 @@
+# r33 clean tree: R33 evidence exporter tests (pure unit + real PG/loopback full-chain rehearsal + negatives); cwd=/tmp/r33-clean/runtime/python
+# started 2026-12-23T23:00:00+08:00
+# git rev-parse HEAD: ad8ce71ccb03c9718458b16e4f8488434309c45c
+# expected source commit S: ad8ce71ccb03c9718458b16e4f8488434309c45c
+# worktree: /tmp/r33-clean (detached; created with: git worktree add --detach /tmp/r33-clean ad8ce71ccb03c9718458b16e4f8488434309c45c)
+# git status --porcelain (before): []
+# cmd: env PG_DSN=postgresql://postgres:<redacted throwaway DB password>@127.0.0.1:32792/tradepulse /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_r33_ac7_evidence_export.py (cwd /tmp/r33-clean/runtime/python)
+............                                                             [100%]
+12 passed in 17.96s
+# EXIT=0
+# git status --porcelain (after): []
+# finished 2026-12-23T23:00:19+08:00
