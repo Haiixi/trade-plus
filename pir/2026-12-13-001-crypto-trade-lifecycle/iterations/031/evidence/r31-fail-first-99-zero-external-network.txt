@@ -1,0 +1,33 @@
+# r31 fail-first: zero external network verification over ALL fail-first logs (written LAST; the only file not scanned is this file itself)
+# started 2026-12-23T19:41:06+08:00
+# git rev-parse HEAD: 6832d36f89efd7439a47c86916ef88f8159eaf17
+# expected baseline BASE: 6832d36f89efd7439a47c86916ef88f8159eaf17
+# expected source commit S: 902a3a3ac8139ce4d9d3f049d74fee7d073e8789 (test files overlaid from S; production code is the untouched BASE)
+# overlaid test files from S (path | sha256): runtime/python/tests/test_protection_integration.py|sha256=d2df8a03087dccaa9b240dbc53ac39f68d4454f4ab9c92794c54d8b737239b06; runtime/python/tests/test_protection_executor_unit.py|sha256=fbc241145ec1b332148e9cf570da98a01799d989d037ad94ff6127b84e126571; runtime/python/tests/test_protection_cross_language.py|sha256=b42f120e14e1c65064321494b2fc37e2c0813b284af256cc92b9c369f431428e
+# worktree: /tmp/r31-base (detached; created with: git worktree add --detach /tmp/r31-base 6832d36f89efd7439a47c86916ef88f8159eaf17)
+# git status --porcelain (before): [ M runtime/python/tests/test_protection_cross_language.py; M runtime/python/tests/test_protection_integration.py;]
+# cmd: for every r31-fail-first-*.txt in /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/031/evidence except this scan file itself (so including r31-fail-first-98-final.txt, r31-fail-first-connections-observed.txt, r31-fail-first-pg-migrate.txt and r31-fail-first-python.txt): grep -c '飞书发送失败' <file>; grep -c 'open\.feishu\.cn' <file>; grep -c -F -- '<redacted throwaway DB password>' <file> (count only; value never printed); grep -ohE 'https?://[A-Za-z0-9._-]+' <file> | sed -E 's#^https?://##' | sort -u (unexpected hosts = grep -v -E '^(127\.0\.0\.1|localhost|javadoc\.io|docs\.pytest\.org)$'); grep -n -E 'https?://(javadoc\.io|docs\.pytest\.org)' <file> (print allowed non-loopback tool self-help hit lines); check uniform header/footer fields including expected baseline BASE, expected S and overlaid test files from S; check actual HEAD=6832d36f89efd7439a47c86916ef88f8159eaf17; check before/after porcelain equal, non-empty and equal to the current overlay-only porcelain; check the 00 log production-diff bracket is empty; grep -E '^# (samples|sockets owned|RESULT)' /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/031/evidence/r31-fail-first-connections-observed.txt; grep -q '^# RESULT: PASS' /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/031/evidence/r31-fail-first-connections-observed.txt; check sampler exit code == 0; check pytest exit code != 0 and at least one FAILED/ERROR line in the pytest log; check required setup/pg/98 logs EXIT=0
+# scanning all r31-fail-first-*.txt except this scan file itself
+# current worktree porcelain (overlay-only, NOT empty by design): [ M runtime/python/tests/test_protection_cross_language.py; M runtime/python/tests/test_protection_integration.py;]
+# current porcelain entries not among the overlaid test files: []
+# r31-fail-first-00-baseline-worktree.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[] unexpected_hosts=[] uniform_fields=OK head_matches_BASE=yes expected_BASE_line=yes expected_S_line=yes porcelain_before_after_equals_current_overlay=yes
+# r31-fail-first-98-final.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[] unexpected_hosts=[] uniform_fields=OK head_matches_BASE=yes expected_BASE_line=yes expected_S_line=yes porcelain_before_after_equals_current_overlay=yes
+# r31-fail-first-connections-observed.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[] unexpected_hosts=[] uniform_fields=OK head_matches_BASE=yes expected_BASE_line=yes expected_S_line=yes porcelain_before_after_equals_current_overlay=yes
+# r31-fail-first-pg-migrate.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[] unexpected_hosts=[] uniform_fields=OK head_matches_BASE=yes expected_BASE_line=yes expected_S_line=yes porcelain_before_after_equals_current_overlay=yes
+# r31-fail-first-python.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[] unexpected_hosts=[] uniform_fields=OK head_matches_BASE=yes expected_BASE_line=yes expected_S_line=yes porcelain_before_after_equals_current_overlay=yes
+# files scanned (5): r31-fail-first-00-baseline-worktree.txt r31-fail-first-98-final.txt r31-fail-first-connections-observed.txt r31-fail-first-pg-migrate.txt r31-fail-first-python.txt 
+# allowed non-loopback host names: javadoc.io and docs.pytest.org only (tool self-help text); 127.0.0.1 and localhost are loopback. Any other host name fails the scan.
+# production-code diff proof in 00-baseline-worktree log is empty ([]): OK
+# connection sampler (see r31-fail-first-connections-observed.txt): # samples: 25;# sockets owned by processes of the evidence run (owner or an ancestor has its cwd under /tmp/r31-base), observations by peer class: loopback=19 host-interface=0 docker-bridge=0 link-local=0 EXTERNAL=0 unparsed=0;# RESULT: PASS (0 EXTERNAL observations attributed to a process of the evidence run);
+# sampler RESULT PASS: OK
+# sampler process exit code: 0
+# fail-first pytest exit code: 1 (non-zero as expected on BASE production code)
+# fail-first pytest log contains FAILED/ERROR entries: OK
+# required log r31-fail-first-00-baseline-worktree.txt: EXIT=0 OK
+# required log r31-fail-first-pg-migrate.txt: EXIT=0 OK
+# required log r31-fail-first-98-final.txt: EXIT=0 OK
+# the ONLY file of this run not scanned is this scan file itself: r31-fail-first-99-zero-external-network.txt. It is generated LAST, after all test and script processes have ended, and contains only the scan output plus its own uniform header/footer. There is no other post-hoc added log; temporary worktree cleanup happens after this file is written and writes no log.
+# RESULT: PASS (no Feishu outbound sign or unexpected host in any fail-first log; no external TCP connection attributed to the fail-first run; production code remains BASE with overlay porcelain only)
+# EXIT=0
+# git status --porcelain (after): [ M runtime/python/tests/test_protection_cross_language.py; M runtime/python/tests/test_protection_integration.py;]
+# finished 2026-12-23T19:41:07+08:00

@@ -1,0 +1,54 @@
+# r31 clean tree: zero external network verification (F-72/F-91) over ALL logs of this run (written LAST; the only file not scanned is this file itself)
+# started 2026-12-23T19:40:15+08:00
+# git rev-parse HEAD: 902a3a3ac8139ce4d9d3f049d74fee7d073e8789
+# expected source commit S: 902a3a3ac8139ce4d9d3f049d74fee7d073e8789
+# worktree: /tmp/r31-clean (detached; created with: git worktree add --detach /tmp/r31-clean 902a3a3ac8139ce4d9d3f049d74fee7d073e8789)
+# git status --porcelain (before): []
+# cmd: for every r31-clean-*.txt in /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/031/evidence except r31-clean-99-zero-external-network.txt (so including r31-clean-98-final.txt, r31-clean-connections-observed.txt, r31-clean-executor-role.txt and every test/script log): grep -c '飞书发送失败' <file>; grep -c 'open\.feishu\.cn' <file>; grep -c -F -- '<redacted throwaway DB password>' <file> (count only; value never printed); grep -ohE 'https?://[A-Za-z0-9._-]+' <file> | sed -E 's#^https?://##' | sort -u (unexpected hosts = grep -v -E '^(127\.0\.0\.1|localhost|javadoc\.io|docs\.pytest\.org)$'); grep -n -E 'https?://(javadoc\.io|docs\.pytest\.org)' <file> (print allowed non-loopback tool self-help hit lines); check required header/footer field prefixes and HEAD=902a3a3ac8139ce4d9d3f049d74fee7d073e8789 + empty before/after porcelain; grep -E '^# (samples|sockets owned|RESULT)' /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/031/evidence/r31-clean-connections-observed.txt; grep -q '^# RESULT: PASS' /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/031/evidence/r31-clean-connections-observed.txt; check sampler exit code == 0; grep -q '^# EXIT=0$' on required success logs including /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/031/evidence/r31-clean-executor-role.txt, /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/031/evidence/r31-clean-ac7-preflight-testenv.txt, /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/031/evidence/r31-clean-connections-observed.txt and /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/031/evidence/r31-clean-98-final.txt
+# scanning all r31-clean-*.txt except this scan file itself
+# r31-clean-00-worktree.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[] unexpected_hosts=[] uniform_fields=OK head_matches_S=yes expected_S_line=yes porcelain_before_empty=yes porcelain_after_empty=yes
+# r31-clean-98-final.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[] unexpected_hosts=[] uniform_fields=OK head_matches_S=yes expected_S_line=yes porcelain_before_empty=yes porcelain_after_empty=yes
+# r31-clean-ac7-plan.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[] unexpected_hosts=[] uniform_fields=OK head_matches_S=yes expected_S_line=yes porcelain_before_empty=yes porcelain_after_empty=yes
+# r31-clean-ac7-preflight-testenv.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[127.0.0.1 ] unexpected_hosts=[] uniform_fields=OK head_matches_S=yes expected_S_line=yes porcelain_before_empty=yes porcelain_after_empty=yes
+# r31-clean-ac7-preflight-unconfigured.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[] unexpected_hosts=[] uniform_fields=OK head_matches_S=yes expected_S_line=yes porcelain_before_empty=yes porcelain_after_empty=yes
+# r31-clean-ac7-rehearsal.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[] unexpected_hosts=[] uniform_fields=OK head_matches_S=yes expected_S_line=yes porcelain_before_empty=yes porcelain_after_empty=yes
+# r31-clean-ac7-verify-sample.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[] unexpected_hosts=[] uniform_fields=OK head_matches_S=yes expected_S_line=yes porcelain_before_empty=yes porcelain_after_empty=yes
+# r31-clean-connections-observed.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[] unexpected_hosts=[] uniform_fields=OK head_matches_S=yes expected_S_line=yes porcelain_before_empty=yes porcelain_after_empty=yes
+# r31-clean-executor-role.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[] unexpected_hosts=[] uniform_fields=OK head_matches_S=yes expected_S_line=yes porcelain_before_empty=yes porcelain_after_empty=yes
+# r31-clean-java-full.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[127.0.0.1 javadoc.io ] unexpected_hosts=[] uniform_fields=OK head_matches_S=yes expected_S_line=yes porcelain_before_empty=yes porcelain_after_empty=yes
+#   1 line(s) mention an allowed non-loopback host name (tool self-help text); exact hit lines:
+#     40:Mockito is currently self-attaching to enable the inline-mock-maker. This will no longer work in future releases of the JDK. Please add Mockito as an agent to your build as described in Mockito's documentation: https://javadoc.io/doc/org.mockito/mockito-core/latest/org.mockito/org/mockito/Mockito
+# r31-clean-java-targeted.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[127.0.0.1 javadoc.io ] unexpected_hosts=[] uniform_fields=OK head_matches_S=yes expected_S_line=yes porcelain_before_empty=yes porcelain_after_empty=yes
+#   1 line(s) mention an allowed non-loopback host name (tool self-help text); exact hit lines:
+#     302:Mockito is currently self-attaching to enable the inline-mock-maker. This will no longer work in future releases of the JDK. Please add Mockito as an agent to your build as described in Mockito's documentation: https://javadoc.io/doc/org.mockito/mockito-core/latest/org.mockito/org/mockito/Mockit
+# r31-clean-pg-migrate.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[] unexpected_hosts=[] uniform_fields=OK head_matches_S=yes expected_S_line=yes porcelain_before_empty=yes porcelain_after_empty=yes
+# r31-clean-python-full.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[docs.pytest.org ] unexpected_hosts=[] uniform_fields=OK head_matches_S=yes expected_S_line=yes porcelain_before_empty=yes porcelain_after_empty=yes
+#   1 line(s) mention an allowed non-loopback host name (tool self-help text); exact hit lines:
+#     136:-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+# r31-clean-python-integration.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[] unexpected_hosts=[] uniform_fields=OK head_matches_S=yes expected_S_line=yes porcelain_before_empty=yes porcelain_after_empty=yes
+# r31-clean-python-unit.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[] unexpected_hosts=[] uniform_fields=OK head_matches_S=yes expected_S_line=yes porcelain_before_empty=yes porcelain_after_empty=yes
+# files scanned (15): r31-clean-00-worktree.txt r31-clean-98-final.txt r31-clean-ac7-plan.txt r31-clean-ac7-preflight-testenv.txt r31-clean-ac7-preflight-unconfigured.txt r31-clean-ac7-rehearsal.txt r31-clean-ac7-verify-sample.txt r31-clean-connections-observed.txt r31-clean-executor-role.txt r31-clean-java-full.txt r31-clean-java-targeted.txt r31-clean-pg-migrate.txt r31-clean-python-full.txt r31-clean-python-integration.txt r31-clean-python-unit.txt 
+# allowed non-loopback host names: javadoc.io and docs.pytest.org only (tool self-help text: the Mockito self-attach warning and the pytest warnings-summary footer); neither is requested. 127.0.0.1 and localhost are loopback.
+# connection sampler (see r31-clean-connections-observed.txt): # samples: 1391;# sockets owned by processes of the evidence run (owner or an ancestor has its cwd under /tmp/r31-clean), observations by peer class: loopback=55992 host-interface=0 docker-bridge=0 link-local=0 EXTERNAL=0 unparsed=0;# RESULT: PASS (0 EXTERNAL observations attributed to a process of the evidence run);
+# sampler RESULT PASS: OK
+# sampler process exit code: 0
+# required log r31-clean-00-worktree.txt: EXIT=0 OK
+# required log r31-clean-java-targeted.txt: EXIT=0 OK
+# required log r31-clean-java-full.txt: EXIT=0 OK
+# required log r31-clean-pg-migrate.txt: EXIT=0 OK
+# required log r31-clean-executor-role.txt: EXIT=0 OK
+# required log r31-clean-python-unit.txt: EXIT=0 OK
+# required log r31-clean-python-integration.txt: EXIT=0 OK
+# required log r31-clean-python-full.txt: EXIT=0 OK
+# required log r31-clean-ac7-plan.txt: EXIT=0 OK
+# required log r31-clean-ac7-preflight-testenv.txt: EXIT=0 OK
+# required log r31-clean-ac7-rehearsal.txt: EXIT=0 OK
+# required log r31-clean-ac7-verify-sample.txt: EXIT=0 OK
+# required log r31-clean-connections-observed.txt: EXIT=0 OK
+# required log r31-clean-98-final.txt: EXIT=0 OK
+# required log r31-clean-ac7-preflight-unconfigured.txt: EXIT=1 as expected (unconfigured preflight must be non-zero) OK
+# the ONLY file of this run not scanned is this scan file itself: r31-clean-99-zero-external-network.txt. It is generated LAST, after all test and script processes have ended, and contains only the scan output plus its own uniform header/footer. There is no other post-hoc added log; temporary worktree cleanup happens after this file is written and writes no log.
+# RESULT: PASS (no outbound attempt of the test processes in any log; no external TCP connection attributed to the evidence run; all logs carry uniform fields with HEAD=S and empty before/after porcelain)
+# EXIT=0
+# git status --porcelain (after): []
+# finished 2026-12-23T19:40:16+08:00

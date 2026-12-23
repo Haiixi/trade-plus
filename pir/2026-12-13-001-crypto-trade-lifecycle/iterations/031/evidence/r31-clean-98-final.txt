@@ -1,0 +1,31 @@
+# r31 clean-tree evidence: final state (written BEFORE the zero-external-network scan and included in it)
+# started 2026-12-23T19:40:15+08:00
+# git rev-parse HEAD: 902a3a3ac8139ce4d9d3f049d74fee7d073e8789
+# expected source commit S: 902a3a3ac8139ce4d9d3f049d74fee7d073e8789
+# worktree: /tmp/r31-clean (detached; created with: git worktree add --detach /tmp/r31-clean 902a3a3ac8139ce4d9d3f049d74fee7d073e8789)
+# git status --porcelain (before): []
+# cmd: git rev-parse HEAD; git status --porcelain; git log -1 --format='%H %cI %s'; git log -1 --format='%P'; docker rm -f tradepulse-r31-clean-pg; for each r31-clean-*.txt except r31-clean-98-final.txt and r31-clean-99-zero-external-network.txt: grep -H '^# EXIT=' <file>; ls /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/031/evidence/r31-clean-*.txt
+# commit: 902a3a3ac8139ce4d9d3f049d74fee7d073e8789 2026-12-23T19:14:49+08:00 test(execution): 第31轮F-84用例基线判别力修正：REARM后进入3796调用点(PIR 2026-12-13-001 r31 实施)
+# parent: 58e1b970ac867651f770e0bd54975d397484e239
+# connection sampler process exit code: 0
+# cleanup: docker rm -f tradepulse-r31-clean-pg -> exit 0 (temporary PostgreSQL container removed before this file was written)
+# EXIT codes of every log written before this file (this file and r31-clean-99-zero-external-network.txt excluded):
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/031/evidence/r31-clean-00-worktree.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/031/evidence/r31-clean-ac7-plan.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/031/evidence/r31-clean-ac7-preflight-testenv.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/031/evidence/r31-clean-ac7-preflight-unconfigured.txt:# EXIT=1
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/031/evidence/r31-clean-ac7-rehearsal.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/031/evidence/r31-clean-ac7-verify-sample.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/031/evidence/r31-clean-connections-observed.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/031/evidence/r31-clean-executor-role.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/031/evidence/r31-clean-java-full.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/031/evidence/r31-clean-java-targeted.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/031/evidence/r31-clean-pg-migrate.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/031/evidence/r31-clean-python-full.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/031/evidence/r31-clean-python-integration.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/031/evidence/r31-clean-python-unit.txt:# EXIT=0
+# logs present at this point: r31-clean-00-worktree.txt r31-clean-98-final.txt r31-clean-ac7-plan.txt r31-clean-ac7-preflight-testenv.txt r31-clean-ac7-preflight-unconfigured.txt r31-clean-ac7-rehearsal.txt r31-clean-ac7-verify-sample.txt r31-clean-connections-observed.txt r31-clean-executor-role.txt r31-clean-java-full.txt r31-clean-java-targeted.txt r31-clean-pg-migrate.txt r31-clean-python-full.txt r31-clean-python-integration.txt r31-clean-python-unit.txt 
+# temporary worktree /tmp/r31-clean will be removed immediately after the zero-external-network scan is written; no log file is generated after that scan.
+# EXIT=0
+# git status --porcelain (after): []
+# finished 2026-12-23T19:40:15+08:00
