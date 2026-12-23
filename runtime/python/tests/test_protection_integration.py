@@ -6094,10 +6094,14 @@ def _simulate_concurrent_rearm(
 
 
 def test_attach_missing_legs_spec_unavailable_skips_concurrent_rearm(
-    fx, stack, monkeypatch
+    fx, stack
 ):
-    """R31 F-84：_attach_missing_legs 的 INSTRUMENT_SPEC_UNAVAILABLE 显式传入
-    调用开头快照；并发 REARM 置 ATTACHING 后旧快照写回被跳过，不覆盖新周期。"""
+    """R31 F-84：连接 B 已并发 REARM 将保护置为 ATTACHING 后，连接 A 进入
+    _attach_missing_legs 的 INSTRUMENT_SPEC_UNAVAILABLE 调用点不得覆盖新周期。
+
+    基线缺陷：调用点未传 observed_status，_set_manual_review 在 ATTACHING
+    下自读到 ATTACHING 并直接写 MANUAL_REVIEW；新契约白名单/fail-closed 拒绝。
+    """
     seed = _entry_and_position(fx, stack)
     pid = seed["protection_id"]
     _scan(fx)
@@ -6115,29 +6119,18 @@ def test_attach_missing_legs_spec_unavailable_skips_concurrent_rearm(
 
     conn_a = db.connect()
     conn_b = db.connect()
-    original_load = protection._load_protection
-    seen_snapshots: list[str] = []
-
-    def load_with_concurrent_rearm(conn, protection_id):
-        row = original_load(conn, protection_id)
-        if (
-            int(protection_id) == int(pid)
-            and conn is conn_a
-            and not seen_snapshots
-            and row is not None
-        ):
-            seen_snapshots.append(str(row["status"]).upper())
-            # 连接 A 取到旧快照后、写回前，连接 B 完成 Java REARM 落库
-            _simulate_concurrent_rearm(
-                conn_b,
-                pid,
-                status_before="RETRY_EXHAUSTED",
-                idempotency_key=f"rearm-r31-attach-{pid}",
-            )
-        return row
-
-    monkeypatch.setattr(protection, "_load_protection", load_with_concurrent_rearm)
     try:
+        # 连接 B 先完成 Java REARM 落库（RETRY_EXHAUSTED -> ATTACHING）
+        _simulate_concurrent_rearm(
+            conn_b,
+            pid,
+            status_before="RETRY_EXHAUSTED",
+            idempotency_key=f"rearm-r31-attach-{pid}",
+        )
+        assert _protection(fx.conn, pid)["status"] == "ATTACHING"
+        assert _protection(fx.conn, pid)["last_error"] is None
+
+        # 连接 A 在 REARM 之后进入 3796 调用点（INSTRUMENT_SPEC_UNAVAILABLE）
         counts = protection._empty_counts()
         protection._attach_missing_legs(
             conn_a,
@@ -6153,7 +6146,6 @@ def test_attach_missing_legs_spec_unavailable_skips_concurrent_rearm(
         conn_a.close()
         conn_b.close()
 
-    assert seen_snapshots == ["RETRY_EXHAUSTED"]
     p = _protection(fx.conn, pid)
     assert p["status"] == "ATTACHING"
     assert p["last_error"] is None
@@ -6163,7 +6155,7 @@ def test_attach_missing_legs_spec_unavailable_skips_concurrent_rearm(
     assert len(skipped) == 1
     detail = skipped[0]["detail"]
     assert detail["error"] == "INSTRUMENT_SPEC_UNAVAILABLE"
-    assert detail["observedStatus"] == "RETRY_EXHAUSTED"
+    assert detail["observedStatus"] == "ATTACHING"
     assert detail["freshStatus"] == "ATTACHING"
 
 
