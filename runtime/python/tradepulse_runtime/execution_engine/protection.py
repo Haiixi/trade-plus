@@ -51,10 +51,14 @@
 - 并发安全：每个保护处理整体持有会话级 advisory try-lock；锁内创建腿前检查
   该保护该腿类型是否已有非终态腿，已存在则不得创建新代次；
 - ``_set_manual_review`` 写前在行锁内重读并按「调用方开头快照状态 == 当前状态」
-  守卫（不用 ``updated_at`` 做空校验，避免同轮数据更新自失效）：未传快照
-  fail-closed，源状态不在合法白名单（含并发 REARM 的 ``ATTACHING``）或已
-  ``CLOSED``/``VOIDED``（显式重开路径除外）时不写、写节流事件
-  ``manual_review_skipped_state_changed`` 并返回 False；每次新事故按
+  与周期令牌（最近一条 APPLIED REARM 动作 id，由 ``_process_protection`` 在
+  任何业务写之前捕获并沿调用链传递）守卫（不用 ``updated_at`` 做空校验，避免
+  同轮数据更新自失效）：未传快照 fail-closed；``ATTACHING`` 不在静态白名单中，
+  仅当调用方快照与锁内状态均为 ``ATTACHING`` 且调用方周期令牌等于锁内当前周期
+  令牌时才允许升级为 ``MANUAL_REVIEW``（旧令牌/缺失令牌/状态不一致均拒绝）；
+  其他合法源状态保持既有白名单与状态一致性守卫，若调用方提供令牌则额外校验
+  锁内周期一致；已 ``CLOSED``/``VOIDED``（显式重开路径除外）不写；拒绝时写节流
+  事件 ``manual_review_skipped_state_changed`` 并返回 False；每次新事故按
   「错误码 + 排序腿 id 集合 + tradeId/intentId/attempt 等关键 detail」去重，
   新键必写事件；
 - 所有交易所写（创建/撤触发单/撤触发后残余委托）必须先通过
@@ -185,8 +189,10 @@ _ACTIVE_LEG_STATUSES = (
     "CANCEL_UNKNOWN",
 )
 _TERMINAL_LEG_STATUSES = ("FILLED", "CANCELLED", "REJECTED")
-# R31 F-84：可升级 MANUAL_REVIEW 的合法源状态白名单。ATTACHING 属并发 REARM
-# 刚开启的新周期，不得被旧快照/自读覆盖；CLOSED/VOIDED 仅允许显式重开。
+# R31 F-84 / R32 F-94：可升级 MANUAL_REVIEW 的合法源状态白名单。ATTACHING 不
+# 在此静态名单中：并发 REARM 刚开启的新周期不得被旧快照/旧周期令牌覆盖，但当前
+# 周期合法的 ATTACHING 失败升级由 _set_manual_review 的周期令牌分支允许；
+# CLOSED/VOIDED 仅允许显式重开。
 _MANUAL_REVIEW_SOURCE_STATUSES = frozenset(
     {
         "PENDING",
@@ -1555,8 +1561,9 @@ def _set_manual_review(
     observed_status: str | None = None,
     allow_reopen_from_closed: bool = False,
     clear_closed_at: bool = False,
+    cycle_token: int | None = None,
 ) -> bool:
-    """升级 ``MANUAL_REVIEW``（R30 F-80/F-84）。
+    """升级 ``MANUAL_REVIEW``（R30 F-80/F-84/R32 F-94）。
 
     - 调用方快照状态与锁内 fresh 状态不一致（并发 REARM/迁移）时跳过并写节流
       事件 ``manual_review_skipped_state_changed``（不使用 ``updated_at`` 比较，
@@ -1566,15 +1573,29 @@ def _set_manual_review(
     - 每次新事故按事故键（错误码 + 排序腿 id 集合 + 关键 detail）去重，新键必写事件。
     - R31 F-84：调用方必须传入其开头快照 ``observed_status``；未传时 fail-closed
       只写 ``manual_review_skipped_state_changed`` 诊断事件并拒绝写入。锁内源状态
-      白名单排除 ``ATTACHING``（并发 REARM 新周期）等非合法来源；``CLOSED``/
-      ``VOIDED`` 仅允许显式重开（``allow_reopen_from_closed`` 且
-      ``observed_status == fresh_status``）。
+      白名单保留既有合法来源，静态排除 ``ATTACHING``。
+    - R32 F-94：``ATTACHING`` 仅当 ``observed_status == "ATTACHING"`` 且调用方
+      ``cycle_token``（``_current_cycle_rearm_floor_id``）非空且等于锁内当前周期
+      令牌时才允许转为 ``MANUAL_REVIEW``（正常同周期挂腿/resize 等失败升级）；
+      旧令牌、缺失令牌或状态不一致一律写 skipped 事件并返回 False，防止并发
+      REARM 新周期被旧扫描覆盖。其他白名单源状态若调用方提供 ``cycle_token`` 也
+      校验锁内周期一致（不一致按旧周期跳过）；未提供时保持既有行为。
     """
     observed_norm = (
         str(observed_status).upper() if observed_status is not None else None
     )
     with _locked_protection(conn, protection_id) as (cur, fresh):
         fresh_status = str(fresh["status"]).upper()
+        current_cycle_token: int | None = None
+        if cycle_token is not None:
+            current_cycle_token = _current_cycle_rearm_floor_id(
+                cur, protection_id
+            )
+        cycle_matches = (
+            cycle_token is not None
+            and current_cycle_token is not None
+            and int(cycle_token) == current_cycle_token
+        )
         if observed_norm is None:
             _insert_manual_review_skipped_event(
                 cur,
@@ -1609,6 +1630,21 @@ def _set_manual_review(
                 )
                 conn.commit()
                 return False
+        elif fresh_status == "ATTACHING":
+            if not (observed_norm == "ATTACHING" and cycle_matches):
+                _insert_manual_review_skipped_event(
+                    cur,
+                    protection_id,
+                    now=now,
+                    observed_status=observed_norm,
+                    fresh_status=fresh_status,
+                    error=error,
+                    detail=detail,
+                    leg_id=leg_id,
+                    counts=counts,
+                )
+                conn.commit()
+                return False
         elif fresh_status not in _MANUAL_REVIEW_SOURCE_STATUSES:
             _insert_manual_review_skipped_event(
                 cur,
@@ -1624,6 +1660,20 @@ def _set_manual_review(
             conn.commit()
             return False
         elif fresh_status != observed_norm:
+            _insert_manual_review_skipped_event(
+                cur,
+                protection_id,
+                now=now,
+                observed_status=observed_norm,
+                fresh_status=fresh_status,
+                error=error,
+                detail=detail,
+                leg_id=leg_id,
+                counts=counts,
+            )
+            conn.commit()
+            return False
+        elif cycle_token is not None and not cycle_matches:
             _insert_manual_review_skipped_event(
                 cur,
                 protection_id,
@@ -3315,6 +3365,7 @@ def _reopen_closed_to_manual_review(
     outcome: str,
     event_detail: dict[str, Any],
     reason: str,
+    cycle_token: int | None = None,
 ) -> bool:
     """F-69：历史 CLOSED/VOIDED 显式重开 MANUAL_REVIEW（不清裸仓告警字段）。"""
     protection = _load_protection(conn, protection_id)
@@ -3343,6 +3394,7 @@ def _reopen_closed_to_manual_review(
         observed_status=observed,
         allow_reopen_from_closed=True,
         clear_closed_at=True,
+        cycle_token=cycle_token,
     )
     if not changed:
         return False
@@ -3370,6 +3422,7 @@ def _escalate_terminal_unresolved_legs(
     *,
     now: datetime,
     counts: dict[str, int],
+    cycle_token: int | None = None,
 ) -> bool:
     """F-53/F-69：CLOSED/VOIDED 若仍残留非终态腿，显式重开 MANUAL_REVIEW 并告警。"""
     protection = _load_protection(conn, protection_id)
@@ -3410,6 +3463,7 @@ def _escalate_terminal_unresolved_legs(
             },
         },
         reason=reason,
+        cycle_token=cycle_token,
     )
 
 
@@ -3420,6 +3474,7 @@ def _handle_terminal_protection(
     now: datetime,
     client: Any,
     counts: dict[str, int],
+    cycle_token: int | None = None,
 ) -> None:
     """F-69/F-82/R31 F-93：历史 CLOSED/VOIDED 分支（含零持仓统一分派）。
 
@@ -3441,7 +3496,14 @@ def _handle_terminal_protection(
     if prior_status not in ("CLOSED", "VOIDED"):
         return
     fills_before = int(counts.get("fills_booked", 0))
-    _monitor_legs(conn, protection, now=now, client=client, counts=counts)
+    _monitor_legs(
+        conn,
+        protection,
+        now=now,
+        client=client,
+        counts=counts,
+        cycle_token=cycle_token,
+    )
     protection = _load_protection(conn, protection_id)
     conn.commit()
     if protection is None:
@@ -3483,6 +3545,7 @@ def _handle_terminal_protection(
                 "legStatuses": leg_statuses,
             },
             reason=reason,
+            cycle_token=cycle_token,
         )
         return
     if pos_qty <= 0:
@@ -3544,6 +3607,7 @@ def _handle_terminal_protection(
             "legStatuses": leg_statuses,
         },
         reason=reason,
+        cycle_token=cycle_token,
     )
 
 # ---------------------------------------------------------------------------
@@ -3833,12 +3897,14 @@ def _attach_missing_legs(
     now: datetime,
     client: Any,
     counts: dict[str, int],
+    cycle_token: int | None = None,
 ) -> None:
     if not real_execution.send_allowed():
         counts["writes_blocked"] += 1
         return
-    # R31 F-84：在调用开头取快照，后续 _set_manual_review 显式回传该状态，
-    # 防止并发 REARM 置 ATTACHING 后被旧快照写回覆盖。
+    # R31 F-84 / R32 F-94：在调用开头取快照，后续 _set_manual_review 显式回传
+    # 该状态与当前扫描周期令牌，防止并发 REARM 置 ATTACHING 后被旧周期写回覆盖；
+    # 同周期合法 ATTACHING 失败升级由锁内令牌校验放行。
     protection = _load_protection(conn, protection_id)
     conn.commit()
     if protection is None:
@@ -3853,6 +3919,7 @@ def _attach_missing_legs(
             detail="tickSz unavailable for protection trigger order",
             counts=counts,
             observed_status=protection["status"],
+            cycle_token=cycle_token,
         )
         return
     for leg_type, trigger_price in _required_legs(protection):
@@ -3910,6 +3977,7 @@ def _attach_missing_legs(
                 detail=f"legType={leg_type} attemptNo={attempt_no}",
                 counts=counts,
                 observed_status=protection["status"],
+                cycle_token=cycle_token,
             )
             return
         base_quantity = Decimal(desired_contracts) * contract_value
@@ -4067,6 +4135,7 @@ def _maybe_resize(
     now: datetime,
     client: Any,
     counts: dict[str, int],
+    cycle_token: int | None = None,
 ) -> bool:
     if desired_contracts is None:
         return False
@@ -4130,6 +4199,7 @@ def _maybe_resize(
                 counts=counts,
                 leg_id=int(leg["id"]),
                 observed_status=protection["status"],
+                cycle_token=cycle_token,
             )
             return False
         if outcome in ("TRIGGERED", "OPEN", None):
@@ -4164,6 +4234,7 @@ def _cancel_oversized_legs_in_review(
     now: datetime,
     client: Any,
     counts: dict[str, int],
+    cycle_token: int | None = None,
 ) -> None:
     """F-49/R29 返工 3：MANUAL_REVIEW/ALERT_ONLY 下只缩不放，撤超大 OPEN 腿。
 
@@ -4225,6 +4296,7 @@ def _cancel_oversized_legs_in_review(
                 },
                 leg_id=leg_id,
                 observed_status=observed_status,
+                cycle_token=cycle_token,
             )
             return
         if outcome is None:
@@ -4244,6 +4316,7 @@ def _book_collected_fills(
     fills_by_leg: dict[int, list[dict[str, Any]]],
     now: datetime,
     counts: dict[str, int],
+    cycle_token: int | None = None,
 ) -> None:
     protection = _load_protection(conn, protection_id)
     conn.commit()
@@ -4283,6 +4356,7 @@ def _book_collected_fills(
             observed_status=protection["status"],
             allow_reopen_from_closed=terminal_reopen,
             clear_closed_at=terminal_reopen,
+            cycle_token=cycle_token,
         )
         if terminal_reopen and changed:
             alert_payload: dict[str, Any] = {
@@ -4478,6 +4552,7 @@ def _monitor_legs(
     now: datetime,
     client: Any,
     counts: dict[str, int],
+    cycle_token: int | None = None,
 ) -> None:
     protection_id = int(protection["id"])
     fresh = _load_protection(conn, protection_id)
@@ -4678,6 +4753,7 @@ def _monitor_legs(
         fills_by_leg=fills_by_leg,
         now=now,
         counts=counts,
+        cycle_token=cycle_token,
     )
 
     protection_after = _load_protection(conn, protection_id)
@@ -5707,6 +5783,7 @@ def _handle_fallback_filled_on_zero(
     *,
     now: datetime,
     counts: dict[str, int],
+    cycle_token: int | None = None,
 ) -> None:
     """F-68：持仓已归零后兜底单才 FILLED（filled>0）→ MANUAL_REVIEW + 审计事件。"""
     protection_id = int(protection["id"])
@@ -5734,6 +5811,7 @@ def _handle_fallback_filled_on_zero(
         event_type="fallback_filled_on_zero",
         event_detail=detail,
         observed_status=protection["status"],
+        cycle_token=cycle_token,
     )
     _emit_manual_review_naked_alert(
         conn,
@@ -5758,6 +5836,7 @@ def _monitor_fallback(
     *,
     now: datetime,
     counts: dict[str, int],
+    cycle_token: int | None = None,
 ) -> None:
     protection = _load_protection(conn, protection_id)
     conn.commit()
@@ -5808,6 +5887,7 @@ def _monitor_fallback(
                         "fallbackOrderIdPublicId": fallback_order_public_id,
                     },
                     observed_status=protection["status"],
+                    cycle_token=cycle_token,
                 )
                 counts["fallback_failed"] += 1
                 return
@@ -5826,6 +5906,7 @@ def _monitor_fallback(
                         "fallbackOrderId": fallback_order_id,
                     },
                     observed_status=protection["status"],
+                    cycle_token=cycle_token,
                 )
                 counts["fallback_unknown"] += 1
                 return
@@ -6186,19 +6267,30 @@ def _handle_zero_position(
     now: datetime,
     client: Any,
     counts: dict[str, int],
+    cycle_token: int | None = None,
 ) -> None:
     protection_id = int(protection["id"])
     # R31 F-93：CLOSED/VOIDED 走终态分派，先核腿/成交/超卖并显式重开人工复核，
     # 不得在本函数内静默撤销 OPEN/PENDING 活腿。
     if str(protection["status"]).upper() in ("CLOSED", "VOIDED"):
         _handle_terminal_protection(
-            conn, protection_id, now=now, client=client, counts=counts
+            conn,
+            protection_id,
+            now=now,
+            client=client,
+            counts=counts,
+            cycle_token=cycle_token,
         )
         return
     # F-46：零持仓也必须先对 TRIGGERED / 可能已成交腿做成交查询、残余撤单、
     # 入账与终态收敛，再判断是否允许 CLOSED。
     _monitor_legs(
-        conn, protection, now=now, client=client, counts=counts
+        conn,
+        protection,
+        now=now,
+        client=client,
+        counts=counts,
+        cycle_token=cycle_token,
     )
     protection = _load_protection(conn, protection_id)
     conn.commit()
@@ -6240,7 +6332,12 @@ def _handle_zero_position(
     if status in ("CLOSED", "VOIDED"):
         # R31 F-93：终态不得无条件 return 跳过 blockers/告警/人工升级。
         _handle_terminal_protection(
-            conn, protection_id, now=now, client=client, counts=counts
+            conn,
+            protection_id,
+            now=now,
+            client=client,
+            counts=counts,
+            cycle_token=cycle_token,
         )
         return
     if status in ("PENDING", "ATTACHING") and not legs:
@@ -6276,6 +6373,7 @@ def _handle_zero_position(
                     "legIds": [int(l["id"]) for l in blockers],
                 },
                 observed_status=status,
+                cycle_token=cycle_token,
             )
         _emit_unresolved_on_zero_alert(
             conn, protection_id, blockers, now=now, counts=counts
@@ -6292,7 +6390,13 @@ def _handle_zero_position(
         "REJECTED",
     ):
         # 既有 _monitor_fallback 收敛：MANUAL_REVIEW/FALLBACK_REJECTED。
-        _monitor_fallback(conn, protection_id, now=now, counts=counts)
+        _monitor_fallback(
+            conn,
+            protection_id,
+            now=now,
+            counts=counts,
+            cycle_token=cycle_token,
+        )
         return
     if fallback_state is not None and fallback_state["inFlight"]:
         intent_state = fallback_state["intentState"]
@@ -6323,6 +6427,7 @@ def _handle_zero_position(
                 fallback_state,
                 now=now,
                 counts=counts,
+                cycle_token=cycle_token,
             )
             return
     # R29 返工 5：零持仓且无 blockers，先本地终结仍未派发的 PENDING 自动兜底
@@ -6522,6 +6627,12 @@ def _process_protection(
         conn.commit()
         if protection is None:
             return
+        # R32 F-94：在任何业务写之前捕获当前周期令牌（最近一条 APPLIED REARM
+        # 动作 id，无则 0），沿调用链传给 _set_manual_review 区分同周期合法
+        # ATTACHING 升级与并发 REARM 后旧扫描写回。
+        with conn.cursor() as cur:
+            cycle_token = _current_cycle_rearm_floor_id(cur, protection_id)
+        conn.commit()
         client, owned = _client_for_protection(conn, protection, injected_client)
         conn.commit()
         try:
@@ -6547,11 +6658,17 @@ def _process_protection(
                     now=now,
                     client=client,
                     counts=counts,
+                    cycle_token=cycle_token,
                 )
                 return
             if pos_qty <= 0:
                 _handle_zero_position(
-                    conn, protection, now=now, client=client, counts=counts
+                    conn,
+                    protection,
+                    now=now,
+                    client=client,
+                    counts=counts,
+                    cycle_token=cycle_token,
                 )
                 return
 
@@ -6590,7 +6707,12 @@ def _process_protection(
             conn.commit()
             if pos_qty <= 0:
                 _handle_zero_position(
-                    conn, protection, now=now, client=client, counts=counts
+                    conn,
+                    protection,
+                    now=now,
+                    client=client,
+                    counts=counts,
+                    cycle_token=cycle_token,
                 )
                 return
 
@@ -6648,6 +6770,7 @@ def _process_protection(
                     detail=invalid_reason[1],
                     counts=counts,
                     observed_status=protection["status"],
+                    cycle_token=cycle_token,
                 )
             else:
                 _persist_contract_progress(
@@ -6672,7 +6795,12 @@ def _process_protection(
                     return
 
             _monitor_legs(
-                conn, protection, now=now, client=client, counts=counts
+                conn,
+                protection,
+                now=now,
+                client=client,
+                counts=counts,
+                cycle_token=cycle_token,
             )
             protection = _load_protection(conn, protection_id)
             conn.commit()
@@ -6709,6 +6837,7 @@ def _process_protection(
                     now=now,
                     client=client,
                     counts=counts,
+                    cycle_token=cycle_token,
                 )
                 protection = _load_protection(conn, protection_id)
                 conn.commit()
@@ -6740,6 +6869,7 @@ def _process_protection(
                     now=now,
                     client=client,
                     counts=counts,
+                    cycle_token=cycle_token,
                 )
                 protection = _load_protection(conn, protection_id)
                 conn.commit()
@@ -6770,6 +6900,7 @@ def _process_protection(
                         now=now,
                         client=client,
                         counts=counts,
+                        cycle_token=cycle_token,
                     )
                     protection = _load_protection(conn, protection_id)
                     conn.commit()
@@ -6806,10 +6937,15 @@ def _process_protection(
                             now=now,
                             client=client,
                             counts=counts,
+                            cycle_token=cycle_token,
                         )
                         return
                     _monitor_fallback(
-                        conn, protection_id, now=now, counts=counts
+                        conn,
+                        protection_id,
+                        now=now,
+                        counts=counts,
+                        cycle_token=cycle_token,
                     )
                     protection = _load_protection(conn, protection_id)
                     conn.commit()
@@ -6820,7 +6956,12 @@ def _process_protection(
             conn.commit()
             if pos_final <= 0:
                 _handle_zero_position(
-                    conn, protection, now=now, client=client, counts=counts
+                    conn,
+                    protection,
+                    now=now,
+                    client=client,
+                    counts=counts,
+                    cycle_token=cycle_token,
                 )
                 return
             _update_naked(

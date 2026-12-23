@@ -6093,14 +6093,121 @@ def _simulate_concurrent_rearm(
     conn.commit()
 
 
+def test_attach_missing_legs_spec_unavailable_marks_manual_review(fx, stack):
+    """R32 F-94：正常同周期 PENDING->ATTACHING 扫描中 tickSz 缺失时，
+    INSTRUMENT_SPEC_UNAVAILABLE 必须升级 MANUAL_REVIEW，不得滞留 ATTACHING。"""
+    seed = _entry_and_position(fx, stack)
+    pid = seed["protection_id"]
+    with fx.conn.cursor() as cur:
+        cur.execute(
+            "SELECT spec_json FROM order_submit_intents WHERE order_id = %s",
+            (int(seed["entry_order_id"]),),
+        )
+        spec = cur.fetchone()["spec_json"]
+    if isinstance(spec, str):
+        spec = json.loads(spec)
+    spec = dict(spec)
+    spec.pop("tickSz", None)
+    with fx.conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE order_submit_intents
+            SET spec_json = %s::jsonb
+            WHERE order_id = %s
+            """,
+            (json.dumps(spec), int(seed["entry_order_id"])),
+        )
+    fx.conn.commit()
+    with stack.fake._lock:
+        for item in stack.fake.instruments:
+            if str(item.get("instId")) == DEEPCOIN_INST:
+                item.pop("tickSz", None)
+
+    counts = _scan(fx)
+    assert counts["errors"] == 0
+    p = _protection(fx.conn, pid)
+    assert p["status"] == "MANUAL_REVIEW"
+    assert p["last_error"] == "INSTRUMENT_SPEC_UNAVAILABLE"
+    assert counts["manual_review"] == 1
+    assert counts["manual_review_skipped"] == 0
+    assert _events(fx.conn, pid, "manual_review_skipped_state_changed") == []
+    reconciled = _events(fx.conn, pid, "leg_reconciled")
+    assert any(
+        e["detail"].get("error") == "INSTRUMENT_SPEC_UNAVAILABLE"
+        for e in reconciled
+    )
+
+
+def test_maybe_resize_cancel_unknown_during_attaching_marks_manual_review(
+    fx, stack,
+):
+    """R32 F-94：保护状态 ATTACHING 且 OPEN 腿张数与持仓换算不一致时，
+    resize 撤单结果未知必须升级 MANUAL_REVIEW(RESIZE_CANCEL_UNKNOWN)。"""
+    seed = _entry_and_position(fx, stack)
+    pid = seed["protection_id"]
+    _scan(fx)
+    assert _protection(fx.conn, pid)["status"] == "ATTACHED"
+    legs = _legs(fx.conn, pid)
+    sl = _latest_leg(legs, "STOP_LOSS")
+    tp = _latest_leg(legs, "TAKE_PROFIT")
+    assert sl is not None and tp is not None
+
+    # 部分平仓 1 张（持仓 3 -> 2），使既有 OPEN 腿 3 张与 desired_contracts=2
+    # 不一致，并把保护置为 ATTACHING 模拟同周期重挂状态。
+    close_order_id, _close_intent, close_cl = fx.insert_order_intent(
+        fx.conn,
+        direction="LONG",
+        position_effect="CLOSE",
+        contracts="1",
+        planned_base_qty="0.001",
+        contract_value="0.001",
+    )
+    base._claim_and_process(fx.conn, close_order_id)
+    stack.fake.fill_order(close_cl, 1, "100000", "0.03")
+    real_execution.reconcile_real_intents(fx.conn)
+    positions = base._positions(fx.conn, fx.account_id)
+    assert len(positions) == 1
+    assert D(str(positions[0]["quantity"])) == D("0.002")
+    with fx.conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE position_protections
+            SET status = 'ATTACHING',
+                last_error = NULL,
+                last_detail = NULL,
+                naked_since = NULL,
+                last_naked_alert_at = NULL,
+                updated_at = NOW()
+            WHERE id = %s
+            """,
+            (pid,),
+        )
+    fx.conn.commit()
+    stack.fake.set_trigger_cancel_behavior("http500", sl["venue_order_id"])
+
+    counts = _scan(fx)
+    assert counts["errors"] == 0
+    p = _protection(fx.conn, pid)
+    assert p["status"] == "MANUAL_REVIEW"
+    assert p["last_error"] == "RESIZE_CANCEL_UNKNOWN"
+    assert counts["manual_review"] == 1
+    assert counts["manual_review_skipped"] == 0
+    legs_after = _legs(fx.conn, pid)
+    sl_now = [l for l in legs_after if int(l["id"]) == int(sl["id"])][0]
+    assert sl_now["status"] == "CANCEL_UNKNOWN"
+    assert _events(fx.conn, pid, "manual_review_skipped_state_changed") == []
+
+
 def test_attach_missing_legs_spec_unavailable_skips_concurrent_rearm(
     fx, stack
 ):
-    """R31 F-84：连接 B 已并发 REARM 将保护置为 ATTACHING 后，连接 A 进入
-    _attach_missing_legs 的 INSTRUMENT_SPEC_UNAVAILABLE 调用点不得覆盖新周期。
+    """R32 F-94：REARM 前已开始的旧扫描携带旧周期令牌进入
+    _attach_missing_legs 的 INSTRUMENT_SPEC_UNAVAILABLE 调用点，不得覆盖
+    REARM 开启的新周期 ATTACHING。
 
-    基线缺陷：调用点未传 observed_status，_set_manual_review 在 ATTACHING
-    下自读到 ATTACHING 并直接写 MANUAL_REVIEW；新契约白名单/fail-closed 拒绝。
+    新契约：ATTACHING 仅在调用方周期令牌等于锁内当前周期令牌时允许升级；
+    旧令牌写回跳过并写 skipped 事件。（REARM 后新周期自身的正常挂腿失败属于
+    合法同周期升级，见 test_attach_missing_legs_spec_unavailable_marks_manual_review。）
     """
     seed = _entry_and_position(fx, stack)
     pid = seed["protection_id"]
@@ -6120,17 +6227,27 @@ def test_attach_missing_legs_spec_unavailable_skips_concurrent_rearm(
     conn_a = db.connect()
     conn_b = db.connect()
     try:
-        # 连接 B 先完成 Java REARM 落库（RETRY_EXHAUSTED -> ATTACHING）
+        # 旧扫描在 REARM 之前捕获周期令牌（无 APPLIED REARM -> 0）
+        with conn_a.cursor() as cur:
+            old_token = protection._current_cycle_rearm_floor_id(cur, pid)
+        conn_a.commit()
+        assert old_token == 0
+
+        # 连接 B 完成 Java REARM 落库（RETRY_EXHAUSTED -> ATTACHING），开启新周期
         _simulate_concurrent_rearm(
             conn_b,
             pid,
             status_before="RETRY_EXHAUSTED",
-            idempotency_key=f"rearm-r31-attach-{pid}",
+            idempotency_key=f"rearm-r32-attach-{pid}",
         )
+        with conn_a.cursor() as cur:
+            new_token = protection._current_cycle_rearm_floor_id(cur, pid)
+        conn_a.commit()
+        assert new_token > old_token
         assert _protection(fx.conn, pid)["status"] == "ATTACHING"
         assert _protection(fx.conn, pid)["last_error"] is None
 
-        # 连接 A 在 REARM 之后进入 3796 调用点（INSTRUMENT_SPEC_UNAVAILABLE）
+        # 旧扫描（旧令牌）在 REARM 之后才进入 INSTRUMENT_SPEC_UNAVAILABLE 调用点
         counts = protection._empty_counts()
         protection._attach_missing_legs(
             conn_a,
@@ -6141,6 +6258,7 @@ def test_attach_missing_legs_spec_unavailable_skips_concurrent_rearm(
             now=_now_utc(),
             client=None,
             counts=counts,
+            cycle_token=old_token,
         )
     finally:
         conn_a.close()
