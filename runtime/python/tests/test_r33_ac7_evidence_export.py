@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import os
 import subprocess
@@ -399,14 +400,22 @@ def _assert_evidence_structure(data: dict[str, Any]) -> None:
 
 
 def _seed_entry_order_intent_and_protection(fx, stack) -> dict[str, Any]:
-    """与生产 Java 同事务落库的入场订单+意图+保护登记夹具。
+    """与生产 Java 同事务落库的入场订单+意图+保护登记夹具（真实 Java 语义）。
 
-    - orders.client_order_id 与 order_submit_intents.client_order_id 相同（生产计划单语义）；
+    - 真实 Java 计划单：orders.client_order_id 为内部幂等号 ``plan-<planPublicId>``
+      （PositionPlanService.planOrderParams），外部交易所 clOrdId（``TP...``）写在
+      order_submit_intents.client_order_id（PaperService.createRealSubmitIntent），两者不同；
+    - 真实 Java 计划量不回写：计划基础量 quantity=0.0034，意图 contracts=3/contract_value=0.001
+      （实际成交 3 张 = 0.003），PositionProtectionRegistrar 写 planned_quantity=entryOrder.quantity
+      （0.0034），执行器 _persist_contract_progress 按实际持仓更新保护 contracts/contract_value；
     - position_protections(PENDING) + protection_events(registered) 与入场订单/意图在同一
       PostgreSQL 事务内写入（镜像 PositionProtectionRegistrar.registerRealEntry 的字段/事件）；
     - 后续提交、准入、成交、账务、保护腿与平仓全部由生产 Python 模块执行，不直接写伪造成交/状态。
     """
-    cl_id = base._client_order_id()
+    plan_public_id = str(uuid.uuid4())
+    order_cl_id = "plan-" + plan_public_id
+    cl_id = base._client_order_id()  # 外部 clOrdId（TP...），与 orders.client_order_id 不同
+    assert cl_id != order_cl_id
     order_public_id = str(uuid.uuid4())
     protection_public_id = str(uuid.uuid4())
     with fx.conn.cursor() as cur:
@@ -436,10 +445,10 @@ def _seed_entry_order_intent_and_protection(fx, stack) -> dict[str, Any]:
                 order_public_id,
                 fx.account_id,
                 prot.MARKET_INSTRUMENT,
-                D("0.003"),
+                D("0.0034"),
                 D("100000"),
                 allocation_id,
-                cl_id,
+                order_cl_id,
                 fx.connection_id,
                 fx.trade_task_id,
             ),
@@ -473,7 +482,7 @@ def _seed_entry_order_intent_and_protection(fx, stack) -> dict[str, Any]:
                 prot.MARKET_INSTRUMENT,
                 D("3"),
                 D("0.001"),
-                D("0.003"),
+                D("0.0034"),
                 json.dumps(base.SPEC),
             ),
         )
@@ -523,7 +532,7 @@ def _seed_entry_order_intent_and_protection(fx, stack) -> dict[str, Any]:
                 D("100000"),
                 D("90000"),
                 D("110000"),
-                D("0.003"),
+                D("0.0034"),
                 D("3"),
                 D("0.001"),
             ),
@@ -576,6 +585,7 @@ def _seed_entry_order_intent_and_protection(fx, stack) -> dict[str, Any]:
         "entry_order_id": order_id,
         "entry_intent_id": intent_id,
         "entry_cl": cl_id,
+        "entry_order_cl": order_cl_id,
         "protection_id": protection_id,
         "protection_public_id": protection_public_id,
     }
@@ -719,10 +729,25 @@ def ac7_chain(fx, stack):
 # ---------------------------------------------------------------------------
 
 
+def _source_imported_modules(source: str) -> set[str]:
+    tree = ast.parse(source)
+    modules: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            modules.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            modules.add(node.module.split(".")[0])
+    return modules
+
+
 def test_exporter_source_imports_no_network_modules():
     source = (SCRIPTS_E2E / "ac7_evidence_export.py").read_text(encoding="utf-8")
     assert ac7.analyze_network_imports(source) == []
-    assert "urllib" not in source.splitlines()[0]  # docstring only
+    imported = _source_imported_modules(source)
+    assert imported, "exporter source must import modules (static check must not be vacuous)"
+    assert imported.isdisjoint(ac7.FORBIDDEN_NETWORK_MODULES)
+    for forbidden in ("urllib", "socket", "http", "requests", "httpx", "ssl", "asyncio"):
+        assert forbidden not in imported
     assert exporter.SCHEMA_VERSION == 1
     assert exporter.EVIDENCE_KIND == "ac7_offline_evidence"
 
@@ -833,6 +858,146 @@ def test_cli_rejects_sensitive_snapshot_before_writing(tmp_path):
     _assert_no_secrets(result.stdout + result.stderr)
 
 
+def _order_meta_task() -> dict[str, Any]:
+    return {"account_id": 11, "instrument_id": "BINANCE:SWAP:BTC-USDT"}
+
+
+def _order_meta_order(**overrides: Any) -> dict[str, Any]:
+    data: dict[str, Any] = {
+        "id": 100,
+        "public_id": "00000000-0000-4000-8000-000000000100",
+        "account_id": 11,
+        "instrument_id": "BINANCE:SWAP:BTC-USDT",
+        "client_order_id": "plan-00000000-0000-4000-8000-000000000200",
+        "venue_order_id": "V-ORDER-1",
+        "order_source": "PLAN",
+        "order_type": "MARKET",
+        "position_effect": "OPEN",
+        "direction": "LONG",
+        "side": "BUY",
+        "status": "FILLED",
+        "venue": "DEEPCOIN",
+        "quantity": D("0.0034"),
+        "price": D("100000"),
+        "created_at": datetime(2026, 12, 22, tzinfo=timezone.utc),
+    }
+    data.update(overrides)
+    return data
+
+
+def test_order_external_client_order_id_mapping_real_java_semantics():
+    task = _order_meta_task()
+    order = _order_meta_order()
+    intent = {
+        "client_order_id": "TP000000000000000001",
+        "venue_order_id": "V-ORDER-1",
+        "direction": "LONG",
+        "position_effect": "OPEN",
+        "order_type": "MARKET",
+        "contracts": D("3"),
+        "contract_value": D("0.001"),
+    }
+    meta = exporter._build_order_meta(order, task=task, intent=intent, leg=None, protection=None)
+    assert meta["client_order_id"] == "TP000000000000000001"
+    assert meta["client_order_id"] != order["client_order_id"]
+    assert meta["quantity"] == D("0.0034") and meta["contracts"] == D("3")
+    # 回归保护：若导出器误恢复“orders.client_order_id == intent.client_order_id”要求，
+    # 上述真实形态调用会抛 ORDER_CONTRACT_CONFLICT 使本测试失败。
+    manual_order = _order_meta_order(
+        id=101,
+        public_id="00000000-0000-4000-8000-000000000101",
+        client_order_id="00000000-0000-4000-8000-000000000300",
+        venue_order_id="V-ORDER-2",
+        order_source="MANUAL",
+        position_effect="CLOSE",
+        side="SELL",
+        status="CANCELLED",
+        quantity=D("0.003"),
+        price=D("110000"),
+    )
+    manual_intent = {
+        "client_order_id": "TP000000000000000002",
+        "venue_order_id": "V-ORDER-2",
+        "direction": "LONG",
+        "position_effect": "CLOSE",
+        "order_type": "MARKET",
+        "contracts": D("3"),
+        "contract_value": D("0.001"),
+    }
+    manual_meta = exporter._build_order_meta(
+        manual_order, task=task, intent=manual_intent, leg=None, protection=None
+    )
+    assert manual_meta["client_order_id"] == "TP000000000000000002"
+    assert manual_meta["client_order_id"] != manual_order["client_order_id"]
+
+    # intent/order venue_order_id 均非空且不一致 fail-closed（intent SELECT 必须含该列）。
+    bad_intent = dict(intent, venue_order_id="V-OTHER")
+    with pytest.raises(exporter.ExportError) as excinfo:
+        exporter._build_order_meta(order, task=task, intent=bad_intent, leg=None, protection=None)
+    assert excinfo.value.code == "ORDER_CONTRACT_CONFLICT"
+
+    # 非保护订单 quantity < contracts * contractValue fail-closed；相等/大于允许。
+    with pytest.raises(exporter.ExportError) as excinfo:
+        exporter._build_order_meta(
+            _order_meta_order(quantity=D("0.002")),
+            task=task,
+            intent=intent,
+            leg=None,
+            protection=None,
+        )
+    assert excinfo.value.code == "ORDER_QUANTITY_CONFLICT"
+    equal_meta = exporter._build_order_meta(
+        _order_meta_order(quantity=D("0.003")),
+        task=task,
+        intent=intent,
+        leg=None,
+        protection=None,
+    )
+    assert equal_meta["quantity"] == D("0.003")
+
+
+def test_order_protection_leg_client_order_id_and_strict_quantity():
+    task = _order_meta_task()
+    leg_cl = "TPP0000000S001"
+    order = _order_meta_order(
+        id=102,
+        public_id="00000000-0000-4000-8000-000000000102",
+        client_order_id=leg_cl,
+        venue_order_id="V-PROT-1",
+        order_source="PROTECTION",
+        order_type="MARKET",
+        position_effect="CLOSE",
+        direction="LONG",
+        side="SELL",
+        status="CANCELLED",
+        quantity=D("0.003"),
+        price=D("90000"),
+    )
+    protection = {"contract_value": D("0.001"), "direction": "LONG"}
+    leg = {"client_order_id": leg_cl, "contracts": D("3")}
+    meta = exporter._build_order_meta(order, task=task, intent=None, leg=leg, protection=protection)
+    assert meta["client_order_id"] == leg_cl
+
+    # 保护腿 clientOrderId 必须与保护订单 orders.client_order_id 一致。
+    bad_order = dict(order, client_order_id="TPP0000000S999")
+    with pytest.raises(exporter.ExportError) as excinfo:
+        exporter._build_order_meta(
+            bad_order, task=task, intent=None, leg=leg, protection=protection
+        )
+    assert excinfo.value.code == "ORDER_CONTRACT_CONFLICT"
+
+    # PROTECTION 订单 quantity 必须严格等于 contracts * contractValue。
+    with pytest.raises(exporter.ExportError) as excinfo:
+        exporter._build_order_meta(
+            dict(order, quantity=D("0.0034")),
+            task=task,
+            intent=None,
+            leg=leg,
+            protection=protection,
+        )
+    assert excinfo.value.code == "ORDER_QUANTITY_CONFLICT"
+
+
 # ---------------------------------------------------------------------------
 # 真实 PostgreSQL + 回环替身集成测试
 # ---------------------------------------------------------------------------
@@ -891,8 +1056,14 @@ def test_r33_2_full_chain_rehearsal_exports_and_verifies(ac7_chain, tmp_path):
     assert entry_order["status"] == "FILLED"
     assert entry_order["contracts"] == "3"
     assert entry_order["contractValue"] == "0.001"
-    assert entry_order["quantity"] == "0.003"
+    # 真实 Java 计划量不回写：quantity 为计划基础量 0.0034，实际成交 3 张 = 0.003。
+    assert entry_order["quantity"] == "0.0034"
     assert entry_order["filledContracts"] == "3"
+    # 外部 clOrdId 取 intent.client_order_id（TP...），不得输出内部 plan-... 幂等号。
+    assert entry_order["clientOrderId"] == facts["seed"]["entry_cl"]
+    assert entry_order["clientOrderId"].startswith("TP")
+    assert entry_order["clientOrderId"] != facts["seed"]["entry_order_cl"]
+    assert facts["seed"]["entry_order_cl"].startswith("plan-")
     assert entry_order["avgFillPx"] == "100000"
     assert entry_order["feeTotal"] == "0.09"
     assert entry_order["feeCcy"] == "USDT"
@@ -902,10 +1073,12 @@ def test_r33_2_full_chain_rehearsal_exports_and_verifies(ac7_chain, tmp_path):
     assert sl_order["filledContracts"] == "0" and sl_order["avgFillPx"] is None
     assert sl_order["feeTotal"] == "0" and sl_order["feeCcy"] == "USDT"
     assert sl_order["side"] == "SELL" and sl_order["price"] == "90000"
+    assert sl_order["clientOrderId"].startswith("TPP")
     assert tp_order["contracts"] == "3" and tp_order["quantity"] == "0.003"
     assert tp_order["filledContracts"] == "3" and tp_order["avgFillPx"] == "110000"
     assert tp_order["feeTotal"] == "0.099" and tp_order["feeCcy"] == "USDT"
     assert tp_order["side"] == "SELL" and tp_order["price"] == "110000"
+    assert tp_order["clientOrderId"].startswith("TPP")
 
     # 成交：入场 + 止盈平仓，venueTradeId 与替身一致。
     assert len(data["fills"]) == 2
@@ -915,12 +1088,17 @@ def test_r33_2_full_chain_rehearsal_exports_and_verifies(ac7_chain, tmp_path):
     close_fill = next(f for f in data["fills"] if f["positionEffect"] == "CLOSE")
     assert entry_fill["venue"] == "DEEPCOIN"
     assert entry_fill["orderPublicId"] == entry_order["orderPublicId"]
+    assert entry_fill["clientOrderId"] == entry_order["clientOrderId"] == facts["seed"]["entry_cl"]
     assert entry_fill["direction"] == "LONG" and entry_fill["positionEffect"] == "OPEN"
     assert entry_fill["side"] == "buy" and entry_fill["posSide"] == "long"
     assert entry_fill["contracts"] == "3" and entry_fill["baseQuantity"] == "0.003"
     assert entry_fill["price"] == "100000" and entry_fill["fee"] == "0.09"
     assert entry_fill["feeCcy"] == "USDT" and entry_fill["realizedPnl"] == "0"
+    # 计划基础量与实际成交基础量不相等（R34-2 真实非整倍计划量）。
+    assert D(entry_order["quantity"]) != D(entry_fill["baseQuantity"])
+    assert D(entry_order["quantity"]) > D(entry_fill["baseQuantity"])
     assert close_fill["orderPublicId"] == tp_order["orderPublicId"]
+    assert close_fill["clientOrderId"] == tp_order["clientOrderId"]
     assert close_fill["direction"] == "LONG" and close_fill["positionEffect"] == "CLOSE"
     assert close_fill["side"] == "sell" and close_fill["posSide"] == "long"
     assert close_fill["contracts"] == "3" and close_fill["baseQuantity"] == "0.003"
@@ -959,6 +1137,14 @@ def test_r33_2_full_chain_rehearsal_exports_and_verifies(ac7_chain, tmp_path):
     assert sl["clientOrderId"].startswith("TPP") and len(sl["clientOrderId"]) == 14
     assert tp["clientOrderId"].startswith("TPP") and len(tp["clientOrderId"]) == 14
     assert sl["clientOrderId"][10] == "S" and tp["clientOrderId"][10] == "T"
+    assert sl["clientOrderId"] == sl_order["clientOrderId"]
+    assert tp["clientOrderId"] == tp_order["clientOrderId"]
+    assert sl["clientOrderId"] != entry_order["clientOrderId"]
+    assert tp["clientOrderId"] != entry_order["clientOrderId"]
+    # 保护 positionQuantity 取实际 contracts*contractValue（0.003），不是 planned_quantity（0.0034）。
+    assert protection["positionQuantity"] == "0.003"
+    assert protection["positionQuantity"] != entry_order["quantity"]
+    assert sl["baseQuantity"] == "0.003" and tp["baseQuantity"] == "0.003"
     event_types = [e["eventType"] for e in protection["events"]]
     for expected in (
         "registered",
@@ -999,6 +1185,22 @@ def test_r33_2_full_chain_rehearsal_exports_and_verifies(ac7_chain, tmp_path):
     )
     facts["fx"].conn.commit()
     assert {o["orderPublicId"] for o in data["orders"]} == {str(r["public_id"]) for r in db_orders}
+    db_entry_cl = next(
+        str(r["client_order_id"])
+        for r in db_orders
+        if str(r["client_order_id"]) == facts["seed"]["entry_order_cl"]
+    )
+    assert db_entry_cl == facts["seed"]["entry_order_cl"] and db_entry_cl.startswith("plan-")
+    db_entry_intent = _fetch_one(
+        facts["fx"].conn,
+        "SELECT client_order_id, venue_order_id FROM order_submit_intents WHERE order_id = %s",
+        (facts["seed"]["entry_order_id"],),
+    )
+    facts["fx"].conn.commit()
+    assert db_entry_intent is not None
+    assert str(db_entry_intent["client_order_id"]) == facts["seed"]["entry_cl"]
+    assert str(db_entry_intent["venue_order_id"] or "") != ""
+    assert entry_order["venueOrderId"] == str(db_entry_intent["venue_order_id"])
     db_fills = _fetch_all(
         facts["fx"].conn,
         """
@@ -1393,3 +1595,246 @@ def test_export_rejects_forbidden_snapshot_and_atomic_out_failure(ac7_chain, tmp
     )
     assert res.returncode == 1 and "EVIDENCE_WRITE_FAILED" in res.stderr
     assert not missing_parent_out.exists()
+
+
+# ---------------------------------------------------------------------------
+# 第 34 轮返修回归（R34-1 外部单号 / R34-2 数量契约 / R34-3 停用检查）
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.integration
+def test_r34_1_manual_close_order_exports_intent_external_client_id(ac7_chain, tmp_path):
+    """MANUAL/平仓订单：orders.client_order_id 为内部 UUID，证据 clientOrderId 取 intent 的 TP..."""
+    facts = ac7_chain
+    conn = facts["fx"].conn
+    internal_cl = str(uuid.uuid4())
+    external_cl = base._client_order_id()
+    order_public_id = str(uuid.uuid4())
+    venue_order_id = "MANUAL-" + external_cl[-8:]
+    created_at = facts["disabled_at"] - timedelta(seconds=5)
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT allocation_id FROM trade_tasks WHERE id = %s", (facts["task_id"],)
+        )
+        allocation_id = cur.fetchone()["allocation_id"]
+        cur.execute(
+            """
+            INSERT INTO orders (
+                public_id, account_id, instrument_id, side, quantity, price,
+                status, mode, strategy_id, allocation_id, client_order_id,
+                connection_id, venue, venue_order_id, direction, position_effect,
+                leverage, order_type, order_source, trade_task_id, auto_executed,
+                created_at, updated_at
+            ) VALUES (
+                %s::uuid, %s, 'BINANCE:SWAP:BTC-USDT', 'SELL', %s, %s,
+                'CANCELLED', 'LIVE', NULL, %s, %s,
+                %s, 'DEEPCOIN', %s, 'LONG', 'CLOSE',
+                5, 'MARKET', 'MANUAL', %s, FALSE,
+                %s, %s
+            )
+            RETURNING id
+            """,
+            (
+                order_public_id,
+                facts["account_id"],
+                D("0.003"),
+                D("110000"),
+                allocation_id,
+                internal_cl,
+                facts["connection_id"],
+                venue_order_id,
+                facts["task_id"],
+                created_at,
+                created_at,
+            ),
+        )
+        order_id = int(cur.fetchone()["id"])
+        cur.execute(
+            """
+            INSERT INTO order_submit_intents (
+                order_id, client_order_id, account_id, trade_task_id,
+                allocation_id, connection_id, venue, inst_id,
+                market_instrument_id, direction, position_effect, order_type,
+                leverage, contracts, contract_value, planned_base_qty,
+                limit_price, spec_json, state, created_at, last_submitted_at
+            ) VALUES (
+                %s, %s, %s, %s,
+                %s, %s, 'DEEPCOIN', 'BTC-USDT-SWAP',
+                'BINANCE:SWAP:BTC-USDT', 'LONG', 'CLOSE', 'MARKET',
+                5, %s, %s, %s,
+                NULL, %s::jsonb, 'CANCELED', %s, %s
+            )
+            """,
+            (
+                order_id,
+                external_cl,
+                facts["account_id"],
+                facts["task_id"],
+                allocation_id,
+                facts["connection_id"],
+                D("3"),
+                D("0.001"),
+                D("0.003"),
+                json.dumps(base.SPEC),
+                created_at,
+                created_at,
+            ),
+        )
+    conn.commit()
+    snapshot_path = _write_json(tmp_path / "snapshot.json", _snapshot_base(facts))
+    out_path = tmp_path / "ac7-evidence.json"
+    result = _invoke_exporter(snapshot_path, out_path, task_public_id=facts["task_public_id"])
+    assert result.returncode == 0, result.stderr
+    data = json.loads(out_path.read_text(encoding="utf-8"))
+    assert len(data["orders"]) == 4 and len(data["fills"]) == 2
+    manual = next(o for o in data["orders"] if o["orderPublicId"] == order_public_id)
+    assert manual["clientOrderId"] == external_cl
+    assert manual["clientOrderId"] != internal_cl
+    assert manual["clientOrderId"].startswith("TP")
+    assert not manual["clientOrderId"].startswith("plan-")
+    assert manual["quantity"] == "0.003" and manual["filledContracts"] == "0"
+    report = ac7.verify_evidence(data)
+    assert report.failed is False and len(report.rows) == 18
+    verified = _invoke_verify(out_path)
+    assert verified.returncode == 0, verified.stdout + verified.stderr
+    assert "Summary: 18 passed, 0 failed, 18 total" in verified.stdout
+
+
+@pytest.mark.integration
+def test_r34_2_protection_order_quantity_mismatch_fails_closed(ac7_chain, tmp_path):
+    facts = ac7_chain
+    with facts["fx"].conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE orders SET quantity = %s
+            WHERE trade_task_id = %s AND order_source = 'PROTECTION' AND status = 'CANCELLED'
+            """,
+            (D("0.004"), facts["task_id"]),
+        )
+        assert cur.rowcount == 1
+    facts["fx"].conn.commit()
+    snapshot_path = _write_json(tmp_path / "snapshot.json", _snapshot_base(facts))
+    out_path = tmp_path / "evidence.json"
+    res = _invoke_exporter(snapshot_path, out_path, task_public_id=facts["task_public_id"])
+    assert res.returncode == 1 and "ORDER_QUANTITY_CONFLICT" in res.stderr
+    assert not out_path.exists()
+
+
+@pytest.mark.integration
+def test_r34_2_protection_actual_quantity_mismatch_entry_fills_fails_closed(ac7_chain, tmp_path):
+    facts = ac7_chain
+    with facts["fx"].conn.cursor() as cur:
+        cur.execute(
+            "UPDATE position_protections SET contracts = %s WHERE id = %s",
+            (D("2"), facts["protection_id"]),
+        )
+        assert cur.rowcount == 1
+    facts["fx"].conn.commit()
+    snapshot_path = _write_json(tmp_path / "snapshot.json", _snapshot_base(facts))
+    out_path = tmp_path / "evidence.json"
+    res = _invoke_exporter(snapshot_path, out_path, task_public_id=facts["task_public_id"])
+    assert res.returncode == 1 and "PROTECTION_QUANTITY_CONFLICT" in res.stderr
+    assert not out_path.exists()
+
+
+@pytest.mark.integration
+def test_r34_2_non_protection_order_quantity_below_contracts_fails_closed(ac7_chain, tmp_path):
+    facts = ac7_chain
+    with facts["fx"].conn.cursor() as cur:
+        cur.execute(
+            "UPDATE orders SET quantity = %s WHERE id = %s",
+            (D("0.002"), facts["seed"]["entry_order_id"]),
+        )
+        assert cur.rowcount == 1
+    facts["fx"].conn.commit()
+    snapshot_path = _write_json(tmp_path / "snapshot.json", _snapshot_base(facts))
+    out_path = tmp_path / "evidence.json"
+    res = _invoke_exporter(snapshot_path, out_path, task_public_id=facts["task_public_id"])
+    assert res.returncode == 1 and "ORDER_QUANTITY_CONFLICT" in res.stderr
+    assert not out_path.exists()
+
+
+@pytest.mark.integration
+def test_r34_3_submit_started_at_after_disable_counts_and_verify_fails(ac7_chain, tmp_path):
+    facts = ac7_chain
+    after_disable = facts["disabled_at"] + timedelta(seconds=1)
+    with facts["fx"].conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE order_submit_intents SET submit_started_at = %s
+            WHERE id = %s AND created_at < %s
+            """,
+            (after_disable, facts["seed"]["entry_intent_id"], facts["disabled_at"]),
+        )
+        assert cur.rowcount == 1
+    facts["fx"].conn.commit()
+    snapshot_path = _write_json(tmp_path / "snapshot.json", _snapshot_base(facts))
+    out_path = tmp_path / "ac7-evidence.json"
+    result = _invoke_exporter(snapshot_path, out_path, task_public_id=facts["task_public_id"])
+    assert result.returncode == 0, result.stderr
+    data = json.loads(out_path.read_text(encoding="utf-8"))
+    assert len(data["orders"]) == 3
+    assert data["disableCheck"]["newSubmissionsAfterDisable"] == 1
+    report = ac7.verify_evidence(data)
+    assert report.failed is True
+    failed_names = [name for ok, name, _detail in report.rows if not ok]
+    assert failed_names == ["disableCheck.no_new_submissions"]
+    verified = _invoke_verify(out_path)
+    assert verified.returncode != 0
+    assert "[FAIL] disableCheck.no_new_submissions" in verified.stdout
+    assert "newSubmissionsAfterDisable=1" in verified.stdout
+    assert "Summary: 17 passed, 1 failed, 18 total" in verified.stdout
+
+
+@pytest.mark.integration
+def test_r34_3_snapshot_disabled_at_later_than_db_log_fails_closed(ac7_chain, tmp_path):
+    facts = ac7_chain
+    bad = _snapshot_base(facts, include_disabled_at=True)
+    bad["disabledAt"] = exporter._format_utc(facts["disabled_at"] + timedelta(seconds=2))
+    bad_path = _write_json(tmp_path / "bad-disabled-at.json", bad)
+    out_path = tmp_path / "evidence.json"
+    res = _invoke_exporter(bad_path, out_path, task_public_id=facts["task_public_id"])
+    assert res.returncode == 1 and "DISABLED_AT_CONFLICT" in res.stderr
+    assert not out_path.exists()
+
+    # 相差正好 1 秒属允许范围（≤1 秒），且输出以 DB DISABLED 日志为权威时间。
+    tolerated = _snapshot_base(facts, include_disabled_at=True)
+    tolerated["disabledAt"] = exporter._format_utc(facts["disabled_at"] + timedelta(seconds=1))
+    tolerated_path = _write_json(tmp_path / "tolerated-disabled-at.json", tolerated)
+    out2_path = tmp_path / "evidence-tolerated.json"
+    res2 = _invoke_exporter(tolerated_path, out2_path, task_public_id=facts["task_public_id"])
+    assert res2.returncode == 0, res2.stderr
+    data2 = json.loads(out2_path.read_text(encoding="utf-8"))
+    assert data2["disableCheck"]["disabledAt"] == exporter._format_utc(facts["disabled_at"])
+    assert data2["disableCheck"]["newSubmissionsAfterDisable"] == 0
+    assert ac7.verify_evidence(data2).failed is False
+
+
+@pytest.mark.integration
+def test_r34_3_no_disabled_log_snapshot_fallback_and_missing_fail_closed(ac7_chain, tmp_path):
+    facts = ac7_chain
+    with facts["fx"].conn.cursor() as cur:
+        cur.execute(
+            "DELETE FROM trade_task_logs WHERE trade_task_id = %s AND event = 'DISABLED'",
+            (facts["task_id"],),
+        )
+        assert cur.rowcount >= 1
+    facts["fx"].conn.commit()
+
+    missing_snapshot_path = _write_json(tmp_path / "no-disabled.json", _snapshot_base(facts))
+    out_path = tmp_path / "evidence.json"
+    res = _invoke_exporter(
+        missing_snapshot_path, out_path, task_public_id=facts["task_public_id"]
+    )
+    assert res.returncode == 1 and "DISABLED_AT_MISSING" in res.stderr
+    assert not out_path.exists()
+
+    fallback = _snapshot_base(facts, include_disabled_at=True)
+    fallback_path = _write_json(tmp_path / "fallback-disabled.json", fallback)
+    out2_path = tmp_path / "evidence-fallback.json"
+    res2 = _invoke_exporter(fallback_path, out2_path, task_public_id=facts["task_public_id"])
+    assert res2.returncode == 0, res2.stderr
+    data2 = json.loads(out2_path.read_text(encoding="utf-8"))
+    assert data2["disableCheck"]["disabledAt"] == exporter._format_utc(facts["disabled_at"])
+    assert "LIMITATION" in data2["disableCheck"]["note"]
+    assert ac7.verify_evidence(data2).failed is False

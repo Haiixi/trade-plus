@@ -35,21 +35,32 @@
   - ``positionQuantityBefore``/``positionQuantityAfter`` 为本次交易开仓后/平仓后的基础持仓数量，
     必须与数据库 ``fills`` 的开平汇总一致；``cashBefore``/交易所余额前后必须与本地账本及
     ``fills`` 的算术关系一致（否则 fail-closed）。
-  - ``disabledAt`` 可省略：省略时从 ``trade_task_logs`` 最近 ``event='DISABLED'`` 推导；
-    推导不到则 fail-closed。
+  - ``disabledAt`` 可省略：存在 ``trade_task_logs`` 最近 ``event='DISABLED'`` 日志时以 DB
+    日志时间为权威值；快照若同时提供必须与 DB 日志相差不超过 1 秒（否则 fail-closed）；
+    无 DB 日志时回退到快照值并注明限制；两者皆无则 fail-closed。
   - 禁止出现凭据类字段或值；未知字段/敏感字段/凭据样式值会被拒绝（不输出具体值）。
 
 字段映射（V1..V72）：
   - task/account：``trade_tasks`` + ``accounts`` + ``exchange_connections``
-  - orders：``orders`` + 匹配 ``order_submit_intents``（contracts/contract_value）
-    或 ``protection_legs``+``position_protections``；成交量/手续费/均价以该订单 ``fills``
-    十进制汇总为准，并与意图/腿累计字段核对
-  - fills：``fills``（经 ``orders.trade_task_id`` 归属）；side/posSide 按方向与开平推导
-  - protections：``position_protections`` + ``protection_legs`` + ``protection_events``
+  - orders：``orders`` + 匹配 ``order_submit_intents``（contracts/contract_value/client_order_id）
+    或 ``protection_legs``+``position_protections``；证据 ``clientOrderId`` 使用外部客户单号
+    （有 intent 取 ``order_submit_intents.client_order_id``；仅有保护腿取
+    ``protection_legs.client_order_id`` 且须与 ``orders.client_order_id`` 一致），不输出
+    ``plan-...`` 等内部幂等号；非 PROTECTION 订单 ``quantity`` 为计划基础量，允许大于
+    ``contracts*contractValue``（实际成交基础量），PROTECTION 订单须满足
+    ``quantity == contracts*contractValue``；成交量/手续费/均价/已实现盈亏以该订单 ``fills``
+    十进制汇总为准并与意图/腿累计字段核对（intent 核对 filled/fee/avg/feeCcy；leg 核对
+    filled/fee/avg/feeCcy/realized_pnl）
+  - fills：``fills``（经 ``orders.trade_task_id`` 归属）；side/posSide 按方向与开平推导；
+    成交 ``clientOrderId`` 与所属订单的外部客户单号一致
+  - protections：``position_protections`` + ``protection_legs`` + ``protection_events``；
+    ``positionQuantity`` 取实际 ``position_protections.contracts * contract_value`` 并校验
+    等于入场订单 ``fills`` 基础量合计；``planned_quantity`` 仅作登记计划量参考（不用于
+    ``positionQuantity``，也不要求等于 ``contracts*contractValue``）
   - accounting：``accounts.cash`` + ``fills`` 汇总 + 快照 cashBefore
   - disableCheck：``trade_tasks.enabled`` + ``trade_task_logs`` + 停用后按
-    ``orders.created_at`` 与 ``order_submit_intents.created_at/last_submitted_at`` 统计的
-    去重订单数
+    ``orders.created_at`` 与 ``order_submit_intents.created_at/last_submitted_at/submit_started_at``
+    统计的去重订单数
   - 数值输出：``Decimal`` 规范十进制字符串（无科学计数法、去掉多余尾零；零输出 ``"0"``）。
 
 用法：
@@ -145,7 +156,14 @@ DEFAULT_NOTE = (
 )
 DISABLE_NOTE = (
     "newSubmissionsAfterDisable counts distinct task orders created after disabledAt plus "
-    "orders whose order_submit_intents row was created or last_submitted_at after disabledAt."
+    "orders whose order_submit_intents row was created, last_submitted_at, or submit_started_at "
+    "after disabledAt. When trade_task_logs has a DISABLED event, that DB timestamp is the "
+    "authoritative disabledAt; a snapshot disabledAt must agree within 1 second. Snapshot "
+    "disabledAt is only a fallback when no DISABLED log exists (and the note states that limitation)."
+)
+DISABLE_FALLBACK_LIMITATION = (
+    " LIMITATION: no trade_task_logs DISABLED event exists for this task; disabledAt fell back "
+    "to the operator-provided snapshot value."
 )
 
 
@@ -423,10 +441,10 @@ def _fetch_rows(cur: Any, task_uuid: str) -> dict[str, Any]:
 
     cur.execute(
         """
-        SELECT order_id, client_order_id, contracts, contract_value,
+        SELECT order_id, client_order_id, venue_order_id, contracts, contract_value,
                filled_contracts, avg_fill_px, fee_total, fee_ccy, realized_pnl,
-               created_at, last_submitted_at, direction, position_effect,
-               order_type, inst_id, trade_task_id, account_id, venue
+               created_at, last_submitted_at, submit_started_at, direction,
+               position_effect, order_type, inst_id, trade_task_id, account_id, venue
         FROM order_submit_intents
         WHERE trade_task_id = %s OR order_id = ANY(%s::bigint[])
         ORDER BY id
@@ -585,9 +603,15 @@ def _build_order_meta(
         raise ExportError("ORDER_FIELD_CONFLICT", "order quantity/price must be positive")
 
     candidates: list[tuple[Decimal, Decimal]] = []
+    # 外部客户单号（交易所 clOrdId）：真实 Java 计划单 orders.client_order_id 为内部
+    # ``plan-<uuid>``，外部 clOrdId（TP...）写在 order_submit_intents.client_order_id；
+    # 保护腿订单的 orders.client_order_id 与 protection_legs.client_order_id 相同（TPP...）。
+    external_client_order_id: str | None = None
     if intent is not None:
-        if str(intent.get("client_order_id") or "") != str(order["client_order_id"]):
-            raise ExportError("ORDER_CONTRACT_CONFLICT", "intent clientOrderId differs from order")
+        intent_client_id = str(intent.get("client_order_id") or "").strip()
+        if not intent_client_id:
+            raise ExportError("ORDER_CONTRACT_CONFLICT", "intent clientOrderId missing")
+        external_client_order_id = intent_client_id
         if str(intent.get("direction") or "").upper() != direction:
             raise ExportError("ORDER_CONTRACT_CONFLICT", "intent direction differs from order")
         if str(intent.get("position_effect") or "").upper() != effect:
@@ -613,6 +637,15 @@ def _build_order_meta(
     if leg is not None:
         if protection is None:
             raise ExportError("ORDER_CONTRACT_SOURCE_MISSING", "protection leg has no protection row")
+        leg_client_id = str(leg.get("client_order_id") or "").strip()
+        if not leg_client_id:
+            raise ExportError("ORDER_CONTRACT_CONFLICT", "protection leg clientOrderId missing")
+        if leg_client_id != str(order["client_order_id"]).strip():
+            raise ExportError(
+                "ORDER_CONTRACT_CONFLICT", "protection leg clientOrderId differs from order"
+            )
+        if external_client_order_id is None:
+            external_client_order_id = leg_client_id
         leg_contracts = _as_decimal(
             leg.get("contracts"), "ORDER_FIELD_MISSING", "protection leg contracts missing"
         )
@@ -634,16 +667,33 @@ def _build_order_meta(
             "ORDER_CONTRACT_SOURCE_MISSING",
             "order has neither order_submit_intents nor protection_legs contract source",
         )
+    if external_client_order_id is None:
+        raise ExportError("ORDER_CONTRACT_SOURCE_MISSING", "order has no external clientOrderId")
     contracts, contract_value = candidates[0]
     for other_contracts, other_cv in candidates[1:]:
         if not _close(contracts, other_contracts) or not _close(contract_value, other_cv):
             raise ExportError("ORDER_CONTRACT_CONFLICT", "order contract sources conflict")
 
-    if not _close(quantity, contracts * contract_value):
-        raise ExportError(
-            "ORDER_QUANTITY_CONFLICT",
-            "order quantity does not equal contracts * contractValue",
-        )
+    is_protection_order = str(order.get("order_source") or "").upper() == "PROTECTION"
+    if is_protection_order:
+        # 保护订单由保护模块按腿 base_quantity 写入，必须严格等于 contracts * contractValue。
+        if leg is None:
+            raise ExportError("ORDER_CONTRACT_SOURCE_MISSING", "protection order has no protection leg")
+        if not _close(quantity, contracts * contract_value):
+            raise ExportError(
+                "ORDER_QUANTITY_CONFLICT",
+                "protection order quantity does not equal contracts * contractValue",
+            )
+    else:
+        # 非保护订单的 quantity 是原计划基础量（真实 Java 不回写张数），允许大于实际成交基础量
+        # contracts * contractValue；小于该值则合同矛盾（成交基础量不可能超过计划量）。
+        if quantity < contracts * contract_value and not _close(
+            quantity, contracts * contract_value
+        ):
+            raise ExportError(
+                "ORDER_QUANTITY_CONFLICT",
+                "order quantity is less than contracts * contractValue",
+            )
 
     return {
         "contracts": contracts,
@@ -652,6 +702,7 @@ def _build_order_meta(
         "price": price,
         "direction": direction,
         "position_effect": effect,
+        "client_order_id": external_client_order_id,
     }
 
 
@@ -756,6 +807,9 @@ def _summarize_order(
         sum_realized += item["realized_pnl"]
         weighted += item["contracts"] * item["price"]
     avg_fill = (weighted / sum_contracts) if sum_contracts > 0 else None
+
+    if sum_base > meta["quantity"] and not _close(sum_base, meta["quantity"]):
+        raise ExportError("ORDER_QUANTITY_CONFLICT", "order fills base exceeds order quantity")
 
     if fill_items:
         ccys = {item["fee_ccy"] for item in fill_items}
@@ -964,14 +1018,32 @@ def build_evidence(
     if task.get("enabled") is not False:
         raise ExportError("TASK_STILL_ENABLED", "task is still enabled")
 
-    disabled_at = snapshot.get("disabledAt")
-    if disabled_at is None:
-        latest_disabled = rows.get("latest_disabled")
-        if latest_disabled is None or latest_disabled.get("created_at") is None:
-            raise ExportError("DISABLED_AT_MISSING", "no snapshot disabledAt and no DISABLED log")
-        disabled_at = latest_disabled["created_at"]
-        if not isinstance(disabled_at, datetime) or disabled_at.tzinfo is None:
-            raise ExportError("DISABLED_AT_MISSING", "DISABLED log timestamp invalid")
+    # 停用时间：DB 最近 DISABLED 日志为权威值；快照若提供须与 DB 日志一致（≤1 秒截断差），
+    # 否则 fail-closed（防止用更晚的快照掩盖停用后新单）；无 DB 日志时才回退快照并注明限制。
+    latest_disabled = rows.get("latest_disabled")
+    db_disabled_at: datetime | None = None
+    if latest_disabled is not None:
+        raw_disabled = latest_disabled.get("created_at")
+        if raw_disabled is not None:
+            if not isinstance(raw_disabled, datetime) or raw_disabled.tzinfo is None:
+                raise ExportError("DISABLED_AT_MISSING", "DISABLED log timestamp invalid")
+            db_disabled_at = raw_disabled
+    snapshot_disabled_at = snapshot.get("disabledAt")
+    disabled_at_source = "db_log"
+    if db_disabled_at is not None:
+        if snapshot_disabled_at is not None:
+            delta = abs((snapshot_disabled_at - db_disabled_at).total_seconds())
+            if delta > 1:
+                raise ExportError(
+                    "DISABLED_AT_CONFLICT",
+                    "snapshot disabledAt differs from DB DISABLED log by more than 1 second",
+                )
+        disabled_at = db_disabled_at
+    elif snapshot_disabled_at is not None:
+        disabled_at = snapshot_disabled_at
+        disabled_at_source = "snapshot_fallback"
+    else:
+        raise ExportError("DISABLED_AT_MISSING", "no snapshot disabledAt and no DISABLED log")
 
     orders_by_id = {int(row["id"]): row for row in orders_rows}
     if len(orders_by_id) != len(orders_rows):
@@ -1109,7 +1181,7 @@ def build_evidence(
         output_orders.append(
             {
                 "orderPublicId": str(order["public_id"]),
-                "clientOrderId": str(order["client_order_id"]),
+                "clientOrderId": meta["client_order_id"],
                 "venueOrderId": str(order["venue_order_id"]),
                 "orderSource": str(order["order_source"]).upper(),
                 "orderType": str(order["order_type"]).upper(),
@@ -1132,12 +1204,13 @@ def build_evidence(
     output_fills: list[dict[str, Any]] = []
     for item in normalized_fills:
         order = item["order"]
+        fill_meta = order_meta[int(order["id"])]
         output_fills.append(
             {
                 "venue": item["venue"],
                 "venueTradeId": item["venue_trade_id"],
                 "orderPublicId": str(order["public_id"]),
-                "clientOrderId": str(order["client_order_id"]),
+                "clientOrderId": fill_meta["client_order_id"],
                 "venueOrderId": str(order["venue_order_id"]),
                 "direction": item["direction"],
                 "positionEffect": item["position_effect"],
@@ -1185,19 +1258,28 @@ def build_evidence(
             "PROTECTION_FIELD_MISSING",
             "protection contract_value missing",
         )
-        position_qty = _as_decimal(
+        # planned_quantity 仅为登记时计划量参考（Java 登记写入入场订单 quantity），不作为
+        # 证据 positionQuantity，也不要求等于 contracts * contractValue。
+        planned_quantity = _as_decimal(
             protection.get("planned_quantity"),
             "PROTECTION_FIELD_MISSING",
             "protection planned_quantity missing",
         )
         if contracts <= 0 or contracts != contracts.to_integral_value():
             raise ExportError("PROTECTION_FIELD_INVALID", "protection contracts invalid")
-        if contract_value <= 0 or position_qty <= 0:
-            raise ExportError("PROTECTION_FIELD_INVALID", "protection contractValue/quantity invalid")
-        if not _close(position_qty, contracts * contract_value):
+        if contract_value <= 0:
+            raise ExportError("PROTECTION_FIELD_INVALID", "protection contractValue invalid")
+        if planned_quantity <= 0:
+            raise ExportError("PROTECTION_FIELD_INVALID", "protection planned_quantity invalid")
+        # 证据 positionQuantity 取实际持仓换算：执行器 _persist_contract_progress 按实际持仓
+        # 更新 position_protections.contracts/contract_value，不更新 planned_quantity。
+        position_qty = contracts * contract_value
+        if position_qty <= 0:
+            raise ExportError("PROTECTION_FIELD_INVALID", "protection positionQuantity invalid")
+        if position_qty > planned_quantity and not _close(position_qty, planned_quantity):
             raise ExportError(
                 "PROTECTION_QUANTITY_CONFLICT",
-                "protection positionQuantity != contracts * contractValue",
+                "actual protection quantity exceeds planned_quantity",
             )
 
         entry_order_id = protection.get("entry_order_id")
@@ -1463,9 +1545,12 @@ def build_evidence(
         kicked = False
         created_at = intent.get("created_at")
         last_submitted = intent.get("last_submitted_at")
+        submit_started = intent.get("submit_started_at")
         if isinstance(created_at, datetime) and created_at > disabled_at:
             kicked = True
         if isinstance(last_submitted, datetime) and last_submitted > disabled_at:
+            kicked = True
+        if isinstance(submit_started, datetime) and submit_started > disabled_at:
             kicked = True
         if kicked:
             new_order_ids.add(int(intent["order_id"]))
@@ -1511,7 +1596,8 @@ def build_evidence(
         "disableCheck": {
             "disabledAt": _format_utc(disabled_at),
             "newSubmissionsAfterDisable": len(new_order_ids),
-            "note": DISABLE_NOTE,
+            "note": DISABLE_NOTE
+            + (DISABLE_FALLBACK_LIMITATION if disabled_at_source == "snapshot_fallback" else ""),
         },
     }
 
