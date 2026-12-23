@@ -12,7 +12,7 @@ PIR-Evidence: {"R33-1":"evidence/r33-clean-r33-tests.txt","R33-2":"evidence/r33-
 - 执行者：B（实施者）；本报告由 B 撰写，源码/测试/文档/证据均已完成自验。
 - 派工提示词：`iterations/033/repair-prompt.md`（`Prompt status: READY`，`PIR-Iteration: 33`，`PIR-Required: ["R33-1","R33-2","R33-3"]`）。
 - 派工来源：用户 2026-12-23 明确指示「明确推进 AC-7」+ A 第 32 轮独立评审 `iterations/032/review-report.md`（`ROUND_ACCEPTED`，96/100，AC-1..AC-6 PASS、AC-7 UNVERIFIED，整体 6/7）。
-- 送审源码：`ad8ce71ccb03c9718458b16e4f8488434309c45c`（S_new）；报告/证据/state 提交：本轮交付提交 R1（R2 仅更新本行以记录 R1 的提交 SHA，当前 HEAD 为 R2，见交付说明）。
+- 送审源码：`ad8ce71ccb03c9718458b16e4f8488434309c45c`（S_new）；报告/证据/state 提交：`46743fcadf07630226f8c5b0ac1be41d0b1e1963`（R1；随后 R2 仅更新本行以记录 R1 的提交 SHA，当前 HEAD 为 R2，见交付说明）。
 - **本轮不解锁真实交易**：AC-7 保持 `UNVERIFIED`，真实执行开关与保护开关默认关闭，不授权真实使用；AC-1..AC-6 保持 PASS，整体 6/7。
 
 ## 一、送审范围、Git 与时间
