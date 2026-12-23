@@ -140,6 +140,55 @@ runtime/python/.venv/bin/python scripts/e2e/ac7_acceptance_check.py --rehearsal
 runtime/python/.venv/bin/python scripts/e2e/ac7_acceptance_check.py --verify /path/to/ac7-evidence.json
 ```
 
+#### 4.4.1 AC-7 脱敏证据导出器（`scripts/e2e/ac7_evidence_export.py`）
+
+用途：在真实 Deepcoin Testnet/Demo 环境完成 §2 操作后，操作者只读本地业务库，并提供一个**脱敏外部事实快照 JSON**（从测试环境页面/只读 API 人工填入交易所余额/持仓前后等），由导出器一键生成符合 `ac7_acceptance_check.py --verify` 的 `ac7-evidence.json`，避免手工抄写 DB 字段导致证据错误。该工具也用于隔离 PostgreSQL + 本地回环替身的离线闭环演练。**导出器与离线演练/自检脚本一样都不能替代真实 AC-7：真实环境仍需用户提供已确认的 Testnet/Demo 环境、测试账户/测试资产、凭据注入与另行书面授权；当前 AC-7 仍为 `UNVERIFIED`。**
+
+调用示例（`--out` 为必填并写文件；写入采用同目录临时文件 + `os.replace` 原子替换，失败不留下半成品；DSN 只从环境变量读取，默认 `PG_DSN`，不接受命令行明文 DSN，不打印 DSN/口令/环境变量值；`--environment` 为脱敏环境别名，不含密钥）：
+
+```bash
+# 5) 真实环境导出：操作者先准备脱敏快照 snapshot.json，再生成证据并离线校验
+runtime/python/.venv/bin/python scripts/e2e/ac7_evidence_export.py \
+  --task-public-id <trade_task_public_id_uuid> \
+  --environment TESTNET_ALIAS \
+  --snapshot /path/to/snapshot.json \
+  --out /path/to/ac7-evidence.json
+runtime/python/.venv/bin/python scripts/e2e/ac7_acceptance_check.py --verify /path/to/ac7-evidence.json
+# 要求 --verify 退出码 0 且 18 项检查全部 PASS（含 sanitized.no_secret_fields / accounting / protections / disableCheck）
+```
+
+快照 JSON 字段（全部为脱敏/占位允许；未知字段、凭据类字段/值、完整 DSN、Authorization/DC-ACCESS/Bearer、私钥样式内容会被拒绝且不回显）：
+
+| 字段 | 必填 | 含义与校验 |
+| --- | --- | --- |
+| `environment` | 是 | 环境别名（如 `TESTNET_ALIAS`/`DEMO_ALIAS`），必须与 `--environment` 一致 |
+| `accountPublicId` | 是 | 任务所属账户 public UUID，必须与 DB `accounts.public_id` 一致 |
+| `venueBalanceBefore` / `venueBalanceAfter` | 是 | 测试环境交易所 USDT 余额前后（脱敏值）；差值必须等于本地账户现金变化（`accounting.venue_balance`） |
+| `cashBefore` | 是 | 本地 `accounts.cash` 交易前值；导出器校验 `cashAfter = cashBefore + ΣrealizedPnl - Σfee` |
+| `positionQuantityBefore` / `positionQuantityAfter` | 是 | 本次交易入场后/平仓后的基础持仓数量；必须分别等于 DB `fills` 的 OPEN 基础数量合计与 0（且 `openBase-closeBase = after`） |
+| `disabledAt` | 否 | 停用时间（UTC ISO-8601，带时区）；省略时从 `trade_task_logs` 最近 `event='DISABLED'` 推导，推导不到则 fail-closed |
+| `note` | 否 | 脱敏说明（不得含凭据/DSN/真实个人信息/原始请求响应） |
+
+只读/离线/脱敏保证：
+
+- 脚本**不导入/使用任何网络模块**，不解析/请求交易所 URL，不访问任何外部主机；只通过 `psycopg` 连接 `--dsn-env`（默认 `PG_DSN`）指向的本地业务库。
+- 连接后强制**只读事务**（`conn.read_only = True`，并在事务内校验 `SHOW transaction_read_only = on`），设置会话 UTC 时区；只执行 `SELECT`，不执行 DDL/DML，不写入任何表。
+- 只查询必要列/表；不读取 `exchange_secrets` 任何密文/明文列、`order_submit_intents.raw_last_response/last_detail`、`protection_legs.raw_last_response`、`protection_events.detail/reason`、`position_protections.last_detail` 等敏感/原始字段；保护事件只输出 `eventType`/`actor`。
+- 输出 JSON 严格只含模板允许的字段（`schemaVersion`、`kind`、`generatedAt`、`environment`、`note`、`account`、`task`、`orders`、`fills`、`protections`、`accounting`、`disableCheck`）；数值使用 `Decimal` 规范十进制字符串（无科学计数法、去掉多余尾零，零为 `"0"`）。
+- stdout/stderr 只输出安全摘要（数量/结果类别）；异常只报告错误类别或安全字段，不打印 DSN、环境变量值、数据库原始行值/敏感内容；输出前对证据做禁止字段/凭据样式值扫描，命中即 fail-closed。
+
+DB 映射与关键推导（按 V1..V72 实际列）：
+
+- **task/account**：`trade_tasks.public_id` 查任务，要求 `execution_channel='REAL'`、`execution_connection_id` 指向 `venue='DEEPCOIN'` 且 `status='ACTIVE'` 且绑定同账户的连接；账户要求 `mode='LIVE'`/`asset_class='CRYPTO'`/`currency='USDT'`。`task.instId` 取该任务 `order_submit_intents.inst_id` 与 `position_protections.inst_id` 的唯一一致值，并按 `BINANCE:SWAP:BTC-USDT→BTC-USDT-SWAP` 等既有映射校验；`direction` 取 OPEN 订单与保护记录的一致方向。
+- **orders**：查询该 `trade_task_id` 全部 `orders`（按 `created_at, id` 稳定排序），覆盖 PLAN 入场、PROTECTION 两腿、FALLBACK/MANUAL 平仓等实际订单。`contracts`/`contractValue` 优先取匹配 `order_submit_intents`（`contracts`/`contract_value`），否则取 `protection_legs.contracts` + `position_protections.contract_value`；两者同时存在时校验一致。`filledContracts`/`feeTotal`/`avgFillPx`/`feeCcy` 以该订单 `fills` 的十进制汇总/加权均价为准，并与意图/腿的累计字段（`filled_contracts`/`fee_total`/`avg_fill_px`/`fee_ccy`/`realized_pnl`）核对；`quantity` 校验等于 `contracts × contractValue`。缺失/冲突/无来源均 fail-closed。订单状态按 DB 值输出（生产写入 `CANCELLED`；校验同时接受 `CANCELED`/`CANCELLED`）。
+- **fills**：经 `orders.trade_task_id` 归属查询全部成交（按 `created_at, id` 稳定排序）；`venue` 须 `DEEPCOIN`，`venueTradeId` 唯一，`feeCcy` 须 `USDT`，`side`/`posSide` 按方向/开平四组合推导（与 `--verify` 同口径），`baseQuantity=fills.quantity`、`tradeTime=fills.created_at`（UTC ISO）。DB 方向/开平为空时 fail-closed（AC-7 数据应非空）。
+- **protections**：查询该任务全部 `position_protections` 与 `protection_legs` 全代次、`protection_events`（按 id 升序，仅输出 `eventType`/`actor`）。`positionQuantity=planned_quantity`，必须等于 `contracts × contractValue` 与入场订单 `fills` 基础数量合计；`closePath` 由真实事实推导：有 `fallback_order_id` 或 `fallback_filled` 事件 → `FALLBACK_CLOSE`；保护腿成交/`leg_triggered`/`fill_booked` 且腿成交基础数量合计=保护数量 → `PROTECTION_LEG`；非保护平仓单成交基础数量=保护数量 → `MANUAL_CLOSE`；否则 `NONE`（平仓证据矛盾则 fail-closed）。腿的累计字段与 `fills` 汇总逐项核对，`lastError` 只允许安全短文本（含 URL/凭据样式/长原始内容则 fail-closed）。
+- **accounting**：`cashBefore` 取快照、`cashAfter` 取 `accounts.cash`；`feesTotal`/`realizedPnlTotal` 按 `fills` 十进制汇总；`marginNetChange` 仅在该任务 `positions` 无未平仓行（`quantity <> 0`）时写 `"0"`，否则 fail-closed；快照 `cashBefore`/持仓前后/交易所余额差与 DB/fills 的算术关系均校验，不一致即 fail-closed。
+- **disableCheck**：`disabledAt` 取快照或 `trade_task_logs` 最近 `DISABLED`；要求 `trade_tasks.enabled=false`。`newSubmissionsAfterDisable` 为真实整数（不硬编码 0）：统计该任务在 `disabledAt` 之后 `orders.created_at` 新增的订单，以及 `order_submit_intents.created_at` 或 `last_submitted_at` 在 `disabledAt` 之后的订单，按订单去重计数；计数非 0 时导出器写出实际值，由 `--verify` 明确 FAIL（`disableCheck.no_new_submissions`）。
+- **失败判定**：任务不存在/非 REAL/连接或账户不合法、任务仍 enabled、缺订单/成交/保护/腿/事件、订单合同来源缺失或冲突、订单/腿累计与 `fills` 冲突、方向/instId 不一致、该任务仍有未平仓持仓、缺少 `disabledAt`、快照不匹配/含敏感内容、只读校验失败或输出写入失败，均非零退出且不写半成品；`--verify` 任何 FAIL 即不通过并保持 AC-7 `UNVERIFIED`。
+
+**模板与示例边界**：`scripts/e2e/ac7_acceptance_evidence_sample.json` 与 `--rehearsal` 仍全部为占位假数据，不得写入真实凭据/真实账户；离线演练（隔离 PostgreSQL + 127.0.0.1 回环替身）的临时导出物不提交为 `ac7-evidence.json`，只用于证明导出器/校验器闭环，**不构成 AC-7 证据，不改变 AC-7 的 `UNVERIFIED` 状态**。
+
 模板字段说明（`scripts/e2e/ac7_acceptance_evidence_sample.json`）：
 
 | 字段 | 说明 |
