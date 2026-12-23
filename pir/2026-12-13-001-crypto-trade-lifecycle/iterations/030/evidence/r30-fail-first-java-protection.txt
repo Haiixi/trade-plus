@@ -1,0 +1,1311 @@
+# r30 fail-first: Java protection and migration tests of S on the baseline production code (real Spring + Testcontainers PostgreSQL + loopback exchange stand-in)
+# started 2026-12-23T13:53:31+08:00
+# git rev-parse HEAD (baseline): 67e234561f5650233daecae0e2ac429cfce75943
+# expected baseline: 67e234561f5650233daecae0e2ac429cfce75943
+# test files overlaid from S: 12fee0db24b1a310d308921e87c76edaffe6280a (see r30-fail-first-00-baseline-worktree.txt)
+# git status --porcelain (before): [ M runtime/python/tests/test_admission_api.py; M runtime/python/tests/test_protection_executor_unit.py; M runtime/python/tests/test_protection_integration.py; M runtime/python/tests/test_r29_scripts_unit.py; M tradepulse-bootstrap/src/test/java/com/tradepulse/exchange/deepcoin/DeepcoinMigrationSmokeTest.java; M tradepulse-bootstrap/src/test/java/com/tradepulse/execution/support/RealExecutionFixtureService.java; M tradepulse-bootstrap/src/test/java/com/tradepulse/protection/PositionProtectionApiIntegrationTest.java;?? runtime/python/tests/test_r30_seam_http.py;?? tradepulse-bootstrap/src/test/java/com/tradepulse/alert/AlertOutboundDisabledInTestsTest.java;?? tradepulse-bootstrap/src/test/java/com/tradepulse/protection/PositionProtectionCancelLatchConcurrencyIntegrationTest.java;]
+# cmd: mvn -o -B -pl tradepulse-bootstrap -Dtest=PositionProtectionApiIntegrationTest,PositionProtectionCancelLatchConcurrencyIntegrationTest,DeepcoinMigrationSmokeTest test
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by com.google.common.util.concurrent.AbstractFuture$UnsafeAtomicHelper (file:/usr/share/maven/lib/guava.jar)
+WARNING: Please consider reporting this to the maintainers of class com.google.common.util.concurrent.AbstractFuture$UnsafeAtomicHelper
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] ----------------< com.tradepulse:tradepulse-bootstrap >-----------------
+[INFO] Building tradepulse-bootstrap 0.1.0-SNAPSHOT
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- maven-resources-plugin:3.5.0:resources (default-resources) @ tradepulse-bootstrap ---
+[INFO] Copying 1 resource from src/main/resources to target/classes
+[INFO] Copying 77 resources from src/main/resources to target/classes
+[INFO] 
+[INFO] --- maven-compiler-plugin:3.15.0:compile (default-compile) @ tradepulse-bootstrap ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 647 source files with javac [debug parameters release 25] to target/classes
+[INFO] /tmp/r30-base/tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java: Some input files use or override a deprecated API.
+[INFO] /tmp/r30-base/tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java: Recompile with -Xlint:deprecation for details.
+[INFO] /tmp/r30-base/tradepulse-bootstrap/src/main/java/com/tradepulse/alert/service/AlertEventEnricher.java: Some input files use unchecked or unsafe operations.
+[INFO] /tmp/r30-base/tradepulse-bootstrap/src/main/java/com/tradepulse/alert/service/AlertEventEnricher.java: Recompile with -Xlint:unchecked for details.
+[INFO] 
+[INFO] --- maven-resources-plugin:3.5.0:testResources (default-testResources) @ tradepulse-bootstrap ---
+[INFO] Copying 8 resources from src/test/resources to target/test-classes
+[INFO] 
+[INFO] --- maven-compiler-plugin:3.15.0:testCompile (default-testCompile) @ tradepulse-bootstrap ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 202 source files with javac [debug parameters release 25] to target/test-classes
+[WARNING] /tmp/r30-base/tradepulse-bootstrap/src/test/java/com/tradepulse/support/RefuseSharedDatasourceEnvironmentPostProcessor.java:[11,78] org.springframework.boot.env.EnvironmentPostProcessor in org.springframework.boot.env has been deprecated and marked for removal
+[WARNING] /tmp/r30-base/tradepulse-bootstrap/src/test/java/com/tradepulse/support/RefuseSharedDatasourceEnvironmentPostProcessor.java:[11,78] org.springframework.boot.env.EnvironmentPostProcessor in org.springframework.boot.env has been deprecated and marked for removal
+[WARNING] /tmp/r30-base/tradepulse-bootstrap/src/test/java/com/tradepulse/support/RefuseSharedDatasourceEnvironmentPostProcessor.java:[11,78] org.springframework.boot.env.EnvironmentPostProcessor in org.springframework.boot.env has been deprecated and marked for removal
+[WARNING] /tmp/r30-base/tradepulse-bootstrap/src/test/java/com/tradepulse/support/RefuseSharedDatasourceEnvironmentPostProcessor.java:[11,78] org.springframework.boot.env.EnvironmentPostProcessor in org.springframework.boot.env has been deprecated and marked for removal
+[WARNING] /tmp/r30-base/tradepulse-bootstrap/src/test/java/com/tradepulse/support/RefuseSharedDatasourceEnvironmentPostProcessor.java:[11,78] org.springframework.boot.env.EnvironmentPostProcessor in org.springframework.boot.env has been deprecated and marked for removal
+[INFO] /tmp/r30-base/tradepulse-bootstrap/src/test/java/com/tradepulse/account/AccountManagementApiTest.java: Some input files use or override a deprecated API.
+[INFO] /tmp/r30-base/tradepulse-bootstrap/src/test/java/com/tradepulse/account/AccountManagementApiTest.java: Recompile with -Xlint:deprecation for details.
+[INFO] /tmp/r30-base/tradepulse-bootstrap/src/test/java/com/tradepulse/alert/service/OrderAlertPollerTest.java: Some input files use unchecked or unsafe operations.
+[INFO] /tmp/r30-base/tradepulse-bootstrap/src/test/java/com/tradepulse/alert/service/OrderAlertPollerTest.java: Recompile with -Xlint:unchecked for details.
+[INFO] 
+[INFO] --- maven-surefire-plugin:3.5.6:test (default-test) @ tradepulse-bootstrap ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO] 
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running com.tradepulse.exchange.deepcoin.DeepcoinMigrationSmokeTest
+13:54:00.134 [main] INFO org.testcontainers.images.PullPolicy -- Image pull policy will be performed by: DefaultPullPolicy()
+13:54:00.142 [main] INFO org.testcontainers.utility.ImageNameSubstitutor -- Image name substitution will be performed by: DefaultImageNameSubstitutor (composite of 'ConfigurationFileImageNameSubstitutor' and 'PrefixingImageNameSubstitutor')
+13:54:00.192 [main] INFO org.testcontainers.DockerClientFactory -- Testcontainers version: 2.0.5
+13:54:00.391 [main] INFO org.testcontainers.dockerclient.DockerClientProviderStrategy -- Loaded org.testcontainers.dockerclient.UnixSocketClientProviderStrategy from ~/.testcontainers.properties, will try it first
+13:54:00.880 [main] INFO org.testcontainers.dockerclient.DockerClientProviderStrategy -- Found Docker environment with local Unix socket (unix:///var/run/docker.sock)
+13:54:00.881 [main] INFO org.testcontainers.DockerClientFactory -- Docker host IP address is localhost
+13:54:00.898 [main] INFO org.testcontainers.DockerClientFactory -- Connected to docker: 
+  Server Version: 29.1.3
+  API Version: 1.52
+  Operating System: Ubuntu 24.04.2 LTS
+  Total Memory: 15989 MB
+13:54:00.972 [main] INFO tc.testcontainers/ryuk:0.14.0 -- Creating container for image: testcontainers/ryuk:0.14.0
+13:54:00.979 [main] INFO org.testcontainers.utility.RegistryAuthLocator -- Failure when attempting to lookup auth config. Please ignore if you don't have images in an authenticated registry. Details: (dockerImageName: testcontainers/ryuk:0.14.0, configFile: /root/.docker/config.json, configEnv: DOCKER_AUTH_CONFIG). Falling back to docker-java default behaviour. Exception message: Status 404: No config supplied. Checked in order: /root/.docker/config.json (file not found), DOCKER_AUTH_CONFIG (not set)
+13:54:01.161 [main] INFO tc.testcontainers/ryuk:0.14.0 -- Container testcontainers/ryuk:0.14.0 is starting: 465a4fcb928b7076e332baba035921b9460b7662238cf56b1133a2c6afbbf689
+13:54:01.651 [main] INFO tc.testcontainers/ryuk:0.14.0 -- Container testcontainers/ryuk:0.14.0 started in PT0.679131152S
+13:54:01.658 [main] INFO org.testcontainers.utility.RyukResourceReaper -- Ryuk started - will monitor and terminate Testcontainers containers on JVM exit
+13:54:01.659 [main] INFO org.testcontainers.DockerClientFactory -- Checking the system...
+13:54:01.659 [main] INFO org.testcontainers.DockerClientFactory -- ✔︎ Docker server version should be at least 1.6.0
+13:54:01.660 [main] INFO tc.postgres:16-alpine -- Creating container for image: postgres:16-alpine
+13:54:01.738 [main] INFO tc.postgres:16-alpine -- Container postgres:16-alpine is starting: b707fcb7033d48dc359f6bb4dc6fc44bcb4cfe220a0b7432e30710f046732e7e
+13:54:03.538 [main] INFO tc.postgres:16-alpine -- Container postgres:16-alpine started in PT1.877798456S
+13:54:03.539 [main] INFO tc.postgres:16-alpine -- Container is started (JDBC URL: jdbc:postgresql://localhost:33658/tradepulse?loggerLevel=OFF)
+13:54:04.064 [main] INFO org.flywaydb.core.FlywayExecutor -- Database: jdbc:postgresql://localhost:33658/tradepulse?loggerLevel=OFF (PostgreSQL 16.16)
+13:54:04.192 [main] INFO org.flywaydb.core.internal.schemahistory.JdbcTableSchemaHistory -- Schema history table "public"."flyway_schema_history" does not exist yet
+13:54:04.199 [main] INFO org.flywaydb.core.internal.command.DbValidate -- Successfully validated 72 migrations (execution time 00:00.066s)
+13:54:04.216 [main] INFO org.flywaydb.core.internal.schemahistory.JdbcTableSchemaHistory -- Creating Schema History table "public"."flyway_schema_history" ...
+13:54:04.283 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Current version of schema "public": << Empty Schema >>
+13:54:04.295 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "1 - baseline"
+13:54:04.299 [main] INFO org.flywaydb.core.internal.sqlscript.DefaultSqlScriptExecutor -- +----------+
+| ?column? |
++----------+
+| 1        |
++----------+
+
+13:54:04.321 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "2 - auth"
+13:54:04.365 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "3 - marketdata"
+13:54:04.437 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "4 - watchlist"
+13:54:04.464 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "5 - indicator recompute jobs"
+13:54:04.481 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "6 - candles lookup by instrument interval"
+13:54:04.494 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "7 - strategy"
+13:54:04.547 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "8 - backtest"
+13:54:04.599 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "9 - paper"
+13:54:04.648 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "10 - candles intraday intervals comment"
+13:54:04.658 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "11 - strategy execution json"
+13:54:04.670 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "12 - paper account name"
+13:54:04.693 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "13 - exchange connections"
+13:54:04.719 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "14 - orders live fields"
+13:54:04.734 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "15 - strategy books"
+13:54:04.758 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "16 - signals book id"
+13:54:04.773 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "17 - strategy book execution"
+13:54:04.790 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "18 - orders limit"
+13:54:04.803 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "19 - cn marketdata sync"
+13:54:04.824 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "20 - cn marketdata sessions"
+13:54:04.843 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "21 - user agent settings"
+13:54:04.858 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "22 - strategy subscriptions"
+13:54:04.887 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "23 - strategy executable source"
+13:54:04.896 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "24 - indicator recompute heartbeat"
+13:54:04.906 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "25 - agent chat sessions"
+13:54:04.934 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "26 - risk rules"
+13:54:04.953 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "27 - backtest win rate"
+13:54:04.965 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "28 - custom indicators"
+13:54:04.989 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "29 - chart artifacts"
+13:54:05.012 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "30 - position allocation and plans"
+13:54:05.059 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "31 - risk limits and states"
+13:54:05.096 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "32 - alerts"
+13:54:05.134 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "33 - position plan order link"
+13:54:05.145 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "34 - instrument gates"
+13:54:05.156 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "35 - execution modes"
+13:54:05.176 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "36 - alert feishu app"
+13:54:05.184 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "37 - platform builtins"
+13:54:05.205 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "38 - risk state tracking"
+13:54:05.215 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "39 - position plan lifecycle"
+13:54:05.224 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "40 - strategy ladder"
+13:54:05.250 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "41 - orders auto executed"
+13:54:05.257 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "42 - alert wecom retired"
+13:54:05.266 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "43 - signal plans and shadow orders"
+13:54:05.307 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "44 - deepcoin connections unverified"
+13:54:05.315 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "45 - paper positions live and cleanup"
+13:54:05.333 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "46 - alert events filters"
+13:54:05.351 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "47 - strategy allocations"
+13:54:05.387 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "48 - allocation default amount fix"
+13:54:05.397 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "49 - positions by allocation"
+13:54:05.410 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "50 - account management"
+13:54:05.442 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "51 - trade tasks"
+13:54:05.494 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "52 - trade task shared bucket"
+13:54:05.506 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "53 - trade task schedule"
+13:54:05.519 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "54 - zones"
+13:54:05.540 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "55 - instrument tick size"
+13:54:05.547 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "56 - account fee rate"
+13:54:05.555 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "57 - instrument trading filters"
+13:54:05.568 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "58 - orders direction margin"
+13:54:05.583 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "59 - positions margin"
+13:54:05.595 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "60 - permission states"
+13:54:05.617 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "61 - strategy roles"
+13:54:05.631 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "62 - backtest metrics"
+13:54:05.648 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "63 - drop redundant lookup indexes"
+13:54:05.656 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "64 - strategy evaluations"
+13:54:05.667 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "65 - strategy evaluation result"
+13:54:05.674 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "66 - positions trade task"
+13:54:05.684 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "67 - real execution route"
+13:54:05.697 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "68 - order submit intents"
+13:54:05.729 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "69 - real execution admission permit"
+13:54:05.741 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "70 - real execution submit phase manual review"
+13:54:05.752 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "71 - position protection"
+13:54:05.816 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Migrating schema "public" to version "72 - position protection retention"
+13:54:05.852 [main] INFO org.flywaydb.core.internal.command.DbMigrate -- Successfully applied 72 migrations to schema "public", now at version v72 (execution time 00:01.045s)
+[ERROR] Tests run: 7, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 6.572 s <<< FAILURE! -- in com.tradepulse.exchange.deepcoin.DeepcoinMigrationSmokeTest
+[ERROR] com.tradepulse.exchange.deepcoin.DeepcoinMigrationSmokeTest.r20_executorRoleGrantsAllowRealExecutionStatements -- Time elapsed: 0.207 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+[position_protections 仅由 Java 登记，executor 不应有 INSERT] 
+Expecting value to be false but was true
+	at com.tradepulse.exchange.deepcoin.DeepcoinMigrationSmokeTest.r20_executorRoleGrantsAllowRealExecutionStatements(DeepcoinMigrationSmokeTest.java:332)
+
+[INFO] Running com.tradepulse.protection.PositionProtectionCancelLatchConcurrencyIntegrationTest
+13:54:06.790 [main] INFO org.springframework.test.context.support.AnnotationConfigContextLoaderUtils -- Could not detect default configuration classes for test class [com.tradepulse.protection.PositionProtectionCancelLatchConcurrencyIntegrationTest]: PositionProtectionCancelLatchConcurrencyIntegrationTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+13:54:06.991 [main] INFO org.springframework.boot.test.context.SpringBootTestContextBootstrapper -- Found @SpringBootConfiguration com.tradepulse.TradePulseApplication for test class com.tradepulse.protection.PositionProtectionCancelLatchConcurrencyIntegrationTest
+13:54:07.079 [main] INFO org.springframework.test.context.support.AnnotationConfigContextLoaderUtils -- Could not detect default configuration classes for test class [com.tradepulse.protection.PositionProtectionCancelLatchConcurrencyIntegrationTest]: PositionProtectionCancelLatchConcurrencyIntegrationTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+13:54:07.084 [main] INFO org.springframework.boot.test.context.SpringBootTestContextBootstrapper -- Found @SpringBootConfiguration com.tradepulse.TradePulseApplication for test class com.tradepulse.protection.PositionProtectionCancelLatchConcurrencyIntegrationTest
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-23T13:54:07.655+08:00  INFO 2887723 --- [tradepulse] [           main] ionCancelLatchConcurrencyIntegrationTest : Starting PositionProtectionCancelLatchConcurrencyIntegrationTest using Java 25.0.3 with PID 2887723 (started by root in /tmp/r30-base/tradepulse-bootstrap)
+2026-12-23T13:54:07.661+08:00  INFO 2887723 --- [tradepulse] [           main] ionCancelLatchConcurrencyIntegrationTest : No active profile set, falling back to 1 default profile: "default"
+2026-12-23T13:54:09.349+08:00  INFO 2887723 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-23T13:54:09.624+08:00  INFO 2887723 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 265 ms. Found 63 JPA repository interfaces.
+2026-12-23T13:54:10.341+08:00  INFO 2887723 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-12-23T13:54:10.355+08:00  INFO 2887723 --- [tradepulse] [           main] tc.postgres:16-alpine                    : Creating container for image: postgres:16-alpine
+2026-12-23T13:54:10.455+08:00  INFO 2887723 --- [tradepulse] [           main] tc.postgres:16-alpine                    : Container postgres:16-alpine is starting: 067e464fbd2e759cc9dfa2336f32b9e6b64b43587b50fdab78312bda448b6e31
+2026-12-23T13:54:12.366+08:00  INFO 2887723 --- [tradepulse] [           main] tc.postgres:16-alpine                    : Container postgres:16-alpine started in PT2.011692768S
+2026-12-23T13:54:12.367+08:00  INFO 2887723 --- [tradepulse] [           main] tc.postgres:16-alpine                    : Container is started (JDBC URL: jdbc:postgresql://localhost:33659/tradepulse?loggerLevel=OFF)
+2026-12-23T13:54:12.409+08:00  INFO 2887723 --- [tradepulse] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection org.testcontainers.jdbc.ConnectionWrapper@1196537d
+2026-12-23T13:54:12.411+08:00  INFO 2887723 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-12-23T13:54:12.426+08:00  INFO 2887723 --- [tradepulse] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://localhost:33659/tradepulse?loggerLevel=OFF (PostgreSQL 16.16)
+2026-12-23T13:54:12.470+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "public"."flyway_schema_history" does not exist yet
+2026-12-23T13:54:12.472+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 72 migrations (execution time 00:00.023s)
+2026-12-23T13:54:12.486+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "public"."flyway_schema_history" ...
+2026-12-23T13:54:12.540+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": << Empty Schema >>
+2026-12-23T13:54:12.544+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "1 - baseline"
+2026-12-23T13:54:12.546+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.c.i.s.DefaultSqlScriptExecutor       : +----------+
+| ?column? |
++----------+
+| 1        |
++----------+
+
+2026-12-23T13:54:12.557+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "2 - auth"
+2026-12-23T13:54:12.610+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "3 - marketdata"
+2026-12-23T13:54:12.684+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "4 - watchlist"
+2026-12-23T13:54:12.716+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "5 - indicator recompute jobs"
+2026-12-23T13:54:12.733+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "6 - candles lookup by instrument interval"
+2026-12-23T13:54:12.742+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "7 - strategy"
+2026-12-23T13:54:12.783+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "8 - backtest"
+2026-12-23T13:54:12.837+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "9 - paper"
+2026-12-23T13:54:12.875+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "10 - candles intraday intervals comment"
+2026-12-23T13:54:12.883+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "11 - strategy execution json"
+2026-12-23T13:54:12.891+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "12 - paper account name"
+2026-12-23T13:54:12.899+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "13 - exchange connections"
+2026-12-23T13:54:12.923+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "14 - orders live fields"
+2026-12-23T13:54:12.933+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "15 - strategy books"
+2026-12-23T13:54:12.959+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "16 - signals book id"
+2026-12-23T13:54:12.979+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "17 - strategy book execution"
+2026-12-23T13:54:12.995+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "18 - orders limit"
+2026-12-23T13:54:13.006+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "19 - cn marketdata sync"
+2026-12-23T13:54:13.025+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20 - cn marketdata sessions"
+2026-12-23T13:54:13.050+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "21 - user agent settings"
+2026-12-23T13:54:13.063+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "22 - strategy subscriptions"
+2026-12-23T13:54:13.092+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "23 - strategy executable source"
+2026-12-23T13:54:13.099+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "24 - indicator recompute heartbeat"
+2026-12-23T13:54:13.107+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "25 - agent chat sessions"
+2026-12-23T13:54:13.128+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "26 - risk rules"
+2026-12-23T13:54:13.141+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "27 - backtest win rate"
+2026-12-23T13:54:13.149+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "28 - custom indicators"
+2026-12-23T13:54:13.168+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "29 - chart artifacts"
+2026-12-23T13:54:13.190+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "30 - position allocation and plans"
+2026-12-23T13:54:13.225+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "31 - risk limits and states"
+2026-12-23T13:54:13.252+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "32 - alerts"
+2026-12-23T13:54:13.288+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "33 - position plan order link"
+2026-12-23T13:54:13.296+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "34 - instrument gates"
+2026-12-23T13:54:13.305+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "35 - execution modes"
+2026-12-23T13:54:13.326+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "36 - alert feishu app"
+2026-12-23T13:54:13.334+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "37 - platform builtins"
+2026-12-23T13:54:13.355+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "38 - risk state tracking"
+2026-12-23T13:54:13.365+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "39 - position plan lifecycle"
+2026-12-23T13:54:13.377+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "40 - strategy ladder"
+2026-12-23T13:54:13.402+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "41 - orders auto executed"
+2026-12-23T13:54:13.409+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "42 - alert wecom retired"
+2026-12-23T13:54:13.417+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "43 - signal plans and shadow orders"
+2026-12-23T13:54:13.457+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "44 - deepcoin connections unverified"
+2026-12-23T13:54:13.464+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "45 - paper positions live and cleanup"
+2026-12-23T13:54:13.482+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "46 - alert events filters"
+2026-12-23T13:54:13.499+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "47 - strategy allocations"
+2026-12-23T13:54:13.526+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "48 - allocation default amount fix"
+2026-12-23T13:54:13.533+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "49 - positions by allocation"
+2026-12-23T13:54:13.543+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "50 - account management"
+2026-12-23T13:54:13.576+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "51 - trade tasks"
+2026-12-23T13:54:13.627+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "52 - trade task shared bucket"
+2026-12-23T13:54:13.645+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "53 - trade task schedule"
+2026-12-23T13:54:13.657+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "54 - zones"
+2026-12-23T13:54:13.680+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "55 - instrument tick size"
+2026-12-23T13:54:13.686+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "56 - account fee rate"
+2026-12-23T13:54:13.694+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "57 - instrument trading filters"
+2026-12-23T13:54:13.706+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "58 - orders direction margin"
+2026-12-23T13:54:13.720+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "59 - positions margin"
+2026-12-23T13:54:13.731+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "60 - permission states"
+2026-12-23T13:54:13.751+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "61 - strategy roles"
+2026-12-23T13:54:13.762+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "62 - backtest metrics"
+2026-12-23T13:54:13.774+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "63 - drop redundant lookup indexes"
+2026-12-23T13:54:13.783+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "64 - strategy evaluations"
+2026-12-23T13:54:13.792+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "65 - strategy evaluation result"
+2026-12-23T13:54:13.798+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "66 - positions trade task"
+2026-12-23T13:54:13.807+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "67 - real execution route"
+2026-12-23T13:54:13.820+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "68 - order submit intents"
+2026-12-23T13:54:13.852+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "69 - real execution admission permit"
+2026-12-23T13:54:13.861+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "70 - real execution submit phase manual review"
+2026-12-23T13:54:13.872+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "71 - position protection"
+2026-12-23T13:54:13.933+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "72 - position protection retention"
+2026-12-23T13:54:13.962+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 72 migrations to schema "public", now at version v72 (execution time 00:01.000s)
+2026-12-23T13:54:14.125+08:00  INFO 2887723 --- [tradepulse] [           main] org.hibernate.orm.jpa                    : HHH008540: Processing PersistenceUnitInfo [name: default]
+2026-12-23T13:54:14.176+08:00  INFO 2887723 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000001: Hibernate ORM core version 7.4.1.Final
+2026-12-23T13:54:14.593+08:00  INFO 2887723 --- [tradepulse] [           main] o.s.o.j.p.SpringPersistenceUnitInfo      : No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-12-23T13:54:14.671+08:00  INFO 2887723 --- [tradepulse] [           main] org.hibernate.orm.connections.pooling    : HHH10001005: Database info:
+	Database JDBC URL [jdbc:postgresql://localhost:33659/tradepulse?loggerLevel=OFF]
+	Database driver: PostgreSQL JDBC Driver
+	Database dialect: PostgreSQLDialect
+	Database version: 16.16
+	Default catalog/schema: tradepulse/public
+	Autocommit mode: undefined/unknown
+	Isolation level: READ_COMMITTED [default READ_COMMITTED]
+	JDBC fetch size: none
+	Pool: DataSourceConnectionProvider
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+2026-12-23T13:54:16.791+08:00  INFO 2887723 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-12-23T13:54:16.932+08:00  INFO 2887723 --- [tradepulse] [           main] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-23T13:54:17.080+08:00  INFO 2887723 --- [tradepulse] [           main] o.s.d.j.r.query.QueryEnhancerFactories   : Hibernate is in classpath; If applicable, HQL parser will be used.
+2026-12-23T13:54:23.383+08:00  INFO 2887723 --- [tradepulse] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 3 endpoints beneath base path '/actuator'
+2026-12-23T13:54:23.510+08:00  INFO 2887723 --- [tradepulse] [           main] ionCancelLatchConcurrencyIntegrationTest : Started PositionProtectionCancelLatchConcurrencyIntegrationTest in 16.277 seconds (process running for 24.37)
+2026-12-23T13:54:23.719+08:00  INFO 2887723 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=SUPERTREND_SPECIAL_PATTERNS
+2026-12-23T13:54:23.730+08:00  INFO 2887723 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=TREND_SMC_COMBO
+2026-12-23T13:54:23.739+08:00  INFO 2887723 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=PURE_TREND_BASELINE
+2026-12-23T13:54:23.747+08:00  INFO 2887723 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=PURE_SMC_BASELINE
+2026-12-23T13:54:23.756+08:00  INFO 2887723 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=TREND_SMC_MTF
+2026-12-23T13:54:23.764+08:00  INFO 2887723 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=TREND_SMC_HTF
+2026-12-23T13:54:24.046+08:00  INFO 2887723 --- [tradepulse] [           main] c.t.c.s.PlatformChartArtifactSeeder      : platform chart artifact created: builtinKey=SMC
+2026-12-23T13:54:24.192+08:00  INFO 2887723 --- [tradepulse] [           main] c.t.c.s.PlatformChartArtifactSeeder      : platform chart artifact created: builtinKey=SUPERTREND_SPECIAL_PATTERNS
+2026-12-23T13:54:24.471+08:00  INFO 2887723 --- [tradepulse] [           main] c.t.i.service.PlatformIndicatorSeeder    : platform indicator created: builtinKey=SMC
+Mockito is currently self-attaching to enable the inline-mock-maker. This will no longer work in future releases of the JDK. Please add Mockito as an agent to your build as described in Mockito's documentation: https://javadoc.io/doc/org.mockito/mockito-core/latest/org.mockito/org/mockito/Mockito.html#0.3
+OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+WARNING: A Java agent has been loaded dynamically (/root/.m2/repository/net/bytebuddy/byte-buddy-agent/1.18.10/byte-buddy-agent-1.18.10.jar)
+WARNING: If a serviceability tool is in use, please run with -XX:+EnableDynamicAgentLoading to hide this warning
+WARNING: If a serviceability tool is not in use, please run with -Djdk.instrument.traceUsage for more information
+WARNING: Dynamic loading of agents will be disallowed by default in a future release
+[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 19.07 s <<< FAILURE! -- in com.tradepulse.protection.PositionProtectionCancelLatchConcurrencyIntegrationTest
+[ERROR] com.tradepulse.protection.PositionProtectionCancelLatchConcurrencyIntegrationTest.concurrentTwoRowFullClose_bothCommitted_setsCancelRequested -- Time elapsed: 1.195 s <<< FAILURE!
+java.lang.AssertionError: 
+
+Expecting actual not to be null
+	at com.tradepulse.protection.PositionProtectionCancelLatchConcurrencyIntegrationTest.concurrentTwoRowFullClose_bothCommitted_setsCancelRequested(PositionProtectionCancelLatchConcurrencyIntegrationTest.java:187)
+
+[INFO] Running com.tradepulse.protection.PositionProtectionApiIntegrationTest
+2026-12-23T13:54:25.719+08:00  INFO 2887723 --- [tradepulse] [           main] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.tradepulse.protection.PositionProtectionApiIntegrationTest]: PositionProtectionApiIntegrationTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+2026-12-23T13:54:25.747+08:00  INFO 2887723 --- [tradepulse] [           main] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.tradepulse.TradePulseApplication for test class com.tradepulse.protection.PositionProtectionApiIntegrationTest
+2026-12-23T13:54:25.749+08:00  INFO 2887723 --- [tradepulse] [           main] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.tradepulse.protection.PositionProtectionApiIntegrationTest]: PositionProtectionApiIntegrationTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+2026-12-23T13:54:25.759+08:00  INFO 2887723 --- [tradepulse] [           main] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.tradepulse.TradePulseApplication for test class com.tradepulse.protection.PositionProtectionApiIntegrationTest
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-23T13:54:25.801+08:00  INFO 2887723 --- [tradepulse] [           main] t.p.PositionProtectionApiIntegrationTest : Starting PositionProtectionApiIntegrationTest using Java 25.0.3 with PID 2887723 (started by root in /tmp/r30-base/tradepulse-bootstrap)
+2026-12-23T13:54:25.802+08:00  INFO 2887723 --- [tradepulse] [           main] t.p.PositionProtectionApiIntegrationTest : No active profile set, falling back to 1 default profile: "default"
+2026-12-23T13:54:26.309+08:00  INFO 2887723 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-23T13:54:26.400+08:00  INFO 2887723 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 88 ms. Found 63 JPA repository interfaces.
+2026-12-23T13:54:26.632+08:00  INFO 2887723 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-2 - Starting...
+2026-12-23T13:54:26.657+08:00  INFO 2887723 --- [tradepulse] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-2 - Added connection org.testcontainers.jdbc.ConnectionWrapper@72220ac9
+2026-12-23T13:54:26.657+08:00  INFO 2887723 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-2 - Start completed.
+2026-12-23T13:54:26.659+08:00  INFO 2887723 --- [tradepulse] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://localhost:33659/tradepulse?loggerLevel=OFF (PostgreSQL 16.16)
+2026-12-23T13:54:26.702+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 72 migrations (execution time 00:00.028s)
+2026-12-23T13:54:26.734+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": 72
+2026-12-23T13:54:26.735+08:00  INFO 2887723 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Schema "public" is up to date. No migration necessary.
+2026-12-23T13:54:26.788+08:00  INFO 2887723 --- [tradepulse] [           main] org.hibernate.orm.jpa                    : HHH008540: Processing PersistenceUnitInfo [name: default]
+2026-12-23T13:54:26.853+08:00  INFO 2887723 --- [tradepulse] [           main] o.s.o.j.p.SpringPersistenceUnitInfo      : No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-12-23T13:54:26.872+08:00  INFO 2887723 --- [tradepulse] [           main] org.hibernate.orm.connections.pooling    : HHH10001005: Database info:
+	Database JDBC URL [jdbc:postgresql://localhost:33659/tradepulse?loggerLevel=OFF]
+	Database driver: PostgreSQL JDBC Driver
+	Database dialect: PostgreSQLDialect
+	Database version: 16.16
+	Default catalog/schema: tradepulse/public
+	Autocommit mode: undefined/unknown
+	Isolation level: READ_COMMITTED [default READ_COMMITTED]
+	JDBC fetch size: none
+	Pool: DataSourceConnectionProvider
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+2026-12-23T13:54:27.471+08:00  INFO 2887723 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-12-23T13:54:27.518+08:00  INFO 2887723 --- [tradepulse] [           main] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-23T13:54:30.046+08:00  INFO 2887723 --- [tradepulse] [           main] o.s.b.t.m.w.SpringBootMockServletContext : Initializing Spring TestDispatcherServlet ''
+2026-12-23T13:54:30.047+08:00  INFO 2887723 --- [tradepulse] [           main] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
+2026-12-23T13:54:30.064+08:00  INFO 2887723 --- [tradepulse] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 3 endpoints beneath base path '/actuator'
+2026-12-23T13:54:30.079+08:00  INFO 2887723 --- [tradepulse] [           main] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 31 ms
+2026-12-23T13:54:30.183+08:00  INFO 2887723 --- [tradepulse] [           main] t.p.PositionProtectionApiIntegrationTest : Started PositionProtectionApiIntegrationTest in 4.416 seconds (process running for 31.044)
+2026-12-23T13:54:31.355+08:00  WARN 2887723 --- [tradepulse] [           main] org.hibernate.orm.jdbc.error             : HHH000247: ErrorCode: 0, SQLState: 23503
+2026-12-23T13:54:31.355+08:00  WARN 2887723 --- [tradepulse] [           main] org.hibernate.orm.jdbc.error             : ERROR: update or delete on table "trade_tasks" violates foreign key constraint "fk_pp_trade_task_restrict" on table "position_protections"
+  Detail: Key (id)=(6) is still referenced from table "position_protections".
+
+MockHttpServletRequest:
+      HTTP Method = POST
+      Request URI = /internal/v1/execution/protections/actions
+       Parameters = {}
+          Headers = [Content-Type:"application/json;charset=UTF-8", X-Internal-Token:"r28-api-internal-token", Content-Length:"141"]
+             Body = {"protectionPublicId":"8fd2f5b0-4866-4601-a4e7-8587cf980b80","action":"FALLBACK_CLOSE","reason":"system fallback","idempotencyKey":"multi-1"}
+    Session Attrs = {}
+
+Handler:
+             Type = com.tradepulse.protection.api.InternalProtectionController
+           Method = com.tradepulse.protection.api.InternalProtectionController#action(String, InternalProtectionActionRequest)
+
+Async:
+    Async started = false
+     Async result = null
+
+Resolved Exception:
+             Type = null
+
+ModelAndView:
+        View name = null
+             View = null
+            Model = null
+
+FlashMap:
+       Attributes = null
+
+MockHttpServletResponse:
+           Status = 200
+    Error message = null
+          Headers = [Vary:"Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers", Content-Type:"application/json", X-Content-Type-Options:"nosniff", X-XSS-Protection:"0", Cache-Control:"no-cache, no-store, max-age=0, must-revalidate", Pragma:"no-cache", Expires:"0", X-Frame-Options:"DENY"]
+     Content type = application/json
+             Body = {"applied":true,"code":"CLOSE_SUBMITTED","retryable":false,"statusBefore":"ATTACHED","statusAfter":"FALLBACK_CLOSE","orderPublicId":"c2000e7b-e96d-4223-8172-3b31ec0cecfa"}
+    Forwarded URL = null
+   Redirected URL = null
+          Cookies = []
+
+MockHttpServletRequest:
+      HTTP Method = POST
+      Request URI = /internal/v1/execution/protections/actions
+       Parameters = {}
+          Headers = [Content-Type:"application/json;charset=UTF-8", X-Internal-Token:"r28-api-internal-token", Content-Length:"141"]
+             Body = {"protectionPublicId":"8fd2f5b0-4866-4601-a4e7-8587cf980b80","action":"FALLBACK_CLOSE","reason":"system fallback","idempotencyKey":"multi-2"}
+    Session Attrs = {}
+
+Handler:
+             Type = com.tradepulse.protection.api.InternalProtectionController
+           Method = com.tradepulse.protection.api.InternalProtectionController#action(String, InternalProtectionActionRequest)
+
+Async:
+    Async started = false
+     Async result = null
+
+Resolved Exception:
+             Type = null
+
+ModelAndView:
+        View name = null
+             View = null
+            Model = null
+
+FlashMap:
+       Attributes = null
+
+MockHttpServletResponse:
+           Status = 200
+    Error message = null
+          Headers = [Vary:"Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers", Content-Type:"application/json", X-Content-Type-Options:"nosniff", X-XSS-Protection:"0", Cache-Control:"no-cache, no-store, max-age=0, must-revalidate", Pragma:"no-cache", Expires:"0", X-Frame-Options:"DENY"]
+     Content type = application/json
+             Body = {"applied":false,"code":"PARTIAL_CLOSE_IN_FLIGHT","retryable":true,"statusBefore":"FALLBACK_CLOSE","statusAfter":"FALLBACK_CLOSE","orderPublicId":null}
+    Forwarded URL = null
+   Redirected URL = null
+          Cookies = []
+
+MockHttpServletRequest:
+      HTTP Method = POST
+      Request URI = /api/v1/paper/orders
+       Parameters = {}
+          Headers = [Content-Type:"application/json;charset=UTF-8", Authorization:"Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI0NzY1YjQ4OC00MDg1LTQ0YTAtOTM1Ni1hZjU1YzA2NzkxMjQiLCJ2ZXIiOjAsInJvbGUiOiJVU0VSIiwiZXhwIjoxNzk4MDA2MTc2LCJpYXQiOjE3OTgwMDUyNzYsImVtYWlsIjoicjIwLTUzMDA2MTQ4MDYwODcwMi0yNUB0cmFkZXB1bHNlLmxvY2FsIn0.nn0SMkJYOchXpDe0dZDkW0bVBmARs8JVHU7VbhQystA", Content-Length:"203"]
+             Body = {"accountPublicId":"cab4c34f-e81d-4beb-acfa-dbe16fb25ba7","instrumentId":"BINANCE:SWAP:BTC-USDT","side":"SELL","quantity":"0.2","price":"100000","mode":"LIVE","direction":"LONG","positionEffect":"CLOSE"}
+    Session Attrs = {}
+
+Handler:
+             Type = com.tradepulse.paper.api.PaperController
+           Method = com.tradepulse.paper.api.PaperController#createOrder(AuthUserPrincipal, CreateOrderRequest)
+
+Async:
+    Async started = false
+     Async result = null
+
+Resolved Exception:
+             Type = null
+
+ModelAndView:
+        View name = null
+             View = null
+            Model = null
+
+FlashMap:
+       Attributes = null
+
+MockHttpServletResponse:
+           Status = 201
+    Error message = null
+          Headers = [Vary:"Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers", Content-Type:"application/json", X-Content-Type-Options:"nosniff", X-XSS-Protection:"0", Cache-Control:"no-cache, no-store, max-age=0, must-revalidate", Pragma:"no-cache", Expires:"0", X-Frame-Options:"DENY"]
+     Content type = application/json
+             Body = {"publicId":"c75f56f5-bfec-4892-be23-9fb2990cd61d","accountPublicId":"cab4c34f-e81d-4beb-acfa-dbe16fb25ba7","instrumentId":"BINANCE:SWAP:BTC-USDT","side":"SELL","quantity":"0.2","price":"100000","orderType":"MARKET","limitPrice":null,"status":"NEW","mode":"LIVE","autoExecuted":false,"clientOrderId":"565ac51e-9518-4ca4-91e6-d96036f9abc2","rejectReason":null,"strategyPublicId":null,"createdAt":"2026-12-23T05:54:37.096554323Z","updatedAt":"2026-12-23T05:54:37.096554323Z","venueOrderId":null,"connectionPublicId":"89b71319-7707-4c46-a741-fc44d693efed","signal":null,"direction":"LONG","positionEffect":"CLOSE","leverage":1,"margin":null,"orderSource":"MANUAL"}
+    Forwarded URL = null
+   Redirected URL = null
+          Cookies = []
+
+MockHttpServletRequest:
+      HTTP Method = POST
+      Request URI = /api/v1/paper/orders
+       Parameters = {}
+          Headers = [Content-Type:"application/json;charset=UTF-8", Authorization:"Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI4Yjg0ZThkMy1lODkyLTQxMTktODVjYi1mZDE1MGVhYTE2NTAiLCJ2ZXIiOjAsInJvbGUiOiJVU0VSIiwiZXhwIjoxNzk4MDA2MTc3LCJpYXQiOjE3OTgwMDUyNzcsImVtYWlsIjoicjIwLTUzMDA2MTc5OTcyMjk2Mi0yNkB0cmFkZXB1bHNlLmxvY2FsIn0.4N1b2z9cEkuR6Rk0tr-qsMH9-cSpQZg_DHZ_nrhDM0Y", Content-Length:"201"]
+             Body = {"accountPublicId":"4d6be640-26dd-4397-bff7-19b9c64bb4e4","instrumentId":"BINANCE:SWAP:BTC-USDT","side":"SELL","quantity":"1","price":"100000","mode":"LIVE","direction":"LONG","positionEffect":"CLOSE"}
+    Session Attrs = {}
+
+Handler:
+             Type = com.tradepulse.paper.api.PaperController
+           Method = com.tradepulse.paper.api.PaperController#createOrder(AuthUserPrincipal, CreateOrderRequest)
+
+Async:
+    Async started = false
+     Async result = null
+
+Resolved Exception:
+             Type = null
+
+ModelAndView:
+        View name = null
+             View = null
+            Model = null
+
+FlashMap:
+       Attributes = null
+
+MockHttpServletResponse:
+           Status = 201
+    Error message = null
+          Headers = [Vary:"Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers", Content-Type:"application/json", X-Content-Type-Options:"nosniff", X-XSS-Protection:"0", Cache-Control:"no-cache, no-store, max-age=0, must-revalidate", Pragma:"no-cache", Expires:"0", X-Frame-Options:"DENY"]
+     Content type = application/json
+             Body = {"publicId":"025fdd9d-0eb1-4675-8fff-e72d2b93c4bc","accountPublicId":"4d6be640-26dd-4397-bff7-19b9c64bb4e4","instrumentId":"BINANCE:SWAP:BTC-USDT","side":"SELL","quantity":"1","price":"100000","orderType":"MARKET","limitPrice":null,"status":"NEW","mode":"LIVE","autoExecuted":false,"clientOrderId":"92b95e1e-ba72-4e1c-b39d-9899bfe210de","rejectReason":null,"strategyPublicId":null,"createdAt":"2026-12-23T05:54:37.333974303Z","updatedAt":"2026-12-23T05:54:37.333974303Z","venueOrderId":null,"connectionPublicId":"d495fbde-9638-42a5-b7fd-fc2c273c5bbe","signal":null,"direction":"LONG","positionEffect":"CLOSE","leverage":1,"margin":null,"orderSource":"MANUAL"}
+    Forwarded URL = null
+   Redirected URL = null
+          Cookies = []
+
+MockHttpServletRequest:
+      HTTP Method = POST
+      Request URI = /internal/v1/execution/protections/actions
+       Parameters = {}
+          Headers = [Content-Type:"application/json;charset=UTF-8", X-Internal-Token:"r28-api-internal-token", Content-Length:"147"]
+             Body = {"protectionPublicId":"6ba5d09a-dad4-4ec7-8417-c3e2a96d91be","action":"FALLBACK_CLOSE","reason":"system fallback","idempotencyKey":"auto-cancel-1"}
+    Session Attrs = {}
+
+Handler:
+             Type = com.tradepulse.protection.api.InternalProtectionController
+           Method = com.tradepulse.protection.api.InternalProtectionController#action(String, InternalProtectionActionRequest)
+
+Async:
+    Async started = false
+     Async result = null
+
+Resolved Exception:
+             Type = null
+
+ModelAndView:
+        View name = null
+             View = null
+            Model = null
+
+FlashMap:
+       Attributes = null
+
+MockHttpServletResponse:
+           Status = 200
+    Error message = null
+          Headers = [Vary:"Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers", Content-Type:"application/json", X-Content-Type-Options:"nosniff", X-XSS-Protection:"0", Cache-Control:"no-cache, no-store, max-age=0, must-revalidate", Pragma:"no-cache", Expires:"0", X-Frame-Options:"DENY"]
+     Content type = application/json
+             Body = {"applied":true,"code":"EXISTING_CLOSE","retryable":false,"statusBefore":"ATTACHED","statusAfter":"FALLBACK_CLOSE","orderPublicId":"0bfffe2b-76a3-43d4-aa91-2db5ced29d82"}
+    Forwarded URL = null
+   Redirected URL = null
+          Cookies = []
+
+MockHttpServletRequest:
+      HTTP Method = POST
+      Request URI = /api/v1/paper/accounts/f3c90283-21df-4eba-bbfb-85e4c8d35ce8/positions/BINANCE:SWAP:BTC-USDT/close
+       Parameters = {}
+          Headers = [Content-Type:"application/json;charset=UTF-8", Authorization:"Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIwY2VlMWZhMS0wZjYzLTRmZjItYTU5OS1lMDEzY2ZkMTFiZWYiLCJ2ZXIiOjAsInJvbGUiOiJVU0VSIiwiZXhwIjoxNzk4MDA2MTc3LCJpYXQiOjE3OTgwMDUyNzcsImVtYWlsIjoicjIwLTUzMDA2MjQ2MDU4MDcyNC0zM0B0cmFkZXB1bHNlLmxvY2FsIn0.XbQs8wNWSjSz1ZnhPTUz7VyLloRvPMkfWE6qLmeopO0", Content-Length:"53"]
+             Body = {"positionId":29,"direction":"LONG","quantity":"0.5"}
+    Session Attrs = {}
+
+Handler:
+             Type = com.tradepulse.paper.api.PaperController
+           Method = com.tradepulse.paper.api.PaperController#closePosition(AuthUserPrincipal, String, String, ClosePositionRequest)
+
+Async:
+    Async started = false
+     Async result = null
+
+Resolved Exception:
+             Type = null
+
+ModelAndView:
+        View name = null
+             View = null
+            Model = null
+
+FlashMap:
+       Attributes = null
+
+MockHttpServletResponse:
+           Status = 201
+    Error message = null
+          Headers = [Vary:"Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers", Content-Type:"application/json", X-Content-Type-Options:"nosniff", X-XSS-Protection:"0", Cache-Control:"no-cache, no-store, max-age=0, must-revalidate", Pragma:"no-cache", Expires:"0", X-Frame-Options:"DENY"]
+     Content type = application/json
+             Body = {"publicId":"61e8ea8c-88d9-4501-be91-11ec71b0d33b","accountPublicId":"f3c90283-21df-4eba-bbfb-85e4c8d35ce8","instrumentId":"BINANCE:SWAP:BTC-USDT","side":"SELL","quantity":"0.5","price":"100000","orderType":"MARKET","limitPrice":null,"status":"NEW","mode":"LIVE","autoExecuted":false,"clientOrderId":"682d3458-816c-426d-9aed-76b319078844","rejectReason":null,"strategyPublicId":null,"createdAt":"2026-12-23T05:54:38.008359088Z","updatedAt":"2026-12-23T05:54:38.008359088Z","venueOrderId":null,"connectionPublicId":"37295a03-5b1a-4c37-92aa-d73d5a2b299b","signal":null,"direction":"LONG","positionEffect":"CLOSE","leverage":5,"margin":null,"orderSource":"MANUAL"}
+    Forwarded URL = null
+   Redirected URL = null
+          Cookies = []
+
+MockHttpServletRequest:
+      HTTP Method = POST
+      Request URI = /api/v1/paper/accounts/f3c90283-21df-4eba-bbfb-85e4c8d35ce8/positions/BINANCE:SWAP:BTC-USDT/close
+       Parameters = {}
+          Headers = [Content-Type:"application/json;charset=UTF-8", Authorization:"Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIwY2VlMWZhMS0wZjYzLTRmZjItYTU5OS1lMDEzY2ZkMTFiZWYiLCJ2ZXIiOjAsInJvbGUiOiJVU0VSIiwiZXhwIjoxNzk4MDA2MTc3LCJpYXQiOjE3OTgwMDUyNzcsImVtYWlsIjoicjIwLTUzMDA2MjQ2MDU4MDcyNC0zM0B0cmFkZXB1bHNlLmxvY2FsIn0.XbQs8wNWSjSz1ZnhPTUz7VyLloRvPMkfWE6qLmeopO0", Content-Length:"53"]
+             Body = {"positionId":30,"direction":"LONG","quantity":"0.5"}
+    Session Attrs = {}
+
+Handler:
+             Type = com.tradepulse.paper.api.PaperController
+           Method = com.tradepulse.paper.api.PaperController#closePosition(AuthUserPrincipal, String, String, ClosePositionRequest)
+
+Async:
+    Async started = false
+     Async result = null
+
+Resolved Exception:
+             Type = null
+
+ModelAndView:
+        View name = null
+             View = null
+            Model = null
+
+FlashMap:
+       Attributes = null
+
+MockHttpServletResponse:
+           Status = 201
+    Error message = null
+          Headers = [Vary:"Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers", Content-Type:"application/json", X-Content-Type-Options:"nosniff", X-XSS-Protection:"0", Cache-Control:"no-cache, no-store, max-age=0, must-revalidate", Pragma:"no-cache", Expires:"0", X-Frame-Options:"DENY"]
+     Content type = application/json
+             Body = {"publicId":"9fe805c7-ecd4-4636-a511-93e3250d6fec","accountPublicId":"f3c90283-21df-4eba-bbfb-85e4c8d35ce8","instrumentId":"BINANCE:SWAP:BTC-USDT","side":"SELL","quantity":"0.5","price":"100000","orderType":"MARKET","limitPrice":null,"status":"NEW","mode":"LIVE","autoExecuted":false,"clientOrderId":"4b6ba591-78ef-4e73-92c3-faf34de8b437","rejectReason":null,"strategyPublicId":null,"createdAt":"2026-12-23T05:54:38.238961519Z","updatedAt":"2026-12-23T05:54:38.238961519Z","venueOrderId":null,"connectionPublicId":"37295a03-5b1a-4c37-92aa-d73d5a2b299b","signal":null,"direction":"LONG","positionEffect":"CLOSE","leverage":5,"margin":null,"orderSource":"MANUAL"}
+    Forwarded URL = null
+   Redirected URL = null
+          Cookies = []
+
+MockHttpServletRequest:
+      HTTP Method = GET
+      Request URI = /api/v1/trade-tasks/49a12f11-3b1c-4bde-9c82-8e97c595a611/protections
+       Parameters = {}
+          Headers = [Authorization:"Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIwYzM5NTM0NS00NjVhLTQ3MTMtODM3Zi1lZmQxZDM2ZmI0MTkiLCJ2ZXIiOjAsInJvbGUiOiJVU0VSIiwiZXhwIjoxNzk4MDA2MTgwLCJpYXQiOjE3OTgwMDUyODAsImVtYWlsIjoicjIwLTUzMDA2NTQ1Mzk1MTY4NC00NEB0cmFkZXB1bHNlLmxvY2FsIn0.n-BimXS9_NtGcX19PqZBOY-wWXnHAsHQ3zHisMGJzfU"]
+             Body = null
+    Session Attrs = {}
+
+Handler:
+             Type = com.tradepulse.protection.api.ProtectionController
+           Method = com.tradepulse.protection.api.ProtectionController#list(AuthUserPrincipal, String)
+
+Async:
+    Async started = false
+     Async result = null
+
+Resolved Exception:
+             Type = null
+
+ModelAndView:
+        View name = null
+             View = null
+            Model = null
+
+FlashMap:
+       Attributes = null
+
+MockHttpServletResponse:
+           Status = 200
+    Error message = null
+          Headers = [Vary:"Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers", Content-Type:"application/json", X-Content-Type-Options:"nosniff", X-XSS-Protection:"0", Cache-Control:"no-cache, no-store, max-age=0, must-revalidate", Pragma:"no-cache", Expires:"0", X-Frame-Options:"DENY"]
+     Content type = application/json
+             Body = {"items":[{"publicId":"5d29d232-4854-4b85-be44-8ae047ad3254","status":"MANUAL_REVIEW","fallbackMode":"FULL_CLOSE","entryOrderPublicId":"5ff1d0cd-ce2c-4ec4-865e-3383c4df2bd8","instrumentId":"BINANCE:SWAP:BTC-USDT","instId":"BTC-USDT-SWAP","direction":"LONG","entryPrice":"100000","stopPrice":"90000","takeProfitPrice":"120000","plannedQuantity":"0.01","positionQuantity":"0.01","contracts":"10","leverage":5,"retryCount":0,"maxRetries":3,"nextRetryAt":null,"nakedSince":null,"lastNakedAlertAt":null,"cancelRequestedAt":null,"fallbackOrderPublicId":"c6d7bcec-fc10-433a-9536-591abd72e1b5","fallbackRequestedAt":null,"lastError":null,"lastDetail":null,"allowedActions":["FALLBACK_CLOSE","ACCEPT_ALERT_ONLY"],"createdAt":"2026-12-23T05:54:40.780305Z","updatedAt":"2026-12-23T05:54:40.780305Z","closedAt":null,"legs":[],"events":[]}]}
+    Forwarded URL = null
+   Redirected URL = null
+          Cookies = []
+
+MockHttpServletRequest:
+      HTTP Method = POST
+      Request URI = /api/v1/trade-tasks/49a12f11-3b1c-4bde-9c82-8e97c595a611/protections/5d29d232-4854-4b85-be44-8ae047ad3254/actions
+       Parameters = {}
+          Headers = [Content-Type:"application/json;charset=UTF-8", Authorization:"Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIwYzM5NTM0NS00NjVhLTQ3MTMtODM3Zi1lZmQxZDM2ZmI0MTkiLCJ2ZXIiOjAsInJvbGUiOiJVU0VSIiwiZXhwIjoxNzk4MDA2MTgwLCJpYXQiOjE3OTgwMDUyODAsImVtYWlsIjoicjIwLTUzMDA2NTQ1Mzk1MTY4NC00NEB0cmFkZXB1bHNlLmxvY2FsIn0.n-BimXS9_NtGcX19PqZBOY-wWXnHAsHQ3zHisMGJzfU", Content-Length:"18"]
+             Body = {"action":"REARM"}
+    Session Attrs = {}
+
+Handler:
+             Type = com.tradepulse.protection.api.ProtectionController
+           Method = com.tradepulse.protection.api.ProtectionController#action(AuthUserPrincipal, String, String, ProtectionActionRequest)
+
+Async:
+    Async started = false
+     Async result = null
+
+Resolved Exception:
+             Type = com.tradepulse.web.ApiException
+
+ModelAndView:
+        View name = null
+             View = null
+            Model = null
+
+FlashMap:
+       Attributes = null
+
+MockHttpServletResponse:
+           Status = 409
+    Error message = null
+          Headers = [Vary:"Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers", Content-Type:"application/json", X-Content-Type-Options:"nosniff", X-XSS-Protection:"0", Cache-Control:"no-cache, no-store, max-age=0, must-revalidate", Pragma:"no-cache", Expires:"0", X-Frame-Options:"DENY"]
+     Content type = application/json
+             Body = {"code":"CONFLICT","message":"FALLBACK_IN_FLIGHT","messageZh":"兜底平仓仍在途，不能 REARM"}
+    Forwarded URL = null
+   Redirected URL = null
+          Cookies = []
+
+MockHttpServletRequest:
+      HTTP Method = GET
+      Request URI = /api/v1/trade-tasks/74dca09e-4e90-4b3b-a9d4-2ae7d8fad618/protections
+       Parameters = {}
+          Headers = [Authorization:"Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJjMzQ3OWE5YS02MjYzLTQzNzMtOTk0MC1kYjM3ZTM0ZjJhYzciLCJ2ZXIiOjAsInJvbGUiOiJVU0VSIiwiZXhwIjoxNzk4MDA2MTgwLCJpYXQiOjE3OTgwMDUyODAsImVtYWlsIjoicjIwLTUzMDA2NTUwNjY3MTcxMy00NUB0cmFkZXB1bHNlLmxvY2FsIn0.hslj9wEjmpY9zXCINFvNYveXM_5M3xn27u-1DhUc-Jg"]
+             Body = null
+    Session Attrs = {}
+
+Handler:
+             Type = com.tradepulse.protection.api.ProtectionController
+           Method = com.tradepulse.protection.api.ProtectionController#list(AuthUserPrincipal, String)
+
+Async:
+    Async started = false
+     Async result = null
+
+Resolved Exception:
+             Type = null
+
+ModelAndView:
+        View name = null
+             View = null
+            Model = null
+
+FlashMap:
+       Attributes = null
+
+MockHttpServletResponse:
+           Status = 200
+    Error message = null
+          Headers = [Vary:"Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers", Content-Type:"application/json", X-Content-Type-Options:"nosniff", X-XSS-Protection:"0", Cache-Control:"no-cache, no-store, max-age=0, must-revalidate", Pragma:"no-cache", Expires:"0", X-Frame-Options:"DENY"]
+     Content type = application/json
+             Body = {"items":[{"publicId":"21a79ec7-4a6f-4b87-b317-09bbfb2807b4","status":"ATTACHED","fallbackMode":"FULL_CLOSE","entryOrderPublicId":"8b08e984-4c97-4a94-b5df-7f85632d9a1a","instrumentId":"BINANCE:SWAP:BTC-USDT","instId":"BTC-USDT-SWAP","direction":"LONG","entryPrice":"100000","stopPrice":"90000","takeProfitPrice":"120000","plannedQuantity":"0.01","positionQuantity":"1","contracts":"10","leverage":5,"retryCount":0,"maxRetries":3,"nextRetryAt":null,"nakedSince":null,"lastNakedAlertAt":null,"cancelRequestedAt":null,"fallbackOrderPublicId":null,"fallbackRequestedAt":null,"lastError":null,"lastDetail":null,"allowedActions":["ACCEPT_ALERT_ONLY"],"createdAt":"2026-12-23T05:54:40.831522Z","updatedAt":"2026-12-23T05:54:40.831522Z","closedAt":null,"legs":[],"events":[]}]}
+    Forwarded URL = null
+   Redirected URL = null
+          Cookies = []
+
+MockHttpServletRequest:
+      HTTP Method = POST
+      Request URI = /api/v1/trade-tasks/74dca09e-4e90-4b3b-a9d4-2ae7d8fad618/protections/21a79ec7-4a6f-4b87-b317-09bbfb2807b4/actions
+       Parameters = {}
+          Headers = [Content-Type:"application/json;charset=UTF-8", Authorization:"Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJjMzQ3OWE5YS02MjYzLTQzNzMtOTk0MC1kYjM3ZTM0ZjJhYzciLCJ2ZXIiOjAsInJvbGUiOiJVU0VSIiwiZXhwIjoxNzk4MDA2MTgwLCJpYXQiOjE3OTgwMDUyODAsImVtYWlsIjoicjIwLTUzMDA2NTUwNjY3MTcxMy00NUB0cmFkZXB1bHNlLmxvY2FsIn0.hslj9wEjmpY9zXCINFvNYveXM_5M3xn27u-1DhUc-Jg", Content-Length:"43"]
+             Body = {"action":"FALLBACK_CLOSE","reason":"post"}
+    Session Attrs = {}
+
+Handler:
+             Type = com.tradepulse.protection.api.ProtectionController
+           Method = com.tradepulse.protection.api.ProtectionController#action(AuthUserPrincipal, String, String, ProtectionActionRequest)
+
+Async:
+    Async started = false
+     Async result = null
+
+Resolved Exception:
+             Type = com.tradepulse.web.ApiException
+
+ModelAndView:
+        View name = null
+             View = null
+            Model = null
+
+FlashMap:
+       Attributes = null
+
+MockHttpServletResponse:
+           Status = 409
+    Error message = null
+          Headers = [Vary:"Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers", Content-Type:"application/json", X-Content-Type-Options:"nosniff", X-XSS-Protection:"0", Cache-Control:"no-cache, no-store, max-age=0, must-revalidate", Pragma:"no-cache", Expires:"0", X-Frame-Options:"DENY"]
+     Content type = application/json
+             Body = {"code":"CONFLICT","message":"PARTIAL_CLOSE_IN_FLIGHT","messageZh":"在途平仓单未覆盖该交易全部剩余持仓，等待其终态后再兜底全平"}
+    Forwarded URL = null
+   Redirected URL = null
+          Cookies = []
+
+MockHttpServletRequest:
+      HTTP Method = GET
+      Request URI = /api/v1/trade-tasks/ef246aab-30a1-4a49-8098-5ccaaef06905/protections
+       Parameters = {}
+          Headers = [Authorization:"Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI3ZWU3ZThmMy03ZTkwLTQ4MmUtODI2OS1kODBiMGZjMDg4NTEiLCJ2ZXIiOjAsInJvbGUiOiJVU0VSIiwiZXhwIjoxNzk4MDA2MTgwLCJpYXQiOjE3OTgwMDUyODAsImVtYWlsIjoicjIwLTUzMDA2NTU1NjEyODkyOC00NkB0cmFkZXB1bHNlLmxvY2FsIn0.PAXy_HiDxzCoVHEnO6Ey1plXJUpl2dyPXpwzSxcytHY"]
+             Body = null
+    Session Attrs = {}
+
+Handler:
+             Type = com.tradepulse.protection.api.ProtectionController
+           Method = com.tradepulse.protection.api.ProtectionController#list(AuthUserPrincipal, String)
+
+Async:
+    Async started = false
+     Async result = null
+
+Resolved Exception:
+             Type = null
+
+ModelAndView:
+        View name = null
+             View = null
+            Model = null
+
+FlashMap:
+       Attributes = null
+
+MockHttpServletResponse:
+           Status = 200
+    Error message = null
+          Headers = [Vary:"Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers", Content-Type:"application/json", X-Content-Type-Options:"nosniff", X-XSS-Protection:"0", Cache-Control:"no-cache, no-store, max-age=0, must-revalidate", Pragma:"no-cache", Expires:"0", X-Frame-Options:"DENY"]
+     Content type = application/json
+             Body = {"items":[{"publicId":"c4585e53-b4ee-43da-a1e1-d718988c5d60","status":"ATTACHED","fallbackMode":"FULL_CLOSE","entryOrderPublicId":"ddd23234-9218-48ed-8a02-b549153ee1e1","instrumentId":"BINANCE:SWAP:BTC-USDT","instId":"BTC-USDT-SWAP","direction":"LONG","entryPrice":"100000","stopPrice":"90000","takeProfitPrice":"120000","plannedQuantity":"0.01","positionQuantity":"1","contracts":"10","leverage":5,"retryCount":0,"maxRetries":3,"nextRetryAt":null,"nakedSince":null,"lastNakedAlertAt":null,"cancelRequestedAt":null,"fallbackOrderPublicId":null,"fallbackRequestedAt":null,"lastError":null,"lastDetail":null,"allowedActions":["FALLBACK_CLOSE","ACCEPT_ALERT_ONLY"],"createdAt":"2026-12-23T05:54:40.884057Z","updatedAt":"2026-12-23T05:54:40.884057Z","closedAt":null,"legs":[],"events":[]}]}
+    Forwarded URL = null
+   Redirected URL = null
+          Cookies = []
+
+MockHttpServletRequest:
+      HTTP Method = POST
+      Request URI = /api/v1/trade-tasks/ef246aab-30a1-4a49-8098-5ccaaef06905/protections/c4585e53-b4ee-43da-a1e1-d718988c5d60/actions
+       Parameters = {}
+          Headers = [Content-Type:"application/json;charset=UTF-8", Authorization:"Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI3ZWU3ZThmMy03ZTkwLTQ4MmUtODI2OS1kODBiMGZjMDg4NTEiLCJ2ZXIiOjAsInJvbGUiOiJVU0VSIiwiZXhwIjoxNzk4MDA2MTgwLCJpYXQiOjE3OTgwMDUyODAsImVtYWlsIjoicjIwLTUzMDA2NTU1NjEyODkyOC00NkB0cmFkZXB1bHNlLmxvY2FsIn0.PAXy_HiDxzCoVHEnO6Ey1plXJUpl2dyPXpwzSxcytHY", Content-Length:"43"]
+             Body = {"action":"FALLBACK_CLOSE","reason":"post"}
+    Session Attrs = {}
+
+Handler:
+             Type = com.tradepulse.protection.api.ProtectionController
+           Method = com.tradepulse.protection.api.ProtectionController#action(AuthUserPrincipal, String, String, ProtectionActionRequest)
+
+Async:
+    Async started = false
+     Async result = null
+
+Resolved Exception:
+             Type = null
+
+ModelAndView:
+        View name = null
+             View = null
+            Model = null
+
+FlashMap:
+       Attributes = null
+
+MockHttpServletResponse:
+           Status = 200
+    Error message = null
+          Headers = [Vary:"Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers", Content-Type:"application/json", X-Content-Type-Options:"nosniff", X-XSS-Protection:"0", Cache-Control:"no-cache, no-store, max-age=0, must-revalidate", Pragma:"no-cache", Expires:"0", X-Frame-Options:"DENY"]
+     Content type = application/json
+             Body = {"action":"FALLBACK_CLOSE","outcome":"EXISTING_CLOSE","statusBefore":"ATTACHED","statusAfter":"FALLBACK_CLOSE","orderPublicId":"a9e494c0-e275-4a06-bcaa-1a2797264f08","protection":{"publicId":"c4585e53-b4ee-43da-a1e1-d718988c5d60","status":"FALLBACK_CLOSE","fallbackMode":"FULL_CLOSE","entryOrderPublicId":"ddd23234-9218-48ed-8a02-b549153ee1e1","instrumentId":"BINANCE:SWAP:BTC-USDT","instId":"BTC-USDT-SWAP","direction":"LONG","entryPrice":"100000","stopPrice":"90000","takeProfitPrice":"120000","plannedQuantity":"0.01","positionQuantity":"1","contracts":"10","leverage":5,"retryCount":0,"maxRetries":3,"nextRetryAt":null,"nakedSince":null,"lastNakedAlertAt":null,"cancelRequestedAt":"2026-12-23T05:54:40.908738Z","fallbackOrderPublicId":"a9e494c0-e275-4a06-bcaa-1a2797264f08","fallbackRequestedAt":"2026-12-23T05:54:40.908738Z","lastError":null,"lastDetail":null,"allowedActions":["FALLBACK_CLOSE"],"createdAt":"2026-12-23T05:54:40.884057Z","updatedAt":"2026-12-23T05:54:40.908738Z","closedAt":null,"legs":[],"events":[{"eventType":"fallback_existing_close","detail":{"action":"FALLBACK_CLOSE","outcome":"EXISTING_CLOSE","statusAfter":"FALLBACK_CLOSE","statusBefore":"ATTACHED","orderPublicId":"a9e494c0-e275-4a06-bcaa-1a2797264f08"},"actor":"user:7ee7e8f3-7e90-482e-8269-d80b0fc08851","reason":"post","createdAt":"2026-12-23T05:54:40.908738Z"}]}}
+    Forwarded URL = null
+   Redirected URL = null
+          Cookies = []
+
+MockHttpServletRequest:
+      HTTP Method = GET
+      Request URI = /api/v1/trade-tasks/5c6ebb64-bba5-48ac-942d-eac89aad93d6/protections
+       Parameters = {}
+          Headers = [Authorization:"Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI3ZjJkYTdmNi1hMTk4LTQxMWMtYjVlZi1iNzM2YmY5ZjcxNmEiLCJ2ZXIiOjAsInJvbGUiOiJVU0VSIiwiZXhwIjoxNzk4MDA2MTgwLCJpYXQiOjE3OTgwMDUyODAsImVtYWlsIjoicjIwLTUzMDA2NTYxNTQ1ODQ0Mi00N0B0cmFkZXB1bHNlLmxvY2FsIn0.WTtDpJoGSlAwtNAqHZfklFKLAkQL48oUqdOK1Zue1wY"]
+             Body = null
+    Session Attrs = {}
+
+Handler:
+             Type = com.tradepulse.protection.api.ProtectionController
+           Method = com.tradepulse.protection.api.ProtectionController#list(AuthUserPrincipal, String)
+
+Async:
+    Async started = false
+     Async result = null
+
+Resolved Exception:
+             Type = null
+
+ModelAndView:
+        View name = null
+             View = null
+            Model = null
+
+FlashMap:
+       Attributes = null
+
+MockHttpServletResponse:
+           Status = 200
+    Error message = null
+          Headers = [Vary:"Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers", Content-Type:"application/json", X-Content-Type-Options:"nosniff", X-XSS-Protection:"0", Cache-Control:"no-cache, no-store, max-age=0, must-revalidate", Pragma:"no-cache", Expires:"0", X-Frame-Options:"DENY"]
+     Content type = application/json
+             Body = {"items":[{"publicId":"b25f3bc1-9e49-41f5-97c7-ec6fb5f5903c","status":"ATTACHED","fallbackMode":"FULL_CLOSE","entryOrderPublicId":"aa2b9715-49e4-4497-b44f-c5d1af289646","instrumentId":"BINANCE:SWAP:BTC-USDT","instId":"BTC-USDT-SWAP","direction":"LONG","entryPrice":"100000","stopPrice":"90000","takeProfitPrice":"120000","plannedQuantity":"0.01","positionQuantity":"0.01","contracts":"10","leverage":5,"retryCount":0,"maxRetries":3,"nextRetryAt":null,"nakedSince":null,"lastNakedAlertAt":null,"cancelRequestedAt":null,"fallbackOrderPublicId":null,"fallbackRequestedAt":null,"lastError":null,"lastDetail":null,"allowedActions":["ACCEPT_ALERT_ONLY"],"createdAt":"2026-12-23T05:54:40.939288Z","updatedAt":"2026-12-23T05:54:40.939288Z","closedAt":null,"legs":[],"events":[]}]}
+    Forwarded URL = null
+   Redirected URL = null
+          Cookies = []
+
+MockHttpServletRequest:
+      HTTP Method = POST
+      Request URI = /api/v1/trade-tasks/5c6ebb64-bba5-48ac-942d-eac89aad93d6/protections/b25f3bc1-9e49-41f5-97c7-ec6fb5f5903c/actions
+       Parameters = {}
+          Headers = [Content-Type:"application/json;charset=UTF-8", Authorization:"Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI3ZjJkYTdmNi1hMTk4LTQxMWMtYjVlZi1iNzM2YmY5ZjcxNmEiLCJ2ZXIiOjAsInJvbGUiOiJVU0VSIiwiZXhwIjoxNzk4MDA2MTgwLCJpYXQiOjE3OTgwMDUyODAsImVtYWlsIjoicjIwLTUzMDA2NTYxNTQ1ODQ0Mi00N0B0cmFkZXB1bHNlLmxvY2FsIn0.WTtDpJoGSlAwtNAqHZfklFKLAkQL48oUqdOK1Zue1wY", Content-Length:"43"]
+             Body = {"action":"FALLBACK_CLOSE","reason":"post"}
+    Session Attrs = {}
+
+Handler:
+             Type = com.tradepulse.protection.api.ProtectionController
+           Method = com.tradepulse.protection.api.ProtectionController#action(AuthUserPrincipal, String, String, ProtectionActionRequest)
+
+Async:
+    Async started = false
+     Async result = null
+
+Resolved Exception:
+             Type = com.tradepulse.web.ApiException
+
+ModelAndView:
+        View name = null
+             View = null
+            Model = null
+
+FlashMap:
+       Attributes = null
+
+MockHttpServletResponse:
+           Status = 409
+    Error message = null
+          Headers = [Vary:"Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers", Content-Type:"application/json", X-Content-Type-Options:"nosniff", X-XSS-Protection:"0", Cache-Control:"no-cache, no-store, max-age=0, must-revalidate", Pragma:"no-cache", Expires:"0", X-Frame-Options:"DENY"]
+     Content type = application/json
+             Body = {"code":"CONFLICT","message":"RESTING_ORDER_PENDING","messageZh":"本交易仍有 1 笔挂单或撤单处理中的真实执行订单，无法兜底平仓（RESTING_ORDER_PENDING）"}
+    Forwarded URL = null
+   Redirected URL = null
+          Cookies = []
+
+MockHttpServletRequest:
+      HTTP Method = GET
+      Request URI = /api/v1/trade-tasks/3be746cc-8d34-4062-8782-ded3f2b3c56e/protections
+       Parameters = {}
+          Headers = [Authorization:"Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI5NWNhZmFkMS1jNmI0LTQwNTAtYjMwYS00N2Q5MDY0NzEwN2IiLCJ2ZXIiOjAsInJvbGUiOiJVU0VSIiwiZXhwIjoxNzk4MDA2MTgwLCJpYXQiOjE3OTgwMDUyODAsImVtYWlsIjoicjIwLTUzMDA2NTY2Mzc0OTM3OC00OEB0cmFkZXB1bHNlLmxvY2FsIn0.SmtkX_bNliZixAcq5MOBzmky8H_bE9HKVtFDxK6JJ4k"]
+             Body = null
+    Session Attrs = {}
+
+Handler:
+             Type = com.tradepulse.protection.api.ProtectionController
+           Method = com.tradepulse.protection.api.ProtectionController#list(AuthUserPrincipal, String)
+
+Async:
+    Async started = false
+     Async result = null
+
+Resolved Exception:
+             Type = null
+
+ModelAndView:
+        View name = null
+             View = null
+            Model = null
+
+FlashMap:
+       Attributes = null
+
+MockHttpServletResponse:
+           Status = 200
+    Error message = null
+          Headers = [Vary:"Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers", Content-Type:"application/json", X-Content-Type-Options:"nosniff", X-XSS-Protection:"0", Cache-Control:"no-cache, no-store, max-age=0, must-revalidate", Pragma:"no-cache", Expires:"0", X-Frame-Options:"DENY"]
+     Content type = application/json
+             Body = {"items":[{"publicId":"82835838-474c-44cd-b98b-c045ee4d2b5b","status":"ATTACHED","fallbackMode":"FULL_CLOSE","entryOrderPublicId":"20233845-517c-4aea-85f7-11825459028d","instrumentId":"BINANCE:SWAP:BTC-USDT","instId":"BTC-USDT-SWAP","direction":"LONG","entryPrice":"100000","stopPrice":"90000","takeProfitPrice":"120000","plannedQuantity":"0.01","positionQuantity":"0.01","contracts":"10","leverage":5,"retryCount":0,"maxRetries":3,"nextRetryAt":null,"nakedSince":null,"lastNakedAlertAt":null,"cancelRequestedAt":null,"fallbackOrderPublicId":null,"fallbackRequestedAt":null,"lastError":null,"lastDetail":null,"allowedActions":["ACCEPT_ALERT_ONLY"],"createdAt":"2026-12-23T05:54:40.990843Z","updatedAt":"2026-12-23T05:54:40.990843Z","closedAt":null,"legs":[],"events":[]}]}
+    Forwarded URL = null
+   Redirected URL = null
+          Cookies = []
+
+MockHttpServletRequest:
+      HTTP Method = POST
+      Request URI = /api/v1/trade-tasks/3be746cc-8d34-4062-8782-ded3f2b3c56e/protections/82835838-474c-44cd-b98b-c045ee4d2b5b/actions
+       Parameters = {}
+          Headers = [Content-Type:"application/json;charset=UTF-8", Authorization:"Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI5NWNhZmFkMS1jNmI0LTQwNTAtYjMwYS00N2Q5MDY0NzEwN2IiLCJ2ZXIiOjAsInJvbGUiOiJVU0VSIiwiZXhwIjoxNzk4MDA2MTgwLCJpYXQiOjE3OTgwMDUyODAsImVtYWlsIjoicjIwLTUzMDA2NTY2Mzc0OTM3OC00OEB0cmFkZXB1bHNlLmxvY2FsIn0.SmtkX_bNliZixAcq5MOBzmky8H_bE9HKVtFDxK6JJ4k", Content-Length:"43"]
+             Body = {"action":"FALLBACK_CLOSE","reason":"post"}
+    Session Attrs = {}
+
+Handler:
+             Type = com.tradepulse.protection.api.ProtectionController
+           Method = com.tradepulse.protection.api.ProtectionController#action(AuthUserPrincipal, String, String, ProtectionActionRequest)
+
+Async:
+    Async started = false
+     Async result = null
+
+Resolved Exception:
+             Type = com.tradepulse.web.ApiException
+
+ModelAndView:
+        View name = null
+             View = null
+            Model = null
+
+FlashMap:
+       Attributes = null
+
+MockHttpServletResponse:
+           Status = 409
+    Error message = null
+          Headers = [Vary:"Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers", Content-Type:"application/json", X-Content-Type-Options:"nosniff", X-XSS-Protection:"0", Cache-Control:"no-cache, no-store, max-age=0, must-revalidate", Pragma:"no-cache", Expires:"0", X-Frame-Options:"DENY"]
+     Content type = application/json
+             Body = {"code":"CONFLICT","message":"UNKNOWN_ORDER_PENDING","messageZh":"本交易存在待核对（SENDING/UNKNOWN/BOOKING_HELD/MANUAL_REVIEW）的真实执行意图，无法兜底平仓（UNKNOWN_ORDER_PENDING）"}
+    Forwarded URL = null
+   Redirected URL = null
+          Cookies = []
+
+MockHttpServletRequest:
+      HTTP Method = GET
+      Request URI = /api/v1/trade-tasks/f7fc0e1a-4980-45bf-8ef9-36572863f64d/protections
+       Parameters = {}
+          Headers = [Authorization:"Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI5N2U0MTRhOC1iMDQ5LTQzZjctOTI3YS0yODVhMzQ3NTM0OWMiLCJ2ZXIiOjAsInJvbGUiOiJVU0VSIiwiZXhwIjoxNzk4MDA2MTgxLCJpYXQiOjE3OTgwMDUyODEsImVtYWlsIjoicjIwLTUzMDA2NTcxNzgxNTg4MC00OUB0cmFkZXB1bHNlLmxvY2FsIn0.pTIaa4A0eS3zHGQl1XdCyQhkI0LCeLuwpalvZMBBo50"]
+             Body = null
+    Session Attrs = {}
+
+Handler:
+             Type = com.tradepulse.protection.api.ProtectionController
+           Method = com.tradepulse.protection.api.ProtectionController#list(AuthUserPrincipal, String)
+
+Async:
+    Async started = false
+     Async result = null
+
+Resolved Exception:
+             Type = null
+
+ModelAndView:
+        View name = null
+             View = null
+            Model = null
+
+FlashMap:
+       Attributes = null
+
+MockHttpServletResponse:
+           Status = 200
+    Error message = null
+          Headers = [Vary:"Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers", Content-Type:"application/json", X-Content-Type-Options:"nosniff", X-XSS-Protection:"0", Cache-Control:"no-cache, no-store, max-age=0, must-revalidate", Pragma:"no-cache", Expires:"0", X-Frame-Options:"DENY"]
+     Content type = application/json
+             Body = {"items":[{"publicId":"9578efe7-06e6-40b9-9d8e-b457f9be3f8c","status":"MANUAL_REVIEW","fallbackMode":"FULL_CLOSE","entryOrderPublicId":"db9d048f-95f3-4e7c-958f-3cfe2b68db2c","instrumentId":"BINANCE:SWAP:BTC-USDT","instId":"BTC-USDT-SWAP","direction":"LONG","entryPrice":"100000","stopPrice":"90000","takeProfitPrice":"120000","plannedQuantity":"0.01","positionQuantity":"0.01","contracts":"10","leverage":5,"retryCount":0,"maxRetries":3,"nextRetryAt":null,"nakedSince":null,"lastNakedAlertAt":null,"cancelRequestedAt":null,"fallbackOrderPublicId":null,"fallbackRequestedAt":null,"lastError":null,"lastDetail":null,"allowedActions":["REARM","FALLBACK_CLOSE","ACCEPT_ALERT_ONLY"],"createdAt":"2026-12-23T05:54:41.043848Z","updatedAt":"2026-12-23T05:54:41.043848Z","closedAt":null,"legs":[{"legType":"STOP_LOSS","attemptNo":1,"clientOrderId":"TPP1A7E59A02E96","orderPublicId":null,"venueOrderId":null,"status":"UNKNOWN","triggerPrice":"90000","contracts":"10","baseQuantity":"0.01","filledContracts":"0","avgFillPx":null,"errorCode":null,"lastError":null,"submittedAt":null,"openedAt":null,"triggeredAt":null,"filledAt":null,"cancelledAt":null}],"events":[]}]}
+    Forwarded URL = null
+   Redirected URL = null
+          Cookies = []
+[ERROR] Tests run: 37, Failures: 6, Errors: 1, Skipped: 0, Time elapsed: 15.77 s <<< FAILURE! -- in com.tradepulse.protection.PositionProtectionApiIntegrationTest
+[ERROR] com.tradepulse.protection.PositionProtectionApiIntegrationTest.k_deleteStrategyWithProtection_rejectedWithProtectionHistoryPresent_allRowsRetained -- Time elapsed: 0.143 s <<< ERROR!
+jakarta.servlet.ServletException: 
+Request processing failed: org.springframework.dao.DataIntegrityViolationException: could not execute statement [ERROR: update or delete on table "trade_tasks" violates foreign key constraint "fk_pp_trade_task_restrict" on table "position_protections"
+  Detail: Key (id)=(6) is still referenced from table "position_protections".] [delete from strategy_subscriptions where id=?]; SQL [delete from strategy_subscriptions where id=?]; constraint [fk_pp_trade_task_restrict]
+	at org.springframework.web.servlet.FrameworkServlet.processRequest(FrameworkServlet.java:1008)
+	at org.springframework.web.servlet.FrameworkServlet.doDelete(FrameworkServlet.java:925)
+	at jakarta.servlet.http.HttpServlet.service(HttpServlet.java:651)
+	at org.springframework.web.servlet.FrameworkServlet.service(FrameworkServlet.java:874)
+	at org.springframework.test.web.servlet.TestDispatcherServlet.service(TestDispatcherServlet.java:72)
+	at jakarta.servlet.http.HttpServlet.service(HttpServlet.java:710)
+	at org.springframework.mock.web.MockFilterChain$ServletFilterProxy.doFilter(MockFilterChain.java:160)
+	at org.springframework.mock.web.MockFilterChain.doFilter(MockFilterChain.java:127)
+	at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:110)
+	at org.springframework.test.web.servlet.setup.MockMvcFilterDecorator.doFilter(MockMvcFilterDecorator.java:160)
+	at org.springframework.mock.web.MockFilterChain.doFilter(MockFilterChain.java:127)
+	at org.springframework.web.filter.CompositeFilter$VirtualFilterChain.doFilter(CompositeFilter.java:108)
+	at org.springframework.security.web.FilterChainProxy.lambda$doFilterInternal$2(FilterChainProxy.java:235)
+	at org.springframework.security.web.ObservationFilterChainDecorator$FilterObservation$SimpleFilterObservation.lambda$wrap$1(ObservationFilterChainDecorator.java:491)
+	at org.springframework.security.web.ObservationFilterChainDecorator$AroundFilterObservation$SimpleAroundFilterObservation.lambda$wrap$1(ObservationFilterChainDecorator.java:353)
+	at org.springframework.security.web.ObservationFilterChainDecorator.lambda$wrapSecured$0(ObservationFilterChainDecorator.java:84)
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:131)
+	at org.springframework.security.web.access.intercept.AuthorizationFilter.doFilter(AuthorizationFilter.java:101)
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243)
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230)
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140)
+	at org.springframework.security.web.access.ExceptionTranslationFilter.doFilter(ExceptionTranslationFilter.java:126)
+	at org.springframework.security.web.access.ExceptionTranslationFilter.doFilter(ExceptionTranslationFilter.java:120)
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243)
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230)
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140)
+	at org.springframework.security.web.session.SessionManagementFilter.doFilter(SessionManagementFilter.java:132)
+	at org.springframework.security.web.session.SessionManagementFilter.doFilter(SessionManagementFilter.java:86)
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243)
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230)
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140)
+	at org.springframework.security.web.authentication.AnonymousAuthenticationFilter.doFilter(AnonymousAuthenticationFilter.java:100)
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243)
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230)
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140)
+	at org.springframework.security.web.servletapi.SecurityContextHolderAwareRequestFilter.doFilter(SecurityContextHolderAwareRequestFilter.java:181)
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243)
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230)
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140)
+	at org.springframework.security.web.savedrequest.RequestCacheAwareFilter.doFilter(RequestCacheAwareFilter.java:63)
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243)
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230)
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140)
+	at com.tradepulse.auth.security.JwtAuthenticationFilter.doFilterInternal(JwtAuthenticationFilter.java:98)
+	at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116)
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243)
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230)
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140)
+	at org.springframework.security.web.authentication.logout.LogoutFilter.doFilter(LogoutFilter.java:110)
+	at org.springframework.security.web.authentication.logout.LogoutFilter.doFilter(LogoutFilter.java:96)
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243)
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230)
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140)
+	at org.springframework.web.filter.CorsFilter.doFilterInternal(CorsFilter.java:91)
+	at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116)
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243)
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230)
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140)
+	at org.springframework.security.web.header.HeaderWriterFilter.doHeadersAfter(HeaderWriterFilter.java:90)
+	at org.springframework.security.web.header.HeaderWriterFilter.doFilterInternal(HeaderWriterFilter.java:75)
+	at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116)
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243)
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230)
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140)
+	at org.springframework.security.web.context.SecurityContextHolderFilter.doFilter(SecurityContextHolderFilter.java:82)
+	at org.springframework.security.web.context.SecurityContextHolderFilter.doFilter(SecurityContextHolderFilter.java:69)
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243)
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230)
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140)
+	at org.springframework.security.web.context.request.async.WebAsyncManagerIntegrationFilter.doFilterInternal(WebAsyncManagerIntegrationFilter.java:62)
+	at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116)
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243)
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:230)
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140)
+	at org.springframework.security.web.session.DisableEncodeUrlFilter.doFilterInternal(DisableEncodeUrlFilter.java:42)
+	at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116)
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.wrapFilter(ObservationFilterChainDecorator.java:243)
+	at org.springframework.security.web.ObservationFilterChainDecorator$AroundFilterObservation$SimpleAroundFilterObservation.lambda$wrap$0(ObservationFilterChainDecorator.java:336)
+	at org.springframework.security.web.ObservationFilterChainDecorator$ObservationFilter.doFilter(ObservationFilterChainDecorator.java:227)
+	at org.springframework.security.web.ObservationFilterChainDecorator$VirtualFilterChain.doFilter(ObservationFilterChainDecorator.java:140)
+	at org.springframework.security.web.FilterChainProxy.doFilterInternal(FilterChainProxy.java:237)
+	at org.springframework.security.web.FilterChainProxy.doFilter(FilterChainProxy.java:195)
+	at org.springframework.web.filter.CompositeFilter$VirtualFilterChain.doFilter(CompositeFilter.java:113)
+	at org.springframework.web.filter.ServletRequestPathFilter.doFilter(ServletRequestPathFilter.java:52)
+	at org.springframework.web.filter.CompositeFilter$VirtualFilterChain.doFilter(CompositeFilter.java:113)
+	at org.springframework.web.filter.CompositeFilter.doFilter(CompositeFilter.java:74)
+	at org.springframework.security.config.annotation.web.configuration.WebSecurityConfiguration$CompositeFilterChainProxy.doFilter(WebSecurityConfiguration.java:317)
+	at org.springframework.web.filter.DelegatingFilterProxy.invokeDelegate(DelegatingFilterProxy.java:355)
+	at org.springframework.web.filter.DelegatingFilterProxy.doFilter(DelegatingFilterProxy.java:272)
+	at org.springframework.test.web.servlet.setup.MockMvcFilterDecorator.doFilter(MockMvcFilterDecorator.java:160)
+	at org.springframework.mock.web.MockFilterChain.doFilter(MockFilterChain.java:127)
+	at org.springframework.web.filter.RequestContextFilter.doFilterInternal(RequestContextFilter.java:100)
+	at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116)
+	at org.springframework.test.web.servlet.setup.MockMvcFilterDecorator.doFilter(MockMvcFilterDecorator.java:160)
+	at org.springframework.mock.web.MockFilterChain.doFilter(MockFilterChain.java:127)
+	at org.springframework.web.filter.FormContentFilter.doFilterInternal(FormContentFilter.java:93)
+	at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116)
+	at org.springframework.test.web.servlet.setup.MockMvcFilterDecorator.doFilter(MockMvcFilterDecorator.java:160)
+	at org.springframework.mock.web.MockFilterChain.doFilter(MockFilterChain.java:127)
+	at org.springframework.web.filter.ServerHttpObservationFilter.doFilterInternal(ServerHttpObservationFilter.java:110)
+	at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116)
+	at org.springframework.test.web.servlet.setup.MockMvcFilterDecorator.doFilter(MockMvcFilterDecorator.java:160)
+	at org.springframework.mock.web.MockFilterChain.doFilter(MockFilterChain.java:127)
+	at org.springframework.web.filter.CharacterEncodingFilter.doFilterInternal(CharacterEncodingFilter.java:199)
+	at org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116)
+	at org.springframework.test.web.servlet.setup.MockMvcFilterDecorator.doFilter(MockMvcFilterDecorator.java:160)
+	at org.springframework.mock.web.MockFilterChain.doFilter(MockFilterChain.java:127)
+	at org.springframework.test.web.servlet.MockMvc.perform(MockMvc.java:199)
+	at com.tradepulse.protection.PositionProtectionApiIntegrationTest.k_deleteStrategyWithProtection_rejectedWithProtectionHistoryPresent_allRowsRetained(PositionProtectionApiIntegrationTest.java:2740)
+Caused by: org.springframework.dao.DataIntegrityViolationException: could not execute statement [ERROR: update or delete on table "trade_tasks" violates foreign key constraint "fk_pp_trade_task_restrict" on table "position_protections"
+  Detail: Key (id)=(6) is still referenced from table "position_protections".] [delete from strategy_subscriptions where id=?]; SQL [delete from strategy_subscriptions where id=?]; constraint [fk_pp_trade_task_restrict]
+	at org.springframework.orm.jpa.hibernate.HibernateExceptionTranslator.convertHibernateAccessException(HibernateExceptionTranslator.java:169)
+	at org.springframework.orm.jpa.hibernate.HibernateExceptionTranslator.convertHibernateAccessException(HibernateExceptionTranslator.java:131)
+	at org.springframework.orm.jpa.hibernate.HibernateExceptionTranslator.translateExceptionIfPossible(HibernateExceptionTranslator.java:105)
+	at org.springframework.orm.jpa.vendor.HibernateJpaDialect.translateExceptionIfPossible(HibernateJpaDialect.java:223)
+	at org.springframework.orm.jpa.JpaTransactionManager.doCommit(JpaTransactionManager.java:556)
+	at org.springframework.transaction.support.AbstractPlatformTransactionManager.processCommit(AbstractPlatformTransactionManager.java:794)
+	at org.springframework.transaction.support.AbstractPlatformTransactionManager.commit(AbstractPlatformTransactionManager.java:757)
+	at org.springframework.transaction.interceptor.TransactionAspectSupport.commitTransactionAfterReturning(TransactionAspectSupport.java:687)
+	at org.springframework.transaction.interceptor.TransactionAspectSupport.invokeWithinTransaction(TransactionAspectSupport.java:408)
+	at org.springframework.transaction.interceptor.TransactionInterceptor.invoke(TransactionInterceptor.java:130)
+	at org.springframework.aop.framework.ReflectiveMethodInvocation.proceed(ReflectiveMethodInvocation.java:179)
+	at org.springframework.aop.framework.CglibAopProxy$DynamicAdvisedInterceptor.intercept(CglibAopProxy.java:719)
+	at com.tradepulse.strategy.service.StrategyService$$SpringCGLIB$$0.delete(<generated>)
+	at com.tradepulse.strategy.api.StrategyController.delete(StrategyController.java:58)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.springframework.web.method.support.InvocableHandlerMethod.doInvoke(InvocableHandlerMethod.java:252)
+	at org.springframework.web.method.support.InvocableHandlerMethod.invokeForRequest(InvocableHandlerMethod.java:184)
+	at org.springframework.web.servlet.mvc.method.annotation.ServletInvocableHandlerMethod.invokeAndHandle(ServletInvocableHandlerMethod.java:117)
+	at org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter.invokeHandlerMethod(RequestMappingHandlerAdapter.java:934)
+	at org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter.handleInternal(RequestMappingHandlerAdapter.java:853)
+	at org.springframework.web.servlet.mvc.method.AbstractHandlerMethodAdapter.handle(AbstractHandlerMethodAdapter.java:86)
+	at org.springframework.web.servlet.DispatcherServlet.doDispatch(DispatcherServlet.java:963)
+	at org.springframework.web.servlet.DispatcherServlet.doService(DispatcherServlet.java:866)
+	at org.springframework.web.servlet.FrameworkServlet.processRequest(FrameworkServlet.java:1000)
+	... 108 more
+Caused by: org.hibernate.exception.ConstraintViolationException: could not execute statement [ERROR: update or delete on table "trade_tasks" violates foreign key constraint "fk_pp_trade_task_restrict" on table "position_protections"
+  Detail: Key (id)=(6) is still referenced from table "position_protections".] [delete from strategy_subscriptions where id=?]
+	at org.hibernate.exception.internal.SQLStateConversionDelegate.convert(SQLStateConversionDelegate.java:73)
+	at org.hibernate.exception.internal.StandardSQLExceptionConverter.convert(StandardSQLExceptionConverter.java:34)
+	at org.hibernate.engine.jdbc.spi.SqlExceptionHelper.convert(SqlExceptionHelper.java:115)
+	at org.hibernate.engine.jdbc.internal.ResultSetReturnImpl.executeUpdate(ResultSetReturnImpl.java:189)
+	at org.hibernate.engine.jdbc.mutation.internal.AbstractMutationExecutor.performNonBatchedMutation(AbstractMutationExecutor.java:145)
+	at org.hibernate.engine.jdbc.mutation.internal.MutationExecutorSingleNonBatched.performNonBatchedOperations(MutationExecutorSingleNonBatched.java:53)
+	at org.hibernate.engine.jdbc.mutation.internal.AbstractMutationExecutor.execute(AbstractMutationExecutor.java:65)
+	at org.hibernate.persister.entity.mutation.AbstractDeleteCoordinator.doStaticDelete(AbstractDeleteCoordinator.java:274)
+	at org.hibernate.persister.entity.mutation.AbstractDeleteCoordinator.delete(AbstractDeleteCoordinator.java:85)
+	at org.hibernate.action.internal.EntityDeleteAction.execute(EntityDeleteAction.java:119)
+	at org.hibernate.engine.spi.ActionQueue.executeActions(ActionQueue.java:634)
+	at org.hibernate.engine.spi.ActionQueue.executeActions(ActionQueue.java:505)
+	at org.hibernate.event.internal.AbstractFlushingEventListener.performExecutions(AbstractFlushingEventListener.java:381)
+	at org.hibernate.event.internal.DefaultFlushEventListener.onFlush(DefaultFlushEventListener.java:40)
+	at org.hibernate.event.service.internal.EventListenerGroupImpl.fireEventOnEachListener(EventListenerGroupImpl.java:138)
+	at org.hibernate.internal.SessionImpl.fireFlush(SessionImpl.java:1458)
+	at org.hibernate.internal.SessionImpl.managedFlush(SessionImpl.java:484)
+	at org.hibernate.internal.SessionImpl.flushBeforeTransactionCompletion(SessionImpl.java:2086)
+	at org.hibernate.internal.SessionImpl.beforeTransactionCompletion(SessionImpl.java:2007)
+	at org.hibernate.engine.jdbc.internal.JdbcCoordinatorImpl.beforeTransactionCompletion(JdbcCoordinatorImpl.java:426)
+	at org.hibernate.resource.transaction.backend.jdbc.internal.JdbcResourceLocalTransactionCoordinatorImpl.beforeCompletionCallback(JdbcResourceLocalTransactionCoordinatorImpl.java:167)
+	at org.hibernate.resource.transaction.backend.jdbc.internal.JdbcResourceLocalTransactionCoordinatorImpl$TransactionDriverControlImpl.commitNoRollbackOnly(JdbcResourceLocalTransactionCoordinatorImpl.java:252)
+	at org.hibernate.resource.transaction.backend.jdbc.internal.JdbcResourceLocalTransactionCoordinatorImpl$TransactionDriverControlImpl.commit(JdbcResourceLocalTransactionCoordinatorImpl.java:242)
+	at org.hibernate.engine.transaction.internal.TransactionImpl.commit(TransactionImpl.java:89)
+	at org.springframework.orm.jpa.JpaTransactionManager.doCommit(JpaTransactionManager.java:552)
+	... 128 more
+Caused by: org.postgresql.util.PSQLException: ERROR: update or delete on table "trade_tasks" violates foreign key constraint "fk_pp_trade_task_restrict" on table "position_protections"
+  Detail: Key (id)=(6) is still referenced from table "position_protections".
+	at org.postgresql.core.v3.QueryExecutorImpl.receiveErrorResponse(QueryExecutorImpl.java:2904)
+	at org.postgresql.core.v3.QueryExecutorImpl.processResults(QueryExecutorImpl.java:2589)
+	at org.postgresql.core.v3.QueryExecutorImpl.execute(QueryExecutorImpl.java:431)
+	at org.postgresql.jdbc.PgStatement.executeInternal(PgStatement.java:534)
+	at org.postgresql.jdbc.PgStatement.execute(PgStatement.java:437)
+	at org.postgresql.jdbc.PgPreparedStatement.executeWithFlags(PgPreparedStatement.java:196)
+	at org.postgresql.jdbc.PgPreparedStatement.executeUpdate(PgPreparedStatement.java:157)
+	at com.zaxxer.hikari.pool.ProxyPreparedStatement.executeUpdate(ProxyPreparedStatement.java:61)
+	at com.zaxxer.hikari.pool.HikariProxyPreparedStatement.executeUpdate(HikariProxyPreparedStatement.java)
+	at org.hibernate.engine.jdbc.internal.ResultSetReturnImpl.executeUpdate(ResultSetReturnImpl.java:185)
+	... 149 more
+
+[ERROR] com.tradepulse.protection.PositionProtectionApiIntegrationTest.f78_multiRowFallback_repeatedCallWithNewKeyReturnsExistingClose_notPartial -- Time elapsed: 0.754 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+
+Expecting value to be true but was false
+	at com.tradepulse.protection.PositionProtectionApiIntegrationTest.f78_multiRowFallback_repeatedCallWithNewKeyReturnsExistingClose_notPartial(PositionProtectionApiIntegrationTest.java:2482)
+
+[ERROR] com.tradepulse.protection.PositionProtectionApiIntegrationTest.f66_postOrdersClose_fullSetsCancelRequested_partialDoesNot -- Time elapsed: 0.565 s <<< FAILURE!
+java.lang.AssertionError: 
+
+Expecting actual not to be null
+	at com.tradepulse.protection.PositionProtectionApiIntegrationTest.f66_postOrdersClose_fullSetsCancelRequested_partialDoesNot(PositionProtectionApiIntegrationTest.java:2216)
+
+[ERROR] com.tradepulse.protection.PositionProtectionApiIntegrationTest.f73_coveringCloseOrderInCancelFlow_returnsRetryable_thenSubmitsAfterTerminal -- Time elapsed: 0.069 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+
+Expecting value to be false but was true
+	at com.tradepulse.protection.PositionProtectionApiIntegrationTest.f73_coveringCloseOrderInCancelFlow_returnsRetryable_thenSubmitsAfterTerminal(PositionProtectionApiIntegrationTest.java:2334)
+
+[ERROR] com.tradepulse.protection.PositionProtectionApiIntegrationTest.f67_sequentialPerPositionClose_twoRowsSetsOnSecond_onlyOneLeavesNull -- Time elapsed: 0.494 s <<< FAILURE!
+java.lang.AssertionError: 
+
+Expecting actual not to be null
+	at com.tradepulse.protection.PositionProtectionApiIntegrationTest.f67_sequentialPerPositionClose_twoRowsSetsOnSecond_onlyOneLeavesNull(PositionProtectionApiIntegrationTest.java:2315)
+
+[ERROR] com.tradepulse.protection.PositionProtectionApiIntegrationTest.f67_multiRowDisableWithClose_twoRowsAndThreeRows_setsCancelRequested -- Time elapsed: 0.602 s <<< FAILURE!
+java.lang.AssertionError: 
+
+Expecting actual not to be null
+	at com.tradepulse.protection.PositionProtectionApiIntegrationTest.f67_multiRowDisableWithClose_twoRowsAndThreeRows_setsCancelRequested(PositionProtectionApiIntegrationTest.java:2262)
+
+[ERROR] com.tradepulse.protection.PositionProtectionApiIntegrationTest.f58_allowedActionsMatchesPostPreconditions -- Time elapsed: 0.303 s <<< FAILURE!
+java.lang.AssertionError: 
+
+Expecting
+  ["REARM", "FALLBACK_CLOSE", "ACCEPT_ALERT_ONLY"]
+not to contain
+  ["REARM"]
+but found
+  ["REARM"]
+
+	at com.tradepulse.protection.PositionProtectionApiIntegrationTest.f58_allowedActionsMatchesPostPreconditions(PositionProtectionApiIntegrationTest.java:2080)
+
+[INFO] 
+[INFO] Results:
+[INFO] 
+[ERROR] Failures: 
+[ERROR]   DeepcoinMigrationSmokeTest.r20_executorRoleGrantsAllowRealExecutionStatements:332 [position_protections 仅由 Java 登记，executor 不应有 INSERT] 
+Expecting value to be false but was true
+[ERROR]   PositionProtectionApiIntegrationTest.f58_allowedActionsMatchesPostPreconditions:2080 
+Expecting
+  ["REARM", "FALLBACK_CLOSE", "ACCEPT_ALERT_ONLY"]
+not to contain
+  ["REARM"]
+but found
+  ["REARM"]
+
+[ERROR]   PositionProtectionApiIntegrationTest.f66_postOrdersClose_fullSetsCancelRequested_partialDoesNot:2216 
+Expecting actual not to be null
+[ERROR]   PositionProtectionApiIntegrationTest.f67_multiRowDisableWithClose_twoRowsAndThreeRows_setsCancelRequested:2262 
+Expecting actual not to be null
+[ERROR]   PositionProtectionApiIntegrationTest.f67_sequentialPerPositionClose_twoRowsSetsOnSecond_onlyOneLeavesNull:2315 
+Expecting actual not to be null
+[ERROR]   PositionProtectionApiIntegrationTest.f73_coveringCloseOrderInCancelFlow_returnsRetryable_thenSubmitsAfterTerminal:2334 
+Expecting value to be false but was true
+[ERROR]   PositionProtectionApiIntegrationTest.f78_multiRowFallback_repeatedCallWithNewKeyReturnsExistingClose_notPartial:2482 
+Expecting value to be true but was false
+[ERROR]   PositionProtectionCancelLatchConcurrencyIntegrationTest.concurrentTwoRowFullClose_bothCommitted_setsCancelRequested:187 
+Expecting actual not to be null
+[ERROR] Errors: 
+[ERROR]   PositionProtectionApiIntegrationTest.k_deleteStrategyWithProtection_rejectedWithProtectionHistoryPresent_allRowsRetained:2740 » Servlet Request processing failed: org.springframework.dao.DataIntegrityViolationException: could not execute statement [ERROR: update or delete on table "trade_tasks" violates foreign key constraint "fk_pp_trade_task_restrict" on table "position_protections"
+  Detail: Key (id)=(6) is still referenced from table "position_protections".] [delete from strategy_subscriptions where id=?]; SQL [delete from strategy_subscriptions where id=?]; constraint [fk_pp_trade_task_restrict]
+[INFO] 
+[ERROR] Tests run: 45, Failures: 8, Errors: 1, Skipped: 0
+[INFO] 
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  01:09 min
+[INFO] Finished at: 2026-12-23T13:54:42+08:00
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project tradepulse-bootstrap: There are test failures.
+[ERROR] 
+[ERROR] See /tmp/r30-base/tradepulse-bootstrap/target/surefire-reports for the individual test results.
+[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException
+# EXIT=1
+# git status --porcelain (after): [ M runtime/python/tests/test_admission_api.py; M runtime/python/tests/test_protection_executor_unit.py; M runtime/python/tests/test_protection_integration.py; M runtime/python/tests/test_r29_scripts_unit.py; M tradepulse-bootstrap/src/test/java/com/tradepulse/exchange/deepcoin/DeepcoinMigrationSmokeTest.java; M tradepulse-bootstrap/src/test/java/com/tradepulse/execution/support/RealExecutionFixtureService.java; M tradepulse-bootstrap/src/test/java/com/tradepulse/protection/PositionProtectionApiIntegrationTest.java;?? runtime/python/tests/test_r30_seam_http.py;?? tradepulse-bootstrap/src/test/java/com/tradepulse/alert/AlertOutboundDisabledInTestsTest.java;?? tradepulse-bootstrap/src/test/java/com/tradepulse/protection/PositionProtectionCancelLatchConcurrencyIntegrationTest.java;]
+# finished 2026-12-23T13:54:42+08:00

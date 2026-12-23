@@ -1,0 +1,30 @@
+# r30 clean-tree evidence: worktree proof
+# started 2026-12-23T13:12:43+08:00
+# git rev-parse HEAD: 12fee0db24b1a310d308921e87c76edaffe6280a
+# expected source commit S: 12fee0db24b1a310d308921e87c76edaffe6280a
+# git status --porcelain: []
+# commit: 12fee0db24b1a310d308921e87c76edaffe6280a 2026-12-23T12:36:46+08:00 fix(execution): 持仓保护第30轮返修：取消闩锁、兜底冲突上限、告警出站开关、准入分类与跨语言故障场景(PIR 2026-12-13-001 r30 实施)
+# parent: 67e234561f5650233daecae0e2ac429cfce75943
+# git worktree list:
+/root/workspace/projects/trade-pulse  12fee0d [features/261213-trend-smc-full-chain]
+/tmp/r30-clean                        12fee0d (detached HEAD)
+# HEAD is ancestor check (main repo):
+S is reachable from main worktree HEAD
+# local toolchain (gitignored, provided from the main checkout; not part of the source tree):
+#   runtime/python/.venv/ is a real directory whose entries are symlinks into /root/workspace/projects/trade-pulse/runtime/python/.venv:
+#     bin->/root/workspace/projects/trade-pulse/runtime/python/.venv/bin; include->/root/workspace/projects/trade-pulse/runtime/python/.venv/include; lib->/root/workspace/projects/trade-pulse/runtime/python/.venv/lib; lib64->/root/workspace/projects/trade-pulse/runtime/python/.venv/lib64; pyvenv.cfg->/root/workspace/projects/trade-pulse/runtime/python/.venv/pyvenv.cfg; 
+#   apps/web/node_modules -> /root/workspace/projects/trade-pulse/apps/web/node_modules
+#   ignored by git: .venv ignored node_modules ignored
+# cmd: (this step only records state; the commands are the git/ls/check-ignore invocations whose output appears above)
+# python: /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python
+tradepulse_runtime from /tmp/r30-clean/runtime/python/tradepulse_runtime/__init__.py
+python 3.12.3
+via worktree venv path: tradepulse_runtime from /tmp/r30-clean/runtime/python/tradepulse_runtime/__init__.py
+sys.prefix /tmp/r30-clean/runtime/python/.venv
+# migrations present: V72__position_protection_retention.sql (total 72)
+# environment variables that could influence the run (names only; values are never printed):
+#   PAPER_ENGINE_PYTHON
+#   (the list above is what the runner inherited; PAPER_ENGINE_PYTHON is set by the runner to the interpreter of the main checkout, PG_DSN is exported by the runner in step 4 after the Java suites)
+# cross-language test resolution (ProtectionCrossLanguageContractTest): repository root is found from user.dir (this worktree); PYTHONPATH and the subprocess working directory are <repo root>/runtime/python of this worktree; only the interpreter comes from PAPER_ENGINE_PYTHON
+# porcelain still empty after toolchain links: []
+# finished 2026-12-23T13:12:43+08:00

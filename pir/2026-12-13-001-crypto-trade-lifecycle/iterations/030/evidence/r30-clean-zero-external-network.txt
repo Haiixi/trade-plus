@@ -1,0 +1,32 @@
+# r30 clean tree: zero external network verification (F-72) over every log of this run
+# started 2026-12-23T13:37:55+08:00
+# git rev-parse HEAD: 12fee0db24b1a310d308921e87c76edaffe6280a
+# expected source commit S: 12fee0db24b1a310d308921e87c76edaffe6280a
+# git status --porcelain (before): []
+# cmd: for each r30-clean-*.txt except this file and 99-final (both are written after this scan and contain status lines only): (a) count lines matching the Feishu send-failure message; (b) count lines matching the Feishu public host; (c) list the distinct hosts of every http(s):// URL found in the log text and print the lines that mention a non-loopback one; (d) count lines containing the throwaway database password (count only; the value is never printed)
+# r30-clean-00-worktree.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[] unexpected_hosts=[ ]
+# r30-clean-ac7-plan.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[] unexpected_hosts=[ ]
+# r30-clean-ac7-preflight-testenv.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[127.0.0.1 ] unexpected_hosts=[]
+# r30-clean-ac7-preflight-unconfigured.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[] unexpected_hosts=[ ]
+# r30-clean-ac7-rehearsal.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[] unexpected_hosts=[ ]
+# r30-clean-ac7-verify-sample.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[] unexpected_hosts=[ ]
+# r30-clean-connections-observed.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[] unexpected_hosts=[ ]
+# r30-clean-executor-role.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[] unexpected_hosts=[ ]
+# r30-clean-java-full.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[127.0.0.1 javadoc.io ] unexpected_hosts=[]
+#   1 lines mention an allowed non-loopback host name (tool self-help text); the first ones:
+#     40:Mockito is currently self-attaching to enable the inline-mock-maker. This will no longer work in future releases of the JDK. Please add Mockito as an agent to your build as described in Mockito's documentation: https://javadoc.io/doc/org.mockito/mockito-core/latest/org.mockito/org/mockito/Mockito
+# r30-clean-java-targeted.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[127.0.0.1 javadoc.io ] unexpected_hosts=[]
+#   1 lines mention an allowed non-loopback host name (tool self-help text); the first ones:
+#     302:Mockito is currently self-attaching to enable the inline-mock-maker. This will no longer work in future releases of the JDK. Please add Mockito as an agent to your build as described in Mockito's documentation: https://javadoc.io/doc/org.mockito/mockito-core/latest/org.mockito/org/mockito/Mockit
+# r30-clean-pg-migrate.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[] unexpected_hosts=[ ]
+# r30-clean-python-full.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[docs.pytest.org ] unexpected_hosts=[]
+#   1 lines mention an allowed non-loopback host name (tool self-help text); the first ones:
+#     136:-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+# r30-clean-python-integration.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[] unexpected_hosts=[ ]
+# r30-clean-python-unit.txt: feishu_send_failed=0 feishu_public_host=0 throwaway_password_lines=0 hosts=[] unexpected_hosts=[ ]
+# allowed non-loopback host names: javadoc.io and docs.pytest.org only appear inside tool self-help text (the Mockito self-attach warning and the pytest warnings-summary footer); neither is requested
+# connection sampler (see r30-clean-connections-observed.txt): # samples: 1381;# sockets owned by processes of the evidence run (owner or an ancestor has its cwd under /tmp/r30-clean), observations by peer class: loopback=55930 host-interface=0 docker-bridge=0 link-local=0 EXTERNAL=0 unparsed=0;# RESULT: PASS (0 EXTERNAL observations attributed to a process of the evidence run);
+# RESULT: PASS (no outbound attempt of the test processes in any log; no external TCP connection attributed to the evidence run)
+# EXIT=0
+# git status --porcelain (after): []
+# finished 2026-12-23T13:37:56+08:00

@@ -1,0 +1,15 @@
+# r30 clean tree: Python unit (adapter, fake server, protection executor unit, admission api, scripts unit)
+# started 2026-12-23T13:28:59+08:00
+# git rev-parse HEAD: 12fee0db24b1a310d308921e87c76edaffe6280a
+# expected source commit S: 12fee0db24b1a310d308921e87c76edaffe6280a
+# worktree: /tmp/r30-clean/runtime/python (detached; created with: git worktree add --detach /tmp/r30-clean 12fee0db24b1a310d308921e87c76edaffe6280a)
+# git status --porcelain (before): []
+# cmd: /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_deepcoin_trigger_adapter.py tests/test_deepcoin_fake_server.py tests/test_protection_executor_unit.py tests/test_admission_api.py tests/test_deepcoin_adapter.py tests/test_r29_scripts_unit.py
+........................................................................ [ 32%]
+........................................................................ [ 65%]
+........................................................................ [ 98%]
+....                                                                     [100%]
+220 passed in 31.69s
+# EXIT=0
+# git status --porcelain (after): []
+# finished 2026-12-23T13:29:31+08:00

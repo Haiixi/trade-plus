@@ -1,0 +1,24 @@
+# r30 fail-first (baseline production code): TCP connection sampler (observation only; supporting evidence for F-72)
+# started 2026-12-23T13:52:01+08:00
+# finished 2026-12-23T13:55:06+08:00
+# cmd: python3 /tmp/r30/r30-conn-sampler.py /tmp/r30-base <this file> <stop-flag file> 1.0 (run in the background by the evidence runner; R30_SAMPLER_LABEL=r30 fail-first (baseline production code))
+# sampling interval: 1.0 s; states: established, syn-sent; peer classes: loopback, host-interface, docker-bridge, link-local, EXTERNAL
+# host interface addresses seen by the sampler: 11 (loopback, the host private address and the Docker bridge gateway; values omitted) - these count as local, not EXTERNAL
+# docker networks seen by the sampler: 172.17.0.0/16
+# samples: 172
+# sockets owned by processes of the evidence run (owner or an ancestor has its cwd under /tmp/r30-base), observations by peer class: loopback=644 host-interface=0 docker-bridge=0 link-local=0 EXTERNAL=0 unparsed=0
+# EXTERNAL connections owned by processes of the evidence run (peer | owner comm | owner cwd | observations first..last):
+(none)
+# EXTERNAL connections owned by other processes of this host (not the evidence run), by process name | observations first..last - peer addresses and working directories are omitted on purpose:
+jdcloudservice | 172 2026-12-23T13:52:01+08:00..2026-12-23T13:55:05+08:00
+server | 688 2026-12-23T13:52:01+08:00..2026-12-23T13:55:05+08:00
+MonitorPlugin | 172 2026-12-23T13:52:01+08:00..2026-12-23T13:55:05+08:00
+jdog-kunlunmirr | 270 2026-12-23T13:52:01+08:00..2026-12-23T13:55:05+08:00
+node | 172 2026-12-23T13:52:01+08:00..2026-12-23T13:55:05+08:00
+jdog-monitor.1. | 172 2026-12-23T13:52:01+08:00..2026-12-23T13:55:05+08:00
+zcode-cli | 105 2026-12-23T13:52:01+08:00..2026-12-23T13:55:05+08:00
+sshd | 186 2026-12-23T13:52:01+08:00..2026-12-23T13:55:05+08:00
+java | 30 2026-12-23T13:52:01+08:00..2026-12-23T13:52:32+08:00
+ifrit-agent | 1 2026-12-23T13:53:27+08:00..2026-12-23T13:53:27+08:00
+# RESULT: PASS (0 EXTERNAL observations attributed to a process of the evidence run)
+# limitations: connections shorter than the sampling interval can be missed; UDP/DNS is not observed; sockets without a visible owner are recorded with comm "?"
