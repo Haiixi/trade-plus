@@ -12,7 +12,7 @@ PIR-Evidence: {"R36-1":"evidence/r36-final-java-targeted.txt","R36-2":"evidence/
 - 执行者：B（实施者）；本报告由 B 撰写，源码/测试/文档/证据均已完成自验。
 - 派工提示词：`iterations/036/repair-prompt.md`（`Prompt status: READY`，`PIR-Iteration: 36`，`PIR-Required: ["R36-1","R36-2","R36-3","R36-4"]`）。
 - 来源评审：`iterations/035/review-report.md`（结论 `CHANGES_REQUESTED`，F-103/F-104/F-105，执行者评分 78/100，整体 5/7）。
-- 送审源码：`a3949e67e166f1a64d3da06ec7eab0b916f18a62`（S_new；见 §一）；报告/证据/state 提交：第 36 轮 R1 提交（本行于随后 R2 补记 R1 SHA；当前源码 HEAD 为 S_new）。
+- 送审源码：`a3949e67e166f1a64d3da06ec7eab0b916f18a62`（S_new；见 §一）；报告/证据/state 提交：`a273bc7a76a0123d549d1f6f242aa83ccc5b494b`（R1；随后 R2 仅更新本行/state 以记录 R1 提交 SHA，当前 HEAD 为 R2，见交付说明）。
 - **本轮不解锁真实交易**：AC-7 保持 `UNVERIFIED`；真实执行开关与保护开关默认关闭，不授权真实使用；本轮全部测试与回归零真实凭据、零真实交易所/测试网、零其它外网。
 - **用户 2026-12-24 新指示**：用户明确指示「AC-7 本次先不做，记录一下，等其他全部完成后再做」。本轮及后续计划内轮次均不派工 AC-7，AC-7 保持 `UNVERIFIED`（不改变验收标准，也不构成批准或降级）；原 AC-7 外部前提（已确认 Testnet/Demo 环境、测试账户/资产、凭据注入方式与另行书面授权）在真正执行 AC-7 前仍需全部满足。已同步写入 `state.yaml` 的 `constraints` 与 `open_questions`。
 
