@@ -25,6 +25,16 @@ K 线序列（离线可用内置 MACD 公式复算证明）：319 根线性下�
   4. R35-2：同一 UTC 日当日开仓计划已达 3 条后，反向信号仍先平掉本交易多头，
      开新仓部分不落计划，只记 PLAN_REJECTED 影子（detail 含 DAILY_SIGNAL_LIMIT）。
 
+风险状态重置说明（与 R35-1/R35-2 无关）：
+  既有 RiskLimits 默认 LOW 连亏上限 2 笔；默认 6 根锯齿中 bar#2、bar#4 两次
+  3060→2940 多头往返各产生一次亏损平仓，bar#5 金叉开仓会被既有「连亏 2 笔 → 4 小时
+  冷静期」规则拦截（AUTO_REJECTED，非 R35-1/R35-2 缺陷）。脚本在每根 DEAD 根完成
+  本交易反向平仓断言后（bar#2/#4/#6）调用正式业务入口
+  POST /api/v1/risk/kill-switch?accountPublicId=<uuid>，body {"action":"RESET"}：
+  通过官方 RESET 清除 kill/cooldown 并重置连亏起点（streakResetAt=now），使 bar#5
+  能按第 3 条开仓计划重新开多、bar#6 验证每日上限；不修改任何限额、不读写数据库，
+  每次 RESET 均断言 status=200 且 killed=false，摘要写入 evidence["riskResets"]。
+
 环境变量：API_BASE（默认 http://127.0.0.1:18080，必须 loopback）、
 TRADEPULSE_CRYPTO_MARKETDATA_INGEST_SECRET（实跑必填）；--dry-run 不需要网络/密钥。
 
@@ -47,7 +57,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation, ROUND_DOWN
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 # 复用同仓库 scripts/e2e 的正式 HTTP / HMAC ingest 助手（不依赖 /tmp 或仓库外的绝对路径）
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -1338,6 +1348,7 @@ def run_real(args: argparse.Namespace, evidence: dict[str, Any], log_handle: Run
         "accounts": {},
         "objects": {},
         "bars": [],
+        "riskResets": [],
         "checks": CHECKS,
     })
 
@@ -1726,6 +1737,58 @@ def run_real(args: argparse.Namespace, evidence: dict[str, Any], log_handle: Run
                                       open_time, close_time, ingest_at, ingest_delay, k)
             bar_ok = bar_ok and task_ok
             states_evidence[spec.key] = task_snapshot_summary(state)
+        # 既有「连亏 2 笔（LOW）→ 4 小时冷静期」规则会在 bar#2/bar#4 两次亏损平仓后拦截 bar#5：
+        # 在每根 DEAD 反向平仓（CLOSE）断言完成后、下一根 K 线收盘前，通过正式业务入口 RESET
+        # 该任务账户风险状态（清除 kill/cooldown 并重置连亏起点；不改限额、不读写数据库）。
+        resets_this_bar: list[dict[str, Any]] = []
+        for spec in specs:
+            exp_order = expectations[spec.key].get("order") or {}
+            if exp_order.get("effect") != "CLOSE":
+                continue
+            account_public_id = evidence["accounts"][spec.account_key]["publicId"]
+            status = -1
+            resp: Any = None
+            err: str | None = None
+            try:
+                status, resp = api.call(
+                    "POST",
+                    f"/api/v1/risk/kill-switch?accountPublicId={quote(str(account_public_id))}",
+                    {"action": "RESET"},
+                )
+            except plc.HttpError as exc:
+                status = exc.status
+                err = f"HTTP {exc.status}: {exc.body[:300]}"
+            except Exception as exc:  # noqa: BLE001
+                err = f"{type(exc).__name__}: {exc}"
+            resp_dict = resp if isinstance(resp, dict) else {}
+            reset_ok = (err is None and status == 200 and isinstance(resp, dict)
+                        and resp.get("killed") is False)
+            add_check(
+                f"bar#{k}.{spec.key}.risk_state_reset",
+                reset_ok,
+                f"accountPublicId={account_public_id} status={status} "
+                f"killed={resp_dict.get('killed')} cooldownUntil={resp_dict.get('cooldownUntil')}"
+                + (f" error={err}" if err else ""),
+                task=spec.key,
+                bar=k,
+            )
+            summary = {
+                "bar": k,
+                "task": spec.key,
+                "accountPublicId": account_public_id,
+                "status": status,
+                "killed": resp_dict.get("killed"),
+                "cooldownUntil": resp_dict.get("cooldownUntil"),
+                "ok": reset_ok,
+            }
+            if err:
+                summary["error"] = err
+            resets_this_bar.append(summary)
+            evidence["riskResets"].append(summary)
+            log(f"bar#{k} {spec.key} 风险状态 RESET：accountPublicId={account_public_id} "
+                f"status={status} killed={resp_dict.get('killed')} "
+                f"cooldownUntil={resp_dict.get('cooldownUntil')}")
+            bar_ok = bar_ok and reset_ok
         bar_record = {
             "bar": k,
             "openTime": iso_z(open_time),
@@ -1749,6 +1812,7 @@ def run_real(args: argparse.Namespace, evidence: dict[str, Any], log_handle: Run
                 } for key, exp in expectations.items()
             },
             "tasks": states_evidence,
+            "riskResets": resets_this_bar,
         }
         evidence["bars"].append(bar_record)
         log(f"bar#{k} 完成：ready={ready} bar_ok={bar_ok}")
