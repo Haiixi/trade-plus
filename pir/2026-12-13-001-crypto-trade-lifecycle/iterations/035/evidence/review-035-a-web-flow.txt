@@ -1,0 +1,52 @@
+# A independent rerun: R35-3 accountCreateFlow.test.ts (R35 review)
+# started 2026-12-24T18:45:21+08:00
+# git rev-parse HEAD: bf6f3fede41ae8822de2ecf78597b6566cc90354
+# cmd: node --experimental-strip-types --test tests/accountCreateFlow.test.ts
+TAP version 13
+# Subtest: initial flow starts at step 1 with PAPER mode
+ok 1 - initial flow starts at step 1 with PAPER mode
+  ---
+  duration_ms: 1.737216
+  type: 'test'
+  ...
+# Subtest: OWN category can advance from step 2 to step 3 with PAPER mode
+ok 2 - OWN category can advance from step 2 to step 3 with PAPER mode
+  ---
+  duration_ms: 0.276626
+  type: 'test'
+  ...
+# Subtest: CRYPTO category advances to step 3 with PAPER or LIVE mode
+ok 3 - CRYPTO category advances to step 3 with PAPER or LIVE mode
+  ---
+  duration_ms: 0.256883
+  type: 'test'
+  ...
+# Subtest: step 2 back returns to step 1 and keeps selected category
+ok 4 - step 2 back returns to step 1 and keeps selected category
+  ---
+  duration_ms: 0.180598
+  type: 'test'
+  ...
+# Subtest: step 3 back returns to step 2 for both OWN and CRYPTO
+ok 5 - step 3 back returns to step 2 for both OWN and CRYPTO
+  ---
+  duration_ms: 0.1909
+  type: 'test'
+  ...
+# Subtest: A_SHARE selection is ignored (feature unavailable)
+ok 6 - A_SHARE selection is ignored (feature unavailable)
+  ---
+  duration_ms: 0.179331
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 136.789329
+# EXIT=0
+# finished 2026-12-24T18:45:21+08:00
