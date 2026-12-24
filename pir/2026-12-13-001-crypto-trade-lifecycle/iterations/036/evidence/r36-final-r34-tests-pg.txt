@@ -1,0 +1,12 @@
+# r36 final clean tree: R34 evidence exporter tests with isolated PG V1..V73
+# started 2026-12-24T23:31:14+08:00
+# git rev-parse HEAD: a3949e67e166f1a64d3da06ec7eab0b916f18a62
+# expected source commit S_new: a3949e67e166f1a64d3da06ec7eab0b916f18a62
+# worktree: /tmp/r36-clean
+# git status --porcelain (before): []
+# cmd: env PG_DSN=postgresql://postgres:<redacted>@127.0.0.1:32800/tradepulse /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -m pytest -q -rs -p no:cacheprovider tests/test_r33_ac7_evidence_export.py
+.....................                                                    [100%]
+21 passed in 29.46s
+# EXIT=0
+# git status --porcelain (after): []
+# finished 2026-12-24T23:31:44+08:00

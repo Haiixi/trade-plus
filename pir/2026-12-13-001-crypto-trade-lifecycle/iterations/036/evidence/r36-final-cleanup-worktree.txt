@@ -1,0 +1,12 @@
+# r36 final clean tree: worktree removal and cleanup verification
+# started 2026-12-24T23:39:44+08:00
+# cmd: git worktree remove --force /tmp/r36-clean; git worktree list; docker ps -a --filter name=r36; test ! -e /tmp/r36-clean
+# git worktree remove EXIT=0
+# git worktree list:
+/root/workspace/projects/trade-pulse  a3949e6 [features/261213-trend-smc-full-chain]
+# /tmp/r36-clean exists: no
+# docker ps -a names matching r36: []
+# docker ps names:
+tradepulse-paper-e2e-pg
+# /tmp/r36-baseline exists: no
+# finished 2026-12-24T23:39:45+08:00

@@ -1,0 +1,10 @@
+# r36 final clean tree: tsc -b
+# started 2026-12-24T23:38:57+08:00
+# git rev-parse HEAD: a3949e67e166f1a64d3da06ec7eab0b916f18a62
+# expected source commit S_new: a3949e67e166f1a64d3da06ec7eab0b916f18a62
+# worktree: /tmp/r36-clean
+# git status --porcelain (before): []
+# cmd: ./node_modules/.bin/tsc -b
+# EXIT=0
+# git status --porcelain (after): []
+# finished 2026-12-24T23:39:13+08:00
