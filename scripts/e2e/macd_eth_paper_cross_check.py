@@ -1137,8 +1137,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                              "--dry-run 只有在显式给出 --out 时写 dry-run-evidence.json）")
     parser.add_argument("--dry-run", action="store_true",
                         help="离线校验锯齿序列 MACD/ATR/收敛前提并输出证明，不访问网络")
-    parser.add_argument("--min-lead-sec", type=float, default=45.0,
-                        help="边界对齐最小提前量（秒，默认 45，仅实跑）")
+    parser.add_argument("--min-lead-sec", type=float, default=60.0,
+                        help="边界对齐最小提前量（秒，默认 60，仅实跑；需覆盖预热+建交易耗时，参数可覆盖）")
     parser.add_argument("--wait-timeout", type=float,
                         default=float(os.environ.get("WAIT_TIMEOUT_SEC", str(DEFAULT_WAIT_TIMEOUT))),
                         help="每根 K 线等待信号/成交/影子的上限秒数（默认 150 或 WAIT_TIMEOUT_SEC）")
@@ -1461,7 +1461,60 @@ def run_real(args: argparse.Namespace, evidence: dict[str, Any], log_handle: Run
             "sourceSha256": hashlib.sha256(source.encode("utf-8")).hexdigest(),
         }
 
-    # 5) 交易创建（OFF，尚未开启）
+    # 5) 对齐 5 分钟边界（B = 第一根锯齿 K 线的 openTime；基准 K 线收盘于 B；必须早于预热与建交易）
+    now = utc_now()
+    boundary = plc.floor_boundary(now) + BAR
+    while (boundary - utc_now()).total_seconds() < args.min_lead_sec:
+        boundary += BAR
+    live_open_times = [boundary + BAR * (k - 1) for k in range(1, bars + 1)]
+    if len({t.date() for t in live_open_times}) != 1:
+        raise plc.EnvError(
+            f"当前时间 {iso_z(now)} 选择的对齐边界 {iso_z(boundary)} 会使 {bars} 根 live K 线跨 UTC 日"
+            "（每日上限断言要求同一 UTC 日）；请在离 UTC 午夜至少 30 分钟后重跑")
+    evidence["B"] = iso_z(boundary)
+    evidence["timeline"] = {
+        "bar0Open": iso_z(boundary - BAR),
+        "bar0Close": iso_z(boundary),
+        "enableAfterBar0Close": iso_z(boundary + timedelta(seconds=2)),
+        "liveOpenTimes": [iso_z(t) for t in live_open_times],
+        "liveCloseTimes": [iso_z(t + BAR) for t in live_open_times],
+        "sameUtcDay": True,
+    }
+    full_bars, live_bars = build_sequence(boundary, bars)
+    proof = offline_proof(args, boundary)
+    evidence["offlineProof"] = proof
+    if not proof["ok"]:
+        add_check("offline_macd_sequence", False, "; ".join(proof["failures"]))
+        raise plc.RunFailure("离线 MACD 锯齿序列验证失败：" + "; ".join(proof["failures"]))
+    add_check("offline_macd_sequence", True,
+              f"bars={bars} crosses={[row['macd']['cross'] for row in proof['proof']]}")
+    log(f"[ok] 对齐边界 B={iso_z(boundary)}；提前 {int((boundary - utc_now()).total_seconds())}s；"
+        f"离线 MACD 交叉={[row['macd']['cross'] for row in proof['proof']]}")
+
+    # 6) 预热 319 根 K 线 + 基准 K 线（先入库创建标的；TradeTaskService.create 要求标的已存在）
+    warm_bars = full_bars[:WARMUP_BARS]
+    warm_results = []
+    for start in range(0, len(warm_bars), 200):
+        chunk = warm_bars[start:start + 200]
+        status, payload = api_ingest_swap(ingest, chunk)
+        received = int(payload.get("received", -1)) if isinstance(payload, dict) else -1
+        warm_results.append({"status": status, "sent": len(chunk), "payload": payload})
+        add_check(f"warmup_ingest.{start // 200}", status == 200 and received == len(chunk),
+                  f"sent={len(chunk)} status={status} payload={str(payload)[:250]}")
+        if status != 200 or received != len(chunk):
+            raise plc.RunFailure(f"预热 K 线投递失败：status={status} payload={payload}")
+    evidence["warmupIngest"] = warm_results
+    evidence["warmupBars"] = len(warm_bars)
+    # 市场标的可通过向导搜索接口检索（正式 API 只读）
+    status, found = api.call("GET", "/api/v1/marketdata/instruments?assetClass=CRYPTO&q=ETH&page=0&size=50")
+    hits = [item.get("instrumentId") for item in ((found.get("items") if isinstance(found, dict) else None) or [])
+            if isinstance(item, dict)]
+    add_check("instrument.searchable", status == 200 and INSTRUMENT in hits,
+              f"status={status} hits={hits[:10]}")
+    evidence["instrumentSearch"] = {"status": status, "hits": hits[:20]}
+    log(f"[ok] 预热 {len(warm_bars)} 根（含基准线性收盘），标的可检索={INSTRUMENT in hits}")
+
+    # 7) 交易创建（OFF，尚未开启；此时标的已由预热行情入库创建，订阅应为 PAUSED/OFF）
     for spec in specs:
         body: dict[str, Any] = {
             "accountPublicId": evidence["accounts"][spec.account_key]["publicId"],
@@ -1521,59 +1574,6 @@ def run_real(args: argparse.Namespace, evidence: dict[str, Any], log_handle: Run
         }
         log(f"[ok] 交易 {spec.key}: id={spec.task_id} 策略={spec.strategy_label} 模式={spec.execution_mode} "
             f"riskPct={spec.risk_pct} maxNotional={spec.max_notional}")
-
-    # 6) 对齐 5 分钟边界（B = 第一根锯齿 K 线的 openTime；基准 K 线收盘于 B）
-    now = utc_now()
-    boundary = plc.floor_boundary(now) + BAR
-    while (boundary - utc_now()).total_seconds() < args.min_lead_sec:
-        boundary += BAR
-    live_open_times = [boundary + BAR * (k - 1) for k in range(1, bars + 1)]
-    if len({t.date() for t in live_open_times}) != 1:
-        raise plc.EnvError(
-            f"当前时间 {iso_z(now)} 选择的对齐边界 {iso_z(boundary)} 会使 {bars} 根 live K 线跨 UTC 日"
-            "（每日上限断言要求同一 UTC 日）；请在离 UTC 午夜至少 30 分钟后重跑")
-    evidence["B"] = iso_z(boundary)
-    evidence["timeline"] = {
-        "bar0Open": iso_z(boundary - BAR),
-        "bar0Close": iso_z(boundary),
-        "enableAfterBar0Close": iso_z(boundary + timedelta(seconds=2)),
-        "liveOpenTimes": [iso_z(t) for t in live_open_times],
-        "liveCloseTimes": [iso_z(t + BAR) for t in live_open_times],
-        "sameUtcDay": True,
-    }
-    full_bars, live_bars = build_sequence(boundary, bars)
-    proof = offline_proof(args, boundary)
-    evidence["offlineProof"] = proof
-    if not proof["ok"]:
-        add_check("offline_macd_sequence", False, "; ".join(proof["failures"]))
-        raise plc.RunFailure("离线 MACD 锯齿序列验证失败：" + "; ".join(proof["failures"]))
-    add_check("offline_macd_sequence", True,
-              f"bars={bars} crosses={[row['macd']['cross'] for row in proof['proof']]}")
-    log(f"[ok] 对齐边界 B={iso_z(boundary)}；提前 {int((boundary - utc_now()).total_seconds())}s；"
-        f"离线 MACD 交叉={[row['macd']['cross'] for row in proof['proof']]}")
-
-    # 7) 预热 319 根 + 基准 K 线
-    warm_bars = full_bars[:WARMUP_BARS]
-    warm_results = []
-    for start in range(0, len(warm_bars), 200):
-        chunk = warm_bars[start:start + 200]
-        status, payload = api_ingest_swap(ingest, chunk)
-        received = int(payload.get("received", -1)) if isinstance(payload, dict) else -1
-        warm_results.append({"status": status, "sent": len(chunk), "payload": payload})
-        add_check(f"warmup_ingest.{start // 200}", status == 200 and received == len(chunk),
-                  f"sent={len(chunk)} status={status} payload={str(payload)[:250]}")
-        if status != 200 or received != len(chunk):
-            raise plc.RunFailure(f"预热 K 线投递失败：status={status} payload={payload}")
-    evidence["warmupIngest"] = warm_results
-    evidence["warmupBars"] = len(warm_bars)
-    # 市场标的可通过向导搜索接口检索（正式 API 只读）
-    status, found = api.call("GET", "/api/v1/marketdata/instruments?assetClass=CRYPTO&q=ETH&page=0&size=50")
-    hits = [item.get("instrumentId") for item in ((found.get("items") if isinstance(found, dict) else None) or [])
-            if isinstance(item, dict)]
-    add_check("instrument.searchable", status == 200 and INSTRUMENT in hits,
-              f"status={status} hits={hits[:10]}")
-    evidence["instrumentSearch"] = {"status": status, "hits": hits[:20]}
-    log(f"[ok] 预热 {len(warm_bars)} 根（含基准线性收盘），标的可检索={INSTRUMENT in hits}")
 
     # 8) 等基准 K 线收盘（B+2s）→ 投递基准 K 线 → 开启全部交易
     wait_until(boundary + timedelta(seconds=2), "基准 K 线收盘 B+2s，随后开启交易")
