@@ -11,6 +11,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.sql.DatabaseMetaData;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
@@ -20,14 +22,17 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.tradepulse.auth.domain.User;
@@ -38,6 +43,8 @@ import com.tradepulse.auth.security.AuthUserPrincipal;
 import com.tradepulse.book.repo.BookRepository;
 import com.tradepulse.exchange.domain.Connection;
 import com.tradepulse.exchange.repo.ConnectionRepository;
+import com.tradepulse.execution.AdmissionResult;
+import com.tradepulse.execution.RealExecutionAdmissionService;
 import com.tradepulse.marketdata.domain.AssetClass;
 import com.tradepulse.marketdata.domain.Candle;
 import com.tradepulse.marketdata.domain.Instrument;
@@ -49,6 +56,7 @@ import com.tradepulse.paper.domain.Position;
 import com.tradepulse.paper.repo.AccountRepository;
 import com.tradepulse.paper.repo.OrderRepository;
 import com.tradepulse.paper.repo.PositionRepository;
+import com.tradepulse.paper.service.PaperPositionService;
 import com.tradepulse.position.domain.ExecutionTaskCursor;
 import com.tradepulse.position.domain.PositionPlan;
 import com.tradepulse.position.domain.ShadowOrder;
@@ -73,6 +81,7 @@ import com.tradepulse.trade.repo.TradeTaskRepository;
 import com.tradepulse.trade.service.TradeTaskService;
 
 import jakarta.persistence.EntityManager;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * R35-2 / F-99：反向平仓先于每日上限；每日上限只计自动开仓计划（结构化排除反向草稿）。
@@ -167,6 +176,26 @@ class SignalPlanPollerDailyCapReversalTest {
 
     @Autowired
     private EntityManager entityManager;
+
+    @Autowired
+    private PositionPlanService planService;
+
+    @Autowired
+    private OrderTokenStore orderTokenStore;
+
+    @Autowired
+    private JsonMapper jsonMapper;
+
+    @MockitoSpyBean
+    private RealExecutionAdmissionService realExecutionAdmissionService;
+
+    @MockitoSpyBean
+    private PaperPositionService paperPositionService;
+
+    @AfterEach
+    void resetSpies() {
+        Mockito.reset(realExecutionAdmissionService, paperPositionService);
+    }
 
     // ------------------------------------------------------------------
     // 1) 当日 3 条计划 + 持多 + SELL → 平仓单创建并成交、开新仓影子 DAILY_SIGNAL_LIMIT
@@ -399,7 +428,217 @@ class SignalPlanPollerDailyCapReversalTest {
     }
 
     // ------------------------------------------------------------------
+    // 5) R36-2 / F-104：反向草稿离开 DRAFT（确认执行 / 拒绝 / 过期）后重新计入每日上限
+
+    @Test
+    void executedReversalDraftCountsTowardDailyCapInAutoMode() throws Exception {
+        runExecutedDraftRecheck("AUTO");
+    }
+
+    @Test
+    void executedReversalDraftCountsTowardDailyCapInManualMode() throws Exception {
+        runExecutedDraftRecheck("MANUAL");
+    }
+
+    private void runExecutedDraftRecheck(String executionMode) throws Exception {
+        Path python = requirePython();
+        DraftScenario scenario = prepareReversalDraftScenario(python, "R36EXEC-" + executionMode, executionMode);
+        approveAndExecuteDraft(scenario.fixture(), scenario.draft());
+        PositionPlan after = planRepository.findById(scenario.draft().getId()).orElseThrow();
+        assertThat(after.getStatus()).isEqualTo(PositionPlan.Status.EXECUTED.name());
+        assertThat(jdbcFlag(scenario.draft().getId()))
+                .as("离开 DRAFT 后反向等待确认标记应清除").isFalse();
+        assertDailyCapRejectsNextOpening(scenario, "R36EXEC-" + executionMode);
+    }
+
+    @Test
+    void rejectedReversalDraftCountsTowardDailyCap() throws Exception {
+        Path python = requirePython();
+        DraftScenario scenario = prepareReversalDraftScenario(python, "R36REJ", "AUTO");
+        planService.reject(scenario.fixture().account().getUserId(),
+                scenario.draft().getPublicId().toString(), "人工拒绝");
+        PositionPlan after = planRepository.findById(scenario.draft().getId()).orElseThrow();
+        assertThat(after.getStatus()).isEqualTo(PositionPlan.Status.REJECTED.name());
+        assertThat(jdbcFlag(scenario.draft().getId())).isFalse();
+        assertDailyCapRejectsNextOpening(scenario, "R36REJ");
+    }
+
+    @Test
+    void expiredReversalDraftCountsTowardDailyCap() throws Exception {
+        Path python = requirePython();
+        DraftScenario scenario = prepareReversalDraftScenario(python, "R36EXP", "AUTO");
+        try {
+            poller.useClock(Clock.offset(Clock.systemUTC(), Duration.ofHours(25)));
+            poller.pollOnce();
+        } finally {
+            poller.useClock(null);
+        }
+        PositionPlan after = planRepository.findById(scenario.draft().getId()).orElseThrow();
+        assertThat(after.getStatus()).isEqualTo(PositionPlan.Status.EXPIRED.name());
+        assertThat(after.getExecutionNote()).contains("过期");
+        assertThat(jdbcFlag(scenario.draft().getId())).isFalse();
+        assertDailyCapRejectsNextOpening(scenario, "R36EXP");
+    }
+
+    // ------------------------------------------------------------------
+    // 6) R36-2 / F-104：REAL 渠道反向草稿不置标记、继续计入每日上限（REAL 基线行为）
+
+    @Test
+    void realReversalDraftContinuesToCountTowardDailyCap() {
+        TaskFixture fixture = createRealTaskFixture("R36REAL");
+        Instant base = sameDayBase();
+        seedLongPosition(fixture, new BigDecimal("2"), new BigDecimal("100"));
+        Mockito.doReturn(new AdmissionResult(true, List.of(), null, null, null))
+                .when(realExecutionAdmissionService).evaluatePlan(Mockito.anyLong(), Mockito.anyString());
+        Mockito.doReturn(null).when(paperPositionService).closePositionShare(
+                Mockito.any(), Mockito.anyString(), Mockito.any(Position.class), Mockito.any());
+        List<Long> draftIds = new java.util.ArrayList<>();
+        try {
+            for (int i = 0; i < 3; i++) {
+                Instant barTime = base.plusSeconds(i * 20L);
+                seedOhlcBar(fixture.instrumentId(), fixture.interval(), barTime, 100);
+                Signal sell = newSignal(fixture, "SELL", barTime, Map.of(
+                        "stop", SELL_PAYLOAD_STOP, "target", SELL_PAYLOAD_TARGET));
+                poller.pollOnce();
+                List<PositionPlan> plans = plansOfSignal(sell.getId());
+                assertThat(plans).as("第 %d 个 REAL 反向信号应生成等待确认草稿", i + 1).hasSize(1);
+                assertThat(plans.get(0).getStatus()).isEqualTo(PositionPlan.Status.DRAFT.name());
+                draftIds.add(plans.get(0).getId());
+            }
+        } finally {
+            Mockito.reset(realExecutionAdmissionService, paperPositionService);
+        }
+        for (Long draftId : draftIds) {
+            assertThat(jdbcFlag(draftId)).as("REAL 反向草稿不应置 PAPER 等待确认标记").isFalse();
+        }
+        Instant dayStart = base.atZone(java.time.ZoneOffset.UTC).toLocalDate()
+                .atStartOfDay(java.time.ZoneOffset.UTC).toInstant();
+        // R36-2 口径：只排除「flag=TRUE 且 status='DRAFT'」的等待确认草稿；REAL 草稿应计入。
+        Long counted = jdbcTemplate.queryForObject(
+                "select count(*) from position_plans where subscription_id = ? "
+                        + "and created_at between ? and ? "
+                        + "and not (reversal_pending_confirmation = true and status = 'DRAFT')",
+                Long.class, fixture.task().getSubscriptionId(),
+                java.sql.Timestamp.from(dayStart),
+                java.sql.Timestamp.from(dayStart.plusSeconds(86400)));
+        assertThat(counted).as("3 条 REAL 反向草稿仍应计入每日上限").isEqualTo(3L);
+
+        Instant buyBarTime = base.plusSeconds(80);
+        seedOhlcBar(fixture.instrumentId(), fixture.interval(), buyBarTime, 100);
+        Signal buy = newSignal(fixture, "BUY", buyBarTime, Map.of(
+                "stop", BUY_PAYLOAD_STOP, "target", BUY_PAYLOAD_TARGET));
+        poller.pollOnce();
+
+        assertThat(plansOfSignal(buy.getId())).as("REAL 同日第 4 个开仓仍被每日上限拦截").isEmpty();
+        List<ShadowOrder> shadows = shadowsOfSignal(buy.getId());
+        assertThat(shadows).hasSize(1);
+        assertThat(shadows.get(0).getReason()).isEqualTo(ShadowOrder.Reason.PLAN_REJECTED.name());
+        assertThat(shadows.get(0).getReasonDetail()).contains("DAILY_SIGNAL_LIMIT");
+    }
+
+    // ------------------------------------------------------------------
     // 夹具与工具
+
+    private record DraftScenario(TaskFixture fixture, Instant base, PositionPlan draft) {
+    }
+
+    private DraftScenario prepareReversalDraftScenario(Path python, String prefix, String executionMode)
+            throws Exception {
+        TaskFixture fixture = createEnabledTask(prefix, executionMode, null);
+        Instant base = sameDayBase();
+        seedOhlcBar(fixture.instrumentId(), fixture.interval(), base, 100);
+        seedPriorOpeningPlans(fixture, 2, base);
+        seedLongPosition(fixture, new BigDecimal("2"), new BigDecimal("100"));
+        Signal sell = newSignal(fixture, "SELL", base, Map.of(
+                "stop", SELL_PAYLOAD_STOP, "target", SELL_PAYLOAD_TARGET));
+        poller.pollOnce();
+        List<Order> closes = closeOrdersOfTask(fixture, "NEW");
+        assertThat(closes).as("反向信号应先平旧仓").hasSize(1);
+        runPythonFill(python, closes.get(0));
+        List<PositionPlan> plans = plansOfSignal(sell.getId());
+        assertThat(plans).as("2 条已有计划后反向下单应生成等待确认草稿").hasSize(1);
+        PositionPlan draft = plans.get(0);
+        assertThat(draft.getStatus()).isEqualTo(PositionPlan.Status.DRAFT.name());
+        assertThat(jdbcFlag(draft.getId())).as("PAPER 反向等待确认草稿应带结构化标记").isTrue();
+        return new DraftScenario(fixture, base, draft);
+    }
+
+    private void approveAndExecuteDraft(TaskFixture fixture, PositionPlan draft) {
+        Long userId = fixture.account().getUserId();
+        User user = userRepository.findById(userId).orElseThrow();
+        AuthUserPrincipal principal = new AuthUserPrincipal(
+                user.getPublicId(), user.getId(), user.getRole(), user.getTokenVersion());
+        planService.approve(userId, draft.getPublicId().toString());
+        Map<?, ?> input = jsonMap(draft.getInput());
+        Map<?, ?> computed = jsonMap(draft.getComputed());
+        String token = orderTokenStore.issue(
+                userId,
+                fixture.account().getId(),
+                fixture.instrumentId(),
+                String.valueOf(input.get("side")),
+                new BigDecimal(String.valueOf(computed.get("qty"))),
+                new BigDecimal(String.valueOf(input.get("entry"))));
+        planService.execute(principal, draft.getPublicId().toString(), token);
+    }
+
+    private void assertDailyCapRejectsNextOpening(DraftScenario scenario, String prefix) {
+        Instant buyBarTime = scenario.base().plusSeconds(60);
+        seedOhlcBar(scenario.fixture().instrumentId(), scenario.fixture().interval(), buyBarTime, 100);
+        Signal buy = newSignal(scenario.fixture(), "BUY", buyBarTime, Map.of(
+                "stop", BUY_PAYLOAD_STOP, "target", BUY_PAYLOAD_TARGET));
+        poller.pollOnce();
+        assertThat(plansOfSignal(buy.getId()))
+                .as("反向草稿重新计入后第 4 个开仓应被每日上限拒绝（%s）", prefix).isEmpty();
+        List<ShadowOrder> shadows = shadowsOfSignal(buy.getId());
+        assertThat(shadows).hasSize(1);
+        assertThat(shadows.get(0).getReason()).isEqualTo(ShadowOrder.Reason.PLAN_REJECTED.name());
+        assertThat(shadows.get(0).getReasonDetail()).contains("DAILY_SIGNAL_LIMIT");
+    }
+
+    private Boolean jdbcFlag(Long planId) {
+        return jdbcTemplate.queryForObject(
+                "select reversal_pending_confirmation from position_plans where id = ?",
+                Boolean.class, planId);
+    }
+
+    private Map<?, ?> jsonMap(String json) {
+        return jsonMapper.readValue(json, Map.class);
+    }
+
+    private TaskFixture createRealTaskFixture(String prefix) {
+        Long userId = seedUserId();
+        Account account = newAccount(userId, "LIVE");
+        String instrumentId = ensureCryptoInstrument(prefix);
+        Instant now = Instant.now();
+        seedOhlcBar(instrumentId, "5m", now.minusSeconds(3600), 100);
+        Strategy strategy = newStrategy(userId, instrumentId, "5m");
+        StrategyAllocation bucket = allocationRepository.save(StrategyAllocation.of(
+                userId, account.getId(), strategy.getId(), AMOUNT, null));
+        Map<String, Object> execution = new LinkedHashMap<>();
+        execution.put("mode", "LIVE");
+        execution.put("accountPublicId", account.getPublicId().toString());
+        execution.put("allocationPublicId", bucket.getPublicId().toString());
+        StrategySubscription subscription = subscriptionRepository.save(new StrategySubscription(
+                UUID.randomUUID(), strategy.getId(), userId, instrumentId, "5m",
+                "ACTIVE", execution, now, now));
+        Connection connection = connectionRepository.save(new Connection(
+                UUID.randomUUID(), userId, "DEEPCOIN", "MAINNET", "r36-real-conn",
+                "READ_TRADE", "ACTIVE", now, null, now));
+        connection.setAccountId(account.getId());
+        connection = connectionRepository.save(connection);
+        TradeTask task = TradeTask.of(
+                UUID.randomUUID(), userId, "r36-real-" + UUID.randomUUID(),
+                account.getId(), strategy.getId(), subscription.getId(), instrumentId, "5m",
+                AMOUNT, TradeTask.MODE_AUTO, TradeTask.ORIGIN_MANUAL);
+        task.setExecutionChannel(TradeTask.EXECUTION_CHANNEL_REAL);
+        task.setExecutionConnectionId(connection.getId());
+        task.setAllocationId(bucket.getId());
+        task.setEnabled(true);
+        task.setCreatedAt(now.minusSeconds(3600));
+        task.setUpdatedAt(now.minusSeconds(3600));
+        task = tradeTaskRepository.save(task);
+        return new TaskFixture(account, instrumentId, strategy, task, "5m", null);
+    }
 
     private record TaskFixture(
             Account account, String instrumentId, Strategy strategy,

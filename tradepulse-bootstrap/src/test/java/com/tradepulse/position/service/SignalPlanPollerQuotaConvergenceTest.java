@@ -1,6 +1,9 @@
 package com.tradepulse.position.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -25,8 +28,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.core.env.Environment;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.tradepulse.auth.domain.User;
@@ -34,6 +41,7 @@ import com.tradepulse.auth.domain.UserRole;
 import com.tradepulse.auth.domain.UserStatus;
 import com.tradepulse.auth.repo.UserRepository;
 import com.tradepulse.auth.security.AuthUserPrincipal;
+import com.tradepulse.auth.security.JwtService;
 import com.tradepulse.book.repo.BookRepository;
 import com.tradepulse.exchange.domain.Connection;
 import com.tradepulse.exchange.repo.ConnectionRepository;
@@ -96,12 +104,14 @@ import tools.jackson.databind.json.JsonMapper;
  * 调真实 Python 执行引擎的方式（不手写成交落库）。REAL 渠道由独立用例钉住走既有准入。
  */
 @SpringBootTest
+@AutoConfigureMockMvc
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SignalPlanPollerQuotaConvergenceTest {
 
     private static final String CLASS_EMAIL = "signal-plan-quota-convergence@test.local";
     private static final BigDecimal ACCOUNT_CASH = new BigDecimal("10000");
     private static final BigDecimal AMOUNT = new BigDecimal("1000");
+    private static final BigDecimal SHARED_AMOUNT = new BigDecimal("5000");
     private static final BigDecimal LAYER_CAP = new BigDecimal("240.00");
 
     @Autowired
@@ -184,6 +194,15 @@ class SignalPlanPollerQuotaConvergenceTest {
 
     @Autowired
     private JsonMapper jsonMapper;
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private JwtService jwtService;
+
+    @Autowired
+    private ExecutionModeService executionModeService;
 
     // ------------------------------------------------------------------
     // 1) 5m ATR 窄止损 → 收敛到层级额度 240，FILLED，持仓名义 ≤ 层级额度，现金/保证金一致
@@ -457,7 +476,396 @@ class SignalPlanPollerQuotaConvergenceTest {
     }
 
     // ------------------------------------------------------------------
+    // R36-1 / F-103：权限半仓乘数（0.5）与订阅 maxNotional 顺序恢复——先订阅折算后乘乘数，只缩小不放大
+
+    @Test
+    void halfSizePermissionWithSubscriptionMaxNotionalNeverEnlargesPlan() throws Exception {
+        Path python = requirePython();
+        Instant barTime = Instant.now().minusSeconds(300 + 60);
+        TaskFixture fixture = createAndEnableTask("R36QSUB", "5m", "AUTO", null, null, null,
+                barTime, 100, 100.5, 99.5, 20);
+        setSubscriptionMaxNotional(fixture, "200");
+        Signal signal = newSignal(fixture, "BUY", barTime,
+                halfSizePermissionPayload("98", "106"));
+
+        poller.pollOnce();
+
+        PositionPlan plan = singlePlanOfSignal(signal);
+        assertThat(plan.getStatus()).isEqualTo(PositionPlan.Status.EXECUTED.name());
+        Map<?, ?> computed = jsonMap(plan.getComputed());
+        assertThat(decimal(computed.get("notional")))
+                .as("半仓 × 订阅上限 200：基线口径 100.00，不得放大到 200.00")
+                .isEqualByComparingTo("100.00");
+        assertThat(decimal(computed.get("qty"))).isEqualByComparingTo("1");
+        assertThat(computed.get("convergence"))
+                .as("基线口径已满足订阅上限，不应再收敛放大").isNull();
+
+        Order order = orderRepository.findByPublicId(plan.getOrderPublicId()).orElseThrow();
+        runPythonFill(python, order);
+        Order filled = orderRepository.findByPublicId(order.getPublicId()).orElseThrow();
+        assertThat(filled.getStatus()).isEqualTo("FILLED");
+        assertFilledCashAndMarginConsistent(fixture, filled);
+    }
+
+    @Test
+    void halfSizePermissionWithLayerQuotaConvergesBelowBaselineAndFills() throws Exception {
+        Path python = requirePython();
+        Instant barTime = Instant.now().minusSeconds(300 + 60);
+        TaskFixture fixture = createAndEnableTask("R36QLAY", "5m", "AUTO", null, null, null,
+                barTime, 100, 100.5, 99.5, 20);
+        Signal signal = newSignal(fixture, "BUY", barTime,
+                halfSizePermissionPayload("98", "106"));
+
+        poller.pollOnce();
+
+        PositionPlan plan = singlePlanOfSignal(signal);
+        assertThat(plan.getStatus()).isEqualTo(PositionPlan.Status.EXECUTED.name());
+        Map<?, ?> computed = jsonMap(plan.getComputed());
+        Map<?, ?> convergence = (Map<?, ?>) computed.get("convergence");
+        assertThat(convergence).isNotNull();
+        assertThat(String.valueOf(convergence.get("reason"))).contains("LAYER_CAP");
+        assertThat(decimal(convergence.get("effectiveMaxNotional"))).isEqualByComparingTo("240.00");
+        assertThat(decimal(computed.get("notional")))
+                .as("收敛后名义 ≤ 层级额度 240 且 ≤ 半仓未收敛基线 250")
+                .isLessThanOrEqualTo(new BigDecimal("240.00"))
+                .isLessThanOrEqualTo(new BigDecimal("250.00"))
+                .isEqualByComparingTo("240.00");
+
+        Order order = orderRepository.findByPublicId(plan.getOrderPublicId()).orElseThrow();
+        runPythonFill(python, order);
+        Order filled = orderRepository.findByPublicId(order.getPublicId()).orElseThrow();
+        assertThat(filled.getStatus()).isEqualTo("FILLED");
+        assertFilledCashAndMarginConsistent(fixture, filled);
+    }
+
+    @Test
+    void halfSizePermissionWithTradeMaxNotionalConvergesAndFills() throws Exception {
+        Path python = requirePython();
+        Instant barTime = Instant.now().minusSeconds(300 + 60);
+        TaskFixture fixture = createAndEnableTask("R36QTAS", "5m", "AUTO", null, "200", null,
+                barTime, 100, 100.5, 99.5, 20);
+        Signal signal = newSignal(fixture, "BUY", barTime,
+                halfSizePermissionPayload("98", "106"));
+
+        poller.pollOnce();
+
+        PositionPlan plan = singlePlanOfSignal(signal);
+        assertThat(plan.getStatus()).isEqualTo(PositionPlan.Status.EXECUTED.name());
+        Map<?, ?> computed = jsonMap(plan.getComputed());
+        Map<?, ?> convergence = (Map<?, ?>) computed.get("convergence");
+        assertThat(convergence).isNotNull();
+        assertThat(String.valueOf(convergence.get("reason"))).contains("MAX_NOTIONAL_PER_ORDER");
+        assertThat(decimal(convergence.get("effectiveMaxNotional"))).isEqualByComparingTo("200.00");
+        assertThat(decimal(computed.get("notional")))
+                .isLessThanOrEqualTo(new BigDecimal("200.00"))
+                .isEqualByComparingTo("200.00");
+
+        Order order = orderRepository.findByPublicId(plan.getOrderPublicId()).orElseThrow();
+        runPythonFill(python, order);
+        Order filled = orderRepository.findByPublicId(order.getPublicId()).orElseThrow();
+        assertThat(filled.getStatus()).isEqualTo("FILLED");
+        assertFilledCashAndMarginConsistent(fixture, filled);
+    }
+
+    // ------------------------------------------------------------------
+    // R36-3 / F-105：计划侧与自动执行侧 maxNotionalPerOrder 生效来源统一
+
+    @Test
+    void sharedExecutionModeRowHigherThenLowerLimitConvergesBothTasksToRowLimitAndFills() throws Exception {
+        Path python = requirePython();
+        runSharedRowOrder(python, "R36SHR1", "15m", "500", "5m", "200",
+                new BigDecimal("200.00"), new BigDecimal("200.00"));
+    }
+
+    @Test
+    void sharedExecutionModeRowLowerThenHigherLimitConvergesBothTasksToEffectiveLimitsAndFills() throws Exception {
+        Path python = requirePython();
+        runSharedRowOrder(python, "R36SHR2", "5m", "200", "15m", "500",
+                new BigDecimal("200.00"), new BigDecimal("500.00"));
+    }
+
+    private void runSharedRowOrder(Path python, String prefix,
+            String firstInterval, String firstLimit, String secondInterval, String secondLimit,
+            BigDecimal firstExpected, BigDecimal secondExpected) throws Exception {
+        Long userId = seedUserId();
+        Account account = newAccount(userId, "PAPER");
+        String instrumentId = ensureCryptoInstrument(prefix);
+        Instant firstBarTime = freshBarTime(firstInterval);
+        Instant secondBarTime = freshBarTime(secondInterval);
+        seedOhlcBar(instrumentId, firstInterval, firstBarTime, 100, 100.5, 99.5, 100);
+        seedOhlcBar(instrumentId, secondInterval, secondBarTime, 100, 100.5, 99.5, 100);
+        Strategy strategy = newStrategy(userId, instrumentId, firstInterval);
+        TaskFixture first = createTaskOnSharedStrategy(account, strategy, instrumentId, firstInterval,
+                firstLimit, null, SHARED_AMOUNT, firstBarTime);
+        TaskFixture second = createTaskOnSharedStrategy(account, strategy, instrumentId, secondInterval,
+                secondLimit, null, SHARED_AMOUNT, secondBarTime);
+        assertThat(resolvedModeMax(first))
+                .as("共享执行模式行（账户×策略×标的）由后开启交易覆盖")
+                .isEqualByComparingTo(secondLimit);
+
+        assertSharedTaskPlanAndFill(python, first, firstExpected, firstLimit, secondLimit);
+        assertSharedTaskPlanAndFill(python, second, secondExpected, secondLimit, secondLimit);
+    }
+
+    private void assertSharedTaskPlanAndFill(Path python, TaskFixture fixture,
+            BigDecimal expectedNotional, String taskLimit, String rowLimit) throws Exception {
+        Signal signal = newSignal(fixture, "BUY", fixture.signalBarTime(),
+                Map.of("stop", "95", "target", "115"));
+        poller.pollOnce();
+        PositionPlan plan = singlePlanOfSignal(signal);
+        assertThat(plan.getStatus())
+                .as("共享行 %s / 任务 %s 的计划应自动成交而非被 AUTO_LIMITED 拒绝：%s",
+                        rowLimit, taskLimit, plan.getExecutionNote())
+                .isEqualTo(PositionPlan.Status.EXECUTED.name());
+        Map<?, ?> computed = jsonMap(plan.getComputed());
+        assertThat(decimal(computed.get("notional")))
+                .isLessThanOrEqualTo(expectedNotional)
+                .isEqualByComparingTo(expectedNotional);
+        Map<?, ?> convergence = (Map<?, ?>) computed.get("convergence");
+        assertThat(convergence).isNotNull();
+        assertThat(decimal(convergence.get("effectiveMaxNotional"))).isEqualByComparingTo(expectedNotional);
+        Order order = orderRepository.findByPublicId(plan.getOrderPublicId()).orElseThrow();
+        assertThat(order.getStatus()).isEqualTo("NEW");
+        runPythonFill(python, order);
+        assertThat(orderRepository.findByPublicId(order.getPublicId()).orElseThrow().getStatus())
+                .isEqualTo("FILLED");
+        assertThat(positionsOfTask(fixture)).hasSize(1);
+    }
+
+    @Test
+    void executionModeApiLoweredLimitDrivesPlanConvergenceAndFills() throws Exception {
+        Path python = requirePython();
+        Instant barTime = Instant.now().minusSeconds(300 + 60);
+        TaskFixture fixture = createEnabledTaskWithAmount("R36API1", "5m", "AUTO", null, "500", null,
+                SHARED_AMOUNT, barTime, 100, 100.5, 99.5, 20);
+
+        putExecutionMode(fixture, "AUTO_LIMITED", "200", 3);
+        assertThat(resolvedModeMax(fixture)).isEqualByComparingTo("200");
+
+        Signal signal = newSignal(fixture, "BUY", barTime, Map.of("stop", "95", "target", "115"));
+        poller.pollOnce();
+
+        PositionPlan plan = singlePlanOfSignal(signal);
+        assertThat(plan.getStatus()).isEqualTo(PositionPlan.Status.EXECUTED.name());
+        Map<?, ?> computed = jsonMap(plan.getComputed());
+        assertThat(decimal(computed.get("notional")))
+                .isLessThanOrEqualTo(new BigDecimal("200.00"))
+                .isEqualByComparingTo("200.00");
+        Map<?, ?> convergence = (Map<?, ?>) computed.get("convergence");
+        assertThat(convergence).isNotNull();
+        assertThat(String.valueOf(convergence.get("reason"))).contains("MAX_NOTIONAL_PER_ORDER");
+        assertThat(decimal(convergence.get("tradeMaxNotionalPerOrder"))).isEqualByComparingTo("500.00");
+        assertThat(decimal(convergence.get("executionModeMaxNotionalPerOrder")))
+                .isEqualByComparingTo("200.00");
+
+        Order order = orderRepository.findByPublicId(plan.getOrderPublicId()).orElseThrow();
+        runPythonFill(python, order);
+        Order filled = orderRepository.findByPublicId(order.getPublicId()).orElseThrow();
+        assertThat(filled.getStatus()).isEqualTo("FILLED");
+        assertFilledCashAndMarginConsistent(fixture, filled);
+    }
+
+    @Test
+    void executionModeApiExplicitNullClearsMaxNotionalAndPlanMatchesExecution() throws Exception {
+        Path python = requirePython();
+        Instant barTime = Instant.now().minusSeconds(300 + 60);
+        TaskFixture fixture = createEnabledTaskWithAmount("R36API2", "5m", "AUTO", null, null, 3,
+                SHARED_AMOUNT, barTime, 100, 100.5, 99.5, 20);
+        putExecutionMode(fixture, "AUTO_LIMITED", "200", 3);
+        assertThat(resolvedModeMax(fixture)).isEqualByComparingTo("200");
+
+        Map<String, Object> clearBody = executionModeBody(fixture, "AUTO_LIMITED", 3);
+        clearBody.put("maxNotionalPerOrder", null);
+        mockMvc.perform(put("/api/v1/execution-modes")
+                        .header(HttpHeaders.AUTHORIZATION, authToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(clearBody)))
+                .andExpect(status().isOk());
+        assertThat(resolvedModeMax(fixture)).as("显式 null 应清空共享执行模式行旧上限").isNull();
+
+        Signal signal = newSignal(fixture, "BUY", barTime, Map.of("stop", "95", "target", "115"));
+        poller.pollOnce();
+
+        PositionPlan plan = singlePlanOfSignal(signal);
+        assertThat(plan.getStatus()).isEqualTo(PositionPlan.Status.EXECUTED.name());
+        Map<?, ?> computed = jsonMap(plan.getComputed());
+        assertThat(decimal(computed.get("notional")))
+                .as("清空后计划按 1000.00 成交，不再被旧 200 残留限制")
+                .isEqualByComparingTo("1000.00");
+        assertThat(computed.get("convergence")).isNull();
+
+        Order order = orderRepository.findByPublicId(plan.getOrderPublicId()).orElseThrow();
+        runPythonFill(python, order);
+        Order filled = orderRepository.findByPublicId(order.getPublicId()).orElseThrow();
+        assertThat(filled.getStatus()).isEqualTo("FILLED");
+        assertFilledCashAndMarginConsistent(fixture, filled);
+    }
+
+    @Test
+    void clearingTradeTaskMaxNotionalClearsSharedModeRowAndFills() throws Exception {
+        Path python = requirePython();
+        Instant barTime = Instant.now().minusSeconds(300 + 60);
+        TaskFixture fixture = createEnabledTaskWithAmount("R36TCLR", "5m", "AUTO", null, "500", 3,
+                SHARED_AMOUNT, barTime, 100, 100.5, 99.5, 20);
+        assertThat(resolvedModeMax(fixture)).isEqualByComparingTo("500");
+
+        patchTradeTaskMaxNotional(fixture, "300");
+        assertThat(resolvedModeMax(fixture)).as("修改任务上限应同步共享行").isEqualByComparingTo("300");
+
+        patchTradeTaskMaxNotional(fixture, null);
+        assertThat(resolvedModeMax(fixture)).as("清空任务上限应清除共享行残留值").isNull();
+
+        Signal signal = newSignal(fixture, "BUY", barTime, Map.of("stop", "95", "target", "115"));
+        poller.pollOnce();
+
+        PositionPlan plan = singlePlanOfSignal(signal);
+        assertThat(plan.getStatus()).isEqualTo(PositionPlan.Status.EXECUTED.name());
+        Map<?, ?> computed = jsonMap(plan.getComputed());
+        assertThat(decimal(computed.get("notional"))).isEqualByComparingTo("1000.00");
+        assertThat(computed.get("convergence")).isNull();
+
+        Order order = orderRepository.findByPublicId(plan.getOrderPublicId()).orElseThrow();
+        runPythonFill(python, order);
+        Order filled = orderRepository.findByPublicId(order.getPublicId()).orElseThrow();
+        assertThat(filled.getStatus()).isEqualTo("FILLED");
+        assertFilledCashAndMarginConsistent(fixture, filled);
+    }
+
+    // ------------------------------------------------------------------
     // 断言辅助
+
+    private PositionPlan singlePlanOfSignal(Signal signal) {
+        List<PositionPlan> plans = plansOfSignal(signal.getId());
+        assertThat(plans).as("信号 #%s 应生成一份计划", signal.getId()).hasSize(1);
+        return plans.get(0);
+    }
+
+    private BigDecimal resolvedModeMax(TaskFixture fixture) {
+        return executionModeService.resolve(fixture.account().getId(), fixture.strategy().getId(),
+                fixture.instrumentId()).getMaxNotionalPerOrder();
+    }
+
+    private String authToken() {
+        User user = userRepository.findByEmailIgnoreCase(CLASS_EMAIL).orElseThrow();
+        return "Bearer " + jwtService.createAccessToken(
+                user.getPublicId(), user.getEmail(), user.getRole().name(), user.getTokenVersion());
+    }
+
+    private Map<String, Object> executionModeBody(
+            TaskFixture fixture, String mode, Integer maxAutoOrdersPerDay) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("accountPublicId", fixture.account().getPublicId().toString());
+        body.put("strategyId", fixture.strategy().getId());
+        body.put("instrumentId", fixture.instrumentId());
+        body.put("mode", mode);
+        if (maxAutoOrdersPerDay != null) {
+            body.put("maxAutoOrdersPerDay", maxAutoOrdersPerDay);
+        }
+        body.put("acknowledgedRisk", true);
+        return body;
+    }
+
+    private void putExecutionMode(TaskFixture fixture, String mode, String maxNotional,
+            Integer maxAutoOrdersPerDay) throws Exception {
+        Map<String, Object> body = executionModeBody(fixture, mode, maxAutoOrdersPerDay);
+        body.put("maxNotionalPerOrder", maxNotional);
+        mockMvc.perform(put("/api/v1/execution-modes")
+                        .header(HttpHeaders.AUTHORIZATION, authToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(body)))
+                .andExpect(status().isOk());
+    }
+
+    private void patchTradeTaskMaxNotional(TaskFixture fixture, String maxNotional) throws Exception {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("maxNotionalPerOrder", maxNotional);
+        mockMvc.perform(patch("/api/v1/trade-tasks/" + fixture.task().getPublicId())
+                        .header(HttpHeaders.AUTHORIZATION, authToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(body)))
+                .andExpect(status().isOk());
+    }
+
+    private void setSubscriptionMaxNotional(TaskFixture fixture, String maxNotional) {
+        StrategySubscription subscription = subscriptionRepository
+                .findById(fixture.task().getSubscriptionId()).orElseThrow();
+        Map<String, Object> execution = new LinkedHashMap<>();
+        if (subscription.getExecutionJson() != null) {
+            execution.putAll(subscription.getExecutionJson());
+        }
+        execution.put("maxNotional", maxNotional);
+        subscription.setExecutionJson(execution);
+        subscription.setUpdatedAt(Instant.now());
+        subscriptionRepository.save(subscription);
+    }
+
+    private static Map<String, Object> halfSizePermissionPayload(String stop, String target) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("stop", stop);
+        payload.put("target", target);
+        Map<String, Object> permission = new LinkedHashMap<>();
+        permission.put("state", "BOTH_REDUCED");
+        permission.put("allowLong", true);
+        permission.put("allowShort", true);
+        permission.put("sizeMultiplier", "0.5");
+        permission.put("reason", "区间半仓");
+        payload.put("permission", permission);
+        return payload;
+    }
+
+    private static Instant freshBarTime(String interval) {
+        int seconds = switch (interval) {
+            case "15m" -> 900;
+            case "30m" -> 1800;
+            default -> 300;
+        };
+        return Instant.now().minusSeconds(seconds + 60L);
+    }
+
+    private TaskFixture createEnabledTaskWithAmount(
+            String prefix, String interval, String executionMode, String riskPct,
+            String maxNotionalPerOrder, Integer maxAutoOrdersPerDay, BigDecimal amount,
+            Instant barTime, double close, double high, double low, int historyBars) {
+        Long userId = seedUserId();
+        Account account = newAccount(userId, "PAPER");
+        String instrumentId = ensureCryptoInstrument(prefix);
+        int intervalSeconds = interval.equals("15m") ? 900 : interval.equals("30m") ? 1800 : 300;
+        for (int i = 0; i < Math.max(historyBars, 1); i++) {
+            Instant open = barTime.minusSeconds((long) intervalSeconds * (Math.max(historyBars, 1) - 1 - i));
+            seedOhlcBar(instrumentId, interval, open, close, high, low, close);
+        }
+        Strategy strategy = newStrategy(userId, instrumentId, interval);
+        AuthUserPrincipal principal = principalOf(userId);
+        var view = tradeTaskService.create(principal, new CreateTradeTaskRequest(
+                account.getPublicId().toString(), strategy.getPublicId().toString(),
+                instrumentId, interval, amount.toPlainString(), executionMode,
+                riskPct, maxNotionalPerOrder, maxAutoOrdersPerDay,
+                "r36-" + prefix + "-" + UUID.randomUUID(), null, null, null, null, null));
+        EnableTradeTaskResponse enabled = tradeTaskService.enable(
+                principal, view.publicId().toString(), new EnableTradeTaskRequest(null));
+        assertThat(enabled.ok()).as("交易开启应成功：%s", enabled.failures()).isTrue();
+        TradeTask task = tradeTaskRepository.findByPublicId(view.publicId()).orElseThrow();
+        backdateEnabledLog(task.getId(), Instant.now().minusSeconds(3600));
+        return new TaskFixture(account, instrumentId, strategy, task, interval, barTime);
+    }
+
+    private TaskFixture createTaskOnSharedStrategy(
+            Account account, Strategy strategy, String instrumentId, String interval,
+            String maxNotionalPerOrder, Integer maxAutoOrdersPerDay, BigDecimal amount,
+            Instant barTime) {
+        AuthUserPrincipal principal = principalOf(account.getUserId());
+        var view = tradeTaskService.create(principal, new CreateTradeTaskRequest(
+                account.getPublicId().toString(), strategy.getPublicId().toString(),
+                instrumentId, interval, amount.toPlainString(), "AUTO",
+                null, maxNotionalPerOrder, maxAutoOrdersPerDay,
+                "r36-shared-" + interval + "-" + UUID.randomUUID(), null, null, null, null, null));
+        EnableTradeTaskResponse enabled = tradeTaskService.enable(
+                principal, view.publicId().toString(), new EnableTradeTaskRequest(null));
+        assertThat(enabled.ok()).as("交易开启应成功：%s", enabled.failures()).isTrue();
+        TradeTask task = tradeTaskRepository.findByPublicId(view.publicId()).orElseThrow();
+        backdateEnabledLog(task.getId(), Instant.now().minusSeconds(3600));
+        return new TaskFixture(account, instrumentId, strategy, task, interval, barTime);
+    }
 
     private void assertConverged(
             PositionPlan plan, Long taskId, String reasonPart, BigDecimal expectedMax,

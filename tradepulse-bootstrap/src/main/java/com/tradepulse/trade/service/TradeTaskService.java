@@ -771,14 +771,16 @@ public class TradeTaskService {
                         ? ExecutionMode.Mode.AUTO.name()
                         : ExecutionMode.Mode.AUTO_LIMITED.name())
                 : ExecutionMode.Mode.MANUAL.name();
+        String enableMaxNotional = task.getMaxNotionalPerOrder() == null
+                ? null
+                : task.getMaxNotionalPerOrder().stripTrailingZeros().toPlainString();
         executionModeService.upsert(
                 account,
                 strategy.getId(),
                 task.getInstrumentId(),
                 resolvedMode,
-                task.getMaxNotionalPerOrder() == null
-                        ? null
-                        : task.getMaxNotionalPerOrder().stripTrailingZeros().toPlainString(),
+                enableMaxNotional,
+                enableMaxNotional == null,
                 task.getMaxAutoOrdersPerDay(),
                 true);
 
@@ -1814,14 +1816,16 @@ public class TradeTaskService {
                         ? ExecutionMode.Mode.AUTO.name()
                         : ExecutionMode.Mode.AUTO_LIMITED.name())
                 : ExecutionMode.Mode.MANUAL.name();
+        String syncMaxNotional = task.getMaxNotionalPerOrder() == null
+                ? null
+                : task.getMaxNotionalPerOrder().stripTrailingZeros().toPlainString();
         executionModeService.upsert(
                 account,
                 task.getStrategyId(),
                 task.getInstrumentId(),
                 resolvedMode,
-                task.getMaxNotionalPerOrder() == null
-                        ? null
-                        : task.getMaxNotionalPerOrder().stripTrailingZeros().toPlainString(),
+                syncMaxNotional,
+                syncMaxNotional == null,
                 task.getMaxAutoOrdersPerDay(),
                 true);
     }

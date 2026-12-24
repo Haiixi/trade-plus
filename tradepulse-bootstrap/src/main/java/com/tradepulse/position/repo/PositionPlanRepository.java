@@ -57,11 +57,20 @@ public interface PositionPlanRepository extends JpaRepository<PositionPlan, Long
     long countBySubscriptionIdAndCreatedAtBetween(Long subscriptionId, Instant from, Instant to);
 
     /**
-     * R35-2：单订阅每日开仓计划数——排除「反向信号已平旧仓、等待人工确认开新仓」的草稿
-     * （reversal_pending_confirmation = TRUE，V73 结构化标记），不按 execution_note 文案判断。
+     * R36-2 / F-104：单订阅每日开仓计划数——只排除「仍在 DRAFT 的反向等待人工确认草稿」
+     * （reversal_pending_confirmation = TRUE 且 status = 'DRAFT'）；离开 DRAFT（审批/执行/拒绝/
+     * 过期/回退）后重新计入。REAL 渠道反向草稿不置标记且照常计入。不按 execution_note 文案判断。
      */
-    long countBySubscriptionIdAndCreatedAtBetweenAndReversalPendingConfirmationFalse(
-            Long subscriptionId, Instant from, Instant to);
+    @org.springframework.data.jpa.repository.Query(value =
+            "select count(*) from position_plans "
+                    + "where subscription_id = :subscriptionId "
+                    + "and created_at between :from and :to "
+                    + "and not (reversal_pending_confirmation = true and status = 'DRAFT')",
+            nativeQuery = true)
+    long countBySubscriptionIdAndCreatedAtBetweenExcludingDraftReversal(
+            @org.springframework.data.repository.query.Param("subscriptionId") Long subscriptionId,
+            @org.springframework.data.repository.query.Param("from") Instant from,
+            @org.springframework.data.repository.query.Param("to") Instant to);
 
     /** 计划补派发扫描（D6）：未尝试过自动执行、创建晚于给定时间的 DRAFT 计划，不区分来源。 */
     List<PositionPlan> findByStatusAndAutoAttemptedAtIsNullAndCreatedAtAfterOrderByIdAsc(

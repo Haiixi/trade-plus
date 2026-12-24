@@ -439,6 +439,8 @@ GET / confirm 成功响应（`level` 为 `L0|L1|L2|L3|HALTED`；数值字段为 
 
 约束（实现状态）：切到 `AUTO*` 需 `acknowledgedRisk=true` 且写审计；**长线档（`POSITION`）的限制在自动执行时生效**（`POST /position-plans/{publicId}/auto-execute` 返回 422 `AUTO_NOT_ALLOWED_FOR_PERIOD`），切换本身不拒绝。2026-12-05 批次 D 起「熔断期间强制 `MANUAL`」与「连续被拒自动降级」**已实现**（见设计 §6.7）：熔断触发（冷静期除外）把该账户所有 `AUTO*` 行强制改为 MANUAL（RESET 不恢复）；连续 ≥ `tradepulse.execution.auto-max-consecutive-rejections`（默认 3）次自动单被风控拒绝把「账户 + 标的」行（无则账户默认行）强制改为 MANUAL 并发 WARN 告警。`strategyPublicId` 维度自 2026-12-05 信号计划（§1.3）起被使用：信号计划的派发按「账户 × 策略 × 标的」逐级回退选择本表的执行模式行。
 
+**执行模式上限清除语义（2026-12-24，R36-3 / F-105）**：`PUT /api/v1/execution-modes` 的 `maxNotionalPerOrder` 区分「未提供」（请求体缺该 key，保持旧值）与「显式 null/空串」（清空该行旧上限）；交易开启或开启中编辑同步执行模式行时，若任务 `maxNotionalPerOrder` 为空则显式清空共享行旧值。计划阶段收敛与自动执行期 `AUTO_LIMITED` 检查统一取生效执行模式行与任务上限的较小者。
+
 **订阅执行配置 `qty` 可选（2026-12-05）**：`PATCH /api/v1/strategy-subscriptions/{id}` 与执行配置接口里，执行配置的固定数量 `qty` 改为**可选**——不传或空白时 `execution_json` 不写 `qty` 键；传了则校验规则不变（正数、按资产类别校验等）。信号计划链路（§1.3）的手数由仓位计算按风险预算得出，不读 `qty`；显式 `qty` 只被 Python `legacy` 路由（仅回滚用）按旧语义使用，`legacy` 路由下 `qty` 缺省的订阅会跳过不下单。
 
 ## 8. 事件总线与推送

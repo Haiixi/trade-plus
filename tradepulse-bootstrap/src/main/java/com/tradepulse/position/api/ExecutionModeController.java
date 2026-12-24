@@ -68,14 +68,17 @@ public class ExecutionModeController {
         Boolean ack = body.get("acknowledgedRisk") == null
                 ? null
                 : Boolean.valueOf(String.valueOf(body.get("acknowledgedRisk")));
+        // R36-3 / F-105：区分「未提供」（key 缺省，保持旧值）与「显式 null/空串」（清空旧值）。
+        Object rawMaxNotional = body.get("maxNotionalPerOrder");
+        boolean maxNotionalProvidedBlank = body.containsKey("maxNotionalPerOrder")
+                && (rawMaxNotional == null || String.valueOf(rawMaxNotional).isBlank());
         ExecutionMode saved = service.upsert(
                 account,
                 strategyId,
                 instrumentId,
                 body.get("mode") == null ? "MANUAL" : String.valueOf(body.get("mode")),
-                body.get("maxNotionalPerOrder") == null
-                        ? null
-                        : String.valueOf(body.get("maxNotionalPerOrder")),
+                rawMaxNotional == null ? null : String.valueOf(rawMaxNotional),
+                maxNotionalProvidedBlank,
                 maxAutoOrders,
                 ack);
         return ResponseEntity.ok(view(account, saved));

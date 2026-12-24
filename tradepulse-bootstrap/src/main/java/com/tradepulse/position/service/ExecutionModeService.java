@@ -75,6 +75,7 @@ public class ExecutionModeService {
                         ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "账户不存在或不属于当前用户"));
     }
 
+    /** 兼容入口：未显式提供 maxNotionalPerOrder（null/空白）时保持旧值不清除。 */
     @Transactional
     public ExecutionMode upsert(
             Account account,
@@ -82,6 +83,24 @@ public class ExecutionModeService {
             String instrumentId,
             String mode,
             String maxNotionalPerOrder,
+            Integer maxAutoOrdersPerDay,
+            Boolean acknowledgedRisk) {
+        return upsert(account, strategyId, instrumentId, mode, maxNotionalPerOrder, false,
+                maxAutoOrdersPerDay, acknowledgedRisk);
+    }
+
+    /**
+     * 写入执行模式行。{@code clearMaxNotionalPerOrder} 区分「未提供上限」（false，保持旧值）与
+     * 「显式清空」（true 且上限为 null/空白时把 maxNotionalPerOrder 置空，覆盖共享行残留旧值）。
+     */
+    @Transactional
+    public ExecutionMode upsert(
+            Account account,
+            Long strategyId,
+            String instrumentId,
+            String mode,
+            String maxNotionalPerOrder,
+            boolean clearMaxNotionalPerOrder,
             Integer maxAutoOrdersPerDay,
             Boolean acknowledgedRisk) {
         // F-29：与签发/消费共享账户级执行模式咨询锁，写者排他
@@ -109,6 +128,9 @@ public class ExecutionModeService {
             } catch (NumberFormatException ex) {
                 throw bad("maxNotionalPerOrder 不是合法十进制数");
             }
+        } else if (clearMaxNotionalPerOrder) {
+            // R36-3 / F-105：显式 null/空串清空旧值，避免共享执行模式行残留上限造成计划/执行不一致。
+            entity.setMaxNotionalPerOrder(null);
         }
         if (maxAutoOrdersPerDay != null) {
             entity.setMaxAutoOrdersPerDay(Math.max(0, maxAutoOrdersPerDay));

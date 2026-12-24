@@ -198,6 +198,11 @@ public class PositionPlan {
 
     public void moveTo(Status next) {
         this.status = next.name();
+        // R36-2 / F-104：反向等待确认标记只描述「停在 DRAFT」的草稿；一旦离开 DRAFT
+        // （审批/执行/拒绝/过期/回退），标记即失效并清除，该计划重新计入每日上限。
+        if (next != Status.DRAFT) {
+            this.reversalPendingConfirmation = false;
+        }
         touch();
     }
 

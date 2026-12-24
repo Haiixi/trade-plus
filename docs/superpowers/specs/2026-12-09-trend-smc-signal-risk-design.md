@@ -372,6 +372,7 @@ POST /internal/zones/ingest                   （内部，SMC 计算落库）
 - **收敛后仍不可行**：收敛后数量为 0、低于最小量 / 最小名义，或仍触发非额度类阻断检查时，在计划阶段拒绝（不落计划）并记 `PLAN_REJECTED` 影子；拒绝原因包含额度上限、收敛前后名义、失败检查码与两条可行调整（降低交易 `riskPct`、策略携带更宽止损）。
 - **不变项**：成交 / 预检链路不变；`maxAutoOrdersPerDay` 只统计自动执行审计（`execution_audits`），与 B23 每日计划上限相互独立，语义不变。
 - **测试**：`SignalPlanPollerQuotaConvergenceTest`（真实 Testcontainers PG + r12b2 真实 Python 执行引擎成交）：5m ATR 窄止损、30m INTRADAY 收敛成交、`maxNotionalPerOrder=200` 收敛成交、`riskPct=0.3` 既有行为回归、额度不足拒绝可操作原因、`maxAutoOrdersPerDay` 不放宽、REAL 渠道回归。
+- **R36-1 口径更正（2026-12-24，F-103）**：订阅 `execution_json.maxNotional` 折算必须在权限 `sizeMultiplier` 之前执行（恢复基线顺序）：先 `planRisk = min(周期档风险, 账户单笔风险上限, 交易 riskPct, 订阅 maxNotional 折算风险)`，再乘 `sizeMultiplier`（0..1 半仓）；**之后**才以 `effectiveMaxNotional = min(层级剩余, 总池剩余, 生效 maxNotionalPerOrder, 订阅 maxNotional)` 收敛。收敛起点取 `min(基线口径 planRisk, effectiveMaxNotional 折算风险)`，最终 `planRisk ≤` 基线口径、最终计划名义 `≤ effectiveMaxNotional`，只可缩小、不得放大；收敛循环耗尽仍超限时按可操作原因拒绝。`sizeMultiplier=1` 时与 R35-1 既有行为等价；REAL 与反向待确认草稿仍不启用收敛。
 
 ## 19. 2026-12-24 补充：B23 每日上限口径与 R35-2 反向先平仓（F-99）
 
@@ -382,3 +383,11 @@ POST /internal/zones/ingest                   （内部，SMC 计算落库）
 - **计数口径（只计自动开仓计划）**：`position_plans.reversal_pending_confirmation BOOLEAN NOT NULL DEFAULT FALSE`（追加迁移 `V73__position_plan_reversal_pending.sql`）作为结构化标记；反向信号「已平旧仓、等待人工确认开新仓」的 DRAFT 计划置 `TRUE`，B23 每日计数排除 `TRUE` 的计划；普通开仓计划（含 MANUAL 执行模式生成的开仓计划）为 `FALSE` 仍计入。**不通过匹配 `execution_note` 文案判断**。既有行迁移后默认 `FALSE`，行为不变。
 - **MANUAL 口径**：人工执行模式的普通开仓计划同样计入当日 3 条上限；反向等待人工确认草稿不计入。
 - **测试**：`SignalPlanPollerDailyCapReversalTest`（真实 Testcontainers PG + 真实 Python 执行引擎成交）：当日 3 条计划 + 持多 + SELL（AUTO/MANUAL）→ 先平仓 FILLED、无新仓、影子 `DAILY_SIGNAL_LIMIT`；3 条反向草稿后第 4 个开仓信号仍可执行（AUTO/MANUAL）且结构化标记正确；D3 同账户同标的其它交易持仓不被平；REAL 渠道回归不变。
+- **R36-2 口径更正（2026-12-24，F-104）**：B23 每日计数只排除「`reversal_pending_confirmation = TRUE` **且 `status = 'DRAFT'`**」的 PAPER 反向等待确认草稿；草稿一经离开 DRAFT（审批、执行、拒绝、过期、回退等）即清除标记并重新计入每日上限，不能再绕过 3/3 上限。REAL 渠道反向草稿不置该标记、继续按基线计入每日上限（REAL 闸门顺序不变）；普通开仓计划仍计入。
+
+## 20. 2026-12-24 补充：计划/执行 maxNotionalPerOrder 生效来源统一（R36-3，F-105）
+
+本节仅追加第 36 轮口径，不改上文既有结论。
+
+- **同源上限**：计划阶段收敛使用的单笔名义上限与自动执行期 `AUTO_LIMITED` 检查使用同一生效来源。有交易归因的 PAPER 信号计划先通过 `ExecutionModeService.resolve(accountId, strategyId, instrumentId)`（账户 > 策略 > 标的回退）解析与自动执行相同的执行模式行，取该行 `maxNotionalPerOrder` 与 `trade_tasks.maxNotionalPerOrder` 的较小者（任一为空取另一、均为空则不限），并入 `effectiveMaxNotional`；收敛结果不得大于执行期实际检查上限。无交易归因的遗留订阅计划保持既有口径。REAL 渠道行为不变。
+- **清除语义**：`PUT /api/v1/execution-modes` 的 `maxNotionalPerOrder` 区分「未提供」（key 缺省，保持旧值）与「显式 null/空串」（清空旧值）；交易开启/编辑同步执行模式行时，任务上限为空会显式清空共享行旧值，避免残留旧上限造成计划/执行不一致。`trade_tasks.maxNotionalPerOrder` 自身持久化语义与 `maxAutoOrdersPerDay` / `PositionPlanService` 的 `AUTO_LIMITED` 检查不变。

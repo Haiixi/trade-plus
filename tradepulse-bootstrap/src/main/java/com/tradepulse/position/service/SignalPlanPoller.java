@@ -463,7 +463,7 @@ public class SignalPlanPoller {
                 .toInstant();
         java.time.Instant to = from.plus(1, java.time.temporal.ChronoUnit.DAYS);
         long count = planRepository
-                .countBySubscriptionIdAndCreatedAtBetweenAndReversalPendingConfirmationFalse(
+                .countBySubscriptionIdAndCreatedAtBetweenExcludingDraftReversal(
                         ctx.subscriptionId(), from, to);
         if (count >= 3) {
             return "DAILY_SIGNAL_LIMIT: " + count + "/3";
@@ -827,32 +827,32 @@ public class SignalPlanPoller {
                         .multiply(build.stopDistance())
                         .multiply(Decimals.HUNDRED)
                         .divide(build.equity().multiply(build.entry()), 8, RoundingMode.DOWN);
-                if (capRiskPct.compareTo(build.planRiskPct()) <= 0) {
-                    Calculation after = null;
-                    CalculatePositionPlanRequest convergedRequest = null;
-                    BigDecimal effectiveRiskPct = capRiskPct;
-                    for (int guard = 0; guard < 16; guard++) {
-                        convergedRequest = newPlanRequest(signal, ctx, side, entryCandle, derived,
-                                build.equity(), build.config(), build.period(), effectiveRiskPct);
-                        after = planService.computeForPoller(convergedRequest, account);
-                        if (after.result().notional().compareTo(build.effectiveMaxNotional()) <= 0
-                                || effectiveRiskPct.signum() <= 0) {
-                            break;
-                        }
-                        effectiveRiskPct = effectiveRiskPct
-                                .subtract(new BigDecimal("0.00000001")).max(BigDecimal.ZERO);
+                // R36-1：收敛起点不高于基线口径（订阅折算后再乘 sizeMultiplier 的结果），只缩小不放大；
+                // 若仍因取整略超上限，循环按 1e-8 递减直至满足 effectiveMaxNotional。
+                Calculation after = null;
+                CalculatePositionPlanRequest convergedRequest = null;
+                BigDecimal effectiveRiskPct = capRiskPct.min(build.planRiskPct());
+                for (int guard = 0; guard < 16; guard++) {
+                    convergedRequest = newPlanRequest(signal, ctx, side, entryCandle, derived,
+                            build.equity(), build.config(), build.period(), effectiveRiskPct);
+                    after = planService.computeForPoller(convergedRequest, account);
+                    if (after.result().notional().compareTo(build.effectiveMaxNotional()) <= 0
+                            || effectiveRiskPct.signum() <= 0) {
+                        break;
                     }
-                    convergence = new ConvergenceInfo(
-                            before.result().qty(), after.result().qty(),
-                            beforeNotional, after.result().notional(),
-                            before.result().riskPct(), after.result().riskPct(),
-                            build);
-                    String rejection = convergenceRejection(convergence, after);
-                    if (rejection != null) {
-                        throw new PlanCalculationRejected(rejection);
-                    }
-                    request = convergedRequest;
+                    effectiveRiskPct = effectiveRiskPct
+                            .subtract(new BigDecimal("0.00000001")).max(BigDecimal.ZERO);
                 }
+                convergence = new ConvergenceInfo(
+                        before.result().qty(), after.result().qty(),
+                        beforeNotional, after.result().notional(),
+                        before.result().riskPct(), after.result().riskPct(),
+                        build);
+                String rejection = convergenceRejection(convergence, after);
+                if (rejection != null) {
+                    throw new PlanCalculationRejected(rejection);
+                }
+                request = convergedRequest;
             }
         }
         String note = signal.getBookId() != null
@@ -892,9 +892,12 @@ public class SignalPlanPoller {
         }
         if (reversalManual) {
             // P0 只平不开：计划已生成但不自动执行，等人工确认后再开新仓。
-            // R35-2：结构化标记（不计入每日开仓计划上限，不靠 execution_note 文案匹配）。
+            // R36-2 / F-104：仅 PAPER 反向等待确认草稿置结构化标记；REAL 反向草稿保持基线不置标记，
+            // 继续计入每日上限（REAL 闸门顺序不变）。
             plan.setAutoAttemptedAt(Instant.now());
-            plan.setReversalPendingConfirmation(true);
+            if (ctx.mode() == ExecutionChannel.PAPER) {
+                plan.setReversalPendingConfirmation(true);
+            }
             plan.setExecutionNote("反向信号：已平旧仓，等待人工确认开新仓（P0 只平不开）");
         }
         plan.touch();
@@ -1020,17 +1023,22 @@ public class SignalPlanPoller {
         if (tradeRiskCap != null && tradeRiskCap.signum() > 0) {
             planRisk = planRisk.min(tradeRiskCap);
         }
-        BigDecimal tradeMaxNotional = tradeTask == null ? null : tradeTask.getMaxNotionalPerOrder();
-        if (tradeMaxNotional != null && tradeMaxNotional.signum() <= 0) {
-            tradeMaxNotional = null;
+        BigDecimal taskMaxNotional = tradeTask == null ? null : tradeTask.getMaxNotionalPerOrder();
+        if (taskMaxNotional != null && taskMaxNotional.signum() <= 0) {
+            taskMaxNotional = null;
         }
+        // R36-3 / F-105：计划阶段与自动执行期使用同一权威上限——有交易归因时解析与自动执行相同的
+        // 生效执行模式行（账户 > 策略 > 标的回退），与交易 maxNotionalPerOrder 取较小者（任一为空取另一）。
+        // 无交易归因的遗留订阅计划保持既有口径（SignalPlanPollerTest 遗留 AUTO_LIMITED 场景不回归）。
+        BigDecimal modeMaxNotional = tradeTask == null ? null
+                : resolvedExecutionModeMaxNotional(account, ctx, signal);
+        BigDecimal orderMaxNotional = minPositive(taskMaxNotional, modeMaxNotional);
         BigDecimal subMaxNotional = subscriptionMaxNotional != null
                 && subscriptionMaxNotional.signum() > 0 ? subscriptionMaxNotional : null;
 
-        // REAL / 反向草稿不启用 R35-1 收敛：保持既有「订阅 maxNotional 先折算到 planRisk」口径不变
-        if (!applyConvergence) {
-            planRisk = applyMaxNotionalToRisk(planRisk, subMaxNotional, entry, derived.stop(), equity);
-        }
+        // R36-1 / F-103：恢复基线顺序——订阅 maxNotional 先折算风险（不因 applyConvergence 跳过），
+        // 再乘 B32 权限仓位乘数；之后的收敛只能在该结果之上继续缩小，不得放大。
+        planRisk = applyMaxNotionalToRisk(planRisk, subMaxNotional, entry, derived.stop(), equity);
         // B32：权限建议仓位乘数（0.5 半仓 / 1 正常）；0 已在闸门拒绝，这里只处理 0..1。
         BigDecimal sizeMultiplier = permission == null ? BigDecimal.ONE : permission.sizeMultiplier();
         if (sizeMultiplier.signum() > 0 && sizeMultiplier.compareTo(BigDecimal.ONE) < 0) {
@@ -1067,8 +1075,8 @@ public class SignalPlanPoller {
             List<String> candidateReasons = new ArrayList<>();
             candidates.add(quotaCap);
             candidateReasons.add(quotaReason);
-            if (tradeMaxNotional != null) {
-                candidates.add(tradeMaxNotional);
+            if (orderMaxNotional != null) {
+                candidates.add(orderMaxNotional);
                 candidateReasons.add("MAX_NOTIONAL_PER_ORDER");
             }
             if (subMaxNotional != null) {
@@ -1090,8 +1098,26 @@ public class SignalPlanPoller {
         CalculatePositionPlanRequest request = newPlanRequest(
                 signal, ctx, side, entryCandle, derived, equity, config, period, planRisk);
         return new PlanBuild(request, planRisk, equity, entry, stopDistance, config, period,
-                layerCap, layerRemaining, totalRemaining, tradeMaxNotional, subMaxNotional,
-                effectiveMaxNotional, capReasons);
+                layerCap, layerRemaining, totalRemaining, taskMaxNotional, modeMaxNotional,
+                orderMaxNotional, subMaxNotional, effectiveMaxNotional, capReasons);
+    }
+
+    /** R36-3：解析与自动执行期 `PositionPlanService.autoExecute` 相同的生效执行模式行上限。 */
+    private BigDecimal resolvedExecutionModeMaxNotional(
+            Account account, ExecutionContext ctx, Signal signal) {
+        var mode = executionModeService.resolve(account.getId(), ctx.strategyId(), signal.getInstrumentId());
+        BigDecimal value = mode == null ? null : mode.getMaxNotionalPerOrder();
+        return value != null && value.signum() > 0 ? value : null;
+    }
+
+    private static BigDecimal minPositive(BigDecimal first, BigDecimal second) {
+        if (first == null) {
+            return second;
+        }
+        if (second == null) {
+            return first;
+        }
+        return first.min(second);
     }
 
     /** 旧口径：把订阅执行配置的 maxNotional 折算成风险百分比并与当前 planRisk 取小。 */
@@ -1169,7 +1195,9 @@ public class SignalPlanPoller {
             BigDecimal layerCap,
             BigDecimal layerRemaining,
             BigDecimal totalRemaining,
-            BigDecimal tradeMaxNotional,
+            BigDecimal taskMaxNotional,
+            BigDecimal modeMaxNotional,
+            BigDecimal orderMaxNotional,
             BigDecimal subscriptionMaxNotional,
             BigDecimal effectiveMaxNotional,
             List<String> capReasons) {
@@ -1195,8 +1223,14 @@ public class SignalPlanPoller {
             map.put("layerRemaining", Decimals.money(build.layerRemaining()));
             map.put("totalRemaining", Decimals.money(build.totalRemaining()));
             map.put("effectiveMaxNotional", Decimals.money(build.effectiveMaxNotional()));
-            if (build.tradeMaxNotional() != null) {
-                map.put("tradeMaxNotionalPerOrder", Decimals.money(build.tradeMaxNotional()));
+            if (build.taskMaxNotional() != null) {
+                map.put("tradeMaxNotionalPerOrder", Decimals.money(build.taskMaxNotional()));
+            }
+            if (build.modeMaxNotional() != null) {
+                map.put("executionModeMaxNotionalPerOrder", Decimals.money(build.modeMaxNotional()));
+            }
+            if (build.orderMaxNotional() != null) {
+                map.put("effectiveMaxNotionalPerOrder", Decimals.money(build.orderMaxNotional()));
             }
             if (build.subscriptionMaxNotional() != null) {
                 map.put("subscriptionMaxNotional", Decimals.money(build.subscriptionMaxNotional()));
@@ -1230,12 +1264,20 @@ public class SignalPlanPoller {
         BigDecimal qty = after.result().qty();
         boolean zero = qty == null || qty.signum() <= 0
                 || after.result().notional() == null || after.result().notional().signum() <= 0;
-        if (!zero && after.verdict().allowed()) {
+        // R36-1：#3 显式后置校验——收敛后名义必须 ≤ 有效单笔上限，边缘取整也不得留下超限计划。
+        boolean overLimit = after.result().notional() != null
+                && info.build().effectiveMaxNotional() != null
+                && after.result().notional().compareTo(info.build().effectiveMaxNotional()) > 0;
+        if (!zero && !overLimit && after.verdict().allowed()) {
             return null;
         }
         List<String> failures = new ArrayList<>();
         if (zero) {
             failures.add("QTY_ZERO 收敛后数量为 0");
+        }
+        if (overLimit) {
+            failures.add("LIMIT_NOT_MET 收敛后名义 " + money2(after.result().notional())
+                    + " 仍超过有效单笔上限 " + money2(info.build().effectiveMaxNotional()));
         }
         if (!after.verdict().allowed()) {
             after.verdict().checks().stream()
