@@ -911,6 +911,16 @@ export const DICT = {
     zh: '提交后会立即校验；若语法有误，策略会保存为「错误」状态，可修改后重试。',
     en: 'The strategy is checked on submit; syntax errors save it in ERROR state so you can fix and retry.',
   },
+  strategy_template_label: { zh: '策略模板', en: 'Strategy template' },
+  strategy_template_default: { zh: '默认（双均线交叉）', en: 'Default (dual MA cross)' },
+  strategy_template_macd_cross: {
+    zh: 'MACD 金叉/死叉（需先复制 MACD 指标）',
+    en: 'MACD golden/dead cross (copy MACD indicator first)',
+  },
+  strategy_template_hint: {
+    zh: '选择模板会填入对应源码，仍可继续编辑；MACD 模板引用自定义指标「MACD 副本」，请先在指标页复制内置 MACD。',
+    en: 'Selecting a template fills the source and stays editable. The MACD template references custom indicator "MACD 副本"; copy built-in MACD on the Indicators page first.',
+  },
   create_error_fallback: { zh: '策略已创建，但状态为「错误」', en: 'Strategy created but in ERROR state' },
   save_error_fallback: { zh: '保存后策略处于「错误」状态', en: 'Strategy is in ERROR state after save' },
   loading_signals: { zh: '加载信号…', en: 'Loading signals…' },

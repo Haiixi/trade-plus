@@ -36,7 +36,14 @@ import { StrategyExecutionPanel } from '../components/StrategyExecutionPanel';
 import { BacktestPanel } from '../components/BacktestPanel';
 import { ScreeningPanel } from '../components/ScreeningPanel';
 import { StrategyEditor } from '../components/StrategyEditor';
-import { PLATFORM_TREND_TEMPLATE, SAMPLE_ON_BAR_SOURCE, sampleSourceForDialect } from '../sampleSource';
+import {
+  DEFAULT_STRATEGY_TEMPLATE,
+  PLATFORM_TREND_TEMPLATE,
+  SAMPLE_ON_BAR_SOURCE,
+  sampleSourceForDialect,
+  strategyTemplateSource,
+  type StrategyTemplateId,
+} from '../sampleSource';
 import type {
   AssetClass,
   CreateStrategyBody,
@@ -195,6 +202,7 @@ export function StrategiesPage() {
   const [mode, setMode] = useState<Mode>('browse');
   const creatingRef = useRef(false);
   const [form, setForm] = useState<CreateStrategyBody>(emptyCreateForm);
+  const [templateId, setTemplateId] = useState<StrategyTemplateId>(DEFAULT_STRATEGY_TEMPLATE);
   const [listError, setListError] = useState<string | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -386,6 +394,7 @@ export function StrategiesPage() {
     setTab('code');
     setActionError(null);
     setFormError(null);
+    setTemplateId(DEFAULT_STRATEGY_TEMPLATE);
     setForm({
       ...emptyCreateForm(),
       // 复制后缀按语言：zh「xxx副本」、en「xxx-copy」
@@ -813,6 +822,7 @@ export function StrategiesPage() {
                         value={form.dialect}
                         onChange={(e) => {
                           const dialect = e.target.value as StrategyDialect;
+                          setTemplateId(DEFAULT_STRATEGY_TEMPLATE);
                           setForm((f) => ({
                             ...f,
                             dialect,
@@ -826,6 +836,30 @@ export function StrategiesPage() {
                         <option value="AISCRIPT">{enumLabel(DIALECT_LABELS, 'AISCRIPT', lang)}</option>
                       </select>
                     </div>
+                    {form.dialect === 'PYTHON' && (
+                      <div className="field">
+                        <label htmlFor="st-template">{t('strategy_template_label')}</label>
+                        <select
+                          id="st-template"
+                          className="select"
+                          value={templateId}
+                          onChange={(e) => {
+                            const template = e.target.value as StrategyTemplateId;
+                            setTemplateId(template);
+                            setForm((f) => ({
+                              ...f,
+                              sourceText: strategyTemplateSource(f.dialect, template),
+                            }));
+                          }}
+                        >
+                          <option value="default">{t('strategy_template_default')}</option>
+                          <option value="macd_cross">{t('strategy_template_macd_cross')}</option>
+                        </select>
+                        <div className="small muted" style={{ marginTop: 6 }}>
+                          {t('strategy_template_hint')}
+                        </div>
+                      </div>
+                    )}
                   </div>
                   <div style={{ marginTop: 16 }}>
                     <div className="eyebrow">{t('source_code')}</div>
