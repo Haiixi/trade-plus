@@ -16,6 +16,15 @@ import type { AssetClass } from '../../paper/types';
 import { fetchConnections } from '../../exchange/api';
 import type { Connection } from '../../exchange/types';
 import { reusableConnections, venueOptionOf, venueRequiresPassphrase } from '../accountFilters';
+import {
+  canGoNextAccountCreate,
+  goBackAccountCreate,
+  goNextAccountCreate,
+  initialAccountCreateFlow,
+  selectAccountCategory,
+  selectAccountMode,
+  type AccountCreateFlowState,
+} from '../accountCreateFlow';
 import { createAccountV2 } from '../api';
 import { feeRateErrorKey, percentInputToRate } from '../feeRate';
 import '../accounts.css';
@@ -47,9 +56,8 @@ function guideKeyForVenue(venue: string): DictKey | null {
  */
 export function AccountCreateModal({ options, defaultAssetClass, onCreated, onClose }: Props) {
   const { lang, t } = useI18n();
-  const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [category, setCategory] = useState<AccountCategory | null>(null);
-  const [mode, setMode] = useState<AccountMode>('PAPER');
+  const [flow, setFlow] = useState<AccountCreateFlowState>(() => initialAccountCreateFlow());
+  const { step, category, mode } = flow;
 
   const [name, setName] = useState('');
   const [assetClass, setAssetClass] = useState<AssetClass>(defaultAssetClass);
@@ -107,15 +115,23 @@ export function AccountCreateModal({ options, defaultAssetClass, onCreated, onCl
 
   function pickCategory(next: AccountCategory) {
     if (next === 'A_SHARE') return; // 暂未开放（aShareOpen=false 时不给入口）
-    setCategory(next);
+    setFlow((current) => selectAccountCategory(current, next));
     setError('');
-    setStep(2);
   }
 
   function pickMode(next: AccountMode) {
-    setMode(next);
+    setFlow((current) => selectAccountMode(current, next));
     setError('');
-    setStep(3);
+  }
+
+  function goBack() {
+    setFlow((current) => goBackAccountCreate(current));
+    setError('');
+  }
+
+  function goNext() {
+    setFlow((current) => goNextAccountCreate(current));
+    setError('');
   }
 
   function validateStep3(): string {
@@ -576,10 +592,7 @@ export function AccountCreateModal({ options, defaultAssetClass, onCreated, onCl
               <button
                 type="button"
                 className="btn"
-                onClick={() => {
-                  setStep(step === 3 ? (category === 'OWN' ? 1 : 2) : 1);
-                  setError('');
-                }}
+                onClick={goBack}
                 disabled={pending}
               >
                 {t('accounts_create_back')}
@@ -596,6 +609,16 @@ export function AccountCreateModal({ options, defaultAssetClass, onCreated, onCl
 
         {step < 3 ? (
           <div className="acct-actions-row" style={{ marginTop: 12 }}>
+            {step === 2 ? (
+              <button type="button" className="btn" onClick={goBack}>
+                {t('accounts_create_back')}
+              </button>
+            ) : null}
+            {canGoNextAccountCreate(flow) ? (
+              <button type="button" className="btn btn-primary" onClick={goNext}>
+                {t('accounts_create_next')}
+              </button>
+            ) : null}
             <button type="button" className="btn btn-ghost" onClick={onClose}>
               {t('cancel')}
             </button>

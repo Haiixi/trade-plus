@@ -120,3 +120,11 @@ create table strategy_allocations (
 | 实盘保证金共享 | 账户级「总保证金/总敞口」硬上限不放宽 |
 | 同标的对冲在实盘是净额 | 统计按 `allocation_id` 订单归因，不按持仓 |
 | 迁移期数据错乱 | 懒迁移 + 默认桶标记 + 可回滚脚本 |
+
+## 12. 2026-12-24 补充：R35-1 层级额度纳入计划阶段收敛（F-98）
+
+本节仅追加第 35 轮口径，不改上文既有结论。
+
+- PAPER 渠道信号计划在 `SignalPlanPoller` 计划阶段把「本交易所在层级剩余额度」（`AllocationCalculator.snapshot` 的层级剩余与总池剩余取小）纳入**有效单笔最大名义**，与交易 `maxNotionalPerOrder`、订阅执行配置 `maxNotional` 三者取小；权益与已用名义口径与自动执行预检 `OrderRiskEvaluator` 一致：绑定策略资金桶时 `equity=allocation.allocatedAmount`、`used=positions.used_notional_by_allocation(allocationId)`（记入当前周期档层级），否则用账户估值 `equityOf(account)` 与 `usedByLayer(account)`。
+- 有效上限折算为隐含风险百分比（8 位小数向下取整）后与基础 `planRisk` 取小，只缩小不放大；数量沿用 `PositionSizer` 的 8 位 / `qtyStep` 向下取整，计划内风险 / 保证金 / 盈亏比 / 最小量等校验全部基于收敛后的数量。收敛前/后数量与名义、原因码写入 `plan.computed.convergence`，并同步 `executionNote` 与 `trade_task_logs`（`PLAN_CONVERGED`）。
+- 收敛后仍不可行（数量 0、低于最小量/最小名义或非额度类阻断）在计划阶段拒绝并给出额度上限、本单名义与可行调整（降低交易 `riskPct`、策略携带更宽止损）；REAL 渠道、反向等待人工确认草稿及 `maxAutoOrdersPerDay` 语义不变。详见 [2026-12-09 信号风控设计 §18](./2026-12-09-trend-smc-signal-risk-design.md#18-2026-12-24-补充r35-1-计划阶段按有效单笔最大名义收敛f-98)。

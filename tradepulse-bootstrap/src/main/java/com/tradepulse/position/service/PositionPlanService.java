@@ -129,6 +129,14 @@ public class PositionPlanService {
         return toResponse(compute(request, null));
     }
 
+    /**
+     * R35-1：供信号计划轮询器（同包）在计划阶段核对收敛前后的完整计算结果。
+     * 复用同一套 toInput / PositionCalculator 计算链（含规则行最小量、账户费率），不落库、不写副作用。
+     */
+    Calculation computeForPoller(CalculatePositionPlanRequest request, Account account) {
+        return compute(request, account);
+    }
+
     @Transactional
     public PlanViews.Plan save(Long userId, SavePlanRequest request) {
         if (request == null || request.plan() == null) {

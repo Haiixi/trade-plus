@@ -56,6 +56,13 @@ public interface PositionPlanRepository extends JpaRepository<PositionPlan, Long
     /** 单订阅每日计划数（B23：每日最多 3 条，超限只记影子）。 */
     long countBySubscriptionIdAndCreatedAtBetween(Long subscriptionId, Instant from, Instant to);
 
+    /**
+     * R35-2：单订阅每日开仓计划数——排除「反向信号已平旧仓、等待人工确认开新仓」的草稿
+     * （reversal_pending_confirmation = TRUE，V73 结构化标记），不按 execution_note 文案判断。
+     */
+    long countBySubscriptionIdAndCreatedAtBetweenAndReversalPendingConfirmationFalse(
+            Long subscriptionId, Instant from, Instant to);
+
     /** 计划补派发扫描（D6）：未尝试过自动执行、创建晚于给定时间的 DRAFT 计划，不区分来源。 */
     List<PositionPlan> findByStatusAndAutoAttemptedAtIsNullAndCreatedAtAfterOrderByIdAsc(
             String status, java.time.Instant after, Pageable pageable);

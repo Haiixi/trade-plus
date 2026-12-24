@@ -5,7 +5,10 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -37,11 +40,15 @@ import com.tradepulse.paper.service.PaperPositionService;
 import com.tradepulse.permission.domain.PermissionPayload;
 import com.tradepulse.permission.service.PermissionGate;
 import com.tradepulse.permission.service.PermissionStateService;
+import com.tradepulse.position.domain.AllocationCalculator;
 import com.tradepulse.position.domain.AllocationConfig;
+import com.tradepulse.position.domain.AllocationSnapshot;
+import com.tradepulse.position.domain.Calculation;
 import com.tradepulse.position.domain.Decimals;
 import com.tradepulse.position.domain.ExecutionTaskCursor;
 import com.tradepulse.alert.domain.AlertLevel;
 import com.tradepulse.alert.service.AlertEventService;
+import com.tradepulse.position.domain.Layer;
 import com.tradepulse.position.domain.Period;
 import com.tradepulse.position.domain.RiskLimits;
 import com.tradepulse.position.domain.RiskTier;
@@ -311,53 +318,65 @@ public class SignalPlanPoller {
             savePlanRejectedShadow(signal, ctx, side, entry, cooldownRejection);
             return null;
         }
+        boolean paperChannel = ctx.mode() == ExecutionChannel.PAPER;
+        boolean realExecution = isRealExecution(ctx);
+        ReversalOutcome reversal = ReversalOutcome.NONE;
+        if (paperChannel) {
+            // B22 + R35-2：反向信号 P0 默认「只平不开」——先平掉本交易反向旧仓，再判断每日开仓上限；
+            // 权限闸门 / 结构化 / 冷却期仍在此前（不改顺序）。上限只作用于其后的开新仓部分。
+            reversal = closeOppositeLong(ctx, signal, side);
+            if (reversal == ReversalOutcome.FAILED) {
+                String reason = "REVERSAL_CLOSE_FAILED: 反向旧仓平仓失败，已跳过开新仓";
+                savePlanRejectedShadow(signal, ctx, side, entry, reason);
+                return null;
+            }
+        }
         String capRejection = dailySignalCapRejection(signal, ctx);
         if (capRejection != null) {
             log.info("信号 #{} 超每日上限：{}", signal.getId(), capRejection);
             savePlanRejectedShadow(signal, ctx, side, entry, capRejection);
             return null;
         }
-        boolean realExecution = isRealExecution(ctx);
-        if (realExecution) {
-            // R20：LIVE 上下文且交易为 REAL 时不再写 LIVE_NOT_SUPPORTED 影子；计划生成前先跑资格口径准入，
-            // 失败只落 PLAN_REJECTED 影子（原因 REAL_ADMISSION:<code>），不建计划不建订单。
-            AdmissionResult admission = realExecutionAdmissionService.evaluatePlan(
-                    ctx.tradeTaskId(), side.name());
-            if (!admission.allowed()) {
-                String code = admission.firstFailedCode();
-                String reason = "REAL_ADMISSION:" + (code == null ? "UNKNOWN" : code);
-                log.info("信号 #{} 真实执行准入未通过：{}", signal.getId(), reason);
-                savePlanRejectedShadow(signal, ctx, side, entry, reason);
+        if (!paperChannel) {
+            if (realExecution) {
+                // R20：LIVE 上下文且交易为 REAL 时不再写 LIVE_NOT_SUPPORTED 影子；计划生成前先跑资格口径准入，
+                // 失败只落 PLAN_REJECTED 影子（原因 REAL_ADMISSION:<code>），不建计划不建订单。
+                AdmissionResult admission = realExecutionAdmissionService.evaluatePlan(
+                        ctx.tradeTaskId(), side.name());
+                if (!admission.allowed()) {
+                    String code = admission.firstFailedCode();
+                    String reason = "REAL_ADMISSION:" + (code == null ? "UNKNOWN" : code);
+                    log.info("信号 #{} 真实执行准入未通过：{}", signal.getId(), reason);
+                    savePlanRejectedShadow(signal, ctx, side, entry, reason);
+                    return null;
+                }
+            }
+            if (ctx.mode() == ExecutionChannel.LIVE && !realExecution) {
+                // LIVE 影子：与 PAPER 同一套规则推导止损 / 止盈（quantity / notional 仍为空，本批不建计划）；
+                // 推导不出止损（无 payload 且 K 线不足）时留空，靠 MAX_HOLDING 到期结算
+                StopTarget derived = deriveStopTarget(signal, side, entry);
+                BigDecimal stop = derived == null ? null : derived.stop();
+                BigDecimal target = derived == null ? null : derived.target();
+                transactionTemplate.executeWithoutResult(status -> {
+                    ShadowOrder shadow = ShadowOrder.open(
+                            ctx.userId(), ctx.accountId(), ctx.strategyId(), ctx.bookId(),
+                            signal.getId(), null, signal.getInstrumentId(), signal.getBarInterval(),
+                            periodForInterval(signal.getBarInterval()).name(), side, entry,
+                            stop, target, null, null,
+                            ShadowOrder.Reason.LIVE_NOT_SUPPORTED, null);
+                    shadow.setTradeTaskId(ctx.tradeTaskId());
+                    shadowOrderRepository.save(shadow);
+                });
                 return null;
             }
-        }
-        if (ctx.mode() == ExecutionChannel.LIVE && !realExecution) {
-            // LIVE 影子：与 PAPER 同一套规则推导止损 / 止盈（quantity / notional 仍为空，本批不建计划）；
-            // 推导不出止损（无 payload 且 K 线不足）时留空，靠 MAX_HOLDING 到期结算
-            StopTarget derived = deriveStopTarget(signal, side, entry);
-            BigDecimal stop = derived == null ? null : derived.stop();
-            BigDecimal target = derived == null ? null : derived.target();
-            transactionTemplate.executeWithoutResult(status -> {
-                ShadowOrder shadow = ShadowOrder.open(
-                        ctx.userId(), ctx.accountId(), ctx.strategyId(), ctx.bookId(),
-                        signal.getId(), null, signal.getInstrumentId(), signal.getBarInterval(),
-                        periodForInterval(signal.getBarInterval()).name(), side, entry,
-                        stop, target, null, null,
-                        ShadowOrder.Reason.LIVE_NOT_SUPPORTED, null);
-                shadow.setTradeTaskId(ctx.tradeTaskId());
-                shadowOrderRepository.save(shadow);
-            });
-            return null;
-        }
-        // B22：反向信号 P0 默认「只平不开」——先平掉反向旧仓，新仓计划停在 DRAFT 等人工确认。
-        // REAL 交易与 PAPER 同口径处理反向平仓（平仓单经订单钩子生成真实平仓意图）。
-        ReversalOutcome reversal = ReversalOutcome.NONE;
-        if (ctx.mode() == ExecutionChannel.PAPER || realExecution) {
-            reversal = closeOppositeLong(ctx, signal, side);
-            if (reversal == ReversalOutcome.FAILED) {
-                String reason = "REVERSAL_CLOSE_FAILED: 反向旧仓平仓失败，已跳过开新仓";
-                savePlanRejectedShadow(signal, ctx, side, entry, reason);
-                return null;
+            // REAL 交易保持既有闸门顺序（每日上限 / 准入在前，反向平仓在后）；本轮不改 REAL 行为。
+            if (realExecution) {
+                reversal = closeOppositeLong(ctx, signal, side);
+                if (reversal == ReversalOutcome.FAILED) {
+                    String reason = "REVERSAL_CLOSE_FAILED: 反向旧仓平仓失败，已跳过开新仓";
+                    savePlanRejectedShadow(signal, ctx, side, entry, reason);
+                    return null;
+                }
             }
         }
         boolean reversalManual = reversal == ReversalOutcome.CLOSED;
@@ -443,8 +462,9 @@ public class SignalPlanPoller {
                 .atStartOfDay(java.time.ZoneOffset.UTC)
                 .toInstant();
         java.time.Instant to = from.plus(1, java.time.temporal.ChronoUnit.DAYS);
-        long count = planRepository.countBySubscriptionIdAndCreatedAtBetween(
-                ctx.subscriptionId(), from, to);
+        long count = planRepository
+                .countBySubscriptionIdAndCreatedAtBetweenAndReversalPendingConfirmationFalse(
+                        ctx.subscriptionId(), from, to);
         if (count >= 3) {
             return "DAILY_SIGNAL_LIMIT: " + count + "/3";
         }
@@ -786,9 +806,55 @@ public class SignalPlanPoller {
                 ? null
                 : tradeTaskRepository.findById(ctx.tradeTaskId()).orElse(null);
         BigDecimal tradeRiskCap = tradeTask == null ? null : tradeTask.getRiskPct();
-        CalculatePositionPlanRequest request = buildPlanRequest(signal, ctx, side, entryCandle, account, derived,
-                allocation == null ? null : allocation.getAllocatedAmount(), resolveMaxNotional(signal),
-                tradeRiskCap, permission);
+        BigDecimal subscriptionMaxNotional = resolveMaxNotional(signal);
+        // R35-1：PAPER 渠道（非反向待人工确认草稿）在计划阶段按有效单笔最大名义收敛；
+        // REAL 渠道本轮保持现状（仍走既有准入、整单拒绝）。
+        boolean applyConvergence = ctx.mode() == ExecutionChannel.PAPER && !reversalManual;
+        PlanBuild build = buildPlanRequest(signal, ctx, side, entryCandle, account, derived, allocation,
+                tradeTask, subscriptionMaxNotional, tradeRiskCap, permission, applyConvergence);
+        CalculatePositionPlanRequest request = build.request();
+        ConvergenceInfo convergence = null;
+        if (applyConvergence && build.effectiveMaxNotional() != null) {
+            Calculation before = planService.computeForPoller(request, account);
+            BigDecimal beforeNotional = before.result().notional();
+            if (beforeNotional.compareTo(build.effectiveMaxNotional()) > 0
+                    && build.equity() != null && build.equity().signum() > 0
+                    && build.entry() != null && build.entry().signum() > 0
+                    && build.stopDistance() != null && build.stopDistance().signum() > 0) {
+                // 有效单笔最大名义 → 隐含风险百分比（向下取整 8 位，只缩小不放大），
+                // 复用 PositionSizer 的 8 位 / qtyStep 向下取整，计划内校验基于收敛后的数量。
+                BigDecimal capRiskPct = build.effectiveMaxNotional()
+                        .multiply(build.stopDistance())
+                        .multiply(Decimals.HUNDRED)
+                        .divide(build.equity().multiply(build.entry()), 8, RoundingMode.DOWN);
+                if (capRiskPct.compareTo(build.planRiskPct()) <= 0) {
+                    Calculation after = null;
+                    CalculatePositionPlanRequest convergedRequest = null;
+                    BigDecimal effectiveRiskPct = capRiskPct;
+                    for (int guard = 0; guard < 16; guard++) {
+                        convergedRequest = newPlanRequest(signal, ctx, side, entryCandle, derived,
+                                build.equity(), build.config(), build.period(), effectiveRiskPct);
+                        after = planService.computeForPoller(convergedRequest, account);
+                        if (after.result().notional().compareTo(build.effectiveMaxNotional()) <= 0
+                                || effectiveRiskPct.signum() <= 0) {
+                            break;
+                        }
+                        effectiveRiskPct = effectiveRiskPct
+                                .subtract(new BigDecimal("0.00000001")).max(BigDecimal.ZERO);
+                    }
+                    convergence = new ConvergenceInfo(
+                            before.result().qty(), after.result().qty(),
+                            beforeNotional, after.result().notional(),
+                            before.result().riskPct(), after.result().riskPct(),
+                            build);
+                    String rejection = convergenceRejection(convergence, after);
+                    if (rejection != null) {
+                        throw new PlanCalculationRejected(rejection);
+                    }
+                    request = convergedRequest;
+                }
+            }
+        }
         String note = signal.getBookId() != null
                 ? "信号自动生成：组合 #" + signal.getBookId() + " @" + signal.getBarTime()
                 : "信号自动生成：策略 #" + signal.getStrategyId() + " @" + signal.getBarTime();
@@ -808,9 +874,27 @@ public class SignalPlanPoller {
         plan.setExecutionMode(ctx.mode() == ExecutionChannel.LIVE ? "LIVE" : "PAPER");
         plan.setPermissionState(permission == null ? null : permission.state());
         plan.setPermissionSizeMultiplier(permission == null ? null : permission.sizeMultiplier());
+        if (convergence != null) {
+            // R35-1：收敛事实写入 computed 结构化字段（只追加 convergence 键，不改既有键与顶层 converged 语义）
+            Map<String, Object> computed = new LinkedHashMap<>();
+            jsonMap(plan.getComputed()).forEach((key, value) ->
+                    computed.put(String.valueOf(key), value));
+            computed.put("convergence", convergence.toMap());
+            plan.setComputed(jsonMapper.writeValueAsString(computed));
+            String convergenceNote = convergence.note();
+            plan.setExecutionNote(convergenceNote);
+            if (ctx.tradeTaskId() != null) {
+                tradeTaskLogRepository.save(com.tradepulse.trade.domain.TradeTaskLog.of(
+                        ctx.tradeTaskId(), ctx.userId(),
+                        com.tradepulse.trade.domain.TradeTaskLog.EVENT_PLAN_CONVERGED,
+                        convergenceNote));
+            }
+        }
         if (reversalManual) {
             // P0 只平不开：计划已生成但不自动执行，等人工确认后再开新仓。
+            // R35-2：结构化标记（不计入每日开仓计划上限，不靠 execution_note 文案匹配）。
             plan.setAutoAttemptedAt(Instant.now());
+            plan.setReversalPendingConfirmation(true);
             plan.setExecutionNote("反向信号：已平旧仓，等待人工确认开新仓（P0 只平不开）");
         }
         plan.touch();
@@ -907,45 +991,135 @@ public class SignalPlanPoller {
     }
 
 
-    /** 计划计算输入：权益取账户估值，杠杆 / 风险等级取分仓配置默认；止损 / 止盈用 deriveStopTarget 的结果。 */
-    private CalculatePositionPlanRequest buildPlanRequest(
+    /**
+     * 计划计算输入：权益取账户估值（绑定策略资金桶时取桶金额，与自动执行预检 OrderRiskEvaluator 一致），
+     * 杠杆 / 风险等级取分仓配置默认；止损 / 止盈用 deriveStopTarget 的结果。
+     *
+     * <p>R35-1：PAPER 渠道同时计算有效单笔最大名义（层级 / 总池剩余额度、交易 maxNotionalPerOrder、
+     * 订阅 maxNotional 三者取小），由调用方据此收敛 planRisk；REAL / 反向草稿保留既有口径。
+     */
+    private PlanBuild buildPlanRequest(
             Signal signal, ExecutionContext ctx, Side side, Candle entryCandle,
-            Account account, StopTarget derived, BigDecimal equityOverride, BigDecimal maxNotional,
-            BigDecimal tradeRiskCap, PermissionPayload permission) {
+            Account account, StopTarget derived, StrategyAllocation allocation,
+            com.tradepulse.trade.domain.TradeTask tradeTask, BigDecimal subscriptionMaxNotional,
+            BigDecimal tradeRiskCap, PermissionPayload permission, boolean applyConvergence) {
         BigDecimal entry = entryCandle.getClose();
         Period period = periodForInterval(signal.getBarInterval());
         AllocationConfig config = allocationService.configFor(account);
 
         // 绑定了策略资金桶时，按「桶预算」而不是账户总权益计算风险
-        BigDecimal equity = equityOverride != null ? equityOverride : valuationService.equityOf(account);
+        BigDecimal equity = allocation != null
+                ? allocation.getAllocatedAmount()
+                : valuationService.equityOf(account);
         RiskLimits limits = riskLimitService.effective(account.getUserId(), account.getId());
         // 计划风险取「周期档风险」与「账户生效单笔风险上限」的较小值：避免新账户
-        // （默认 LOW 限额 1%）所有 INTRADAY 信号被 AUTO 预检永久拒绝。
+        // （默认 LOW 限额 2%）所有 INTRADAY 信号被 AUTO 预检永久拒绝。
         BigDecimal riskCap = limits.value(RiskLimits.MAX_RISK_PCT, RiskTier.LOW);
         BigDecimal planRisk = period.riskPct().min(riskCap);
         // 交易显式设置的单笔风险比例（trade_tasks.risk_pct）：再取较小值（V51）
         if (tradeRiskCap != null && tradeRiskCap.signum() > 0) {
             planRisk = planRisk.min(tradeRiskCap);
         }
-        // 订阅级子额度：把「名义上限」折算成风险百分比，与周期风险取较小值，
-        // 保证同一策略桶内不同周期各自不超配，同时桶总量仍受分配额度约束。
-        if (maxNotional != null && maxNotional.signum() > 0 && derived.stop() != null && entry.signum() > 0) {
-            BigDecimal stopPct = entry.subtract(derived.stop()).abs()
-                    .divide(entry, 8, java.math.RoundingMode.HALF_UP);
-            if (stopPct.signum() > 0) {
-                BigDecimal capped = maxNotional.multiply(stopPct)
-                        .divide(equity, 8, java.math.RoundingMode.HALF_UP)
-                        .multiply(java.math.BigDecimal.valueOf(100));
-                if (capped.compareTo(planRisk) < 0) {
-                    planRisk = capped;
-                }
-            }
+        BigDecimal tradeMaxNotional = tradeTask == null ? null : tradeTask.getMaxNotionalPerOrder();
+        if (tradeMaxNotional != null && tradeMaxNotional.signum() <= 0) {
+            tradeMaxNotional = null;
+        }
+        BigDecimal subMaxNotional = subscriptionMaxNotional != null
+                && subscriptionMaxNotional.signum() > 0 ? subscriptionMaxNotional : null;
+
+        // REAL / 反向草稿不启用 R35-1 收敛：保持既有「订阅 maxNotional 先折算到 planRisk」口径不变
+        if (!applyConvergence) {
+            planRisk = applyMaxNotionalToRisk(planRisk, subMaxNotional, entry, derived.stop(), equity);
         }
         // B32：权限建议仓位乘数（0.5 半仓 / 1 正常）；0 已在闸门拒绝，这里只处理 0..1。
         BigDecimal sizeMultiplier = permission == null ? BigDecimal.ONE : permission.sizeMultiplier();
         if (sizeMultiplier.signum() > 0 && sizeMultiplier.compareTo(BigDecimal.ONE) < 0) {
             planRisk = planRisk.multiply(sizeMultiplier);
         }
+
+        BigDecimal layerCap = null;
+        BigDecimal layerRemaining = null;
+        BigDecimal totalRemaining = null;
+        BigDecimal effectiveMaxNotional = null;
+        List<String> capReasons = List.of();
+        if (applyConvergence && equity != null && equity.signum() > 0) {
+            // 已用名义口径与 OrderRiskEvaluator 一致：绑定资金桶时只计该桶（usedNotionalByAllocation），
+            // 否则按账户各层估值口径 usedByLayer。
+            Map<Layer, BigDecimal> used;
+            if (allocation != null) {
+                EnumMap<Layer, BigDecimal> scoped = new EnumMap<>(Layer.class);
+                BigDecimal bucketUsed = positionRepository.usedNotionalByAllocation(allocation.getId());
+                scoped.put(period.layer(), bucketUsed == null ? BigDecimal.ZERO : bucketUsed);
+                used = scoped;
+            } else {
+                used = valuationService.usedByLayer(account);
+            }
+            AllocationSnapshot snapshot = AllocationCalculator.snapshot(equity, config, used);
+            layerCap = snapshot.layerCapNotional().getOrDefault(period.layer(), BigDecimal.ZERO);
+            layerRemaining = snapshot.layerRemainingNotional()
+                    .getOrDefault(period.layer(), BigDecimal.ZERO);
+            totalRemaining = snapshot.totalRemainingNotional();
+            // AllocationCalculator.checkOpen 同时检查层级额度与总池 / 绝对硬顶：两者剩余取小
+            BigDecimal quotaCap = layerRemaining.min(totalRemaining);
+            String quotaReason = layerRemaining.compareTo(totalRemaining) <= 0
+                    ? "LAYER_CAP" : "POSITION_CAP";
+            List<BigDecimal> candidates = new ArrayList<>();
+            List<String> candidateReasons = new ArrayList<>();
+            candidates.add(quotaCap);
+            candidateReasons.add(quotaReason);
+            if (tradeMaxNotional != null) {
+                candidates.add(tradeMaxNotional);
+                candidateReasons.add("MAX_NOTIONAL_PER_ORDER");
+            }
+            if (subMaxNotional != null) {
+                candidates.add(subMaxNotional);
+                candidateReasons.add("SUBSCRIPTION_MAX_NOTIONAL");
+            }
+            effectiveMaxNotional = candidates.stream().min(BigDecimal::compareTo).orElse(null);
+            List<String> reasons = new ArrayList<>();
+            for (int i = 0; i < candidates.size(); i++) {
+                if (candidates.get(i).compareTo(effectiveMaxNotional) == 0
+                        && !reasons.contains(candidateReasons.get(i))) {
+                    reasons.add(candidateReasons.get(i));
+                }
+            }
+            capReasons = List.copyOf(reasons);
+        }
+
+        BigDecimal stopDistance = entry.subtract(derived.stop()).abs();
+        CalculatePositionPlanRequest request = newPlanRequest(
+                signal, ctx, side, entryCandle, derived, equity, config, period, planRisk);
+        return new PlanBuild(request, planRisk, equity, entry, stopDistance, config, period,
+                layerCap, layerRemaining, totalRemaining, tradeMaxNotional, subMaxNotional,
+                effectiveMaxNotional, capReasons);
+    }
+
+    /** 旧口径：把订阅执行配置的 maxNotional 折算成风险百分比并与当前 planRisk 取小。 */
+    private static BigDecimal applyMaxNotionalToRisk(
+            BigDecimal planRisk, BigDecimal maxNotional, BigDecimal entry, BigDecimal stop,
+            BigDecimal equity) {
+        if (maxNotional != null && maxNotional.signum() > 0 && stop != null
+                && entry != null && entry.signum() > 0
+                && equity != null && equity.signum() > 0) {
+            BigDecimal stopPct = entry.subtract(stop).abs()
+                    .divide(entry, 8, java.math.RoundingMode.HALF_UP);
+            if (stopPct.signum() > 0) {
+                BigDecimal capped = maxNotional.multiply(stopPct)
+                        .divide(equity, 8, java.math.RoundingMode.HALF_UP)
+                        .multiply(Decimals.HUNDRED);
+                if (capped.compareTo(planRisk) < 0) {
+                    return capped;
+                }
+            }
+        }
+        return planRisk;
+    }
+
+    /** 按给定 planRisk 组装仓位计算请求（字段映射与既有口径完全一致）。 */
+    private CalculatePositionPlanRequest newPlanRequest(
+            Signal signal, ExecutionContext ctx, Side side, Candle entryCandle, StopTarget derived,
+            BigDecimal equity, AllocationConfig config, Period period, BigDecimal planRisk) {
+        BigDecimal entry = entryCandle.getClose();
         Map<String, Object> payload = signal.getPayload() == null ? Map.of() : signal.getPayload();
         String zonePublicId = text(payload.get("zone_id"), null);
         String zoneTop = text(payload.get("zoneTop"), text(payload.get("zone_top"), null));
@@ -979,8 +1153,105 @@ public class SignalPlanPoller {
                 null,
                 null,
                 null,
-                  planRisk.stripTrailingZeros().toPlainString(),
+                planRisk.stripTrailingZeros().toPlainString(),
                 stopSource);
+    }
+
+    /** R35-1 计划构建上下文：基础请求 + 有效单笔最大名义的权益 / 额度快照。 */
+    private record PlanBuild(
+            CalculatePositionPlanRequest request,
+            BigDecimal planRiskPct,
+            BigDecimal equity,
+            BigDecimal entry,
+            BigDecimal stopDistance,
+            AllocationConfig config,
+            Period period,
+            BigDecimal layerCap,
+            BigDecimal layerRemaining,
+            BigDecimal totalRemaining,
+            BigDecimal tradeMaxNotional,
+            BigDecimal subscriptionMaxNotional,
+            BigDecimal effectiveMaxNotional,
+            List<String> capReasons) {
+    }
+
+    /** R35-1 收敛事实：收敛前后数量 / 名义 / 风险占比，写入 computed.convergence 与执行说明。 */
+    private record ConvergenceInfo(
+            BigDecimal beforeQty,
+            BigDecimal afterQty,
+            BigDecimal beforeNotional,
+            BigDecimal afterNotional,
+            BigDecimal beforeRiskPct,
+            BigDecimal afterRiskPct,
+            PlanBuild build) {
+
+        Map<String, Object> toMap() {
+            Map<String, Object> map = new LinkedHashMap<>();
+            map.put("converged", true);
+            map.put("reason", String.join("+", build.capReasons()));
+            map.put("reasons", build.capReasons());
+            map.put("layer", build.period().layer().name());
+            map.put("layerCap", Decimals.money(build.layerCap()));
+            map.put("layerRemaining", Decimals.money(build.layerRemaining()));
+            map.put("totalRemaining", Decimals.money(build.totalRemaining()));
+            map.put("effectiveMaxNotional", Decimals.money(build.effectiveMaxNotional()));
+            if (build.tradeMaxNotional() != null) {
+                map.put("tradeMaxNotionalPerOrder", Decimals.money(build.tradeMaxNotional()));
+            }
+            if (build.subscriptionMaxNotional() != null) {
+                map.put("subscriptionMaxNotional", Decimals.money(build.subscriptionMaxNotional()));
+            }
+            map.put("beforeQty", Decimals.qty(beforeQty));
+            map.put("afterQty", Decimals.qty(afterQty));
+            map.put("beforeNotional", Decimals.money(beforeNotional));
+            map.put("afterNotional", Decimals.money(afterNotional));
+            map.put("beforeRiskPct", Decimals.pct(beforeRiskPct));
+            map.put("afterRiskPct", Decimals.pct(afterRiskPct));
+            return map;
+        }
+
+        String note() {
+            return "计划阶段按有效单笔名义上限收敛：层级 " + build.period().layer().name()
+                    + " 剩余额度 " + money2(build.layerRemaining())
+                    + "，有效单笔上限 " + money2(build.effectiveMaxNotional())
+                    + "（" + String.join("+", build.capReasons()) + "）；收敛前名义 "
+                    + money2(beforeNotional) + "（数量 " + Decimals.qtyText(beforeQty)
+                    + "，风险 " + Decimals.pct(beforeRiskPct) + "%）→ 收敛后名义 "
+                    + money2(afterNotional) + "（数量 " + Decimals.qtyText(afterQty)
+                    + "，风险 " + Decimals.pct(afterRiskPct) + "%）";
+        }
+    }
+
+    /**
+     * R35-1 收敛后仍不满足最小量 / 最小名义或触发非额度类阻断检查时的可操作拒绝原因；
+     * 返回 null = 收敛后的计划可通过。拒绝原因写明额度上限、收敛前后名义、失败检查与可行调整。
+     */
+    private static String convergenceRejection(ConvergenceInfo info, Calculation after) {
+        BigDecimal qty = after.result().qty();
+        boolean zero = qty == null || qty.signum() <= 0
+                || after.result().notional() == null || after.result().notional().signum() <= 0;
+        if (!zero && after.verdict().allowed()) {
+            return null;
+        }
+        List<String> failures = new ArrayList<>();
+        if (zero) {
+            failures.add("QTY_ZERO 收敛后数量为 0");
+        }
+        if (!after.verdict().allowed()) {
+            after.verdict().checks().stream()
+                    .filter(check -> !check.pass() && check.blocking())
+                    .limit(2)
+                    .forEach(check -> failures.add(check.code() + " " + check.detail()));
+        }
+        PlanBuild build = info.build();
+        return String.join("+", build.capReasons()) + ": 有效单笔名义上限 "
+                + money2(build.effectiveMaxNotional())
+                + "（层级 " + build.period().layer().name() + " 剩余额度 "
+                + money2(build.layerRemaining()) + "）；收敛前名义 "
+                + money2(info.beforeNotional()) + " → 收敛后名义 "
+                + money2(info.afterNotional()) + "（数量 " + Decimals.qtyText(info.afterQty()) + "）"
+                + (failures.isEmpty() ? "" : "；" + String.join("；", failures))
+                + "；建议降低交易 riskPct 或让策略携带更宽止损";
     }
 
     // —— 派发（计划事务提交后） ——
@@ -1351,6 +1622,11 @@ public class SignalPlanPoller {
         } catch (RuntimeException ex) {
             return Map.of();
         }
+    }
+
+    /** 说明文案里的金额固定 2 位小数（如 240.00），避免 Decimals.money 去尾零后变成 240.0。 */
+    private static String money2(BigDecimal value) {
+        return value == null ? null : value.setScale(2, RoundingMode.HALF_UP).toPlainString();
     }
 
     private static BigDecimal decimalOf(Object raw) {

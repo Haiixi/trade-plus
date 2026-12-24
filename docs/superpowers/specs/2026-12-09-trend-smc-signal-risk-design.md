@@ -358,3 +358,27 @@ POST /internal/zones/ingest                   （内部，SMC 计算落库）
 - 不让前端图表脚本直接下单（不可审计、不可回放）。
 - 不在 P0 做 tick 级或盘中信号。
 - 不用两套独立的趋势/SMC 实现（必须共用同一份纯函数）。
+
+## 18. 2026-12-24 补充：R35-1 计划阶段按有效单笔最大名义收敛（F-98）
+
+本节仅追加第 35 轮口径，不改上文既有结论。
+
+- **适用范围**：仅 PAPER 渠道的普通信号开仓计划（`SignalPlanPoller.createPlanForSignal`）；REAL 渠道保持现状（仍走 `RealExecutionAdmissionService` 整单准入，不做计划阶段收敛）；反向信号已平旧仓后等待人工确认的开仓草稿（`reversal_pending_confirmation`）不做计划阶段收敛——平仓单成交前旧仓仍占用额度，若按剩余额度收敛会把草稿数量压到 0 或被拒，人工确认执行时仍由预检按权威额度校验。
+- **有效单笔最大名义** = `min(层级剩余额度, 总池剩余额度, 交易 maxNotionalPerOrder（非空且 >0）, 订阅 execution_json.maxNotional（非空且 >0）)`。
+  - 权益口径与自动执行预检 `OrderRiskEvaluator` 一致：绑定策略资金桶时 `equity = allocation.allocatedAmount`，否则 `AccountValuationService.equityOf(account)`。
+  - 已用名义口径与预检一致：绑定资金桶时只计本桶 `positions.used_notional_by_allocation`（归到当前周期档所在层级），否则 `AccountValuationService.usedByLayer`；层级额度与总池（`min(equity×xCap, equity×2)`）剩余同时参与取小，覆盖 `AllocationCalculator.checkOpen` 的 `LAYER_CAP_EXCEEDED` / `POSITION_CAP_EXCEEDED` / `ABSOLUTE_CAP_EXCEEDED`。
+- **收敛算法**：先按周期档风险 `Period.riskPct`、账户单笔风险上限、交易 `riskPct`（取小）与权限仓位乘数得到基础 `planRisk`；若基础计算结果名义（含 `PositionSizer` 的保证金上限 `MARGIN_CAP`）超过有效单笔最大名义，则把有效上限折算为隐含风险百分比 `effectiveMax × 止损距离 × 100 ÷ (equity × entry)`（8 位小数**向下取整**，只缩小不放大），再与基础 `planRisk` 取小后走同一 `PositionCalculator` 计算链。数量沿用 `PositionSizer` 的 8 位小数与 `qtyStep` 向下取整；计划内 `RISK_TIER_MATCH` / `MARGIN_CAP` / `RR_MIN` / `MIN_QTY` / `MIN_NOTIONAL` 等校验全部基于收敛后的数量。
+- **可追溯**：`position_plans.computed` 追加 `convergence` 对象（`converged=true`、`reason` 如 `LAYER_CAP` / `MAX_NOTIONAL_PER_ORDER` / `SUBSCRIPTION_MAX_NOTIONAL` / `POSITION_CAP` 及组合、`layer`、`layerCap`、`layerRemaining`、`totalRemaining`、`effectiveMaxNotional`、`before/afterQty`、`before/afterNotional`、`before/afterRiskPct`）；顶层 `converged` 仍保持 `PositionSizer` 的 `MARGIN_CAP` 语义不变。`executionNote` 与 `trade_task_logs`（事件 `PLAN_CONVERGED`）写入包含层级、额度上限、收敛前名义、收敛后名义的可读说明。
+- **收敛后仍不可行**：收敛后数量为 0、低于最小量 / 最小名义，或仍触发非额度类阻断检查时，在计划阶段拒绝（不落计划）并记 `PLAN_REJECTED` 影子；拒绝原因包含额度上限、收敛前后名义、失败检查码与两条可行调整（降低交易 `riskPct`、策略携带更宽止损）。
+- **不变项**：成交 / 预检链路不变；`maxAutoOrdersPerDay` 只统计自动执行审计（`execution_audits`），与 B23 每日计划上限相互独立，语义不变。
+- **测试**：`SignalPlanPollerQuotaConvergenceTest`（真实 Testcontainers PG + r12b2 真实 Python 执行引擎成交）：5m ATR 窄止损、30m INTRADAY 收敛成交、`maxNotionalPerOrder=200` 收敛成交、`riskPct=0.3` 既有行为回归、额度不足拒绝可操作原因、`maxAutoOrdersPerDay` 不放宽、REAL 渠道回归。
+
+## 19. 2026-12-24 补充：B23 每日上限口径与 R35-2 反向先平仓（F-99）
+
+本节仅追加第 35 轮口径，不改上文既有结论。
+
+- **PAPER 渠道闸门顺序**：权限闸门 → 结构化拒单 → 冷却期 → **本交易反向自有持仓平仓（D3：`trade_task_id` 仅本交易）** → **B23 每日开仓计划上限** → 建计划 / 反向草稿。原有「权限、结构化、冷却期在反向平仓之前」的顺序不变；`REVERSAL_CLOSE_FAILED` 行为不变（平仓失败即记 `PLAN_REJECTED` 影子并停止开新仓）。REAL 渠道本轮保持原有闸门顺序（每日上限 / 真实准入在前，反向平仓在后），不改 REAL 行为。
+- **上限只作用于开新仓部分**：反向平仓先执行；若其后的开新仓部分触发每日上限，平仓单已创建（归因与 D3 不变），开新仓部分只记 `PLAN_REJECTED` 影子（`reason_detail` 含 `DAILY_SIGNAL_LIMIT`），归因仍为该交易。
+- **计数口径（只计自动开仓计划）**：`position_plans.reversal_pending_confirmation BOOLEAN NOT NULL DEFAULT FALSE`（追加迁移 `V73__position_plan_reversal_pending.sql`）作为结构化标记；反向信号「已平旧仓、等待人工确认开新仓」的 DRAFT 计划置 `TRUE`，B23 每日计数排除 `TRUE` 的计划；普通开仓计划（含 MANUAL 执行模式生成的开仓计划）为 `FALSE` 仍计入。**不通过匹配 `execution_note` 文案判断**。既有行迁移后默认 `FALSE`，行为不变。
+- **MANUAL 口径**：人工执行模式的普通开仓计划同样计入当日 3 条上限；反向等待人工确认草稿不计入。
+- **测试**：`SignalPlanPollerDailyCapReversalTest`（真实 Testcontainers PG + 真实 Python 执行引擎成交）：当日 3 条计划 + 持多 + SELL（AUTO/MANUAL）→ 先平仓 FILLED、无新仓、影子 `DAILY_SIGNAL_LIMIT`；3 条反向草稿后第 4 个开仓信号仍可执行（AUTO/MANUAL）且结构化标记正确；D3 同账户同标的其它交易持仓不被平；REAL 渠道回归不变。

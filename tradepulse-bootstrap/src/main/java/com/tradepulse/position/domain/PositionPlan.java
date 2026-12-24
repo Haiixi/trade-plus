@@ -152,6 +152,13 @@ public class PositionPlan {
     @Column(name = "auto_attempted_at")
     private Instant autoAttemptedAt;
 
+    /**
+     * R35-2 / V73：反向信号只平不开时生成、等待人工确认开新仓的草稿（结构化标记）。
+     * TRUE 的计划不计入 B23 每日开仓计划上限；普通开仓计划为 FALSE。
+     */
+    @Column(name = "reversal_pending_confirmation", nullable = false)
+    private boolean reversalPendingConfirmation = false;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 

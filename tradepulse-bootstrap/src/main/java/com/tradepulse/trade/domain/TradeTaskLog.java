@@ -38,6 +38,8 @@ public class TradeTaskLog {
     public static final String EVENT_IMPORTED = "IMPORTED";
     public static final String EVENT_SCHEDULED_START = "SCHEDULED_START";
     public static final String EVENT_SCHEDULED_EXPIRED = "SCHEDULED_EXPIRED";
+    /** R35-1：信号计划在计划阶段按有效单笔最大名义收敛（记录层级、额度上限、收敛前后名义）。 */
+    public static final String EVENT_PLAN_CONVERGED = "PLAN_CONVERGED";
 
     public static final String LEVEL_INFO = "INFO";
     public static final String LEVEL_WARN = "WARN";
