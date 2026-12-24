@@ -76,6 +76,8 @@ DEFAULT_LAYER_CAP = Decimal("240.00")  # equity 1000 × xCap 0.8 × SATELLITE 30
 MARGIN_CAP_NOTIONAL = Decimal("800.00")  # equity 1000 × uCap 0.4 × leverage 2
 DEFAULT_WAIT_TIMEOUT = 150.0
 POLL_SEC = 2.5
+# 最后一根预热 K 线的 closeTime = boundary - BAR；距当前至少 5s 才保证已收盘可入库。
+BOUNDARY_CLOSE_MARGIN_SEC = 5.0
 TABS = ("signals", "plans", "orders", "fills", "positions", "shadow-orders")
 
 TAG_GOLDEN = "R35-4-1 golden cross -> BUY -> plan -> FILLED -> long position"
@@ -166,6 +168,32 @@ def wait_until(moment: datetime, label: str) -> None:
     if remaining > 0:
         print(f"  … 等待 {remaining:.0f}s：{label} @ {iso_z(moment)}", flush=True)
         time.sleep(remaining)
+
+
+def choose_boundary_window(now: datetime, min_lead_sec: float) -> tuple[str, datetime, float]:
+    """选择合法的 5 分钟边界窗口（纯函数，便于离线单测）。
+
+    返回 (action, target, lead_sec)：
+      - action="wait_next_open"：距下一个 5m 边界不足 min_lead_sec，target 为 next_boundary + 2s
+        （等 bar 开盘后再重新选窗口，而不是直接跳一根立即开跑）；
+      - action="wait_window"：提前量超过窗口上限 BAR - 5s（最后一根预热 K 线 closeTime =
+        boundary - BAR 尚未过去 5s），target 为 boundary - BAR + 5s（进入窗口时点）；
+      - action="ready"：target 为选中的 boundary，lead_sec 为选定提前秒数；
+        合法窗口为 min_lead_sec <= lead <= BAR - 5s。
+    """
+    max_lead_sec = BAR.total_seconds() - BOUNDARY_CLOSE_MARGIN_SEC
+    if min_lead_sec < 5 or min_lead_sec >= max_lead_sec:
+        raise plc.EnvError(
+            f"--min-lead-sec 必须满足 5 <= min_lead_sec < {max_lead_sec:.0f}"
+            f"（合法窗口要求 min_lead_sec <= lead <= {max_lead_sec:.0f}s，"
+            f"确保最后预热 K 线 closeTime 已过去至少 {BOUNDARY_CLOSE_MARGIN_SEC:.0f}s）；当前 {min_lead_sec}")
+    boundary = plc.floor_boundary(now) + BAR
+    lead = (boundary - now).total_seconds()
+    if lead < min_lead_sec:
+        return "wait_next_open", boundary + timedelta(seconds=2), lead
+    if lead > max_lead_sec:
+        return "wait_window", boundary - BAR + timedelta(seconds=BOUNDARY_CLOSE_MARGIN_SEC), lead
+    return "ready", boundary, lead
 
 
 def is_loopback(base: str) -> bool:
@@ -1138,7 +1166,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--dry-run", action="store_true",
                         help="离线校验锯齿序列 MACD/ATR/收敛前提并输出证明，不访问网络")
     parser.add_argument("--min-lead-sec", type=float, default=60.0,
-                        help="边界对齐最小提前量（秒，默认 60，仅实跑；需覆盖预热+建交易耗时，参数可覆盖）")
+                        help="边界对齐最小提前量（秒，默认 60，仅实跑；合法窗口要求 min_lead_sec <= lead <= 295s，"
+                             "即距下一 5m 边界至少 60s 且最后预热 K 线收盘至少过去 5s；参数可覆盖）")
     parser.add_argument("--wait-timeout", type=float,
                         default=float(os.environ.get("WAIT_TIMEOUT_SEC", str(DEFAULT_WAIT_TIMEOUT))),
                         help="每根 K 线等待信号/成交/影子的上限秒数（默认 150 或 WAIT_TIMEOUT_SEC）")
@@ -1277,8 +1306,12 @@ def run_real(args: argparse.Namespace, evidence: dict[str, Any], log_handle: Run
         raise plc.EnvError("缺少环境变量 TRADEPULSE_CRYPTO_MARKETDATA_INGEST_SECRET")
     if args.wait_timeout <= 0:
         raise plc.EnvError("--wait-timeout 必须大于 0")
-    if args.min_lead_sec < 5:
-        raise plc.EnvError("--min-lead-sec 不能小于 5")
+    max_lead_sec = BAR.total_seconds() - BOUNDARY_CLOSE_MARGIN_SEC
+    if args.min_lead_sec < 5 or args.min_lead_sec >= max_lead_sec:
+        raise plc.EnvError(
+            f"--min-lead-sec 必须满足 5 <= min_lead_sec < {max_lead_sec:.0f}"
+            f"（合法窗口要求 min_lead_sec <= lead <= {max_lead_sec:.0f}s，"
+            f"确保最后一根预热 K 线 closeTime 已过去至少 {BOUNDARY_CLOSE_MARGIN_SEC:.0f}s）；当前 {args.min_lead_sec}")
     bars = int(args.bars)
     if not 6 <= bars <= 8:
         raise plc.EnvError("--bars 必须在 6..8")
@@ -1462,10 +1495,30 @@ def run_real(args: argparse.Namespace, evidence: dict[str, Any], log_handle: Run
         }
 
     # 5) 对齐 5 分钟边界（B = 第一根锯齿 K 线的 openTime；基准 K 线收盘于 B；必须早于预热与建交易）
-    now = utc_now()
-    boundary = plc.floor_boundary(now) + BAR
-    while (boundary - utc_now()).total_seconds() < args.min_lead_sec:
-        boundary += BAR
+    # 合法窗口：min_lead_sec <= (boundary - now) <= BAR - 5s。
+    # 上限 BAR - 5s 保证最后一根预热 K 线（closeTime = boundary - BAR）在当前时刻已收盘至少 5s，
+    # 否则 ingest 会以 "candles[...] is not a closed 5m candle" 整批拒绝。
+    while True:
+        now = utc_now()
+        action, target, lead = choose_boundary_window(now, args.min_lead_sec)
+        if action == "wait_next_open":
+            log(f"[wait] 当前 {iso_z(now)} 距下一个 5m 边界仅 {lead:.1f}s（< 最小提前量 "
+                f"{args.min_lead_sec:.0f}s）；等待 {iso_z(target)} 重新选择合法窗口")
+            wait_until(target, "下一个 5m 边界开盘 +2s 后重新选择合法窗口")
+            continue
+        if action == "wait_window":
+            log(f"[wait] 当前 {iso_z(now)} 提前 {lead:.1f}s 超过窗口上限 {max_lead_sec:.0f}s"
+                f"（最后一根预热 K 线 closeTime={iso_z(target - timedelta(seconds=BOUNDARY_CLOSE_MARGIN_SEC))} 尚未收盘）；"
+                f"等待 {iso_z(target)} 进入合法窗口")
+            wait_until(target, "进入合法窗口（boundary - BAR + 5s）")
+            continue
+        boundary = target
+        selected_lead_sec = lead
+        break
+    log(f"[ok] 选定合法边界窗口：B={iso_z(boundary)}，提前 {selected_lead_sec:.1f}s"
+        f"（要求 {args.min_lead_sec:.0f}s <= lead <= {max_lead_sec:.0f}s；"
+        f"最后一根预热 K 线 close_{iso_z(boundary - BAR)} 已收盘至少 "
+        f"{BOUNDARY_CLOSE_MARGIN_SEC:.0f}s）")
     live_open_times = [boundary + BAR * (k - 1) for k in range(1, bars + 1)]
     if len({t.date() for t in live_open_times}) != 1:
         raise plc.EnvError(
@@ -1488,7 +1541,8 @@ def run_real(args: argparse.Namespace, evidence: dict[str, Any], log_handle: Run
         raise plc.RunFailure("离线 MACD 锯齿序列验证失败：" + "; ".join(proof["failures"]))
     add_check("offline_macd_sequence", True,
               f"bars={bars} crosses={[row['macd']['cross'] for row in proof['proof']]}")
-    log(f"[ok] 对齐边界 B={iso_z(boundary)}；提前 {int((boundary - utc_now()).total_seconds())}s；"
+    log(f"[ok] 对齐边界 B={iso_z(boundary)}；选定提前 {selected_lead_sec:.1f}s"
+        f"（当前距边界 {int((boundary - utc_now()).total_seconds())}s）；"
         f"离线 MACD 交叉={[row['macd']['cross'] for row in proof['proof']]}")
 
     # 6) 预热 319 根 K 线 + 基准 K 线（先入库创建标的；TradeTaskService.create 要求标的已存在）
