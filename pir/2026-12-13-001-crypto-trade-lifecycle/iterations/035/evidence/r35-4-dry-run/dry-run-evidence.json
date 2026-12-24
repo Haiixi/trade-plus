@@ -1,0 +1,326 @@
+{
+ "boundary": "2026-01-01T12:00:00Z",
+ "bars": 6,
+ "warmupBars": 319,
+ "liveBars": 6,
+ "sameUtcDay": true,
+ "proof": [
+  {
+   "bar": 1,
+   "openTime": "2026-01-01T12:00:00Z",
+   "closeTime": "2026-01-01T12:05:00Z",
+   "close": "3060.00000000",
+   "macd": {
+    "windowLength": 300,
+    "prevDif": -1.3166144200622512,
+    "prevDea": -1.3166144200622512,
+    "dif": 3.4847145191979507,
+    "dea": -0.35634863221021074,
+    "hist": 3.8410631514081617,
+    "cross": "GOLDEN",
+    "signal": "BUY"
+   },
+   "atr": 54.78900409934893,
+   "minimal": {
+    "distance": "41.09175307451169520135037377",
+    "riskBudget": "10.0",
+    "beforeNotional": "744.67",
+    "cap": "240.00",
+    "convergenceRequired": true,
+    "reason": "LAYER_CAP"
+   },
+   "minimalMax200": {
+    "distance": "41.09175307451169520135037377",
+    "riskBudget": "10.0",
+    "beforeNotional": "744.67",
+    "cap": "200.00",
+    "convergenceRequired": true,
+    "reason": "MAX_NOTIONAL_PER_ORDER"
+   },
+   "explicitStop": {
+    "distance": "153.00",
+    "riskBudget": "10.0",
+    "beforeNotional": "200.00",
+    "cap": "240.00",
+    "convergenceRequired": false,
+    "reason": "LAYER_CAP"
+   },
+   "primary": {
+    "distance": "41.09175307451169520135037377",
+    "riskBudget": "10.0",
+    "beforeNotional": "744.67",
+    "cap": "240.00",
+    "convergenceRequired": true,
+    "reason": "LAYER_CAP"
+   },
+   "ok": true
+  },
+  {
+   "bar": 2,
+   "openTime": "2026-01-01T12:05:00Z",
+   "closeTime": "2026-01-01T12:10:00Z",
+   "close": "2940.00000000",
+   "macd": {
+    "windowLength": 300,
+    "prevDif": 3.4847145191979507,
+    "prevDea": -0.35634863221021074,
+    "dif": -2.3659219474125166,
+    "dea": -0.7582632952506718,
+    "hist": -1.6076586521618448,
+    "cross": "DEAD",
+    "signal": "SELL"
+   },
+   "atr": 64.0053050397878,
+   "minimal": {
+    "distance": "48.00397877984084880636604777",
+    "riskBudget": "10.0",
+    "beforeNotional": "612.45",
+    "cap": "240.00",
+    "convergenceRequired": true,
+    "reason": "LAYER_CAP"
+   },
+   "minimalMax200": {
+    "distance": "48.00397877984084880636604777",
+    "riskBudget": "10.0",
+    "beforeNotional": "612.45",
+    "cap": "200.00",
+    "convergenceRequired": true,
+    "reason": "MAX_NOTIONAL_PER_ORDER"
+   },
+   "explicitStop": {
+    "distance": "147.00",
+    "riskBudget": "10.0",
+    "beforeNotional": "200.00",
+    "cap": "240.00",
+    "convergenceRequired": false,
+    "reason": "LAYER_CAP"
+   },
+   "primary": {
+    "distance": "48.00397877984084880636604777",
+    "riskBudget": "10.0",
+    "beforeNotional": "612.45",
+    "cap": "240.00",
+    "convergenceRequired": true,
+    "reason": "LAYER_CAP"
+   },
+   "ok": true
+  },
+  {
+   "bar": 3,
+   "openTime": "2026-01-01T12:10:00Z",
+   "closeTime": "2026-01-01T12:15:00Z",
+   "close": "3060.00000000",
+   "macd": {
+    "windowLength": 300,
+    "prevDif": -2.365921947413426,
+    "prevDea": -0.7582632952515813,
+    "dif": 2.6498577092011146,
+    "dea": -0.0766390943610421,
+    "hist": 2.726496803562157,
+    "cross": "GOLDEN",
+    "signal": "BUY"
+   },
+   "atr": 73.22160598022667,
+   "minimal": {
+    "distance": "54.91620448517000241138172172",
+    "riskBudget": "10.0",
+    "beforeNotional": "557.21",
+    "cap": "240.00",
+    "convergenceRequired": true,
+    "reason": "LAYER_CAP"
+   },
+   "minimalMax200": {
+    "distance": "54.91620448517000241138172172",
+    "riskBudget": "10.0",
+    "beforeNotional": "557.21",
+    "cap": "200.00",
+    "convergenceRequired": true,
+    "reason": "MAX_NOTIONAL_PER_ORDER"
+   },
+   "explicitStop": {
+    "distance": "153.00",
+    "riskBudget": "10.0",
+    "beforeNotional": "200.00",
+    "cap": "240.00",
+    "convergenceRequired": false,
+    "reason": "LAYER_CAP"
+   },
+   "primary": {
+    "distance": "54.91620448517000241138172172",
+    "riskBudget": "10.0",
+    "beforeNotional": "557.21",
+    "cap": "240.00",
+    "convergenceRequired": true,
+    "reason": "LAYER_CAP"
+   },
+   "ok": true
+  },
+  {
+   "bar": 4,
+   "openTime": "2026-01-01T12:15:00Z",
+   "closeTime": "2026-01-01T12:20:00Z",
+   "close": "2940.00000000",
+   "macd": {
+    "windowLength": 300,
+    "prevDif": 2.6498577092011146,
+    "prevDea": -0.0766390943610421,
+    "dif": -3.023247775892287,
+    "dea": -0.6659608306672911,
+    "hist": -2.357286945224996,
+    "cross": "DEAD",
+    "signal": "SELL"
+   },
+   "atr": 82.43790692066554,
+   "minimal": {
+    "distance": "61.82843019049915601639739572",
+    "riskBudget": "10.0",
+    "beforeNotional": "475.51",
+    "cap": "240.00",
+    "convergenceRequired": true,
+    "reason": "LAYER_CAP"
+   },
+   "minimalMax200": {
+    "distance": "61.82843019049915601639739572",
+    "riskBudget": "10.0",
+    "beforeNotional": "475.51",
+    "cap": "200.00",
+    "convergenceRequired": true,
+    "reason": "MAX_NOTIONAL_PER_ORDER"
+   },
+   "explicitStop": {
+    "distance": "147.00",
+    "riskBudget": "10.0",
+    "beforeNotional": "200.00",
+    "cap": "240.00",
+    "convergenceRequired": false,
+    "reason": "LAYER_CAP"
+   },
+   "primary": {
+    "distance": "61.82843019049915601639739572",
+    "riskBudget": "10.0",
+    "beforeNotional": "475.51",
+    "cap": "240.00",
+    "convergenceRequired": true,
+    "reason": "LAYER_CAP"
+   },
+   "ok": true
+  },
+  {
+   "bar": 5,
+   "openTime": "2026-01-01T12:20:00Z",
+   "closeTime": "2026-01-01T12:25:00Z",
+   "close": "3060.00000000",
+   "macd": {
+    "windowLength": 300,
+    "prevDif": -3.0232477758913774,
+    "prevDea": -0.6659608306663816,
+    "dif": 2.1391139981910783,
+    "dea": -0.10494586489488955,
+    "hist": 2.244059863085968,
+    "cross": "GOLDEN",
+    "signal": "BUY"
+   },
+   "atr": 91.65420786110441,
+   "minimal": {
+    "distance": "68.74065589582830962141306972",
+    "riskBudget": "10.0",
+    "beforeNotional": "445.15",
+    "cap": "240.00",
+    "convergenceRequired": true,
+    "reason": "LAYER_CAP"
+   },
+   "minimalMax200": {
+    "distance": "68.74065589582830962141306972",
+    "riskBudget": "10.0",
+    "beforeNotional": "445.15",
+    "cap": "200.00",
+    "convergenceRequired": true,
+    "reason": "MAX_NOTIONAL_PER_ORDER"
+   },
+   "explicitStop": {
+    "distance": "153.00",
+    "riskBudget": "10.0",
+    "beforeNotional": "200.00",
+    "cap": "240.00",
+    "convergenceRequired": false,
+    "reason": "LAYER_CAP"
+   },
+   "primary": {
+    "distance": "68.74065589582830962141306972",
+    "riskBudget": "10.0",
+    "beforeNotional": "445.15",
+    "cap": "240.00",
+    "convergenceRequired": true,
+    "reason": "LAYER_CAP"
+   },
+   "ok": true
+  },
+  {
+   "bar": 6,
+   "openTime": "2026-01-01T12:25:00Z",
+   "closeTime": "2026-01-01T12:30:00Z",
+   "close": "2940.00000000",
+   "macd": {
+    "windowLength": 300,
+    "prevDif": 2.1391139981910783,
+    "prevDea": -0.10494586489488955,
+    "dif": -3.4133275064245936,
+    "dea": -0.7666221932008304,
+    "hist": -2.6467053132237632,
+    "cross": "DEAD",
+    "signal": "SELL"
+   },
+   "atr": 100.87050880154328,
+   "minimal": {
+    "distance": "75.65288160115746322642874362",
+    "riskBudget": "10.0",
+    "beforeNotional": "388.62",
+    "cap": "240.00",
+    "convergenceRequired": true,
+    "reason": "LAYER_CAP"
+   },
+   "minimalMax200": {
+    "distance": "75.65288160115746322642874362",
+    "riskBudget": "10.0",
+    "beforeNotional": "388.62",
+    "cap": "200.00",
+    "convergenceRequired": true,
+    "reason": "MAX_NOTIONAL_PER_ORDER"
+   },
+   "explicitStop": {
+    "distance": "147.00",
+    "riskBudget": "10.0",
+    "beforeNotional": "200.00",
+    "cap": "240.00",
+    "convergenceRequired": false,
+    "reason": "LAYER_CAP"
+   },
+   "primary": {
+    "distance": "75.65288160115746322642874362",
+    "riskBudget": "10.0",
+    "beforeNotional": "388.62",
+    "cap": "240.00",
+    "convergenceRequired": true,
+    "reason": "LAYER_CAP"
+   },
+   "ok": true
+  }
+ ],
+ "failures": [],
+ "ok": true,
+ "strategySources": {
+  "minimalSha256": "724903b1f2db16d61a54c811bc9f024dfdc54dfc251e93c2c1cd1878937af786",
+  "explicitStopSha256": "90696f773c3b99bc4ddf95ea0071639a2c818b47fcd005079f00bb3aa727706a",
+  "minimalCallsIndicatorWithoutParams": true,
+  "explicitStopCallsIndicatorWithoutParams": true
+ },
+ "parameters": {
+  "strategyMode": "minimal",
+  "riskPct": null,
+  "maxNotionalPerOrder": null,
+  "executionMode": "AUTO",
+  "scenario": "full",
+  "bars": 6,
+  "minLeadSec": 45.0
+ }
+}

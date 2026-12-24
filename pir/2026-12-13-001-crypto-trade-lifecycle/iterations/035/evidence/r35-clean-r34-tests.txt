@@ -1,0 +1,12 @@
+# r35 clean tree: R34 evidence exporter tests (21 passed baseline)
+# started 2026-12-24T14:51:13+08:00
+# git rev-parse HEAD: 3db5512be40c6a989ddea9557d630c897d310729
+# expected source commit S: 3db5512be40c6a989ddea9557d630c897d310729
+# worktree: /tmp/r35-clean
+# git status --porcelain (before): []
+# cmd: /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_r33_ac7_evidence_export.py
+.......ssssssssssssss                                                    [100%]
+7 passed, 14 skipped in 2.30s
+# EXIT=0
+# git status --porcelain (after): []
+# finished 2026-12-24T14:51:16+08:00

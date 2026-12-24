@@ -1,0 +1,22 @@
+# r35 clean-tree evidence: worktree proof
+# started 2026-12-24T14:35:56+08:00
+# git rev-parse HEAD: 3db5512be40c6a989ddea9557d630c897d310729
+# expected source commit S: 3db5512be40c6a989ddea9557d630c897d310729
+# worktree: /tmp/r35-clean
+# git status --porcelain (before): []
+# cmd: git rev-parse HEAD; git status --porcelain; git log -1; ls migration tail; python import check
+# commit: 3db5512be40c6a989ddea9557d630c897d310729 2026-12-24T14:33:11+08:00 fix(r35): PAPER quota convergence, reversal close before daily cap, account wizard flow (R35)
+# parent: 7e42d13387c5f1dcee4de7f9328c70ee2d6154da
+# merge-base is-ancestor S HEAD: yes
+# migration tail: V73__position_plan_reversal_pending.sql
+# migration count: 73
+# V73 present: yes
+tradepulse_runtime from /tmp/r35-clean/runtime/python/tradepulse_runtime/__init__.py
+python 3.12.3
+# apps/web node_modules -> /root/workspace/projects/trade-pulse/apps/web/node_modules
+# ignored .venv: yes
+# ignored node_modules: yes
+# porcelain after toolchain links: []
+# EXIT=0
+# git status --porcelain (after): []
+# finished 2026-12-24T14:35:56+08:00
