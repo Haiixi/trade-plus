@@ -12,7 +12,7 @@ PIR-Evidence: {"R35-1":"evidence/r35-final-java-targeted.txt","R35-2":"evidence/
 - 执行者：B（实施者）；本报告由 B 撰写，源码/测试/文档/证据均已完成自验。
 - 派工提示词：`iterations/035/repair-prompt.md`（`Prompt status: READY`，`PIR-Iteration: 35`，`PIR-Required: ["R35-1","R35-2","R35-3","R35-4"]`）。
 - 来源评审：A 第 34 轮评审补充报告 `iterations/034/review-supplement-001.md`（结论 `CHANGES_REQUESTED`，AC-4 改判 FAIL，F-98/F-99 阻断，F-101 随本轮修复，F-100 待用户裁决，F-102 留待计划内下一轮）。
-- 送审源码：`31616888c656fac0b4fedf55336762441eb3c442`（S_new；见 §一）；报告/证据/state 提交：本轮报告提交（R1；随后 R2 仅更新本行以记录 R1 的提交 SHA，见 §1.1）。
+- 送审源码：`31616888c656fac0b4fedf55336762441eb3c442`（S_new；见 §一）；报告/证据/state 提交：`7c395b328b7e73836f0c3fc6288b8af0fe93e433`（R1；随后 R2 仅更新本行以记录 R1 的提交 SHA，当前 HEAD 为 R2，见交付说明）。
 - **本轮不解锁真实交易**：AC-7 保持 `UNVERIFIED`；真实执行开关与保护开关默认关闭，不授权真实使用；本轮全部测试与隔离栈实跑零外网、零真实凭据。
 
 ## 一、送审范围、Git 与时间
