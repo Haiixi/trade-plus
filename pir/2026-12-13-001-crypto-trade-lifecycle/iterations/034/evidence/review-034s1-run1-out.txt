@@ -1,0 +1,236 @@
+[03:09:38Z] === MACD golden/dead cross x ETH-USDT-SWAP x PAPER run 20261224T030938Z ===
+[03:09:38Z] api=http://127.0.0.1:18098 jar_pid_log=/tmp/tradepulse-macd-review/java.log
+[03:09:38Z] signature self-check (SWAP checkpoints): status=200 body={"items": [{"symbol": "ETHUSDT", "instrumentId": "BINANCE:SWAP:ETH-USDT", "interval": "5m", "latestOpenTime": null, "missingBarsIn72h": 864, "lagSeconds": -1}]}
+[03:09:38Z] B (open time of live bar#1) = 2026-12-24T03:15:00Z
+[03:09:39Z] [ok] registered user pir-macd-review-20261224T030938Z-8hy4g4@tradepulse.local
+[03:09:39Z] [ok] account t1_own_paper_crypto: status=201 {"category": "OWN", "mode": "PAPER", "assetClass": "CRYPTO", "venue": null, "cash": "10000", "error": null}
+[03:09:39Z] [ok] account t2_crypto_paper_binance: status=201 {"category": "CRYPTO", "mode": "PAPER", "assetClass": "CRYPTO", "venue": "BINANCE", "cash": "10000", "error": null}
+[03:09:39Z] [ok] built-in MACD template: status=200 suggestedName=MACD 副本 defaults_in_source=[('fast', '12'), ('slow', '26'), ('signal', '9')]
+[03:09:39Z] [ok] custom indicator 'MACD 副本': status=201 {"status": "ACTIVE", "warmup": 250, "overlay": false, "lastError": null, "error": null}
+[03:09:39Z] [ok] strategy s1 'MACD 金叉买 死叉卖 A': status=201 state=ACTIVE transpile=OK transpileError=None
+[03:09:39Z] [ok] strategy s2 'MACD 金叉买 死叉卖 B': status=201 state=ACTIVE transpile=OK transpileError=None
+[03:09:40Z] [ok] warmup ingest: sent=200 status=200 {"received": 200, "changed": 200, "unchanged": 0, "checkpoints": [{"symbol": "ETHUSDT", "instrumentId": "BINANCE:SWAP:ETH-USDT", "interval": "5m", "latestOpenTime": "2026-12-23T17:10:00Z", "missingBar
+[03:09:40Z] [ok] warmup ingest: sent=119 status=400 {"code": "VALIDATION_ERROR", "message": "candles[118] is not a closed 5m candle", "messageZh": "candles[118] 不是已收盘的 5m K 线"}
+[03:09:40Z] [ok] wizard instrument search (assetClass=CRYPTO, q=ETH): status=200 hits=['BINANCE:SWAP:ETH-USDT']
+[03:09:40Z] [ok] task t1: status=201 {"status": "OFF", "enabled": false, "ordersCount": 0, "error": null}
+[03:09:40Z] [ok] task t2: status=201 {"status": "OFF", "enabled": false, "ordersCount": 0, "error": null}
+[03:09:40Z] waiting 323s for bar#0 close at 2026-12-24T03:15:00Z (open=3000.188 close=3000.000)
+[03:15:03Z] [ok] ingested bar#0 open=2026-12-24T03:10:00Z close=3000.000 -> status=200 {"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "ETHUSDT", "instrumentId": "BINANCE:SWAP:ETH-USDT", "interval": "5m", "latestOpenTime":
+[03:15:48Z]   bar#0 t1: task={"status": "OFF", "enabled": false, "ordersCount": 0, "suspendedReason": null}
+[03:15:48Z]     logs: {"id": 1, "message": "创建交易：MACD review T1 OWN（金额 1000）", "createdAt": "2026-12-24T03:09:40.160449Z"}
+[03:15:48Z]   bar#0 t2: task={"status": "OFF", "enabled": false, "ordersCount": 0, "suspendedReason": null}
+[03:15:48Z]     logs: {"id": 2, "message": "创建交易：MACD review T2 CRYPTO（金额 1000）", "createdAt": "2026-12-24T03:09:40.236434Z"}
+[03:15:48Z]     signals@bar#0: []
+[03:15:48Z] [ok] enable t1: status=200 ok=True {"status": "RUNNING", "enabled": true, "ordersCount": 0, "allocationPublicId": "298edabd-5321-4b96-8451-17a8794d99e2", "failures": null, "error": null}
+[03:15:48Z] waiting 255s for bar#1 close at 2026-12-24T03:20:00Z (open=3000.000 close=3060.000)
+[03:20:03Z] [ok] ingested bar#1 open=2026-12-24T03:15:00Z close=3060.000 -> status=200 {"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "ETHUSDT", "instrumentId": "BINANCE:SWAP:ETH-USDT", "interval": "5m", "latestOpenTime":
+[03:20:48Z]   bar#1 t1: task={"status": "RUNNING", "enabled": true, "ordersCount": 0, "suspendedReason": null}
+[03:20:48Z]     signals: {"id": 1, "side": "BUY", "barTime": "2026-12-24T03:15:00Z", "reason": "macd_golden_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:20:03.940692Z"}
+[03:20:48Z]     plans: {"publicId": "8068fa54-42cd-462e-b03b-6017ca714f6a", "side": "LONG", "status": "DRAFT", "stop": "3018.90824693", "target": "3162.72938268", "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T03:20:05.750174Z", "origin": "SIGNAL"}
+[03:20:48Z]     shadow-orders: {"publicId": "fbd4657f-309a-4c81-8654-5a9bb1af03bd", "side": "LONG", "status": "OPEN", "quantity": "0.24335783", "entryPrice": "3060", "reason": "AUTO_REJECTED", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "744.67"}
+[03:20:48Z]     logs: {"id": 1, "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "createdAt": "2026-12-24T03:20:05.847946Z"}
+[03:20:48Z]     logs: {"id": 3, "message": "开启交易：订阅已启用并绑定资金桶", "createdAt": "2026-12-24T03:15:48.326874Z"}
+[03:20:48Z]     logs: {"id": 1, "message": "创建交易：MACD review T1 OWN（金额 1000）", "createdAt": "2026-12-24T03:09:40.160449Z"}
+[03:20:48Z]   bar#1 t2: task={"status": "OFF", "enabled": false, "ordersCount": 0, "suspendedReason": null}
+[03:20:48Z]     logs: {"id": 2, "message": "创建交易：MACD review T2 CRYPTO（金额 1000）", "createdAt": "2026-12-24T03:09:40.236434Z"}
+[03:20:48Z]     signals@bar#1: [{"id": 1, "side": "BUY", "barTime": "2026-12-24T03:15:00Z", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:20:03.940692Z", "payload": {"reason": "macd_golden_cross", "dif": 0.3206763655916802, "dea": -1.2748353347611177}}]
+[03:20:48Z] [ok] enable t2: status=200 ok=True {"status": "RUNNING", "enabled": true, "ordersCount": 0, "allocationPublicId": "14ce9dde-a0ca-4b14-b6be-f34abb5a2827", "failures": null, "error": null}
+[03:20:48Z] waiting 255s for bar#2 close at 2026-12-24T03:25:00Z (open=3060.000 close=2940.000)
+[03:25:03Z] [ok] ingested bar#2 open=2026-12-24T03:20:00Z close=2940.000 -> status=200 {"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "ETHUSDT", "instrumentId": "BINANCE:SWAP:ETH-USDT", "interval": "5m", "latestOpenTime":
+  … access token 已刷新
+[03:25:48Z]   bar#2 t1: task={"status": "RUNNING", "enabled": true, "ordersCount": 0, "suspendedReason": null}
+[03:25:48Z]     signals: {"id": 2, "side": "SELL", "barTime": "2026-12-24T03:20:00Z", "reason": "macd_dead_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:25:04.044004Z"}
+[03:25:48Z]     signals: {"id": 1, "side": "BUY", "barTime": "2026-12-24T03:15:00Z", "reason": "macd_golden_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:20:03.940692Z"}
+[03:25:48Z]     plans: {"publicId": "a2a2c72a-2d89-4e02-8cb9-1a8e59bda3a4", "side": "SHORT", "status": "DRAFT", "stop": "2988.00397878", "target": "2819.99005305", "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T03:25:06.265911Z", "origin": "SIGNAL"}
+[03:25:48Z]     plans: {"publicId": "8068fa54-42cd-462e-b03b-6017ca714f6a", "side": "LONG", "status": "DRAFT", "stop": "3018.90824693", "target": "3162.72938268", "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T03:20:05.750174Z", "origin": "SIGNAL"}
+[03:25:48Z]     shadow-orders: {"publicId": "bd6e0e72-b93b-4c19-b867-4714dde217e2", "side": "SHORT", "status": "OPEN", "quantity": "0.20831606", "entryPrice": "2940", "reason": "AUTO_REJECTED", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "612.45"}
+[03:25:48Z]     shadow-orders: {"publicId": "fbd4657f-309a-4c81-8654-5a9bb1af03bd", "side": "LONG", "status": "OPEN", "quantity": "0.24335783", "entryPrice": "3060", "reason": "AUTO_REJECTED", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "744.67"}
+[03:25:48Z]     logs: {"id": 2, "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "createdAt": "2026-12-24T03:25:06.311368Z"}
+[03:25:48Z]     logs: {"id": 1, "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "createdAt": "2026-12-24T03:20:05.847946Z"}
+[03:25:48Z]     logs: {"id": 3, "message": "开启交易：订阅已启用并绑定资金桶", "createdAt": "2026-12-24T03:15:48.326874Z"}
+[03:25:48Z]     logs: {"id": 1, "message": "创建交易：MACD review T1 OWN（金额 1000）", "createdAt": "2026-12-24T03:09:40.160449Z"}
+[03:25:48Z]   bar#2 t2: task={"status": "RUNNING", "enabled": true, "ordersCount": 0, "suspendedReason": null}
+[03:25:48Z]     signals: {"id": 3, "side": "SELL", "barTime": "2026-12-24T03:20:00Z", "reason": "macd_dead_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:25:04.044004Z"}
+[03:25:48Z]     plans: {"publicId": "e9f7e8d9-f01b-4133-a0f1-9095d0d4b506", "side": "SHORT", "status": "DRAFT", "stop": "2988.00397878", "target": "2819.99005305", "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T03:25:06.339499Z", "origin": "SIGNAL"}
+[03:25:48Z]     shadow-orders: {"publicId": "991f8875-2f4c-4b5b-b2dd-60aa84220833", "side": "SHORT", "status": "OPEN", "quantity": "0.20831606", "entryPrice": "2940", "reason": "AUTO_REJECTED", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "612.45"}
+[03:25:48Z]     logs: {"id": 3, "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "createdAt": "2026-12-24T03:25:06.389771Z"}
+[03:25:48Z]     logs: {"id": 4, "message": "开启交易：订阅已启用并绑定资金桶", "createdAt": "2026-12-24T03:20:48.216370Z"}
+[03:25:48Z]     logs: {"id": 2, "message": "创建交易：MACD review T2 CRYPTO（金额 1000）", "createdAt": "2026-12-24T03:09:40.236434Z"}
+[03:25:48Z]     signals@bar#2: [{"id": 3, "side": "SELL", "barTime": "2026-12-24T03:20:00Z", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:25:04.044004Z", "payload": {"reason": "macd_dead_cross", "dif": -6.5739584909620135, "dea": -2.334659966001297}}, {"id": 2, "side": "SELL", "barTime": "2026-12-24T03:20:00Z", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:25:04.044004Z", "payload": {"reason": "macd_dead_cross", "dif": -6.5739584909620135, "dea": -2.334659966001297}}]
+[03:25:48Z] waiting 255s for bar#3 close at 2026-12-24T03:30:00Z (open=2940.000 close=3060.000)
+[03:30:03Z] [ok] ingested bar#3 open=2026-12-24T03:25:00Z close=3060.000 -> status=200 {"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "ETHUSDT", "instrumentId": "BINANCE:SWAP:ETH-USDT", "interval": "5m", "latestOpenTime":
+[03:30:48Z]   bar#3 t1: task={"status": "RUNNING", "enabled": true, "ordersCount": 0, "suspendedReason": null}
+[03:30:48Z]     signals: {"id": 4, "side": "BUY", "barTime": "2026-12-24T03:25:00Z", "reason": "macd_golden_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:30:03.107214Z"}
+[03:30:48Z]     signals: {"id": 2, "side": "SELL", "barTime": "2026-12-24T03:20:00Z", "reason": "macd_dead_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:25:04.044004Z"}
+[03:30:48Z]     signals: {"id": 1, "side": "BUY", "barTime": "2026-12-24T03:15:00Z", "reason": "macd_golden_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:20:03.940692Z"}
+[03:30:48Z]     plans: {"publicId": "afea264f-f76a-4960-ae04-9ba8f1731ef3", "side": "LONG", "status": "DRAFT", "stop": "3005.08379552", "target": "3197.2905112", "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T03:30:06.796323Z", "origin": "SIGNAL"}
+[03:30:48Z]     plans: {"publicId": "a2a2c72a-2d89-4e02-8cb9-1a8e59bda3a4", "side": "SHORT", "status": "DRAFT", "stop": "2988.00397878", "target": "2819.99005305", "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T03:25:06.265911Z", "origin": "SIGNAL"}
+[03:30:48Z]     plans: {"publicId": "8068fa54-42cd-462e-b03b-6017ca714f6a", "side": "LONG", "status": "DRAFT", "stop": "3018.90824693", "target": "3162.72938268", "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T03:20:05.750174Z", "origin": "SIGNAL"}
+[03:30:48Z]     shadow-orders: {"publicId": "8da93d7b-30ae-4050-9ebc-80311c6e3eeb", "side": "LONG", "status": "OPEN", "quantity": "0.18209561", "entryPrice": "3060", "reason": "AUTO_REJECTED", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "557.21"}
+[03:30:48Z]     shadow-orders: {"publicId": "bd6e0e72-b93b-4c19-b867-4714dde217e2", "side": "SHORT", "status": "OPEN", "quantity": "0.20831606", "entryPrice": "2940", "reason": "AUTO_REJECTED", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "612.45"}
+[03:30:48Z]     shadow-orders: {"publicId": "fbd4657f-309a-4c81-8654-5a9bb1af03bd", "side": "LONG", "status": "CLOSED", "quantity": "0.24335783", "entryPrice": "3060", "reason": "AUTO_REJECTED", "closeReason": "STOP", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "744.67"}
+[03:30:48Z]     logs: {"id": 4, "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "createdAt": "2026-12-24T03:30:06.872514Z"}
+[03:30:48Z]     logs: {"id": 2, "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "createdAt": "2026-12-24T03:25:06.311368Z"}
+[03:30:48Z]     logs: {"id": 1, "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "createdAt": "2026-12-24T03:20:05.847946Z"}
+[03:30:48Z]     logs: {"id": 3, "message": "开启交易：订阅已启用并绑定资金桶", "createdAt": "2026-12-24T03:15:48.326874Z"}
+[03:30:48Z]     logs: {"id": 1, "message": "创建交易：MACD review T1 OWN（金额 1000）", "createdAt": "2026-12-24T03:09:40.160449Z"}
+[03:30:48Z]   bar#3 t2: task={"status": "RUNNING", "enabled": true, "ordersCount": 0, "suspendedReason": null}
+[03:30:48Z]     signals: {"id": 5, "side": "BUY", "barTime": "2026-12-24T03:25:00Z", "reason": "macd_golden_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:30:03.107214Z"}
+[03:30:48Z]     signals: {"id": 3, "side": "SELL", "barTime": "2026-12-24T03:20:00Z", "reason": "macd_dead_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:25:04.044004Z"}
+[03:30:48Z]     plans: {"publicId": "d05aeef9-739b-464b-b3a7-5e92228b2987", "side": "LONG", "status": "DRAFT", "stop": "3005.08379552", "target": "3197.2905112", "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T03:30:06.913028Z", "origin": "SIGNAL"}
+[03:30:48Z]     plans: {"publicId": "e9f7e8d9-f01b-4133-a0f1-9095d0d4b506", "side": "SHORT", "status": "DRAFT", "stop": "2988.00397878", "target": "2819.99005305", "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T03:25:06.339499Z", "origin": "SIGNAL"}
+[03:30:48Z]     shadow-orders: {"publicId": "d5f990b9-24e8-4050-8cb2-085af4f2220e", "side": "LONG", "status": "OPEN", "quantity": "0.18209561", "entryPrice": "3060", "reason": "AUTO_REJECTED", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "557.21"}
+[03:30:48Z]     shadow-orders: {"publicId": "991f8875-2f4c-4b5b-b2dd-60aa84220833", "side": "SHORT", "status": "OPEN", "quantity": "0.20831606", "entryPrice": "2940", "reason": "AUTO_REJECTED", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "612.45"}
+[03:30:48Z]     logs: {"id": 5, "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "createdAt": "2026-12-24T03:30:06.965081Z"}
+[03:30:48Z]     logs: {"id": 3, "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "createdAt": "2026-12-24T03:25:06.389771Z"}
+[03:30:48Z]     logs: {"id": 4, "message": "开启交易：订阅已启用并绑定资金桶", "createdAt": "2026-12-24T03:20:48.216370Z"}
+[03:30:48Z]     logs: {"id": 2, "message": "创建交易：MACD review T2 CRYPTO（金额 1000）", "createdAt": "2026-12-24T03:09:40.236434Z"}
+[03:30:48Z]     signals@bar#3: [{"id": 5, "side": "BUY", "barTime": "2026-12-24T03:25:00Z", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:30:03.107214Z", "payload": {"reason": "macd_golden_cross", "dif": -2.328171458450015, "dea": -2.333362264491041}}, {"id": 4, "side": "BUY", "barTime": "2026-12-24T03:25:00Z", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:30:03.107214Z", "payload": {"reason": "macd_golden_cross", "dif": -2.328171458450015, "dea": -2.333362264491041}}]
+[03:30:48Z] waiting 255s for bar#4 close at 2026-12-24T03:35:00Z (open=3060.000 close=2940.000)
+[03:35:03Z] [ok] ingested bar#4 open=2026-12-24T03:30:00Z close=2940.000 -> status=200 {"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "ETHUSDT", "instrumentId": "BINANCE:SWAP:ETH-USDT", "interval": "5m", "latestOpenTime":
+[03:35:48Z]   bar#4 t1: task={"status": "RUNNING", "enabled": true, "ordersCount": 0, "suspendedReason": null}
+[03:35:48Z]     signals: {"id": 6, "side": "SELL", "barTime": "2026-12-24T03:30:00Z", "reason": "macd_dead_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:35:03.102317Z"}
+[03:35:48Z]     signals: {"id": 4, "side": "BUY", "barTime": "2026-12-24T03:25:00Z", "reason": "macd_golden_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:30:03.107214Z"}
+[03:35:48Z]     signals: {"id": 2, "side": "SELL", "barTime": "2026-12-24T03:20:00Z", "reason": "macd_dead_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:25:04.044004Z"}
+[03:35:48Z]     signals: {"id": 1, "side": "BUY", "barTime": "2026-12-24T03:15:00Z", "reason": "macd_golden_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:20:03.940692Z"}
+[03:35:48Z]     plans: {"publicId": "afea264f-f76a-4960-ae04-9ba8f1731ef3", "side": "LONG", "status": "DRAFT", "stop": "3005.08379552", "target": "3197.2905112", "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T03:30:06.796323Z", "origin": "SIGNAL"}
+[03:35:48Z]     plans: {"publicId": "a2a2c72a-2d89-4e02-8cb9-1a8e59bda3a4", "side": "SHORT", "status": "DRAFT", "stop": "2988.00397878", "target": "2819.99005305", "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T03:25:06.265911Z", "origin": "SIGNAL"}
+[03:35:48Z]     plans: {"publicId": "8068fa54-42cd-462e-b03b-6017ca714f6a", "side": "LONG", "status": "DRAFT", "stop": "3018.90824693", "target": "3162.72938268", "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T03:20:05.750174Z", "origin": "SIGNAL"}
+[03:35:48Z]     shadow-orders: {"publicId": "ef641bca-038d-42dc-bc22-c1ba8209f840", "side": "SHORT", "status": "OPEN", "entryPrice": "2940", "reason": "PLAN_REJECTED", "instrumentId": "BINANCE:SWAP:ETH-USDT"}
+[03:35:48Z]     shadow-orders: {"publicId": "8da93d7b-30ae-4050-9ebc-80311c6e3eeb", "side": "LONG", "status": "OPEN", "quantity": "0.18209561", "entryPrice": "3060", "reason": "AUTO_REJECTED", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "557.21"}
+[03:35:48Z]     shadow-orders: {"publicId": "bd6e0e72-b93b-4c19-b867-4714dde217e2", "side": "SHORT", "status": "CLOSED", "quantity": "0.20831606", "entryPrice": "2940", "reason": "AUTO_REJECTED", "closeReason": "STOP", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "612.45"}
+[03:35:48Z]     shadow-orders: {"publicId": "fbd4657f-309a-4c81-8654-5a9bb1af03bd", "side": "LONG", "status": "CLOSED", "quantity": "0.24335783", "entryPrice": "3060", "reason": "AUTO_REJECTED", "closeReason": "STOP", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "744.67"}
+[03:35:48Z]     logs: {"id": 6, "message": "DAILY_SIGNAL_LIMIT: 3/3", "createdAt": "2026-12-24T03:35:07.396210Z"}
+[03:35:48Z]     logs: {"id": 4, "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "createdAt": "2026-12-24T03:30:06.872514Z"}
+[03:35:48Z]     logs: {"id": 2, "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "createdAt": "2026-12-24T03:25:06.311368Z"}
+[03:35:48Z]     logs: {"id": 1, "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "createdAt": "2026-12-24T03:20:05.847946Z"}
+[03:35:48Z]     logs: {"id": 3, "message": "开启交易：订阅已启用并绑定资金桶", "createdAt": "2026-12-24T03:15:48.326874Z"}
+[03:35:48Z]     logs: {"id": 1, "message": "创建交易：MACD review T1 OWN（金额 1000）", "createdAt": "2026-12-24T03:09:40.160449Z"}
+[03:35:48Z]   bar#4 t2: task={"status": "RUNNING", "enabled": true, "ordersCount": 0, "suspendedReason": null}
+[03:35:48Z]     signals: {"id": 7, "side": "SELL", "barTime": "2026-12-24T03:30:00Z", "reason": "macd_dead_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:35:03.102317Z"}
+[03:35:48Z]     signals: {"id": 5, "side": "BUY", "barTime": "2026-12-24T03:25:00Z", "reason": "macd_golden_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:30:03.107214Z"}
+[03:35:48Z]     signals: {"id": 3, "side": "SELL", "barTime": "2026-12-24T03:20:00Z", "reason": "macd_dead_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:25:04.044004Z"}
+[03:35:48Z]     plans: {"publicId": "e32c522c-7e7e-4f40-bb22-37805ed5a392", "side": "SHORT", "status": "DRAFT", "stop": "3001.82843019", "target": "2785.42892452", "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T03:35:07.426048Z", "origin": "SIGNAL"}
+[03:35:48Z]     plans: {"publicId": "d05aeef9-739b-464b-b3a7-5e92228b2987", "side": "LONG", "status": "DRAFT", "stop": "3005.08379552", "target": "3197.2905112", "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T03:30:06.913028Z", "origin": "SIGNAL"}
+[03:35:48Z]     plans: {"publicId": "e9f7e8d9-f01b-4133-a0f1-9095d0d4b506", "side": "SHORT", "status": "DRAFT", "stop": "2988.00397878", "target": "2819.99005305", "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T03:25:06.339499Z", "origin": "SIGNAL"}
+[03:35:48Z]     shadow-orders: {"publicId": "012df437-9000-446c-a8c9-ede822e67226", "side": "SHORT", "status": "OPEN", "quantity": "0.16173789", "entryPrice": "2940", "reason": "AUTO_REJECTED", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "475.51"}
+[03:35:48Z]     shadow-orders: {"publicId": "d5f990b9-24e8-4050-8cb2-085af4f2220e", "side": "LONG", "status": "OPEN", "quantity": "0.18209561", "entryPrice": "3060", "reason": "AUTO_REJECTED", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "557.21"}
+[03:35:48Z]     shadow-orders: {"publicId": "991f8875-2f4c-4b5b-b2dd-60aa84220833", "side": "SHORT", "status": "CLOSED", "quantity": "0.20831606", "entryPrice": "2940", "reason": "AUTO_REJECTED", "closeReason": "STOP", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "612.45"}
+[03:35:48Z]     logs: {"id": 7, "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "createdAt": "2026-12-24T03:35:07.491974Z"}
+[03:35:48Z]     logs: {"id": 5, "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "createdAt": "2026-12-24T03:30:06.965081Z"}
+[03:35:48Z]     logs: {"id": 3, "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "createdAt": "2026-12-24T03:25:06.389771Z"}
+[03:35:48Z]     logs: {"id": 4, "message": "开启交易：订阅已启用并绑定资金桶", "createdAt": "2026-12-24T03:20:48.216370Z"}
+[03:35:48Z]     logs: {"id": 2, "message": "创建交易：MACD review T2 CRYPTO（金额 1000）", "createdAt": "2026-12-24T03:09:40.236434Z"}
+[03:35:48Z]     signals@bar#4: [{"id": 7, "side": "SELL", "barTime": "2026-12-24T03:30:00Z", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:35:03.102317Z", "payload": {"reason": "macd_dead_cross", "dif": -8.547817840858897, "dea": -3.576253379764612}}, {"id": 6, "side": "SELL", "barTime": "2026-12-24T03:30:00Z", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:35:03.102317Z", "payload": {"reason": "macd_dead_cross", "dif": -8.547817840858897, "dea": -3.576253379764612}}]
+[03:35:48Z] waiting 255s for bar#5 close at 2026-12-24T03:40:00Z (open=2940.000 close=3060.000)
+[03:40:03Z] [ok] ingested bar#5 open=2026-12-24T03:35:00Z close=3060.000 -> status=200 {"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "ETHUSDT", "instrumentId": "BINANCE:SWAP:ETH-USDT", "interval": "5m", "latestOpenTime":
+  … access token 已刷新
+[03:40:48Z]   bar#5 t1: task={"status": "RUNNING", "enabled": true, "ordersCount": 0, "suspendedReason": null}
+[03:40:48Z]     signals: {"id": 6, "side": "SELL", "barTime": "2026-12-24T03:30:00Z", "reason": "macd_dead_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:35:03.102317Z"}
+[03:40:48Z]     signals: {"id": 4, "side": "BUY", "barTime": "2026-12-24T03:25:00Z", "reason": "macd_golden_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:30:03.107214Z"}
+[03:40:48Z]     signals: {"id": 2, "side": "SELL", "barTime": "2026-12-24T03:20:00Z", "reason": "macd_dead_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:25:04.044004Z"}
+[03:40:48Z]     signals: {"id": 1, "side": "BUY", "barTime": "2026-12-24T03:15:00Z", "reason": "macd_golden_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:20:03.940692Z"}
+[03:40:48Z]     plans: {"publicId": "afea264f-f76a-4960-ae04-9ba8f1731ef3", "side": "LONG", "status": "DRAFT", "stop": "3005.08379552", "target": "3197.2905112", "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T03:30:06.796323Z", "origin": "SIGNAL"}
+[03:40:48Z]     plans: {"publicId": "a2a2c72a-2d89-4e02-8cb9-1a8e59bda3a4", "side": "SHORT", "status": "DRAFT", "stop": "2988.00397878", "target": "2819.99005305", "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T03:25:06.265911Z", "origin": "SIGNAL"}
+[03:40:48Z]     plans: {"publicId": "8068fa54-42cd-462e-b03b-6017ca714f6a", "side": "LONG", "status": "DRAFT", "stop": "3018.90824693", "target": "3162.72938268", "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T03:20:05.750174Z", "origin": "SIGNAL"}
+[03:40:48Z]     shadow-orders: {"publicId": "ef641bca-038d-42dc-bc22-c1ba8209f840", "side": "SHORT", "status": "OPEN", "entryPrice": "2940", "reason": "PLAN_REJECTED", "instrumentId": "BINANCE:SWAP:ETH-USDT"}
+[03:40:48Z]     shadow-orders: {"publicId": "8da93d7b-30ae-4050-9ebc-80311c6e3eeb", "side": "LONG", "status": "CLOSED", "quantity": "0.18209561", "entryPrice": "3060", "reason": "AUTO_REJECTED", "closeReason": "STOP", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "557.21"}
+[03:40:48Z]     shadow-orders: {"publicId": "bd6e0e72-b93b-4c19-b867-4714dde217e2", "side": "SHORT", "status": "CLOSED", "quantity": "0.20831606", "entryPrice": "2940", "reason": "AUTO_REJECTED", "closeReason": "STOP", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "612.45"}
+[03:40:48Z]     shadow-orders: {"publicId": "fbd4657f-309a-4c81-8654-5a9bb1af03bd", "side": "LONG", "status": "CLOSED", "quantity": "0.24335783", "entryPrice": "3060", "reason": "AUTO_REJECTED", "closeReason": "STOP", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "744.67"}
+[03:40:48Z]     logs: {"id": 6, "message": "DAILY_SIGNAL_LIMIT: 3/3", "createdAt": "2026-12-24T03:35:07.396210Z"}
+[03:40:48Z]     logs: {"id": 4, "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "createdAt": "2026-12-24T03:30:06.872514Z"}
+[03:40:48Z]     logs: {"id": 2, "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "createdAt": "2026-12-24T03:25:06.311368Z"}
+[03:40:48Z]     logs: {"id": 1, "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "createdAt": "2026-12-24T03:20:05.847946Z"}
+[03:40:48Z]     logs: {"id": 3, "message": "开启交易：订阅已启用并绑定资金桶", "createdAt": "2026-12-24T03:15:48.326874Z"}
+[03:40:48Z]     logs: {"id": 1, "message": "创建交易：MACD review T1 OWN（金额 1000）", "createdAt": "2026-12-24T03:09:40.160449Z"}
+[03:40:48Z]   bar#5 t2: task={"status": "RUNNING", "enabled": true, "ordersCount": 0, "suspendedReason": null}
+[03:40:48Z]     signals: {"id": 7, "side": "SELL", "barTime": "2026-12-24T03:30:00Z", "reason": "macd_dead_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:35:03.102317Z"}
+[03:40:48Z]     signals: {"id": 5, "side": "BUY", "barTime": "2026-12-24T03:25:00Z", "reason": "macd_golden_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:30:03.107214Z"}
+[03:40:48Z]     signals: {"id": 3, "side": "SELL", "barTime": "2026-12-24T03:20:00Z", "reason": "macd_dead_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:25:04.044004Z"}
+[03:40:48Z]     plans: {"publicId": "e32c522c-7e7e-4f40-bb22-37805ed5a392", "side": "SHORT", "status": "DRAFT", "stop": "3001.82843019", "target": "2785.42892452", "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T03:35:07.426048Z", "origin": "SIGNAL"}
+[03:40:48Z]     plans: {"publicId": "d05aeef9-739b-464b-b3a7-5e92228b2987", "side": "LONG", "status": "DRAFT", "stop": "3005.08379552", "target": "3197.2905112", "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T03:30:06.913028Z", "origin": "SIGNAL"}
+[03:40:48Z]     plans: {"publicId": "e9f7e8d9-f01b-4133-a0f1-9095d0d4b506", "side": "SHORT", "status": "DRAFT", "stop": "2988.00397878", "target": "2819.99005305", "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T03:25:06.339499Z", "origin": "SIGNAL"}
+[03:40:48Z]     shadow-orders: {"publicId": "012df437-9000-446c-a8c9-ede822e67226", "side": "SHORT", "status": "OPEN", "quantity": "0.16173789", "entryPrice": "2940", "reason": "AUTO_REJECTED", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "475.51"}
+[03:40:48Z]     shadow-orders: {"publicId": "d5f990b9-24e8-4050-8cb2-085af4f2220e", "side": "LONG", "status": "CLOSED", "quantity": "0.18209561", "entryPrice": "3060", "reason": "AUTO_REJECTED", "closeReason": "STOP", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "557.21"}
+[03:40:48Z]     shadow-orders: {"publicId": "991f8875-2f4c-4b5b-b2dd-60aa84220833", "side": "SHORT", "status": "CLOSED", "quantity": "0.20831606", "entryPrice": "2940", "reason": "AUTO_REJECTED", "closeReason": "STOP", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "612.45"}
+[03:40:48Z]     logs: {"id": 7, "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "createdAt": "2026-12-24T03:35:07.491974Z"}
+[03:40:48Z]     logs: {"id": 5, "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "createdAt": "2026-12-24T03:30:06.965081Z"}
+[03:40:48Z]     logs: {"id": 3, "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "createdAt": "2026-12-24T03:25:06.389771Z"}
+[03:40:48Z]     logs: {"id": 4, "message": "开启交易：订阅已启用并绑定资金桶", "createdAt": "2026-12-24T03:20:48.216370Z"}
+[03:40:48Z]     logs: {"id": 2, "message": "创建交易：MACD review T2 CRYPTO（金额 1000）", "createdAt": "2026-12-24T03:09:40.236434Z"}
+[03:40:48Z]     signals@bar#5: []
+[03:40:48Z] waiting 255s for bar#6 close at 2026-12-24T03:45:00Z (open=3060.000 close=2940.000)
+[03:45:03Z] [ok] ingested bar#6 open=2026-12-24T03:40:00Z close=2940.000 -> status=200 {"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "ETHUSDT", "instrumentId": "BINANCE:SWAP:ETH-USDT", "interval": "5m", "latestOpenTime":
+[03:45:48Z]   bar#6 t1: task={"status": "RUNNING", "enabled": true, "ordersCount": 0, "suspendedReason": null}
+[03:45:48Z]     signals: {"id": 6, "side": "SELL", "barTime": "2026-12-24T03:30:00Z", "reason": "macd_dead_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:35:03.102317Z"}
+[03:45:48Z]     signals: {"id": 4, "side": "BUY", "barTime": "2026-12-24T03:25:00Z", "reason": "macd_golden_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:30:03.107214Z"}
+[03:45:48Z]     signals: {"id": 2, "side": "SELL", "barTime": "2026-12-24T03:20:00Z", "reason": "macd_dead_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:25:04.044004Z"}
+[03:45:48Z]     signals: {"id": 1, "side": "BUY", "barTime": "2026-12-24T03:15:00Z", "reason": "macd_golden_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:20:03.940692Z"}
+[03:45:48Z]     plans: {"publicId": "afea264f-f76a-4960-ae04-9ba8f1731ef3", "side": "LONG", "status": "DRAFT", "stop": "3005.08379552", "target": "3197.2905112", "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T03:30:06.796323Z", "origin": "SIGNAL"}
+[03:45:48Z]     plans: {"publicId": "a2a2c72a-2d89-4e02-8cb9-1a8e59bda3a4", "side": "SHORT", "status": "DRAFT", "stop": "2988.00397878", "target": "2819.99005305", "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T03:25:06.265911Z", "origin": "SIGNAL"}
+[03:45:48Z]     plans: {"publicId": "8068fa54-42cd-462e-b03b-6017ca714f6a", "side": "LONG", "status": "DRAFT", "stop": "3018.90824693", "target": "3162.72938268", "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T03:20:05.750174Z", "origin": "SIGNAL"}
+[03:45:48Z]     shadow-orders: {"publicId": "ef641bca-038d-42dc-bc22-c1ba8209f840", "side": "SHORT", "status": "CLOSED", "entryPrice": "2940", "reason": "PLAN_REJECTED", "closeReason": "STOP", "instrumentId": "BINANCE:SWAP:ETH-USDT"}
+[03:45:48Z]     shadow-orders: {"publicId": "8da93d7b-30ae-4050-9ebc-80311c6e3eeb", "side": "LONG", "status": "CLOSED", "quantity": "0.18209561", "entryPrice": "3060", "reason": "AUTO_REJECTED", "closeReason": "STOP", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "557.21"}
+[03:45:48Z]     shadow-orders: {"publicId": "bd6e0e72-b93b-4c19-b867-4714dde217e2", "side": "SHORT", "status": "CLOSED", "quantity": "0.20831606", "entryPrice": "2940", "reason": "AUTO_REJECTED", "closeReason": "STOP", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "612.45"}
+[03:45:48Z]     shadow-orders: {"publicId": "fbd4657f-309a-4c81-8654-5a9bb1af03bd", "side": "LONG", "status": "CLOSED", "quantity": "0.24335783", "entryPrice": "3060", "reason": "AUTO_REJECTED", "closeReason": "STOP", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "744.67"}
+[03:45:48Z]     logs: {"id": 6, "message": "DAILY_SIGNAL_LIMIT: 3/3", "createdAt": "2026-12-24T03:35:07.396210Z"}
+[03:45:48Z]     logs: {"id": 4, "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "createdAt": "2026-12-24T03:30:06.872514Z"}
+[03:45:48Z]     logs: {"id": 2, "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "createdAt": "2026-12-24T03:25:06.311368Z"}
+[03:45:48Z]     logs: {"id": 1, "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "createdAt": "2026-12-24T03:20:05.847946Z"}
+[03:45:48Z]     logs: {"id": 3, "message": "开启交易：订阅已启用并绑定资金桶", "createdAt": "2026-12-24T03:15:48.326874Z"}
+[03:45:48Z]     logs: {"id": 1, "message": "创建交易：MACD review T1 OWN（金额 1000）", "createdAt": "2026-12-24T03:09:40.160449Z"}
+[03:45:48Z]   bar#6 t2: task={"status": "RUNNING", "enabled": true, "ordersCount": 0, "suspendedReason": null}
+[03:45:48Z]     signals: {"id": 7, "side": "SELL", "barTime": "2026-12-24T03:30:00Z", "reason": "macd_dead_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:35:03.102317Z"}
+[03:45:48Z]     signals: {"id": 5, "side": "BUY", "barTime": "2026-12-24T03:25:00Z", "reason": "macd_golden_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:30:03.107214Z"}
+[03:45:48Z]     signals: {"id": 3, "side": "SELL", "barTime": "2026-12-24T03:20:00Z", "reason": "macd_dead_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:25:04.044004Z"}
+[03:45:48Z]     plans: {"publicId": "e32c522c-7e7e-4f40-bb22-37805ed5a392", "side": "SHORT", "status": "DRAFT", "stop": "3001.82843019", "target": "2785.42892452", "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T03:35:07.426048Z", "origin": "SIGNAL"}
+[03:45:48Z]     plans: {"publicId": "d05aeef9-739b-464b-b3a7-5e92228b2987", "side": "LONG", "status": "DRAFT", "stop": "3005.08379552", "target": "3197.2905112", "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T03:30:06.913028Z", "origin": "SIGNAL"}
+[03:45:48Z]     plans: {"publicId": "e9f7e8d9-f01b-4133-a0f1-9095d0d4b506", "side": "SHORT", "status": "DRAFT", "stop": "2988.00397878", "target": "2819.99005305", "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T03:25:06.339499Z", "origin": "SIGNAL"}
+[03:45:48Z]     shadow-orders: {"publicId": "012df437-9000-446c-a8c9-ede822e67226", "side": "SHORT", "status": "CLOSED", "quantity": "0.16173789", "entryPrice": "2940", "reason": "AUTO_REJECTED", "closeReason": "STOP", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "475.51"}
+[03:45:48Z]     shadow-orders: {"publicId": "d5f990b9-24e8-4050-8cb2-085af4f2220e", "side": "LONG", "status": "CLOSED", "quantity": "0.18209561", "entryPrice": "3060", "reason": "AUTO_REJECTED", "closeReason": "STOP", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "557.21"}
+[03:45:48Z]     shadow-orders: {"publicId": "991f8875-2f4c-4b5b-b2dd-60aa84220833", "side": "SHORT", "status": "CLOSED", "quantity": "0.20831606", "entryPrice": "2940", "reason": "AUTO_REJECTED", "closeReason": "STOP", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "612.45"}
+[03:45:48Z]     logs: {"id": 7, "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "createdAt": "2026-12-24T03:35:07.491974Z"}
+[03:45:48Z]     logs: {"id": 5, "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "createdAt": "2026-12-24T03:30:06.965081Z"}
+[03:45:48Z]     logs: {"id": 3, "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "createdAt": "2026-12-24T03:25:06.389771Z"}
+[03:45:48Z]     logs: {"id": 4, "message": "开启交易：订阅已启用并绑定资金桶", "createdAt": "2026-12-24T03:20:48.216370Z"}
+[03:45:48Z]     logs: {"id": 2, "message": "创建交易：MACD review T2 CRYPTO（金额 1000）", "createdAt": "2026-12-24T03:09:40.236434Z"}
+[03:45:48Z]     signals@bar#6: []
+[03:46:18Z]   final t1: task={"status": "RUNNING", "enabled": true, "ordersCount": 0, "suspendedReason": null}
+[03:46:18Z]     signals: {"id": 6, "side": "SELL", "barTime": "2026-12-24T03:30:00Z", "reason": "macd_dead_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:35:03.102317Z"}
+[03:46:18Z]     signals: {"id": 4, "side": "BUY", "barTime": "2026-12-24T03:25:00Z", "reason": "macd_golden_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:30:03.107214Z"}
+[03:46:18Z]     signals: {"id": 2, "side": "SELL", "barTime": "2026-12-24T03:20:00Z", "reason": "macd_dead_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:25:04.044004Z"}
+[03:46:18Z]     signals: {"id": 1, "side": "BUY", "barTime": "2026-12-24T03:15:00Z", "reason": "macd_golden_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:20:03.940692Z"}
+[03:46:18Z]     plans: {"publicId": "afea264f-f76a-4960-ae04-9ba8f1731ef3", "side": "LONG", "status": "DRAFT", "stop": "3005.08379552", "target": "3197.2905112", "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T03:30:06.796323Z", "origin": "SIGNAL"}
+[03:46:18Z]     plans: {"publicId": "a2a2c72a-2d89-4e02-8cb9-1a8e59bda3a4", "side": "SHORT", "status": "DRAFT", "stop": "2988.00397878", "target": "2819.99005305", "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T03:25:06.265911Z", "origin": "SIGNAL"}
+[03:46:18Z]     plans: {"publicId": "8068fa54-42cd-462e-b03b-6017ca714f6a", "side": "LONG", "status": "DRAFT", "stop": "3018.90824693", "target": "3162.72938268", "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T03:20:05.750174Z", "origin": "SIGNAL"}
+[03:46:18Z]     shadow-orders: {"publicId": "ef641bca-038d-42dc-bc22-c1ba8209f840", "side": "SHORT", "status": "CLOSED", "entryPrice": "2940", "reason": "PLAN_REJECTED", "closeReason": "STOP", "instrumentId": "BINANCE:SWAP:ETH-USDT"}
+[03:46:18Z]     shadow-orders: {"publicId": "8da93d7b-30ae-4050-9ebc-80311c6e3eeb", "side": "LONG", "status": "CLOSED", "quantity": "0.18209561", "entryPrice": "3060", "reason": "AUTO_REJECTED", "closeReason": "STOP", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "557.21"}
+[03:46:18Z]     shadow-orders: {"publicId": "bd6e0e72-b93b-4c19-b867-4714dde217e2", "side": "SHORT", "status": "CLOSED", "quantity": "0.20831606", "entryPrice": "2940", "reason": "AUTO_REJECTED", "closeReason": "STOP", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "612.45"}
+[03:46:18Z]     shadow-orders: {"publicId": "fbd4657f-309a-4c81-8654-5a9bb1af03bd", "side": "LONG", "status": "CLOSED", "quantity": "0.24335783", "entryPrice": "3060", "reason": "AUTO_REJECTED", "closeReason": "STOP", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "744.67"}
+[03:46:18Z]     logs: {"id": 6, "message": "DAILY_SIGNAL_LIMIT: 3/3", "createdAt": "2026-12-24T03:35:07.396210Z"}
+[03:46:18Z]     logs: {"id": 4, "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "createdAt": "2026-12-24T03:30:06.872514Z"}
+[03:46:18Z]     logs: {"id": 2, "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "createdAt": "2026-12-24T03:25:06.311368Z"}
+[03:46:18Z]     logs: {"id": 1, "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "createdAt": "2026-12-24T03:20:05.847946Z"}
+[03:46:18Z]     logs: {"id": 3, "message": "开启交易：订阅已启用并绑定资金桶", "createdAt": "2026-12-24T03:15:48.326874Z"}
+[03:46:18Z]     logs: {"id": 1, "message": "创建交易：MACD review T1 OWN（金额 1000）", "createdAt": "2026-12-24T03:09:40.160449Z"}
+[03:46:18Z]   final t2: task={"status": "RUNNING", "enabled": true, "ordersCount": 0, "suspendedReason": null}
+[03:46:18Z]     signals: {"id": 7, "side": "SELL", "barTime": "2026-12-24T03:30:00Z", "reason": "macd_dead_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:35:03.102317Z"}
+[03:46:18Z]     signals: {"id": 5, "side": "BUY", "barTime": "2026-12-24T03:25:00Z", "reason": "macd_golden_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:30:03.107214Z"}
+[03:46:18Z]     signals: {"id": 3, "side": "SELL", "barTime": "2026-12-24T03:20:00Z", "reason": "macd_dead_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T03:25:04.044004Z"}
+[03:46:18Z]     plans: {"publicId": "e32c522c-7e7e-4f40-bb22-37805ed5a392", "side": "SHORT", "status": "DRAFT", "stop": "3001.82843019", "target": "2785.42892452", "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T03:35:07.426048Z", "origin": "SIGNAL"}
+[03:46:18Z]     plans: {"publicId": "d05aeef9-739b-464b-b3a7-5e92228b2987", "side": "LONG", "status": "DRAFT", "stop": "3005.08379552", "target": "3197.2905112", "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T03:30:06.913028Z", "origin": "SIGNAL"}
+[03:46:18Z]     plans: {"publicId": "e9f7e8d9-f01b-4133-a0f1-9095d0d4b506", "side": "SHORT", "status": "DRAFT", "stop": "2988.00397878", "target": "2819.99005305", "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T03:25:06.339499Z", "origin": "SIGNAL"}
+[03:46:18Z]     shadow-orders: {"publicId": "012df437-9000-446c-a8c9-ede822e67226", "side": "SHORT", "status": "CLOSED", "quantity": "0.16173789", "entryPrice": "2940", "reason": "AUTO_REJECTED", "closeReason": "STOP", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "475.51"}
+[03:46:18Z]     shadow-orders: {"publicId": "d5f990b9-24e8-4050-8cb2-085af4f2220e", "side": "LONG", "status": "CLOSED", "quantity": "0.18209561", "entryPrice": "3060", "reason": "AUTO_REJECTED", "closeReason": "STOP", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "557.21"}
+[03:46:18Z]     shadow-orders: {"publicId": "991f8875-2f4c-4b5b-b2dd-60aa84220833", "side": "SHORT", "status": "CLOSED", "quantity": "0.20831606", "entryPrice": "2940", "reason": "AUTO_REJECTED", "closeReason": "STOP", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "612.45"}
+[03:46:18Z]     logs: {"id": 7, "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "createdAt": "2026-12-24T03:35:07.491974Z"}
+[03:46:18Z]     logs: {"id": 5, "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "createdAt": "2026-12-24T03:30:06.965081Z"}
+[03:46:18Z]     logs: {"id": 3, "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）", "createdAt": "2026-12-24T03:25:06.389771Z"}
+[03:46:18Z]     logs: {"id": 4, "message": "开启交易：订阅已启用并绑定资金桶", "createdAt": "2026-12-24T03:20:48.216370Z"}
+[03:46:18Z]     logs: {"id": 2, "message": "创建交易：MACD review T2 CRYPTO（金额 1000）", "createdAt": "2026-12-24T03:09:40.236434Z"}
+[03:46:18Z] cash t1_own_paper_crypto: {'status': 200, 'cash': '10000'}
+[03:46:18Z] cash t2_crypto_paper_binance: {'status': 200, 'cash': '10000'}
+[03:46:18Z] java log lines matching plan gates: 1 -> java-relevant.log
+[03:46:18Z]     [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #6 超每日上限：DAILY_SIGNAL_LIMIT: 3/3
+[03:46:18Z] === done in 2199s; evidence -> /tmp/tradepulse-macd-review-out/evidence.json ===
+driver_exit=0

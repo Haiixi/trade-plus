@@ -1,0 +1,48 @@
+[04:47:46Z] === run4 20261224T044746Z: minimal MACD cross signal + trade riskPct=0.3 ===
+[04:47:46Z] [ok] registered user
+[04:47:46Z] [ok] account own: status=201
+[04:47:46Z] [ok] custom indicator 'MACD 副本': status=201 state=ACTIVE
+[04:47:46Z] [ok] strategy s6: status=201 state=ACTIVE transpile=OK
+[04:47:46Z] [ok] task t6: status=201
+[04:47:46Z] [ok] enable t6: status=200 body={"ok": true, "task": {"publicId": "8108652f-c4db-4b59-a31f-2374797b1b26", "name": "MACD review4 T6 OWN riskPct0.3", "origin": "MANUAL", "archived": false, "accountPublicId": "c0d8aba1-fc83-499b-9469-c9795f505ef3", "accountName": "MACD review2 OWN", "accountCategory": "OWN", "accountMode": "PAPER", "
+[04:47:46Z] B (open time of live bar#1) = 2026-12-24T04:50:00Z
+[04:47:46Z] waiting 436s for bar#1 close at 2026-12-24T04:55:00Z (open=2940.000 close=3060.000)
+[04:55:03Z] [ok] ingested bar#1 open=2026-12-24T04:50:00Z close=3060.000 -> status=200
+[04:55:48Z]   bar#1 t6: task={"status": "RUNNING", "enabled": true, "ordersCount": 1, "suspendedReason": null}
+[04:55:48Z]     signals: {"id": 46, "side": "BUY", "barTime": "2026-12-24T04:50:00Z", "reason": "macd_golden_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T04:55:04.115830Z"}
+[04:55:48Z]     plans: {"publicId": "36316d25-7c85-4b17-9591-b03fc75e416b", "side": "LONG", "status": "EXECUTED", "stop": "2932.5", "target": "3378.75", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T04:55:08.673847Z", "origin": "SIGNAL"}
+[04:55:48Z]     orders: {"publicId": "2ddac502-e4a6-4e6d-8241-ff181232f160", "side": "BUY", "direction": "LONG", "positionEffect": "OPEN", "status": "FILLED", "quantity": "0.02352941", "price": "3060", "autoExecuted": true, "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T04:55:08.761071Z", "leverage": 2}
+[04:55:48Z]     fills: {"id": 7, "side": "BUY", "quantity": "0.02352941", "price": "3060", "instrumentId": "BINANCE:SWAP:ETH-USDT", "fee": "0", "createdAt": "2026-12-24T04:55:09.299234Z"}
+[04:55:48Z]     positions: {"side": "LONG", "quantity": "0.02352941", "avgPrice": "3060", "source": "FILLS", "instrumentId": "BINANCE:SWAP:ETH-USDT", "leverage": 2}
+[04:55:48Z]     logs: {"id": 12, "message": "开启交易：订阅已启用并绑定资金桶", "createdAt": "2026-12-24T04:47:46.670024Z"}
+[04:55:48Z]     logs: {"id": 11, "message": "创建交易：MACD review4 T6 OWN riskPct0.3（金额 1000）", "createdAt": "2026-12-24T04:47:46.626953Z"}
+[04:55:48Z]     signals@bar#1: [{"id": 46, "side": "BUY", "barTime": "2026-12-24T04:50:00Z", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T04:55:04.115830Z", "payload": {"reason": "macd_golden_cross", "dif": -3.271490033074315, "dea": -5.952186219567663}}]
+[04:55:48Z] waiting 255s for bar#2 close at 2026-12-24T05:00:00Z (open=3060.000 close=2940.000)
+[05:00:03Z] [ok] ingested bar#2 open=2026-12-24T04:55:00Z close=2940.000 -> status=200
+[05:00:48Z]   bar#2 t6: task={"status": "RUNNING", "enabled": true, "ordersCount": 2, "suspendedReason": null}
+[05:00:48Z]     signals: {"id": 52, "side": "SELL", "barTime": "2026-12-24T04:55:00Z", "reason": "macd_dead_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T05:00:03.109961Z"}
+[05:00:48Z]     signals: {"id": 46, "side": "BUY", "barTime": "2026-12-24T04:50:00Z", "reason": "macd_golden_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T04:55:04.115830Z"}
+[05:00:48Z]     plans: {"publicId": "e87372c9-1956-4a1d-85bc-ccf2c3c2aa2a", "side": "SHORT", "status": "DRAFT", "stop": "3067.5", "target": "2621.25", "executionNote": "反向信号：已平旧仓，等待人工确认开新仓（P0 只平不开）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T05:00:04.185378Z", "origin": "SIGNAL"}
+[05:00:48Z]     plans: {"publicId": "36316d25-7c85-4b17-9591-b03fc75e416b", "side": "LONG", "status": "EXECUTED", "stop": "2932.5", "target": "3378.75", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T04:55:08.673847Z", "origin": "SIGNAL"}
+[05:00:48Z]     orders: {"publicId": "e2abcc9d-f61b-4ec6-bdca-6f06fda2096f", "side": "SELL", "direction": "LONG", "positionEffect": "CLOSE", "status": "FILLED", "quantity": "0.02352941", "price": "2940", "autoExecuted": false, "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T05:00:04.173757Z", "leverage": 2}
+[05:00:48Z]     orders: {"publicId": "2ddac502-e4a6-4e6d-8241-ff181232f160", "side": "BUY", "direction": "LONG", "positionEffect": "OPEN", "status": "FILLED", "quantity": "0.02352941", "price": "3060", "autoExecuted": true, "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T04:55:08.761071Z", "leverage": 2}
+[05:00:48Z]     fills: {"id": 8, "side": "SELL", "quantity": "0.02352941", "price": "2940", "instrumentId": "BINANCE:SWAP:ETH-USDT", "fee": "0", "createdAt": "2026-12-24T05:00:04.600316Z"}
+[05:00:48Z]     fills: {"id": 7, "side": "BUY", "quantity": "0.02352941", "price": "3060", "instrumentId": "BINANCE:SWAP:ETH-USDT", "fee": "0", "createdAt": "2026-12-24T04:55:09.299234Z"}
+[05:00:48Z]     logs: {"id": 12, "message": "开启交易：订阅已启用并绑定资金桶", "createdAt": "2026-12-24T04:47:46.670024Z"}
+[05:00:48Z]     logs: {"id": 11, "message": "创建交易：MACD review4 T6 OWN riskPct0.3（金额 1000）", "createdAt": "2026-12-24T04:47:46.626953Z"}
+[05:00:48Z]     signals@bar#2: [{"id": 52, "side": "SELL", "barTime": "2026-12-24T04:55:00Z", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T05:00:03.109961Z", "payload": {"reason": "macd_dead_cross", "dif": -8.376923657406223, "dea": -6.437133707135375}}]
+  … access token 已刷新
+[05:01:18Z]   final t6: task={"status": "RUNNING", "enabled": true, "ordersCount": 2, "suspendedReason": null}
+[05:01:18Z]     signals: {"id": 52, "side": "SELL", "barTime": "2026-12-24T04:55:00Z", "reason": "macd_dead_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T05:00:03.109961Z"}
+[05:01:18Z]     signals: {"id": 46, "side": "BUY", "barTime": "2026-12-24T04:50:00Z", "reason": "macd_golden_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T04:55:04.115830Z"}
+[05:01:18Z]     plans: {"publicId": "e87372c9-1956-4a1d-85bc-ccf2c3c2aa2a", "side": "SHORT", "status": "DRAFT", "stop": "3067.5", "target": "2621.25", "executionNote": "反向信号：已平旧仓，等待人工确认开新仓（P0 只平不开）", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T05:00:04.185378Z", "origin": "SIGNAL"}
+[05:01:18Z]     plans: {"publicId": "36316d25-7c85-4b17-9591-b03fc75e416b", "side": "LONG", "status": "EXECUTED", "stop": "2932.5", "target": "3378.75", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T04:55:08.673847Z", "origin": "SIGNAL"}
+[05:01:18Z]     orders: {"publicId": "e2abcc9d-f61b-4ec6-bdca-6f06fda2096f", "side": "SELL", "direction": "LONG", "positionEffect": "CLOSE", "status": "FILLED", "quantity": "0.02352941", "price": "2940", "autoExecuted": false, "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T05:00:04.173757Z", "leverage": 2}
+[05:01:18Z]     orders: {"publicId": "2ddac502-e4a6-4e6d-8241-ff181232f160", "side": "BUY", "direction": "LONG", "positionEffect": "OPEN", "status": "FILLED", "quantity": "0.02352941", "price": "3060", "autoExecuted": true, "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T04:55:08.761071Z", "leverage": 2}
+[05:01:18Z]     fills: {"id": 8, "side": "SELL", "quantity": "0.02352941", "price": "2940", "instrumentId": "BINANCE:SWAP:ETH-USDT", "fee": "0", "createdAt": "2026-12-24T05:00:04.600316Z"}
+[05:01:18Z]     fills: {"id": 7, "side": "BUY", "quantity": "0.02352941", "price": "3060", "instrumentId": "BINANCE:SWAP:ETH-USDT", "fee": "0", "createdAt": "2026-12-24T04:55:09.299234Z"}
+[05:01:18Z]     logs: {"id": 12, "message": "开启交易：订阅已启用并绑定资金桶", "createdAt": "2026-12-24T04:47:46.670024Z"}
+[05:01:18Z]     logs: {"id": 11, "message": "创建交易：MACD review4 T6 OWN riskPct0.3（金额 1000）", "createdAt": "2026-12-24T04:47:46.626953Z"}
+[05:01:18Z] cash own: status=200 cash=9997.1764708
+[05:01:18Z] === run4 done in 812s ===
+driver4_exit=0

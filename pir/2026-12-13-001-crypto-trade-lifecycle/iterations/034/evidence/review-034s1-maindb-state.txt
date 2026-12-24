@@ -1,0 +1,46 @@
+# main DB read-only state (captured 2026-12-24 11:14:33 +0800)
+# queries: SELECT only on db 'tradepulse' (main stack, port 5432); no credential columns selected
+
+## flyway latest
+72 | t | 2026-12-24 00:40
+
+## instruments by class/venue/product
+CN_STOCK | CN | SPOT | ACTIVE | 5580
+CN_STOCK | CN | SPOT | DELISTED | 337
+CRYPTO | BINANCE | SWAP | ACTIVE | 2
+
+## ETH candles per interval (UTC)
+BINANCE:SWAP:ETH-USDT | 15m | 79676 | 2024-09-15 04:00 | 2026-12-24 02:45 | AGGREGATED_5M | 12-24 03:01:15
+BINANCE:SWAP:ETH-USDT | 1d | 829 | 2024-09-16 00:00 | 2026-12-23 00:00 | AGGREGATED_5M | 12-24 00:01:16
+BINANCE:SWAP:ETH-USDT | 1h | 19919 | 2024-09-15 04:00 | 2026-12-24 02:00 | AGGREGATED_5M | 12-24 03:01:15
+BINANCE:SWAP:ETH-USDT | 1M | 26 | 2024-10-01 00:00 | 2026-11-01 00:00 | AGGREGATED_5M | 12-01 00:01:08
+BINANCE:SWAP:ETH-USDT | 1w | 118 | 2024-09-16 00:00 | 2026-12-14 00:00 | AGGREGATED_5M | 12-21 00:01:15
+BINANCE:SWAP:ETH-USDT | 1y | 1 | 2025-01-01 00:00 | 2025-01-01 00:00 | AGGREGATED_5M | 09-17 04:45:06
+BINANCE:SWAP:ETH-USDT | 4h | 4979 | 2024-09-15 04:00 | 2026-12-23 20:00 | AGGREGATED_5M | 12-24 00:01:16
+BINANCE:SWAP:ETH-USDT | 5m | 239030 | 2024-09-15 04:00 | 2026-12-24 03:05 | BINANCE_SWAP_REST | 12-24 03:11:19
+
+## accounts (aggregate)
+CRYPTO | LIVE | CRYPTO | DEEPCOIN | ACTIVE | 1
+OWN | PAPER | CN_STOCK | - | ACTIVE | 4
+OWN | PAPER | CRYPTO | - | ACTIVE | 1
+
+## crypto-capable accounts (id, name, kind, cash, created)
+379 | Hua | CRYPTO/LIVE | CRYPTO | DEEPCOIN | ACTIVE | 1000.000000000000000000 | 12-12 23:02
+380 | Hai | OWN/PAPER | CRYPTO | - | ACTIVE | 10000.000000000000000000 | 12-24 08:24
+
+## strategies (aggregate)
+CRYPTO | ACTIVE | f | - | 1
+CRYPTO | ACTIVE | t | - | 1
+CRYPTO | ACTIVE | t | STRUCTURE | 1
+CRYPTO | ACTIVE | t | TREND | 1
+CRYPTO | ACTIVE | t | TREND_STRUCTURE | 4
+
+## user (non-platform) strategies
+781 | 趋势 + SMC 联动策略（实盘） | ACTIVE | 0 | 12-22 15:52
+
+## trade_tasks
+9 | 趋势 + SMC 联动策略（实盘） · BINANCE:SWAP:ETH-USDT · 4h | CRYPTO/LIVE | 趋势 + SMC 联动策略（实盘） | BINANCE:SWAP:ETH-USDT | 4h | AUTO | t | - | f | - | 12-22 19:32
+10 | 趋势 + SMC 联动策略（实盘） · BINANCE:SWAP:ETH-USDT · 5m | CRYPTO/LIVE | 趋势 + SMC 联动策略（实盘） | BINANCE:SWAP:ETH-USDT | 5m | AUTO | t | - | f | - | 12-22 19:32
+11 | 趋势 + SMC 联动策略（实盘） · BINANCE:SWAP:ETH-USDT · 15m | CRYPTO/LIVE | 趋势 + SMC 联动策略（实盘） | BINANCE:SWAP:ETH-USDT | 15m | AUTO | t | - | f | - | 12-22 19:32
+12 | 趋势 + SMC 联动策略（实盘） · BINANCE:SWAP:ETH-USDT · 1h | CRYPTO/LIVE | 趋势 + SMC 联动策略（实盘） | BINANCE:SWAP:ETH-USDT | 1h | AUTO | t | - | f | - | 12-22 19:32
+13 | 趋势 + SMC 联动策略（实盘） · BINANCE:SWAP:ETH-USDT · 1d | CRYPTO/LIVE | 趋势 + SMC 联动策略（实盘） | BINANCE:SWAP:ETH-USDT | 1d | AUTO | t | - | f | - | 12-22 19:36

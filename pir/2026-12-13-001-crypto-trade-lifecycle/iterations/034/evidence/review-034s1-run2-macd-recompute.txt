@@ -1,0 +1,10 @@
+bar#1 close=3060 signal#10 BUY  cross=GOLDEN values_match=True side_matches=True dif=-4.362831 dea=-4.707246 stop=2907.0 target=3519.0
+bar#2 close=2940 signal#14 SELL cross=DEAD   values_match=True side_matches=True dif=-9.843536 dea=-5.734504 stop=3087.0 target=2499.0
+bar#2 close=2940 signal#13 SELL cross=DEAD   values_match=True side_matches=True dif=-9.843536 dea=-5.734504 stop=3087.0 target=2499.0
+bar#3 close=3060 signal#18 BUY  cross=GOLDEN values_match=True side_matches=True dif=-4.452710 dea=-5.478145 stop=2907.0 target=3519.0
+bar#3 close=3060 signal#17 BUY  cross=GOLDEN values_match=True side_matches=True dif=-4.452710 dea=-5.478145 stop=2907.0 target=3519.0
+bar#4 close=2940 signal#22 SELL cross=DEAD   values_match=True side_matches=True dif=-9.751034 dea=-6.332723 stop=3087.0 target=2499.0
+bar#4 close=2940 signal#21 SELL cross=DEAD   values_match=True side_matches=True dif=-9.751034 dea=-6.332723 stop=3087.0 target=2499.0
+bar#5 close=3060 signal#26 BUY  cross=GOLDEN values_match=True side_matches=True dif=-4.218371 dea=-5.909853 stop=2907.0 target=3519.0
+bar#5 close=3060 signal#25 BUY  cross=GOLDEN values_match=True side_matches=True dif=-4.218371 dea=-5.909853 stop=2907.0 target=3519.0
+signals_checked=9 ALL_MATCH=True

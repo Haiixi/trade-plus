@@ -1,0 +1,13 @@
+--- run3: /tmp/tradepulse-macd-review-out/evidence-run3.json ---
+bar#1 open=2026-12-24T04:30:00Z close=2940.000 recomputed dif=-9.408240 dea=-6.609530 cross=DEAD series_contiguous=True
+    (no signal)
+bar#2 open=2026-12-24T04:35:00Z close=3060.000 recomputed dif=-3.794510 dea=-6.046526 cross=GOLDEN series_contiguous=True
+    signal#35 BUY  payload dif=-3.794510 dea=-6.046526 | values_match=True side_matches_cross=True
+bar#3 open=2026-12-24T04:40:00Z close=2940.000 recomputed dif=-8.925697 dea=-6.622360 cross=DEAD series_contiguous=True
+    signal#40 SELL payload dif=-8.925697 dea=-6.622360 | values_match=True side_matches_cross=True
+--- run4: /tmp/tradepulse-macd-review-out/evidence-run4.json ---
+bar#1 open=2026-12-24T04:50:00Z close=3060.000 recomputed dif=-3.271490 dea=-5.952186 cross=GOLDEN series_contiguous=True
+    signal#46 BUY  payload dif=-3.271490 dea=-5.952186 | values_match=True side_matches_cross=True
+bar#2 open=2026-12-24T04:55:00Z close=2940.000 recomputed dif=-8.376924 dea=-6.437134 cross=DEAD series_contiguous=True
+    signal#52 SELL payload dif=-8.376924 dea=-6.437134 | values_match=True side_matches_cross=True
+ALL_MATCH
