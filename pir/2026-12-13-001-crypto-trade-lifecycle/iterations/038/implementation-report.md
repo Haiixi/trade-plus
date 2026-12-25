@@ -13,7 +13,7 @@ PIR-Evidence: {"R38-1":"evidence/r38-f106-factcheck.txt","R38-2":"evidence/r38-f
 - 派工提示词：`iterations/038/repair-prompt.md`（`Prompt status: READY`，`PIR-Iteration: 38`，`PIR-Required: ["R38-1","R38-2"]`）。
 - 来源评审：`iterations/037/review-report.md`（`CHANGES_REQUESTED`，82/100；R37-1/R37-2/R37-4 PASS，R37-3 FAIL 新增 F-106（S2，操作指南 14 类事实错误）；F-102 保持开放）。
 - 送审源码（本轮唯一文档改动提交，**S_new**）：`1a2aba7d3fba6e8255899d289f795911d42a32d5`（见 §一）。
-- 报告/证据/state 提交：R1 待提交（提交后由 R2 仅补记 R1 SHA 并更新 state 对应字段；以 R2 为准）。
+- 报告/证据/state 提交：`d3b7dad8436f4f449b2b1c89c21c33e3d6d98585`（R1；随后 R2 仅补记 R1 SHA 并更新 state 对应字段，以 R2 为准）。
 - **本轮不解锁真实交易**：AC-7 保持 `UNVERIFIED`；真实执行开关与保护开关默认关闭，不授权真实使用；F-100（交易方向约束）仍待用户裁决，指南如实保留边界且不暗示已支持只做多。本轮测试与回归零真实凭据、零真实交易所/测试网、零其它外网。
 
 ## 一、送审范围、Git 与时间
