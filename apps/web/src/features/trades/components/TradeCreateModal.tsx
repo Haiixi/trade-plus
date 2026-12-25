@@ -28,7 +28,12 @@ import {
   filterExecutionConnections,
   isUsableExecutionConnection,
 } from '../executionFormat';
-import { defaultTradeName, intervalWithTier } from '../tradeFormat';
+import { defaultTradeName, fillTemplate, intervalWithTier } from '../tradeFormat';
+import {
+  hasTemplateTimeframeName,
+  htfIntervalFor,
+  usesAutoHtf,
+} from '../tradeTimeframe';
 import { TRADE_INTERVALS } from '../tradeFilters';
 import { RealEligibilityPanel } from './RealEligibilityPanel';
 import type {
@@ -188,6 +193,14 @@ export function TradeCreateModal({
       ),
     [strategiesForMarket],
   );
+  const selectedStrategy = useMemo(
+    () => strategiesForMarket.find((s) => s.publicId === strategyId) ?? null,
+    [strategiesForMarket, strategyId],
+  );
+  const autoHtf =
+    selectedStrategy && usesAutoHtf(selectedStrategy.name)
+      ? htfIntervalFor(interval)
+      : null;
 
   const intervals = useMemo(
     () => (options.intervals.length > 0 ? options.intervals : [...TRADE_INTERVALS]),
@@ -608,6 +621,11 @@ export function TradeCreateModal({
                 );
               })}
             </select>
+            {selectedStrategy && hasTemplateTimeframeName(selectedStrategy.name) ? (
+              <p className="small muted trade-template-note" style={{ margin: '4px 0 0' }}>
+                {t('trades_template_name_note')}
+              </p>
+            ) : null}
             {accountId && eligibleStrategies.length === 0 ? (
               <p className="small muted" style={{ margin: '4px 0 0' }}>
                 {t('trades_strategy_none_hint')}
@@ -675,6 +693,18 @@ export function TradeCreateModal({
                 </option>
               ))}
             </select>
+            {autoHtf ? (
+              <p
+                className="small muted trade-htf-hint"
+                style={{ margin: '4px 0 0' }}
+                data-testid="trade-htf-hint"
+              >
+                {fillTemplate(t('trades_htf_auto'), {
+                  execution: interval,
+                  htf: autoHtf,
+                })}
+              </p>
+            ) : null}
           </div>
           <div className="field">
             <label htmlFor="trade-amount">{t('trades_field_amount')}</label>

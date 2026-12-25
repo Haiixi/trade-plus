@@ -48,6 +48,7 @@ import {
   tradeWinRateText,
   TRADE_STATUS_FILTER_OPTIONS,
 } from '../tradeFormat';
+import { htfIntervalFor, usesAutoHtf } from '../tradeTimeframe';
 import type {
   ResumeByReasonResponse,
   TradeEnableFailure,
@@ -130,6 +131,11 @@ export function TradesPage({ marketId }: Props) {
   // ---- 筛选下拉数据源（账户 / 策略） ----
   const [accounts, setAccounts] = useState<AccountSummary[]>([]);
   const [strategies, setStrategies] = useState<StrategySummary[]>([]);
+  // 交易只能使用用户自己的策略；平台模板不进入筛选下拉，避免与平台工作区混淆。
+  const ownStrategies = useMemo(
+    () => strategies.filter((s) => s.isPlatform !== true),
+    [strategies],
+  );
 
   // ---- 弹窗与动作状态 ----
   const [createOpen, setCreateOpen] = useState(false);
@@ -152,6 +158,11 @@ export function TradesPage({ marketId }: Props) {
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [toggleBusyId, setToggleBusyId] = useState<string | null>(null);
+  const [moreMenu, setMoreMenu] = useState<{
+    task: TradeTaskView;
+    top: number;
+    left: number;
+  } | null>(null);
   // 明细头部统计的刷新令牌：开关 / 编辑成功后 +1
   const [detailRefreshToken, setDetailRefreshToken] = useState(0);
   // REAL 交易若视图未带 realSubmitArmed，补查资格接口用于「本轮未开启真实下单」提示
@@ -231,6 +242,38 @@ export function TradesPage({ marketId }: Props) {
       dir: (dir === 'asc' ? 'asc' : 'desc') as TradeSortDir,
     });
   }
+
+  const openMoreMenu = useCallback((task: TradeTaskView, anchor: HTMLElement) => {
+    setMoreMenu((prev) => {
+      if (prev?.task.publicId === task.publicId) return null;
+      const rect = anchor.getBoundingClientRect();
+      const width = 140;
+      const items = task.enabled ? 1 : task.archived ? 4 : 3;
+      const height = items * 34 + (task.enabled ? 40 : 16);
+      const left = Math.max(8, Math.min(window.innerWidth - width - 8, rect.right - width));
+      const top =
+        rect.bottom + height + 8 > window.innerHeight
+          ? Math.max(8, rect.top - height - 4)
+          : rect.bottom + 4;
+      return { task, top, left };
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!moreMenu) return;
+    const close = () => setMoreMenu(null);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMoreMenu(null);
+    };
+    window.addEventListener('resize', close);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', close, true);
+    return () => {
+      window.removeEventListener('resize', close);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', close, true);
+    };
+  }, [moreMenu]);
 
   // ---- 探测就绪后拉筛选数据源 ----
   useEffect(() => {
@@ -482,7 +525,11 @@ export function TradesPage({ marketId }: Props) {
           ) : null}
 
           {summary ? (
-            <div className="metric-strip" data-testid="trades-summary" style={{ marginBottom: 16 }}>
+            <div
+              className="metric-strip trades-summary-strip"
+              data-testid="trades-summary"
+              style={{ marginBottom: 16 }}
+            >
               <div className="metric">
                 <div className="small muted">{t('trades_summary_running')}</div>
                 <div className="mono">{summary.running}</div>
@@ -561,17 +608,117 @@ export function TradesPage({ marketId }: Props) {
                   </span>
                   <span aria-hidden="true">{filtersOpen ? '▴' : '▾'}</span>
                 </button>
-                <div className="toolbar trade-toolbar" style={{ marginBottom: 12 }}>
-                  <div className="toolbar-group">
-                  <input
-                    className="input"
-                    value={qInput}
-                    placeholder={t('trades_filter_search_placeholder')}
-                    aria-label={t('trades_filter_search_placeholder')}
-                    onChange={(e) => onQInput(e.target.value)}
-                  />
-                  <label className="check-label trade-date-filter">
-                    <span className="small muted">{t('trades_filter_from')}</span>
+                <div className="trade-toolbar trade-filter-grid">
+                  <label className="trade-filter-field trade-filter-search">
+                    <span className="trade-filter-label">
+                      {t('trades_filter_search_placeholder')}
+                    </span>
+                    <input
+                      className="input"
+                      value={qInput}
+                      placeholder={t('trades_filter_search_placeholder')}
+                      aria-label={t('trades_filter_search_placeholder')}
+                      onChange={(e) => onQInput(e.target.value)}
+                    />
+                  </label>
+                  <label className="trade-filter-field">
+                    <span className="trade-filter-label">{t('trades_filter_status')}</span>
+                    <select
+                      className="select"
+                      value={filters.status}
+                      aria-label={t('trades_filter_status')}
+                      onChange={(e) => patchFilters({ status: e.target.value as TradeFilters['status'] })}
+                    >
+                      <option value="">{t('trades_filter_all')}</option>
+                      {TRADE_STATUS_FILTER_OPTIONS.filter((s) => s !== '').map((s) => (
+                        <option key={s} value={s}>
+                          {enumLabel(TRADE_STATUS_LABELS, s, lang)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="trade-filter-field">
+                    <span className="trade-filter-label">{t('trades_filter_account')}</span>
+                    <select
+                      className="select"
+                      value={filters.accountPublicId}
+                      aria-label={t('trades_filter_account')}
+                      onChange={(e) => patchFilters({ accountPublicId: e.target.value })}
+                    >
+                      <option value="">{t('trades_filter_all')}</option>
+                      {accounts.map((a) => (
+                        <option key={a.publicId} value={a.publicId}>
+                          {a.name?.trim() || a.publicId.slice(0, 8)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="trade-filter-field">
+                    <span className="trade-filter-label">{t('trades_filter_strategy')}</span>
+                    <select
+                      className="select"
+                      value={filters.strategyPublicId}
+                      aria-label={t('trades_filter_strategy')}
+                      onChange={(e) => patchFilters({ strategyPublicId: e.target.value })}
+                    >
+                      <option value="">{t('trades_filter_all')}</option>
+                      {ownStrategies.map((s) => (
+                        <option key={s.publicId} value={s.publicId}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="trade-filter-field">
+                    <span className="trade-filter-label">{t('trades_filter_interval')}</span>
+                    <select
+                      className="select"
+                      value={filters.interval}
+                      aria-label={t('trades_filter_interval')}
+                      onChange={(e) => patchFilters({ interval: e.target.value })}
+                    >
+                      <option value="">{t('trades_filter_all')}</option>
+                      {TRADE_INTERVALS.map((iv) => (
+                        <option key={iv} value={iv}>
+                          {iv}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="trade-filter-field">
+                    <span className="trade-filter-label">{t('trades_filter_mode')}</span>
+                    <select
+                      className="select"
+                      value={filters.mode}
+                      aria-label={t('trades_filter_mode')}
+                      onChange={(e) => patchFilters({ mode: e.target.value as TradeFilters['mode'] })}
+                    >
+                      <option value="">{t('trades_filter_all')}</option>
+                      {MODE_OPTIONS.filter((m) => m !== '').map((m) => (
+                        <option key={m} value={m}>
+                          {enumLabel(EXEC_ENV_LABELS, m, lang)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="trade-filter-field">
+                    <span className="trade-filter-label">{t('trades_filter_origin')}</span>
+                    <select
+                      className="select"
+                      value={filters.origin}
+                      aria-label={t('trades_filter_origin')}
+                      onChange={(e) => patchFilters({ origin: e.target.value as TradeFilters['origin'] })}
+                    >
+                      <option value="">{t('trades_filter_all')}</option>
+                      {ORIGIN_OPTIONS.filter((o) => o !== '').map((o) => (
+                        <option key={o} value={o}>
+                          {enumLabel(TRADE_ORIGIN_LABELS, o, lang)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="trade-filter-field">
+                    <span className="trade-filter-label">{t('trades_filter_from')}</span>
                     <input
                       type="date"
                       className="input trade-date-input"
@@ -581,8 +728,8 @@ export function TradesPage({ marketId }: Props) {
                       onChange={(e) => patchFilters({ from: e.target.value })}
                     />
                   </label>
-                  <label className="check-label trade-date-filter">
-                    <span className="small muted">{t('trades_filter_to')}</span>
+                  <label className="trade-filter-field">
+                    <span className="trade-filter-label">{t('trades_filter_to')}</span>
                     <input
                       type="date"
                       className="input trade-date-input"
@@ -592,119 +739,51 @@ export function TradesPage({ marketId }: Props) {
                       onChange={(e) => patchFilters({ to: e.target.value })}
                     />
                   </label>
-                  <select
-                    className="select"
-                    value={filters.sort ? `${filters.sort}:${filters.dir}` : ''}
-                    aria-label={t('trades_filter_sort')}
-                    onChange={(e) => onSortChange(e.target.value)}
-                  >
-                    {SORT_OPTIONS.map((option) => (
-                      <option key={option.value || 'created'} value={option.value}>
-                        {t(option.labelKey)}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    className="select"
-                    value={filters.status}
-                    aria-label={t('trades_filter_status')}
-                    onChange={(e) => patchFilters({ status: e.target.value as TradeFilters['status'] })}
-                  >
-                    <option value="">{`${t('trades_filter_status')} · ${t('trades_filter_all')}`}</option>
-                    {TRADE_STATUS_FILTER_OPTIONS.filter((s) => s !== '').map((s) => (
-                      <option key={s} value={s}>
-                        {enumLabel(TRADE_STATUS_LABELS, s, lang)}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    className="select"
-                    value={filters.accountPublicId}
-                    aria-label={t('trades_filter_account')}
-                    onChange={(e) => patchFilters({ accountPublicId: e.target.value })}
-                  >
-                    <option value="">{`${t('trades_filter_account')} · ${t('trades_filter_all')}`}</option>
-                    {accounts.map((a) => (
-                      <option key={a.publicId} value={a.publicId}>
-                        {a.name?.trim() || a.publicId.slice(0, 8)}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    className="select"
-                    value={filters.strategyPublicId}
-                    aria-label={t('trades_filter_strategy')}
-                    onChange={(e) => patchFilters({ strategyPublicId: e.target.value })}
-                  >
-                    <option value="">{`${t('trades_filter_strategy')} · ${t('trades_filter_all')}`}</option>
-                    {strategies.map((s) => (
-                      <option key={s.publicId} value={s.publicId}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    className="select"
-                    value={filters.interval}
-                    aria-label={t('trades_filter_interval')}
-                    onChange={(e) => patchFilters({ interval: e.target.value })}
-                  >
-                    <option value="">{`${t('trades_filter_interval')} · ${t('trades_filter_all')}`}</option>
-                    {TRADE_INTERVALS.map((iv) => (
-                      <option key={iv} value={iv}>
-                        {iv}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    className="input"
-                    value={filters.instrumentId}
-                    placeholder={t('trades_filter_instrument_placeholder')}
-                    aria-label={t('trades_filter_instrument')}
-                    onChange={(e) => patchFilters({ instrumentId: e.target.value })}
-                  />
-                  <select
-                    className="select"
-                    value={filters.mode}
-                    aria-label={t('trades_filter_mode')}
-                    onChange={(e) => patchFilters({ mode: e.target.value as TradeFilters['mode'] })}
-                  >
-                    <option value="">{`${t('trades_filter_mode')} · ${t('trades_filter_all')}`}</option>
-                    {MODE_OPTIONS.filter((m) => m !== '').map((m) => (
-                      <option key={m} value={m}>
-                        {enumLabel(EXEC_ENV_LABELS, m, lang)}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    className="select"
-                    value={filters.origin}
-                    aria-label={t('trades_filter_origin')}
-                    onChange={(e) => patchFilters({ origin: e.target.value as TradeFilters['origin'] })}
-                  >
-                    <option value="">{`${t('trades_filter_origin')} · ${t('trades_filter_all')}`}</option>
-                    {ORIGIN_OPTIONS.filter((o) => o !== '').map((o) => (
-                      <option key={o} value={o}>
-                        {enumLabel(TRADE_ORIGIN_LABELS, o, lang)}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    className="select"
-                    value={filters.archived}
-                    aria-label={t('trades_filter_archived')}
-                    onChange={(e) => patchFilters({ archived: e.target.value as TradeFilters['archived'] })}
-                  >
-                    <option value="false">{t('trades_archived_no')}</option>
-                    <option value="true">{t('trades_archived_yes')}</option>
-                    <option value="all">{t('trades_archived_all')}</option>
-                  </select>
+                  <label className="trade-filter-field">
+                    <span className="trade-filter-label">{t('trades_filter_instrument')}</span>
+                    <input
+                      className="input"
+                      value={filters.instrumentId}
+                      placeholder={t('trades_filter_instrument_placeholder')}
+                      aria-label={t('trades_filter_instrument')}
+                      onChange={(e) => patchFilters({ instrumentId: e.target.value })}
+                    />
+                  </label>
+                  <label className="trade-filter-field">
+                    <span className="trade-filter-label">{t('trades_filter_sort')}</span>
+                    <select
+                      className="select"
+                      value={filters.sort ? `${filters.sort}:${filters.dir}` : ''}
+                      aria-label={t('trades_filter_sort')}
+                      onChange={(e) => onSortChange(e.target.value)}
+                    >
+                      {SORT_OPTIONS.map((option) => (
+                        <option key={option.value || 'created'} value={option.value}>
+                          {t(option.labelKey)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="trade-filter-field">
+                    <span className="trade-filter-label">{t('trades_filter_archived')}</span>
+                    <select
+                      className="select"
+                      value={filters.archived}
+                      aria-label={t('trades_filter_archived')}
+                      onChange={(e) => patchFilters({ archived: e.target.value as TradeFilters['archived'] })}
+                    >
+                      <option value="false">{t('trades_archived_no')}</option>
+                      <option value="true">{t('trades_archived_yes')}</option>
+                      <option value="all">{t('trades_archived_all')}</option>
+                    </select>
+                  </label>
                   {hasFilters ? (
-                    <button type="button" className="btn btn-sm btn-ghost" onClick={clearFilters}>
-                      {t('trades_clear_filters')}
-                    </button>
+                    <div className="trade-filter-actions">
+                      <button type="button" className="btn btn-sm btn-ghost" onClick={clearFilters}>
+                        {t('trades_clear_filters')}
+                      </button>
+                    </div>
                   ) : null}
-                  </div>
                 </div>
               </div>
 
@@ -739,7 +818,7 @@ export function TradesPage({ marketId }: Props) {
 
               {!listLoading && list && list.items.length > 0 ? (
                 <div className="table-wrap">
-                  <table className="data-table responsive-cards">
+                  <table className="data-table responsive-cards trades-table">
                     <thead>
                       <tr>
                         <th>{t('trades_col_name')}</th>
@@ -780,7 +859,16 @@ export function TradesPage({ marketId }: Props) {
                             {task.instrumentId}
                           </td>
                           <td data-label={t('trades_col_interval')}>
-                            {intervalWithTier(task.interval, lang)}
+                            <span className="trade-interval-cell">
+                              <span>{intervalWithTier(task.interval, lang)}</span>
+                              {usesAutoHtf(task.strategyName) ? (
+                                <span className="trade-htf-sub">
+                                  {fillTemplate(t('trades_htf_short'), {
+                                    htf: htfIntervalFor(task.interval),
+                                  })}
+                                </span>
+                              ) : null}
+                            </span>
                           </td>
                           <td data-label={t('trades_col_account')}>
                             <span className="trade-account-badges">
@@ -806,6 +894,7 @@ export function TradesPage({ marketId }: Props) {
                               task.sharedBucket,
                               t('trades_bucket_shared_tag'),
                               t('trades_no_bucket'),
+                              task.amount,
                             )}
                             {task.sharedBucket ? (
                               <span
@@ -842,7 +931,8 @@ export function TradesPage({ marketId }: Props) {
                             {formatLocaleDateTime(task.createdAt, lang)}
                           </td>
                           <td data-label="" className="card-actions" onClick={(e) => e.stopPropagation()}>
-                            <button
+                            <div className="trade-row-actions">
+                              <button
                               type="button"
                               className={`trade-switch${task.enabled ? ' is-on' : ''}`}
                               data-testid={`trade-switch-${task.publicId}`}
@@ -868,48 +958,19 @@ export function TradesPage({ marketId }: Props) {
                             >
                               {t('trades_action_edit')}
                             </button>
-                            <details className="trade-more">
-                              <summary className="btn btn-ghost btn-sm" role="button">
-                                {t('trades_action_more')}
-                              </summary>
-                              <div className="trade-more-menu">
-                                <button
-                                  type="button"
-                                  className="btn btn-ghost btn-sm"
-                                  onClick={() => setCopyTask(task)}
-                                >
-                                  {t('trades_action_copy')}
-                                </button>
-                                {task.enabled ? null : (
-                                  <>
-                                    <button
-                                      type="button"
-                                      className="btn btn-ghost btn-sm"
-                                      onClick={() => void runArchive(task)}
-                                    >
-                                      {t('trades_action_archive')}
-                                    </button>
-                                    {/* 开启中的交易要先关闭才能删除（与「不能归档」一致，后端 409 守卫，任务 FE-3） */}
-                                    <button
-                                      type="button"
-                                      className="btn btn-ghost btn-sm"
-                                      onClick={() => setDeleteTarget(task)}
-                                    >
-                                      {t('trades_action_delete')}
-                                    </button>
-                                  </>
-                                )}
-                                {task.archived ? (
-                                  <button
-                                    type="button"
-                                    className="btn btn-ghost btn-sm"
-                                    onClick={() => void runUnarchive(task)}
-                                  >
-                                    {t('trades_action_unarchive')}
-                                  </button>
-                                ) : null}
-                              </div>
-                            </details>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              aria-haspopup="menu"
+                              aria-expanded={moreMenu?.task.publicId === task.publicId}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openMoreMenu(task, e.currentTarget);
+                              }}
+                            >
+                              {t('trades_action_more')}
+                            </button>
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -1064,6 +1125,76 @@ export function TradesPage({ marketId }: Props) {
           onClose={() => setResumeOpen(false)}
           onDone={() => refreshAll()}
         />
+      ) : null}
+
+      {/* 行操作「更多」浮层：fixed 渲染避免被表格/卡片 overflow 裁剪 */}
+      {moreMenu ? (
+        <>
+          <div className="trade-more-backdrop" onClick={() => setMoreMenu(null)} />
+          <div
+            className="trade-more-menu trade-more-menu--floating"
+            role="menu"
+            style={{ top: moreMenu.top, left: moreMenu.left }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              className="btn btn-ghost btn-sm"
+              onClick={() => {
+                const task = moreMenu.task;
+                setMoreMenu(null);
+                setCopyTask(task);
+              }}
+            >
+              {t('trades_action_copy')}
+            </button>
+            {!moreMenu.task.enabled ? (
+              <>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => {
+                    const task = moreMenu.task;
+                    setMoreMenu(null);
+                    void runArchive(task);
+                  }}
+                >
+                  {t('trades_action_archive')}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => {
+                    const task = moreMenu.task;
+                    setMoreMenu(null);
+                    setDeleteTarget(task);
+                  }}
+                >
+                  {t('trades_action_delete')}
+                </button>
+              </>
+            ) : (
+              <p className="small muted trade-more-hint">{t('trades_more_close_first')}</p>
+            )}
+            {moreMenu.task.archived ? (
+              <button
+                type="button"
+                role="menuitem"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  const task = moreMenu.task;
+                  setMoreMenu(null);
+                  void runUnarchive(task);
+                }}
+              >
+                {t('trades_action_unarchive')}
+              </button>
+            ) : null}
+          </div>
+        </>
       ) : null}
     </AppShell>
   );

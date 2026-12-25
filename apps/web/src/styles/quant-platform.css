@@ -1619,6 +1619,49 @@ body.tp-chart-fullscreen .main {
   font-weight: 600;
 }
 
+/* —— 平台策略：折叠对照基线与槽位模板、HTF 说明 —— */
+.platform-secondary {
+  margin: 0 16px 10px;
+}
+
+.platform-strategy-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.platform-strategy .panel-head .badge-platform {
+  margin-left: auto;
+}
+
+.platform-collapsed-hint {
+  margin: 0 16px 12px;
+}
+
+.platform-secondary > summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  padding: 4px 0;
+}
+
+.platform-secondary > summary:hover {
+  color: var(--fg);
+}
+
+.platform-htf-note {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in oklab, var(--accent), transparent 78%);
+  border-radius: var(--radius-sm);
+  background: color-mix(in oklab, var(--accent), transparent 94%);
+  color: var(--fg-2);
+  line-height: 1.5;
+}
+
 /* —— 弹窗壳（z-index 高于全屏图层 1200，保证全屏状态下设置弹窗仍可见） —— */
 .study-modal-overlay {
   position: fixed;

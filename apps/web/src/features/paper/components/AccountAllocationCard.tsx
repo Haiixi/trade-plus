@@ -92,8 +92,8 @@ export function AccountAllocationCard({ accountPublicId, accountCash, assetClass
           <h3 className="alloc-title">{zh ? '资金分配' : 'Capital allocation'}</h3>
           <p className="alloc-sub">
             {zh
-              ? '按策略切分预算，各桶独立风控与统计；同一策略的不同周期共享一个桶。'
-              : 'Split capital by strategy; buckets size and track independently.'}
+              ? '按策略切分预算，各桶独立风控与统计；同一策略的不同周期（如 5m/15m/1h）共享一个桶，各周期金额在「交易管理 → 编辑交易 → 金额」里设置，子额度合计不超过桶额度。'
+              : 'Split capital by strategy; buckets size and track independently. Intervals of the same strategy share one bucket; set each trade amount in Trading → Edit, with sub-limits summing to no more than the bucket.'}
           </p>
         </div>
         <div className="alloc-cash">
@@ -293,7 +293,11 @@ export function AccountAllocationCard({ accountPublicId, accountCash, assetClass
               </button>
             </div>
             {candidates.length === 0 ? (
-              <p className="small muted">{zh ? '没有可分配的策略，先去复制/创建策略。' : 'No available strategy.'}</p>
+              <p className="small muted">
+                {zh
+                  ? '没有其他可分配的策略；同一策略的多个周期共用当前资金桶，请到交易管理里设置各交易的金额（子额度）。'
+                  : 'No other strategies available; intervals of the same strategy share this bucket — set each trade amount (sub-limit) in Trading.'}
+              </p>
             ) : null}
           </div>
         </>

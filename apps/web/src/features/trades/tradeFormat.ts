@@ -193,12 +193,15 @@ export function tradeAmountDisplay(
   sharedBucket: boolean | undefined,
   wholeBucketLabel: string,
   noBucketLabel: string,
+  configuredAmount?: string | null,
 ): string {
+  const subLimit = configuredAmount != null && configuredAmount !== '' ? configuredAmount : null;
   if (allocatedAmount == null || allocatedAmount === '') {
-    return `${usedAmount} / ${noBucketLabel}`;
+    // 未开启 / 未建桶：显示交易里已配置的金额（子额度），而不是笼统的“未建桶”。
+    return subLimit != null ? `${usedAmount} / ${subLimit}` : `${usedAmount} / ${noBucketLabel}`;
   }
   if (sharedBucket) {
     return `${usedAmount} · ${wholeBucketLabel} ${allocatedAmount}`;
   }
-  return `${usedAmount} / ${allocatedAmount}`;
+  return subLimit != null ? `${usedAmount} / ${subLimit}` : `${usedAmount} / ${allocatedAmount}`;
 }

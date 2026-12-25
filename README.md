@@ -75,6 +75,8 @@ docker-compose.yml        # 本地 PostgreSQL
 仓库名：`trade-pulse`。  
 包边界：`auth` · `marketdata` · `strategy` · `subscription` · `backtest` · `execution` · `exchange` · `agent` · `mcp` · `api`
 
+分支状态与冻结说明见 [docs/operations/branch-status.md](docs/operations/branch-status.md)。
+
 ---
 
 ## 5. 分期路线
