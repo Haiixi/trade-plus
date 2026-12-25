@@ -91,6 +91,7 @@ export function ChartStudyLayers({
   onHiddenIntervalsChange,
   currentInterval,
   onConfigure,
+  historical = false,
 }: {
   state: ChartStudySessionState | null;
   status: ChartStudiesStatus;
@@ -112,6 +113,8 @@ export function ChartStudyLayers({
   currentInterval?: string;
   /** 「⚙ 设置」：请求页面打开该 study 的统一 TV 风格配置弹窗。 */
   onConfigure?: (instanceId: string) => void;
+  /** 历史回放会话：状态显示为「回放」，不显示「实时」。 */
+  historical?: boolean;
 }) {
   const { t, lang } = useI18n();
   // 「样式 / 可见范围」默认收起，只留标题行；按实例记住展开状态。
@@ -155,7 +158,7 @@ export function ChartStudyLayers({
           <span className="study-layers-caret">{collapsed ? '▸' : '▾'}</span>
         </button>
         <span className="small muted" data-testid="chart-study-status">
-          {t(STATUS_KEYS[status])}
+          {historical ? (lang === 'zh' ? '回放' : 'Replay') : t(STATUS_KEYS[status])}
         </span>
         <div className="study-layers-actions">
           {error ? <span className="field-error small">{error}</span> : null}

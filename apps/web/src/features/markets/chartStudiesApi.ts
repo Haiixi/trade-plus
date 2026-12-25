@@ -122,6 +122,10 @@ export type ChartSessionRequestBody = {
   interval: string;
   mode: 'confirmed';
   limit: number;
+  /** 历史回放截止时间；设置后服务端只返回该时间前已收盘的 bar。 */
+  asOf?: string | null;
+  /** 历史回放起点；不传时由服务端按窗口预算取。 */
+  historyStart?: string | null;
   rendererCapabilities: readonly string[];
   studies: ChartSessionStudyRequest[];
 };
@@ -209,6 +213,9 @@ export type ChartStudyObject = {
   meta?: Record<string, string | number | boolean>;
 };
 
+/** 历史回放的对象版本：`at` 是该版本生效 bar 的 openTime（bar 收盘后才可用）。 */
+export type ChartStudyObjectVersion = ChartStudyObject & { at: string };
+
 export type ChartStudySnapshotStudy = {
   instanceId: string;
   paneId: string;
@@ -219,6 +226,8 @@ export type ChartStudySnapshotStudy = {
   series: (ChartStudySeriesDecl & { points: ChartStudyPoint[] })[];
   fills: ChartStudyFillDecl[];
   objects?: ChartStudyObject[];
+  /** 历史回放：对象版本历史（带 at），仅 asOf 会话返回。 */
+  objectHistory?: ChartStudyObjectVersion[];
   /** 逐 bar 着色（AC-09）：openTime → #RRGGBB。 */
   candleColors?: Record<string, string>;
   events: ChartStudyEvent[];

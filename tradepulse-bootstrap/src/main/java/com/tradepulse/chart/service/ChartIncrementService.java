@@ -241,7 +241,8 @@ public class ChartIncrementService {
         for (ChartStudy study : session.studies()) {
             resolved.add(chartStudyService.reResolve(session.userId(), study));
         }
-        ChartStudyService.ComputedWindow computed = chartStudyService.computeAll(resolved, window, session.limit());
+        ChartStudyService.ComputedWindow computed =
+                chartStudyService.computeAll(resolved, window, session.limit(), false);
         session.rollEpoch();
         session.replaceState(computed.bars(), computed.firstPublishedIndex(), computed.studies(), computed.dataAsOf());
         long revision = session.bumpRevision();

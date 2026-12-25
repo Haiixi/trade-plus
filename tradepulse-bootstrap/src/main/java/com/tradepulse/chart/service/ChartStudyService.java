@@ -525,7 +525,7 @@ public class ChartStudyService {
                 return historyPage(session, before, before, List.of(), List.of(), null);
             }
             int publishedCount = Math.min(limit, loaded.size());
-            ComputedWindow window = computeAll(resolved, loaded, publishedCount);
+            ComputedWindow window = computeAll(resolved, loaded, publishedCount, false);
             List<ChartBar> pageBars = window.bars().subList(window.firstPublishedIndex(), window.bars().size());
             Instant fromInclusive = pageBars.get(0).openTime();
             // 还有更早的 bar 吗？用一次 2 根的有界探测判断（区间查询两端含，必须再严格过滤，
@@ -1127,7 +1127,7 @@ public class ChartStudyService {
                 boundedWindow(instrumentId, request.interval(), asOf, request.historyStart(), unpinnedBars);
 
         // 5. 计算（Python 调用在任何事务之外）；创建与收盘增量重算共用同一窗口计算例程
-        ComputedWindow window = computeAll(resolved, computed, limit);
+        ComputedWindow window = computeAll(resolved, computed, limit, asOf != null);
         Instant pinnedStart =
                 request.historyStart() == null || request.historyStart().isBlank()
                         ? null
@@ -1163,7 +1163,11 @@ public class ChartStudyService {
      * 对既有窗口完成全部 study 计算（Python 调用）。发布窗口 = 最新 min(limit, 窗口根数) 根，
      * 各 study 按 warmup 裁剪发布，事件按 anchorTime 对齐窗口下标。
      */
-    ComputedWindow computeAll(List<ResolvedStudy> resolved, List<ChartBar> computed, int limit) {
+    ComputedWindow computeAll(
+            List<ResolvedStudy> resolved,
+            List<ChartBar> computed,
+            int limit,
+            boolean recordObjectHistory) {
         int publishedCount = Math.min(limit, computed.size());
         int firstPublishedIndex = computed.size() - publishedCount;
         Map<String, Integer> indexByOpenTime = new LinkedHashMap<>();
@@ -1172,7 +1176,7 @@ public class ChartStudyService {
         }
         List<ChartSession.ChartStudy> studyStates = new ArrayList<>();
         for (ResolvedStudy r : resolved) {
-            studyStates.add(materialise(r, computed, firstPublishedIndex, indexByOpenTime));
+            studyStates.add(materialise(r, computed, firstPublishedIndex, indexByOpenTime, recordObjectHistory));
         }
         Instant dataAsOf =
                 computed.stream().map(ChartBar::asOf).max(Instant::compareTo).orElse(null);
@@ -1552,9 +1556,11 @@ public class ChartStudyService {
             ResolvedStudy r,
             List<ChartBar> computed,
             int firstPublishedIndex,
-            Map<String, Integer> indexByOpenTime) {
+            Map<String, Integer> indexByOpenTime,
+            boolean recordObjectHistory) {
         if (r.artifact != null) {
-            return materialiseArtifactStudy(r, computed, firstPublishedIndex, indexByOpenTime);
+            return materialiseArtifactStudy(
+                    r, computed, firstPublishedIndex, indexByOpenTime, recordObjectHistory);
         }
         if (r.strategyVersion != null) {
             return materialiseStrategyStudy(r, computed, firstPublishedIndex, indexByOpenTime);
@@ -1686,7 +1692,8 @@ public class ChartStudyService {
             ResolvedStudy r,
             List<ChartBar> computed,
             int firstPublishedIndex,
-            Map<String, Integer> indexByOpenTime) {
+            Map<String, Integer> indexByOpenTime,
+            boolean recordObjectHistory) {
         ChartArtifact artifact = r.artifact;
         JsonNode meta = artifact.getMeta();
         List<Map<String, String>> bars = new ArrayList<>(computed.size());
@@ -1696,7 +1703,13 @@ public class ChartStudyService {
         ComputeOutcome outcome =
                 pythonClient.compute(
                         new ChartPythonClient.ComputeRequest(
-                                artifact.getSourceText(), r.effectiveParams, null, 0, 0, bars));
+                                artifact.getSourceText(),
+                                r.effectiveParams,
+                                null,
+                                0,
+                                0,
+                                bars,
+                                recordObjectHistory));
         if (outcome.isUserError()) {
             throw new ChartApiException(
                     "VALIDATION_ERROR",
@@ -1773,6 +1786,11 @@ public class ChartStudyService {
         fragment.put("fills", fillFragments);
         // AC-08/AC-09：SMC/分析对象由 Python 侧校验并折叠（同 id 更新、deleted 撤销）
         fragment.put("objects", outcome.objects());
+        // 历史回放：对象每次变化的版本（含 deleted 墓碑）；客户端按收盘游标还原，
+        // 避免用会话终点几何回放时出现“未来的订单块/结构线/溢价区”。
+        if (!outcome.objectHistory().isEmpty()) {
+            fragment.put("objectHistory", outcome.objectHistory());
+        }
         // AC-09：逐 bar 着色（openTime → #RRGGBB），客户端按时间合并到蜡烛数据
         fragment.put("candleColors", outcome.candleColors());
         fragment.put("events", eventRows);
