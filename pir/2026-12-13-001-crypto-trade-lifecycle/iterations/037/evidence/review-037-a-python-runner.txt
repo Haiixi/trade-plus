@@ -1,0 +1,21 @@
+# A review rerun: runner-level MACD template test
+# started 2026-12-25T08:08:33+08:00
+# HEAD: 5394aa09f840e70e0fc5e403977707bb09627516
+# S_new: 7d5e84f82a76acb3fe506b9787ce12afba4f12a7
+# porcelain before:
+ M pir/2026-12-13-001-crypto-trade-lifecycle/state.yaml
+?? docs/issues/2026-12-24-pir-2026-12-13-001-regression-audit.md
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-2-indicator-ref-attempt-4.txt
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/037/evidence/review-037-a-python-runner.txt
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/037/evidence/review-037-a-web-tests.txt
+# cmd: cd runtime/python && .venv/bin/python -m pytest -q -rs -p no:cacheprovider tests/test_macd_cross_template.py
+.....                                                                    [100%]
+5 passed in 7.44s
+# EXIT=0
+# finished 2026-12-25T08:08:41+08:00
+# porcelain after:
+ M pir/2026-12-13-001-crypto-trade-lifecycle/state.yaml
+?? docs/issues/2026-12-24-pir-2026-12-13-001-regression-audit.md
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-2-indicator-ref-attempt-4.txt
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/037/evidence/review-037-a-python-runner.txt
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/037/evidence/review-037-a-web-tests.txt
