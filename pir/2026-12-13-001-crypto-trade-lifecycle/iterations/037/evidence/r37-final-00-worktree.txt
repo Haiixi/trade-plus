@@ -1,0 +1,23 @@
+# r37 final clean-tree evidence: worktree proof at S_new
+# started 2026-12-25T07:36:24+08:00
+# git rev-parse HEAD: 7d5e84f82a76acb3fe506b9787ce12afba4f12a7
+# expected source commit S_new: 7d5e84f82a76acb3fe506b9787ce12afba4f12a7
+# worktree: /tmp/r37-clean
+# git status --porcelain (before): []
+# cmd: git rev-parse HEAD; git status --porcelain; git log -1; migration tail; toolchain check
+# commit: 7d5e84f82a76acb3fe506b9787ce12afba4f12a7 2026-12-25T07:34:33+08:00 feat(r37): add MACD golden/dead cross strategy template, runner tests and paper trading guide (PIR 2026-12-13-001)
+# parent: 6beb4b9a055ca73766531bcd2c8423607d0a4c7a
+# merge-base is-ancestor S_new HEAD: yes
+# migration tail: V73__position_plan_reversal_pending.sql
+# migration count: 73
+# V74 present: no
+# PAPER_ENGINE_PYTHON=/root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python
+# runtime/python/.venv entries: bin include lib lib64 pyvenv.cfg 
+# ignored runtime/python/.venv: yes
+# apps/web node_modules -> /root/workspace/projects/trade-pulse/apps/web/node_modules
+# ignored node_modules: yes
+worktree venv python 3.12.3 from /tmp/r37-clean/runtime/python/tradepulse_runtime/__init__.py
+# porcelain after toolchain links: []
+# EXIT=0
+# git status --porcelain (after): []
+# finished 2026-12-25T07:36:24+08:00

@@ -1,0 +1,10 @@
+# r37 final clean tree cleanup
+# started 2026-12-25T07:59:32+08:00
+tradepulse-r37-final-pg
+docker rm EXIT=0
+docker ps:
+tradepulse-paper-e2e-pg 127.0.0.1:55432->5432/tcp
+docker ps -a filter r37:
+worktree porcelain: []
+# pg_rc=0 r34_rc=0 py_rc=0
+# finished 2026-12-25T07:59:32+08:00

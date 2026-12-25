@@ -1,0 +1,11 @@
+# r37 final clean-tree regression summary (S_new=7d5e84f82a76acb3fe506b9787ce12afba4f12a7)
+# generated 2026-12-25T08:00:27+08:00
+worktree=/tmp/r37-clean HEAD=7d5e84f82a76acb3fe506b9787ce12afba4f12a7 porcelain=0
+web_tests=476 tests / 475 pass / 0 fail / 1 skipped (EXIT=0)
+web_tsc=EXIT=0
+java_targeted=364 tests / 0 fail / 0 err / 0 skip / BUILD SUCCESS (EXIT=0)
+java_full=1641 tests / 0 fail / 0 err / 0 skip / BUILD SUCCESS (EXIT=0)
+pg_migrate=73 of 73 / tables=66 / v73 column reversal_pending_confirmation:boolean:NO:false / V74 present=no (EXIT=0)
+r34_pg_tests=21 passed (EXIT=0)
+python_full=1524 passed / 14 skipped / 35 warnings (EXIT=0)
+SUMMARY targeted=0 java_full=0 pg_migrate=0 r34=0 py_full=0 web_test=0 tsc=0

@@ -1,0 +1,155 @@
+=== PIR 2026-12-13-001 iteration 037 baseline failure evidence: web ===
+HEAD=0a06be92f4b429e84aea11d935c7e7ba413060d7
+EXPECTED_S_NEW=7d5e84f82a76acb3fe506b9787ce12afba4f12a7
+WORKTREE=/tmp/r37-baseline
+PORCELAIN_BEFORE=?? apps/web/tests/strategyTemplates.test.ts;?? runtime/python/tests/test_macd_cross_template.py;
+COMMAND=node --experimental-strip-types --test tests/strategyTemplates.test.ts
+START=2026-12-25T07:35:16+08:00
+TAP version 13
+# Subtest: default create template stays on the existing dual MA sample
+not ok 1 - default create template stays on the existing dual MA sample
+  ---
+  duration_ms: 2.027898
+  type: 'test'
+  location: '/tmp/r37-baseline/apps/web/tests/strategyTemplates.test.ts:24:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    sampleSource.ts must export strategyTemplateSource
+    + actual - expected
+    
+    + 'undefined'
+    - 'function'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'function'
+  actual: 'undefined'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/r37-baseline/apps/web/tests/strategyTemplates.test.ts:25:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: MACD template is PYTHON on_bar source with indicator call and golden/dead logic
+not ok 2 - MACD template is PYTHON on_bar source with indicator call and golden/dead logic
+  ---
+  duration_ms: 0.361645
+  type: 'test'
+  location: '/tmp/r37-baseline/apps/web/tests/strategyTemplates.test.ts:38:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    sampleSource.ts must export strategyTemplateSource
+    + actual - expected
+    
+    + 'undefined'
+    - 'function'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'function'
+  actual: 'undefined'
+  operator: 'strictEqual'
+  stack: |-
+    requireMacdTemplate (file:///tmp/r37-baseline/apps/web/tests/strategyTemplates.test.ts:11:10)
+    TestContext.<anonymous> (file:///tmp/r37-baseline/apps/web/tests/strategyTemplates.test.ts:39:18)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: switching dialect returns the existing sample sources unchanged
+not ok 3 - switching dialect returns the existing sample sources unchanged
+  ---
+  duration_ms: 0.400834
+  type: 'test'
+  location: '/tmp/r37-baseline/apps/web/tests/strategyTemplates.test.ts:75:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    sampleSource.ts must export strategyTemplateSource
+    + actual - expected
+    
+    + 'undefined'
+    - 'function'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'function'
+  actual: 'undefined'
+  operator: 'strictEqual'
+  stack: |-
+    requireMacdTemplate (file:///tmp/r37-baseline/apps/web/tests/strategyTemplates.test.ts:11:10)
+    TestContext.<anonymous> (file:///tmp/r37-baseline/apps/web/tests/strategyTemplates.test.ts:77:51)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: MACD template has no imports and passes simple static source checks
+not ok 4 - MACD template has no imports and passes simple static source checks
+  ---
+  duration_ms: 0.295682
+  type: 'test'
+  location: '/tmp/r37-baseline/apps/web/tests/strategyTemplates.test.ts:102:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    sampleSource.ts must export strategyTemplateSource
+    + actual - expected
+    
+    + 'undefined'
+    - 'function'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'function'
+  actual: 'undefined'
+  operator: 'strictEqual'
+  stack: |-
+    requireMacdTemplate (file:///tmp/r37-baseline/apps/web/tests/strategyTemplates.test.ts:11:10)
+    TestContext.<anonymous> (file:///tmp/r37-baseline/apps/web/tests/strategyTemplates.test.ts:103:18)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: i18n exposes bilingual labels for the strategy template selector
+not ok 5 - i18n exposes bilingual labels for the strategy template selector
+  ---
+  duration_ms: 1.382178
+  type: 'test'
+  location: '/tmp/r37-baseline/apps/web/tests/strategyTemplates.test.ts:122:1'
+  failureType: 'testCodeFailure'
+  error: 'strategy_template_label present in DICT'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///tmp/r37-baseline/apps/web/tests/strategyTemplates.test.ts:131:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 0
+# fail 5
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 139.288261
+END=2026-12-25T07:35:16+08:00
+EXIT=1
+PORCELAIN_AFTER=?? apps/web/tests/strategyTemplates.test.ts;?? runtime/python/tests/test_macd_cross_template.py;

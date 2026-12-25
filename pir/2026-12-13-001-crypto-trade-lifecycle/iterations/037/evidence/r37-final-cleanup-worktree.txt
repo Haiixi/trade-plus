@@ -1,0 +1,12 @@
+# r37 final clean-tree cleanup: worktree
+# started 2026-12-25T08:00:34+08:00
+before worktree list:
+/root/workspace/projects/trade-pulse  7d5e84f [features/261213-trend-smc-full-chain]
+/tmp/r37-clean                        7d5e84f (detached HEAD)
+git worktree remove EXIT=0
+after worktree list:
+/root/workspace/projects/trade-pulse  7d5e84f [features/261213-trend-smc-full-chain]
+/tmp/r37-clean exists: no
+docker ps -a filter r37:
+/tmp/r37-baseline exists: no
+# finished 2026-12-25T08:00:35+08:00
