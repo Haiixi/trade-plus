@@ -12,7 +12,7 @@ PIR-Evidence: {"R37-1":"evidence/r37-final-web-tests.txt","R37-2":"evidence/r37-
 - 执行者：B（实施者）；本报告由 B 撰写，源码/测试/文档/证据均已完成自验。
 - 派工提示词：`iterations/037/repair-prompt.md`（`Prompt status: READY`，`PIR-Iteration: 37`，`PIR-Required: ["R37-1","R37-2","R37-3","R37-4"]`）。
 - 来源评审：`iterations/036/review-report.md`（`ROUND_ACCEPTED`，96/100；AC-1..AC-6 PASS、AC-7 UNVERIFIED，整体 6/7），F-102 描述见 `iterations/034/review-supplement-001.md` §三。
-- 送审源码：`7d5e84f82a76acb3fe506b9787ce12afba4f12a7`（**S_new**；见 §一）；报告/证据/state 提交：R1 `待提交后补记`（R2 仅补记 R1 SHA 并更新 state，见交付说明）。
+- 送审源码：`7d5e84f82a76acb3fe506b9787ce12afba4f12a7`（**S_new**；见 §一）；报告/证据/state 提交：`6ed7bd28e44c3a2bc0b86011e31f487cc205dc16`（R1；随后 R2 仅补记 R1 提交 SHA 并更新 state，当前 HEAD 为 R2，见交付说明）。
 - **本轮不解锁真实交易**：AC-7 保持 `UNVERIFIED`；真实执行开关与保护开关默认关闭，不授权真实使用；本轮全部测试与回归零真实凭据、零真实交易所/测试网、零其它外网。F-100（交易方向约束）仍待用户裁决，本轮不涉及、不暗示已支持只做多。
 
 ## 一、送审范围、Git 与时间
