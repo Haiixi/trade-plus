@@ -8,6 +8,7 @@ import {
   parseInstrumentId,
 } from '../../markets/marketId';
 import type { AssetClass } from '../../markets/types';
+import { lastMarket } from '../../markets/recentInstruments';
 import { AppShell } from '../../shell/AppShell';
 import {
   createGroup,
@@ -33,6 +34,9 @@ export function WatchlistsPage() {
   const [marketFilter, setMarketFilter] = useState<MarketFilter>('ALL');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [groupsLoading, setGroupsLoading] = useState(true);
+  /** 已加载分组标的数（后端列表不带 itemCount 时用）；按 groupId 缓存。 */
+  const [itemCounts, setItemCounts] = useState<Record<string, number>>({});
   const [showCreate, setShowCreate] = useState(false);
   const [newName, setNewName] = useState('');
   const [createError, setCreateError] = useState('');
@@ -46,6 +50,7 @@ export function WatchlistsPage() {
 
   const loadGroups = useCallback(async () => {
     setError(null);
+    setGroupsLoading(true);
     try {
       const list = await fetchGroups();
       setGroups(list);
@@ -59,6 +64,8 @@ export function WatchlistsPage() {
     } catch (err) {
       if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
       else setError('加载分组失败');
+    } finally {
+      setGroupsLoading(false);
     }
   }, [routeGroupId]);
 
@@ -77,7 +84,10 @@ export function WatchlistsPage() {
     setLoading(true);
     fetchGroupItems(activeId)
       .then((list) => {
-        if (!cancelled) setItems(list);
+        if (!cancelled) {
+          setItems(list);
+          setItemCounts((prev) => ({ ...prev, [activeId]: list.length }));
+        }
       })
       .catch((err) => {
         if (cancelled) return;
@@ -156,11 +166,8 @@ export function WatchlistsPage() {
       return ac === marketFilter;
     });
   }, [items, marketFilter]);
-
-  const marketIdForShell = 'cn-stock';
-
   return (
-    <AppShell activeNav="watchlists" marketId={marketIdForShell}>
+    <AppShell activeNav="watchlists">
       <div className="page">
         <header className="page-header">
           <div>
@@ -172,7 +179,7 @@ export function WatchlistsPage() {
             <button className="btn" type="button" onClick={() => setShowCreate(true)}>
               新建分组
             </button>
-            <Link className="btn btn-primary" to="/markets/cn-stock">
+            <Link className="btn btn-primary" to={`/markets/${lastMarket()}`}>
               添加标的
             </Link>
           </div>
@@ -184,7 +191,7 @@ export function WatchlistsPage() {
           <aside className="panel panel-flat master-pane">
             <div className="panel-head">
               <h2 className="panel-title">分组</h2>
-              <span className="badge">{groups.length} 组</span>
+              <span className="badge">{groupsLoading ? '…' : `${groups.length} 组`}</span>
             </div>
             <div className="group-list">
               {groups.map((g) => (
@@ -195,7 +202,7 @@ export function WatchlistsPage() {
                   onClick={() => selectGroup(g.groupId)}
                 >
                   <strong>{g.name}</strong>
-                  <span className="group-count">{g.itemCount ?? '—'}</span>
+                  <span className="group-count">{itemCounts[g.groupId] ?? g.itemCount ?? ''}</span>
                 </button>
               ))}
             </div>
@@ -252,7 +259,7 @@ export function WatchlistsPage() {
                     <tr>
                       <td colSpan={5}>
                         <span className="muted">本组暂无标的，</span>
-                        <Link to="/markets/cn-stock">去行情星标添加</Link>
+                        <Link to={`/markets/${lastMarket()}`}>去行情星标添加</Link>
                       </td>
                     </tr>
                   ) : null}
@@ -267,10 +274,10 @@ export function WatchlistsPage() {
                     return (
                       <tr key={row.instrumentId}>
                         <td data-label="标的">
-                          <div className="symbol-cell">
+                          <Link className="symbol-cell" to={analysisPath(mid, row.instrumentId)}>
                             <span className="symbol-name">{name}</span>
-                            <span className="symbol-code mono">{symbol}</span>
-                          </div>
+                            {name !== symbol ? <span className="symbol-code mono">{symbol}</span> : null}
+                          </Link>
                         </td>
                         <td data-label="市场">
                           <span className="badge">{ac === 'CRYPTO' ? '加密' : 'A 股'}</span>
@@ -283,9 +290,6 @@ export function WatchlistsPage() {
                         </td>
                         <td data-label="" className="card-actions">
                           <div className="toolbar-group">
-                            <Link className="btn btn-sm" to={analysisPath(mid, row.instrumentId)}>
-                              分析
-                            </Link>
                             <button
                               className="btn btn-sm btn-danger"
                               type="button"

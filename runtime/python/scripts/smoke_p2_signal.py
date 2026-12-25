@@ -20,6 +20,13 @@ Modes (--mode):
 Long-lived runner (separate terminal; LISTEN + sweep):
 
   PG_DSN=… RUNNER_ID=local-1 python -m tradepulse_runtime.strategy_runner.main
+
+Risk-limit gate: before placing an order the execution engine asks the Java
+backend's internal risk API, so the Java process AND this smoke script's
+environment must share the same TRADEPULSE_INTERNAL_TOKEN (set
+TRADEPULSE_RISK_API_BASE_URL too when the Java address is not the default
+http://127.0.0.1:8080). Without the token the gate fails closed and no
+signal order is created.
 """
 
 from __future__ import annotations
@@ -230,11 +237,14 @@ def check_sandbox_permissions(app_dsn: str) -> list[str]:
                 conn.rollback()
                 notes.append(f"SKIP SET ROLE runtime_sandbox: {exc}")
                 return notes
+            # 预期失败的语句会让事务进入中止状态：用保存点包住，回滚到保存点后才能继续后面的检查
+            cur.execute("SAVEPOINT perm_probe")
             try:
                 cur.execute("SELECT 1 FROM users LIMIT 1")
                 notes.append("FAIL: SELECT users should be denied under runtime_sandbox")
             except Exception:
                 notes.append("PASS: SELECT users denied under runtime_sandbox")
+            cur.execute("ROLLBACK TO SAVEPOINT perm_probe")
             try:
                 cur.execute(
                     """
@@ -355,9 +365,9 @@ def main() -> int:
             safe = f"{pre}://{user}:***@{host}"
     print(f"[dsn] {safe}")
 
-    app_dsn = _env(
-        "PG_DSN_APP",
-        "postgresql://tradepulse:tradepulse@117.72.111.152:5432/tradepulse",
+    # 权限检查必须针对本次冒烟使用的库：优先 PG_DSN_APP，其次 PG_DSN，最后才是历史默认值
+    app_dsn = _env("PG_DSN_APP") or _env("PG_DSN") or (
+        "postgresql://tradepulse:tradepulse@117.72.111.152:5432/tradepulse"
     )
     assert app_dsn
     perm_notes = check_sandbox_permissions(app_dsn)

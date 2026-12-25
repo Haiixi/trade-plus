@@ -1,0 +1,101 @@
+== 第 14 轮工作区摘要（主会话；只读） ==
+生成时间（本地）: 2026-12-18 12:38:07 CST
+HEAD: fcf22a73f8225dc29ea3749ebcb06a75612a95a3  upstream: fcf22a73f8225dc29ea3749ebcb06a75612a95a3  branch: features/261213-trend-smc-full-chain
+staged: 0
+
+-- git status --porcelain（未跟踪目录展开，省略 iterations/014/evidence 内的文件） --
+   M docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md
+   M docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md
+   M pir/2026-12-13-001-crypto-trade-lifecycle/state.yaml
+   M tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskDiagnosisService.java
+   M tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeDiagnosisRuntimeStateApiTest.java
+   M tradepulse-bootstrap/src/test/java/com/tradepulse/trade/service/TradeTaskDiagnosisServiceTest.java
+  (iterations/014/evidence/ 下文件数：23)
+
+-- git diff --stat（已跟踪文件） --
+   .../2026-11-29-strategy-alert-position-risk-api.md |   2 +-
+   ...26-11-29-strategy-alert-position-risk-design.md |   2 +-
+   .../state.yaml                                     |   6 +-
+   .../trade/service/TradeTaskDiagnosisService.java   |  38 ++++-
+   .../trade/TradeDiagnosisRuntimeStateApiTest.java   |  35 +++++
+   .../service/TradeTaskDiagnosisServiceTest.java     | 162 +++++++++++++++++++++
+   6 files changed, 237 insertions(+), 8 deletions(-)
+
+-- 本任务负责的修改文件：SHA-256 与相对 HEAD 的增删行数 --
+  d6023cb290d55268a3790755c96c1887ceb0debabc14b88f5b8460111b1adb29  tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskDiagnosisService.java  [已跟踪, 35 增 3 删]
+  3c45a619482f1d3b297fcfbfa8d37bc483993ae4507e58506faadb3aa703043b  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/service/TradeTaskDiagnosisServiceTest.java  [已跟踪, 162 增 0 删]
+  e5b9fef3469006c40c3b6fe5544b8c0295accc3bfffbb6fc987f22b7d1d8ab33  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeDiagnosisRuntimeStateApiTest.java  [已跟踪, 35 增 0 删]
+  e11d0eefc75612018b2794a6e48d746ed9dfda3d88783dac331610644e7befcd  docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md  [已跟踪, 1 增 1 删]
+  3a5c52f33981fe05fed45f829cbc6a1bac7d0d4e04b2205cfdd3ce44384313ad  docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md  [已跟踪, 1 增 1 删]
+  84cb66b00dd6555403b793dd52044a5b7a912668818ee2e653a23afcc4ae6dda  pir/2026-12-13-001-crypto-trade-lifecycle/state.yaml  [已跟踪, 3 增 3 删]
+
+-- 第 13 轮实施报告文件表 13 行逐份比对（12 个代码 / 测试 / 文档文件 + state.yaml 行：本轮续改 5 个，另 7 个应未改；state.yaml 由 A 评审后与 B 本轮都会改写，预期变化） --
+rows=13 unchanged=7 changed=6 (预期变化 6：本轮续改 5 个 + state.yaml) unexpected=0
+   CHANGED 本轮续改    tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskDiagnosisService.java
+   CHANGED 本轮续改    tradepulse-bootstrap/src/test/java/com/tradepulse/trade/service/TradeTaskDiagnosisServiceTest.java
+   CHANGED 本轮续改    tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeDiagnosisRuntimeStateApiTest.java
+   UNCHANGED         runtime/python/tradepulse_runtime/strategy_runner/app.py
+   UNCHANGED         runtime/python/tradepulse_runtime/strategy_runner/db.py
+   UNCHANGED         runtime/python/tradepulse_runtime/strategy_runner/engine.py
+   UNCHANGED         runtime/python/tests/test_strategy_runner_sweep.py
+   UNCHANGED         runtime/python/tests/test_strategy_runner_indicator_ctx.py
+   UNCHANGED         runtime/python/tests/test_strategy_runner_role_sql.py
+   UNCHANGED         tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql
+   CHANGED 本轮续改    docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md
+   CHANGED 本轮续改    docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md
+   CHANGED 状态文件    pir/2026-12-13-001-crypto-trade-lifecycle/state.yaml
+
+-- 第 13 轮报告、第 14 轮提示词与 A 的评审证据（只读，本轮不改） --
+  6e6885a47643ca907012e0d3996765942ca187fbcbff40c4c4924b7dc2a60853  iterations/013/implementation-report.md
+  895cafc5a6239323b2ec0406d428a2586849223298099985a17cbd8b1c9a16e5  iterations/013/review-report.md
+  dc2e5b8baac445d325ec4ce127702de8e392e67bcc69560ccc699e5863758ab8  iterations/014/repair-prompt.md
+  054a34f4798552805c711e4c6ee08dc65404e1d772c4bfb787d6750afbf2fa62  iterations/013/evidence/review-013-error-strategy-probe.txt
+  118e527be50558bcb49709c63e3fd3bba1e961400c1783d5572960fa8dee90cf  iterations/013/evidence/review-013-r13-1-independent.txt
+  d413a16751c27ea03825ebbe8db0cb0338f363ad648e46cac23d75ff6aad5e22  iterations/013/evidence/review-013-r13-2-independent.txt
+
+-- 受保护 / 外部文件与历轮评审者脚本摘要（与接手核验 evidence/r14-0-main-takeover.txt 比对） --
+  9177e03270127ac3697e9b4884ce31684b714d70dbdee87efb0903d97d26d1b3  tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/TradePlanOpeningGuard.java
+  a9d5f31c13195a547ce5f64ccbfb5162452195f5a7fac8273af09cc3518f5931  tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java
+  b3e6eb2333a85b800b57a57f76f989927d5028864d1081ecd79a8a25af0c7b56  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradePlanOpeningGuardApiTest.java
+  7b8e3e8afe203ecdb6e38e8b99d8b4420d225c64ec48f538fbcf21545220d1c0  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskOpeningInterleaveApiTest.java
+  8f7dc2082e830826b363a881b48c22a3617907a1906a48248d0b9a777b358b4b  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskFreezeMembershipInterleaveApiTest.java
+  154eb37bc30c6ad579e294841db714947ab7ab0ff2aec1ea6b9ca2ce084c2484  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskImportResumeRemovalInterleaveApiTest.java
+  9e35e8e8820e2ff119a6a7af2fd6500c0d93c4470b886142a6498ff36e2a57a0  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskFreezeLegacyImportCoverageApiTest.java
+  15927314ada6cd453c6cae8b62933de06f6d98cf03be8fd8b11b12f5104335ea  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskLegacyPlanOpeningApiTest.java
+  2432bf7b51778f8a8b0a23fa7491a8f981e4eb6016c5f485870080aeafe82db3  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskApiTest.java
+  3625d1854029fc42e76cfaa36cc57ecc9360ed37841df35c68690d57122ba74d  runtime/python/tradepulse_runtime/chart_compute.py
+  7764adf84eb29029077daa23ae873decfee75ff9fb0a689555d8540f6d42526d  runtime/python/scripts/import_binance_swap_data.py
+  06d905c5a8c2ce59e5af63dcfe127d46b53a7270add01eb466feb00584629eaf  runtime/python/scripts/import_cn_stock_data.py
+  21ce75b466d027df4eae9cf25c2cca2a47a88aad3f0befc3c5240c4d0c181df7  tradepulse-bootstrap/src/main/resources/db/migration/V63__drop_redundant_lookup_indexes.sql
+  00c8faaf2e2fc7f5062c51adc648f9d27263e740f4d71e208fb416987a8f8d12  runtime/python/tradepulse_runtime/strategy_runner/app.py
+  c220875b30275d45121cf9e2298e3a45d506340c2cb7793ab944a1002161db8e  runtime/python/tradepulse_runtime/strategy_runner/db.py
+  5de2139436cfd0ac0702f2750044b91f33369783805ffc5875f5d4749115025e  runtime/python/tradepulse_runtime/strategy_runner/engine.py
+  c013c16a76e2d0b5b288e2bd5258f37ee0c6f96ee700bfd1c23ef10845cec2a2  pom.xml
+  fec6fe359b1b85861c2c380d9f502166968808173340f56145910e1bdbc65396  .mvn/jvm.config
+  747753a0c8d46afdcb2bd8b47eb4478e9685c95a7c39e9914410af248f6f62d3  tradepulse-bootstrap/pom.xml
+  92401f29b3a8e217a31a8d30f06c28f40af843979a535d49c19b65ba538d28a9  iterations/002/evidence/review-ordering.py
+  c9d1d94cd3dbbdb1e0698237b0147fba8b7f1165c6fe9e2bbf930cec8ebb1825  iterations/003/evidence/review-sweep.py
+  54dc199238147b6e31620dd162ab4270dc89edb6611e31b4f86a66e6968e4ced  iterations/004/evidence/review-first-write.py
+  4f42921923436a7da8177d83f831be9d405d5a72d4d8173681892ad25483caee  iterations/006/evidence/review-control.py
+  16fe31fc59a72cd2ab81392310ec7e095b09e64b71f4fe0bea87cb9cb99387b5  iterations/006/evidence/review-ui.py
+  6ded2e7fa3ae6bd2b629107638ea23d0f46ed7afd3f68a16d98eabe0e782d1a3  iterations/007/evidence/review-flow.py
+  fd54679467498c983d58970216a12d77e99d172273d13da982cd041b0e1f7095  iterations/007/evidence/review-interleave.py
+  d990a0e0363bdf4637491294e290a749cf55b5490e05173890932a1ee3d15808  iterations/008/evidence/review-freeze-membership.py
+  94c9ed141b682f7ffbe68afa78c8fce8c431827dd53371b6df4efbc255935726  iterations/009/evidence/review-resume-membership.py
+  a6e1657e21a38c2bb86679938bf0275407e6339d5e1c2e62b8418d6da25e1eaa  iterations/010/evidence/review-late-import.py
+  dde27915e2a45996b5fc50479eab956190e5f706d1301f4d86c4336cfd30fd10  iterations/011/evidence/review-legacy-dispatch.py
+  8db044a86d22046c62ce76ab515a18cc043cdfe738feb46a1881c0cb7b35b679  iterations/003/evidence/review-container.sh
+
+-- 用例概况 --
+  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/service/TradeTaskDiagnosisServiceTest.java：@Test 数 23（HEAD 为 17）
+  470:    void nonActiveStrategyErrorDoesNotClaimEvaluation() {
+  500:    void nonActiveStrategyPausedAndDisabledDoNotClaimEvaluation() {
+  525:    void nonActiveStrategyRunnerBehindAttributesToStrategy() {
+  551:    void nonActiveStrategyStaleCandleDoesNotSayStrategyWaiting() {
+  572:    void missingStrategyDoesNotClaimEvaluation() {
+  593:    void reactivatedStrategyResumesNormalWording() {
+  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeDiagnosisRuntimeStateApiTest.java：@Test 数 10（HEAD 为 9）
+  268:    void r14a_nonActiveStrategyDoesNotClaimEvaluation() throws Exception {
+
+-- 其余目录是否被改动（apps/web、runtime/python、scripts/e2e 应为空） --
+  (以上为空表示无改动)

@@ -1,0 +1,116 @@
+== 第 17 轮部署隔离栈（V66 + 新执行引擎；r17-java / r17-runner / r17-engine） ==
+生成时间（UTC）: 2026-12-18T21:30:21Z
+HEAD: 4a2ada42dcbd0846b4b40a178440263f0acd17bb branch: features/261213-trend-smc-full-chain
+构建副本: /root/.cache/pir-acceptance/r17/jarbuild（pom.xml、.mvn/jvm.config、tradepulse-bootstrap/pom.xml、src/main，排除 V63）
+命令: mvn -o -B -pl tradepulse-bootstrap -Dmaven.test.skip=true package
+MVN_EXIT=0
+BUILD SUCCESS Total time: 14.967 s (2026-12-19T05:20:59+08:00)
+-- jar --
+-rw-r--r-- 1 root root 66668735 Dec 19 05:20 /root/.cache/pir-acceptance/r17/deploy/tradepulse-bootstrap-r17.jar
+06152cf5139e6238c24c2da1ba67c5fb29da19d7de5c04cbd18fd44aa3b27beb  /root/.cache/pir-acceptance/r17/deploy/tradepulse-bootstrap-r17.jar
+-- 迁移与内容检查 --
+V66 in jar: ['BOOT-INF/classes/db/migration/V66__positions_trade_task.sql']
+V63 in jar (expected 0): 0
+BOOT-INF/classes/com/tradepulse/paper/domain/Position.class True
+BOOT-INF/classes/com/tradepulse/paper/service/PaperPositionService.class True
+BOOT-INF/classes/com/tradepulse/paper/service/PaperService.class True
+BOOT-INF/classes/com/tradepulse/position/service/SignalPlanPoller.class True
+BOOT-INF/classes/com/tradepulse/position/service/PositionPlanService.class True
+BOOT-INF/classes/com/tradepulse/trade/service/TradeTaskService.class True
+BOOT-INF/classes/com/tradepulse/trade/service/TradeTaskQueryService.class True
+BOOT-INF/classes/com/tradepulse/paper/dto/response/PositionResponse.class True
+
+== 部署前进程与归属核对 ==
+java pid=2134344 starttime=11882038
+runner pid=2134784 starttime=11883539
+execution pid=842105 starttime=5047621
+execution cwd=/root/workspace/projects/trade-pulse/runtime/python cmd=/root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -m tradepulse_runtime.execution_engine.main 
+execution PG_DSN(port/db only)=port=55432 dbname=tradepulse_e2e
+runner PG_DSN(port/db only)=port=55432 dbname=tradepulse_e2e
+r16-java: 2134344 state=active
+r16-runner: 2134784 state=active
+health 18080=200 18091=200
+jar_sha256=6248236b547d7b3d051b5999ceaf79c6bc15d897bd5174ceee2e49848dd6d9b0
+external Java 1551 starttime=3059 deploy runner 1560 starttime=3061
+pg container=1f590221b9fa1fcfe7e94d66f2fbaa6b42b433157d923fa54cf906b7cec0a2c4
+
+== 停止隔离栈旧组件（仅核对归属的 r16 单元与隔离 execution engine；不触碰常驻服务） ==
+stop time UTC: 2026-12-18T21:30:51Z
+r16-java after stop: state=inactive mainpid=0
+r16-runner after stop: state=inactive mainpid=0
+execution pid=842105 starttime=5047621 cmd=/root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -m tradepulse_runtime.execution_engine.main 
+execution engine stopped: alive=no
+health 18080 after stop=000000 18091=200
+external Java 1551 starttime=3059 deploy runner 1560 starttime=3061
+
+== 启动 r17-java 与 V66 核对（time 2026-12-18T21:31:32Z） ==
+r17-java MainPID=2911294 ActiveState=active SubState=running
+health 18080=200
+java.log migration lines:
+2026-12-18T19:40:40.960+08:00  INFO 2134344 --- [tradepulse] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 64 migrations (execution time 00:00.099s)
+2026-12-18T19:40:40.981+08:00  INFO 2134344 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": 65
+2026-12-18T19:40:48.957+08:00  INFO 2134344 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Started TradePulseApplication in 12.598 seconds (process running for 13.25)
+2026-12-19T05:31:08.330+08:00  INFO 2911294 --- [tradepulse] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 65 migrations (execution time 00:00.061s)
+2026-12-19T05:31:08.351+08:00  INFO 2911294 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": 65
+2026-12-19T05:31:08.390+08:00  INFO 2911294 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "66 - positions trade task"
+2026-12-19T05:31:08.442+08:00  INFO 2911294 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 1 migration to schema "public", now at version v66 (execution time 00:00.034s)
+2026-12-19T05:31:16.370+08:00  INFO 2911294 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Started TradePulseApplication in 12.562 seconds (process running for 13.148)
+-- flyway top versions --
+66|positions trade task|t
+65|strategy evaluation result|t
+64|strategy evaluations|t
+62|backtest metrics|t
+-- positions.trade_task_id column --
+trade_task_id|bigint|YES
+-- ix_positions_trade_task index --
+ix_positions_trade_task|CREATE INDEX ix_positions_trade_task ON public.positions USING btree (trade_task_id)
+-- FK --
+positions_trade_task_id_fkey|SET NULL
+
+== 重跑 runtime_sandbox / runtime_executor 角色脚本与权限探针（经环境脚本函数） ==
+[e2e-env] 执行 runtime_sandbox / runtime_executor 角色脚本（sandbox 用 -v db_name 指定隔离库并严格校验；executor 脚本写死库名 tradepulse，在隔离库会报错，容错执行后统一兜底 CONNECT）
+[e2e-env] 运行角色权限探针通过（sandbox candles=2758, executor orders=148）
+[e2e-env] 运行角色就绪：runtime_sandbox / runtime_executor
+-- sandbox/executor 对 positions.trade_task_id 相关表权限 --
+runtime_executor|INSERT
+runtime_executor|SELECT
+runtime_executor|UPDATE
+
+== 启动 r17-runner / r17-engine 与就绪判定（time 2026-12-18T21:32:05Z） ==
+r17-java: MainPID=2911294 ActiveState=active
+r17-runner: MainPID=2911912 ActiveState=active
+r17-engine: MainPID=2911915 ActiveState=active
+runner cwd=/root/workspace/projects/trade-pulse/runtime/python PG_DSN(port/db)=port=55432 dbname=tradepulse_e2e
+engine cwd=/root/workspace/projects/trade-pulse/runtime/python PG_DSN(port/db)=port=55432 dbname=tradepulse_e2e
+-- runner.log tail --
+2026-12-19 05:30:07,006 INFO tradepulse_runtime.strategy_runner.registry registry refreshed: 62 ACTIVE strategies
+2026-12-19 05:30:51,072 INFO strategy_runner shutting down…
+2026-12-19 05:30:51,073 INFO strategy_runner strategy_runner stopped
+2026-12-19 05:31:48,157 INFO tradepulse_runtime.strategy_runner.registry registry refreshed: 62 ACTIVE strategies
+2026-12-19 05:31:48,159 INFO strategy_runner strategy_runner started runner_id=paper-e2e-runner bars_window=300 exec_timeout=2.0
+2026-12-19 05:31:48,172 INFO strategy_runner LISTEN candle_updated, strategy_changed
+-- execution.log tail --
+2026-12-19 05:26:21,800 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-19 05:27:22,763 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-19 05:28:23,700 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-19 05:29:24,626 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-19 05:30:25,537 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-19 05:31:48,199 INFO tradepulse.execution execution worker starting runner_id=paper-e2e-exec live_reconcile_sec=60.0 listen=signal_created
+2026-12-19 05:31:48,199 INFO tradepulse.execution signal execution route=plan: 信号下单由后端计划链路处理，本引擎只负责订单撮合与直接下单
+2026-12-19 05:31:48,199 INFO tradepulse_runtime.execution_engine.user_stream binance user stream disabled
+2026-12-19 05:31:48,199 INFO tradepulse_runtime.execution_engine.okx_user_stream okx private ws disabled
+2026-12-19 05:31:48,215 INFO tradepulse.execution LISTEN signal_created armed
+2026-12-19 05:31:48,227 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-19 05:31:48,257 INFO tradepulse_runtime.execution_engine.db positions.trade_task_id schema ready: switching to trade-scoped positions
+-- readiness greps --
+/tmp/tradepulse-paper-e2e/runner.log:2026-12-18 19:40:50,949 INFO strategy_runner LISTEN candle_updated, strategy_changed
+/tmp/tradepulse-paper-e2e/runner.log:2026-12-19 05:31:48,172 INFO strategy_runner LISTEN candle_updated, strategy_changed
+/tmp/tradepulse-paper-e2e/execution.log:2026-12-18 00:41:31,750 INFO tradepulse.execution signal execution route=plan: 信号下单由后端计划链路处理，本引擎只负责订单撮合与直接下单
+/tmp/tradepulse-paper-e2e/execution.log:2026-12-18 00:41:31,764 INFO tradepulse.execution LISTEN signal_created armed
+/tmp/tradepulse-paper-e2e/execution.log:2026-12-19 05:31:48,199 INFO tradepulse.execution signal execution route=plan: 信号下单由后端计划链路处理，本引擎只负责订单撮合与直接下单
+/tmp/tradepulse-paper-e2e/execution.log:2026-12-19 05:31:48,215 INFO tradepulse.execution LISTEN signal_created armed
+/tmp/tradepulse-paper-e2e/execution.log:2026-12-19 05:31:48,257 INFO tradepulse_runtime.execution_engine.db positions.trade_task_id schema ready: switching to trade-scoped positions
+-- health --
+health 18080=200 18091=200
+-- external untouched --
+external Java 1551 starttime=3059 deploy runner 1560 starttime=3061 runtime 93411 pid=93411

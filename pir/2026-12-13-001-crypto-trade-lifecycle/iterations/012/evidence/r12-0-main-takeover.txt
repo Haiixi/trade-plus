@@ -1,0 +1,74 @@
+== 第 12 轮接手核验（主会话；只读） ==
+生成时间（本地）: 2026-12-17 11:32:44 CST
+repo: /root/workspace/projects/trade-pulse
+branch: features/261213-trend-smc-full-chain
+HEAD: 34a55cdbf97082c12919ee0b3af2a12e3b494939
+HEAD~1: cb4fb5008387e7ef8d67ae2c85752379fe7531af
+upstream: origin/features/261213-trend-smc-full-chain 34a55cdbf97082c12919ee0b3af2a12e3b494939
+remote (ls-remote): 34a55cdbf97082c12919ee0b3af2a12e3b494939
+original baseline: be198625602b82572dfd27949afd4f08a233f338
+commits since baseline:
+  34a55cdbf97082c12919ee0b3af2a12e3b494939 docs(pir): 第 11 轮评审 CHANGES_REQUESTED,批次进入第 12 轮修复(AC-4 冻结存量计�
+  cb4fb5008387e7ef8d67ae2c85752379fe7531af feat(trade): 计划开仓守卫、账户/任务锁与策略执行器事件顺序修复(PIR 2026-1
+staged: 0
+porcelain:
+   M pom.xml
+  ?? .mvn/
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/012/evidence/
+
+state: ITERATING CHANGES_REQUESTED iteration 12 | pir_version 2.3.0
+artifacts.repair_prompt: iterations/012/repair-prompt.md | implementation_report: None | review_report: None
+repair-prompt first line: Prompt status: READY | second: PIR-Task: 2026-12-13-001-crypto-trade-lifecycle 12 | third: PIR-Required: ["R12-1"]
+workspace.base_revision: be198625602b82572dfd27949afd4f08a233f338
+workspace.current_revision: cb4fb5008387e7ef8d67ae2c85752379fe7531af
+history entries: 11 | last: {'iteration': 11, 'conclusion': 'CHANGES_REQUESTED', 'failed_round_items': ['R11-1'], 'open_findings': ['F-10'], 'executor_score': 83}
+blocker: None
+constraints[0]: 当前分支内推进。当前第 12 轮修复交付优先级 P0 的 AC-4 冻结前存量信号计划在解冻后开仓问题，范围以活动提示词为准。
+round-11 report file-table rows: 39 | digest mismatches now: 0
+round-11 implementation-report sha256: c96ee5d62a140c403af3528d92900a09805670c3530c19721c0eca560b59ef1a
+  review-legacy-dispatch.py: dde27915e2a45996 5048 bytes
+  review-legacy-dispatch.txt: d658e60ed1637474 3904 bytes
+  iterations/010/evidence/review-late-import.py: a6e1657e21a38c2b same-as-before
+  iterations/009/evidence/review-resume-membership.py: 94c9ed141b682f7f same-as-before
+  iterations/008/evidence/review-freeze-membership.py: d990a0e0363bdf46 same-as-before
+  iterations/007/evidence/review-interleave.py: fd54679467498c98 same-as-before
+  iterations/007/evidence/review-flow.py: 6ded2e7fa3ae6bd2 same-as-before
+  TradePlanOpeningGuardApiTest.java: b3e6eb2333a85b80 same
+  TradeTaskOpeningInterleaveApiTest.java: 7b8e3e8afe203ecd same
+  TradeTaskFreezeMembershipInterleaveApiTest.java: 8f7dc2082e830826 same
+  TradeTaskImportResumeRemovalInterleaveApiTest.java: 154eb37bc30c6ad5 same
+  TradeTaskFreezeLegacyImportCoverageApiTest.java: 9e35e8e8820e2ff1 same
+  chart_compute.py: 3625d1854029fc42 same
+  import_binance_swap_data.py: 7764adf84eb29029 same
+  import_cn_stock_data.py: 06d905c5a8c2ce59 same
+  V63__drop_redundant_lookup_indexes.sql: 21ce75b466d027df same
+
+== 不属于本任务的未提交改动（保留，不纳入本轮） ==
+   pom.xml | 15 +++++++++++++++
+   1 file changed, 15 insertions(+)
+  .mvn/jvm.config: -Xmx512m
+
+== 隔离环境（机器在评审期间重启过；只读核对） ==
+uptime: up 52 minutes
+run dir /tmp/tradepulse-paper-e2e: 缺失（/tmp 在重启后已清空）
+build dirs /tmp/pir-*: 0 个
+6656bf4445e7	amazing_aryabhata	Exited (255) 52 minutes ago	postgres:16-alpine
+18171198e5e7	blissful_lalande	Exited (255) 52 minutes ago	postgres:16-alpine
+592cfbf37930	trusting_neumann	Exited (255) 52 minutes ago	postgres:16-alpine
+b9a845087e32	magical_shaw	Exited (255) 52 minutes ago	postgres:16-alpine
+1f590221b9fa	tradepulse-paper-e2e-pg	Exited (255) 52 minutes ago	postgres:16-alpine
+4d807e7dee56	pir-r1-pg-round1	Exited (0) 2 days ago	postgres:16-alpine
+isolated PG container inspect: exited exit=255 started=2026-12-14T09:04:25.157245754Z finished=2026-12-17T02:40:43.658655303Z
+ports 18080/18091/55432 listeners: 0
+repo target jar: 66640603 2026-12-14 17:24
+services started at boot (cmd only, no args):
+  pid 1551 Thu Dec 17 10:40:45 2026 java /usr/bin/java -Xms1g -Xmx6g -jar /root/workspace/projects/trade-pulse/tradepulse-bootstrap
+  pid 1552 Thu Dec 17 10:40:45 2026 python /root/workspace/projects/trade-pulse-deploy/runtime/python/.venv/bin/python -m tradepulse_
+  pid 1555 Thu Dec 17 10:40:45 2026 python /root/workspace/projects/trade-pulse-deploy/runtime/python/.venv/bin/python -m tradepulse_
+  pid 1557 Thu Dec 17 10:40:45 2026 python /root/workspace/projects/trade-pulse-deploy/runtime/python/.venv/bin/python -m tradepulse_
+  pid 1558 Thu Dec 17 10:40:45 2026 python /root/workspace/projects/trade-pulse-deploy/runtime/python/.venv/bin/python -m uvicorn tra
+  pid 1560 Thu Dec 17 10:40:45 2026 python /root/workspace/projects/trade-pulse-deploy/runtime/python/.venv/bin/python -m tradepulse_
+
+== PIR 校验器 ==
+  {"valid": false, "legacy": true, "error": "legacy batch: use original manual checks"}
+  exit=1

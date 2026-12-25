@@ -1,0 +1,44 @@
+== R11 第 11 轮自变异校验（仓库源码未改动，全部在 /tmp/pir-r11-mutation 一次性副本） ==
+start 2026-12-16T22:46:40Z
+=== 变异 A (tradepulse-bootstrap/src/main/java/com/tradepulse/account/service/AccountManagementService.java) ===
+pattern: int importedSubscriptions =
+cmd: mvn -o -B -pl tradepulse-bootstrap -Dtest=TradeTaskFreezeLegacyImportCoverageApiTest#r11a_noListAccessFreezeUnfreezeSignalKeepsPaused test
+mvn exit=1 (期望非 0)
+[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 18.91 s <<< FAILURE! -- in com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest
+[ERROR] com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11a_noListAccessFreezeUnfreezeSignalKeepsPaused -- Time elapsed: 0.757 s <<< FAILURE!
+[ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11a_noListAccessFreezeUnfreezeSignalKeepsPaused:221->lambda$r11a_noListAccessFreezeUnfreezeSignalKeepsPaused$0:221 冻结提交后应已导入该存量订阅
+[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0
+=== 变异 B (tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java) ===
+pattern:         if (subscription == null || !userId.equals(subscription.getUserId())) {
+cmd: mvn -o -B -pl tradepulse-bootstrap -Dtest=TradeTaskFreezeLegacyImportCoverageApiTest#r11b_listOnlyAfterUnfreezeStaysPausedAndIsIdempotent test
+mvn exit=1 (期望非 0)
+[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 19.01 s <<< FAILURE! -- in com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest
+[ERROR] com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11b_listOnlyAfterUnfreezeStaysPausedAndIsIdempotent -- Time elapsed: 0.910 s <<< FAILURE!
+[ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11b_listOnlyAfterUnfreezeStaysPausedAndIsIdempotent:305 
+[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0
+=== 变异 C (tradepulse-bootstrap/src/main/java/com/tradepulse/subscription/service/StrategySubscriptionService.java) ===
+pattern:         if (Account.STATUS_FROZEN.equals(account.getStatus())) {
+cmd: mvn -o -B -pl tradepulse-bootstrap -Dtest=TradeTaskFreezeLegacyImportCoverageApiTest#r11i_oldEntryRejectsRunningConfigWhileFrozen test
+mvn exit=1 (期望非 0)
+[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 18.98 s <<< FAILURE! -- in com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest
+[ERROR] com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11i_oldEntryRejectsRunningConfigWhileFrozen -- Time elapsed: 0.831 s <<< FAILURE!
+[ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11i_oldEntryRejectsRunningConfigWhileFrozen:997->assertFrozenRejected:1690 
+[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0
+=== 变异 D (tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java) ===
+pattern:             createImportedTask(userId, candidate, true);
+cmd: mvn -o -B -pl tradepulse-bootstrap -Dtest=TradeTaskFreezeLegacyImportCoverageApiTest#r11a_noListAccessFreezeUnfreezeSignalKeepsPaused test
+mvn exit=1 (期望非 0)
+[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 18.88 s <<< FAILURE! -- in com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest
+[ERROR] com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11a_noListAccessFreezeUnfreezeSignalKeepsPaused -- Time elapsed: 0.875 s <<< FAILURE!
+[ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11a_noListAccessFreezeUnfreezeSignalKeepsPaused:232 
+[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0
+=== 变异 E (tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java) ===
+pattern:             } catch (DataIntegrityViolationException ex) {
+cmd: mvn -o -B -pl tradepulse-bootstrap -Dtest=TradeTaskFreezeLegacyImportCoverageApiTest#r11l_uniqueConflictDuringFreezeReturns409AndRollsBack test
+mvn exit=1 (期望非 0)
+[ERROR] Tests run: 1, Failures: 0, Errors: 1, Skipped: 0, Time elapsed: 18.67 s <<< FAILURE! -- in com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest
+[ERROR] com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest.r11l_uniqueConflictDuringFreezeReturns409AndRollsBack -- Time elapsed: 0.847 s <<< ERROR!
+[ERROR]   TradeTaskFreezeLegacyImportCoverageApiTest.r11l_uniqueConflictDuringFreezeReturns409AndRollsBack:1361->freezeRequest:1682 » Servlet Request processing failed: org.springframework.dao.DataIntegrityViolationException: could not execute statement [ERRO
+[ERROR] Tests run: 1, Failures: 0, Errors: 1, Skipped: 0
+end 2026-12-16T22:50:00Z
+repo src vs pristine diff count=0

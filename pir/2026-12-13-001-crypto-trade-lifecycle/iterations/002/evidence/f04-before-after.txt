@@ -1,0 +1,37 @@
+# F-04 修复前后差异：角色授权回归用例对两种脚本形态的结果
+# 时间: 2026-12-14T05:03:00Z
+# 修复前形态 = 第 1 轮交付的等价形态（signals 为整表 SELECT+INSERT，无 REVOKE，CONNECT 写死库名 tradepulse），
+#   由当前脚本做等价替换生成到临时目录 r1-role/create_runtime_sandbox_role.sql；工作区文件未改动
+#   （ROLE_SQL 经测试函数的 __globals__ 重绑定，辅助脚本 f04_before_after.py 随证据保存）。
+
+修复前形态 signals / CONNECT 相关语句:
+36:GRANT CONNECT ON DATABASE tradepulse TO runtime_sandbox;
+50:GRANT SELECT, INSERT ON TABLE signals TO runtime_sandbox;
+51:GRANT USAGE, SELECT ON SEQUENCE signals_id_seq TO runtime_sandbox;
+
+$ python3 -B f04_before_after.py r1-role/create_runtime_sandbox_role.sql tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql
+
+修复前形态: create_runtime_sandbox_role.sql sha256=77be10b256d7cc4c71bebc3cfe2efea67f99904f7ab8dca29c3427db3aa329c5
+  FAIL test_signals_grant_is_column_level_select_only (line 164): 断言失败（见 traceback 行号）
+  FAIL test_signals_select_revoked_before_column_grant (line 195): signals must be REVOKEd exactly once
+  PASS test_indicator_and_zone_grants_present
+  PASS test_on_conflict_tables_can_select_conflict_keys
+  FAIL test_db_name_defaults_to_tradepulse (line 242): 断言失败（见 traceback 行号）
+  => 2 passed, 3 failed
+修复后: create_runtime_sandbox_role.sql sha256=ac6c90f3a988c091b6fcb7b9cdf0cc27bd6086d4964e6f4cb86af74d166c0db8
+  PASS test_signals_grant_is_column_level_select_only
+  PASS test_signals_select_revoked_before_column_grant
+  PASS test_indicator_and_zone_grants_present
+  PASS test_on_conflict_tables_can_select_conflict_keys
+  PASS test_db_name_defaults_to_tradepulse
+  => 5 passed, 0 failed
+exit=3 （第一段形态的失败用例数）
+
+## 修复后：pytest 直接运行（工作区文件）
+
+$ env -u PG_DSN runtime/python/.venv/bin/python -B -m pytest -q -p no:cacheprovider runtime/python/tests/test_strategy_runner_role_sql.py
+.....                                                                    [100%]
+5 passed in 0.05s
+exit=0
+
+ac6c90f3a988c091b6fcb7b9cdf0cc27bd6086d4964e6f4cb86af74d166c0db8  tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql

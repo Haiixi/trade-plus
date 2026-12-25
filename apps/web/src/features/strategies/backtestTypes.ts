@@ -47,9 +47,31 @@ export type BacktestResult = {
   winRate: string | null;
   gaps: string[] | null;
   updatedAt: string;
+  /** B41：验收指标（旧后端缺省）。 */
+  signalCount?: number;
+  skippedSignals?: number;
+  rejectionCount?: number;
+  rejectionRate?: string | null;
+  averageR?: string | null;
+  expectancy?: string | null;
+  totalR?: string | null;
+  profitFactor?: string | null;
+  closedPnls?: string[] | null;
 };
 
 export type EquityPoint = {
   ts: string;
   equity: string;
 };
+
+/** B42 三组对照：纯趋势 / 纯 SMC / 趋势+SMC。 */
+export type CompareBacktestBody = {
+  instrumentId: string;
+  interval: string;
+  startTime: string;
+  endTime: string;
+  initialCash?: string;
+  allowGaps?: boolean;
+};
+
+export type BacktestComparison = { items: BacktestJob[] };

@@ -1,0 +1,46 @@
+== 主会话复跑：受影响 Java 测试类（一次性副本；真实 Python 引擎） ==
+2026-12-17T12:55:04Z repo=/root/workspace/projects/trade-pulse HEAD=e0d5e0dca4e0a096ea669d0227f6309c6ee54904 tests=StrategyAllocationFeeRateTest,PaperOrderSemanticsApiTest,PaperMarginEngineContractTest,PaperApiTest,PaperPositionDirectionApiTest,PaperPositionCleanupApiTest,PaperAccountDeletionApiTest,KillSwitchOrderOpeningGateTest,PositionPlanMatcherTest,TradeTaskCopyServiceTest,TradeTaskExportServiceTest,TradeTaskBacktestServiceTest,TradeTaskScheduleTest,ExecutionModeGuardTest,ExecutionModeAndTagTest,CustomIndicatorApiTest
+2026-12-17T12:55:04Z PAPER_ENGINE_PYTHON=/root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python
+2026-12-17T12:55:04Z copy=/root/.cache/pir-acceptance/r13/copy ready
+MVN_EXIT=0 elapsed=72s tests=StrategyAllocationFeeRateTest,PaperOrderSemanticsApiTest,PaperMarginEngineContractTest,PaperApiTest,PaperPositionDirectionApiTest,PaperPositionCleanupApiTest,PaperAccountDeletionApiTest,KillSwitchOrderOpeningGateTest,PositionPlanMatcherTest,TradeTaskCopyServiceTest,TradeTaskExportServiceTest,TradeTaskBacktestServiceTest,TradeTaskScheduleTest,ExecutionModeGuardTest,ExecutionModeAndTagTest,CustomIndicatorApiTest copy=/root/.cache/pir-acceptance/r13/copy
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.179 s -- in com.tradepulse.trade.domain.TradeTaskScheduleTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.209 s -- in com.tradepulse.trade.service.TradeTaskCopyServiceTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.398 s -- in com.tradepulse.trade.service.TradeTaskExportServiceTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.117 s -- in com.tradepulse.trade.service.TradeTaskBacktestServiceTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.012 s -- in com.tradepulse.position.domain.PositionPlanMatcherTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.358 s -- in com.tradepulse.position.service.ExecutionModeGuardTest
+[INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.120 s -- in com.tradepulse.position.service.KillSwitchOrderOpeningGateTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 16.37 s -- in com.tradepulse.position.service.StrategyAllocationFeeRateTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.021 s -- in com.tradepulse.position.service.ExecutionModeAndTagTest
+[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.781 s -- in com.tradepulse.indicator.CustomIndicatorApiTest
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.925 s -- in com.tradepulse.paper.PaperPositionDirectionApiTest
+[INFO] Tests run: 27, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 5.122 s -- in com.tradepulse.paper.PaperApiTest
+[INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.749 s -- in com.tradepulse.paper.PaperOrderSemanticsApiTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.418 s -- in com.tradepulse.paper.PaperMarginEngineContractTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.759 s -- in com.tradepulse.paper.PaperAccountDeletionApiTest
+[INFO] Tests run: 24, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.455 s -- in com.tradepulse.paper.PaperPositionCleanupApiTest
+[INFO] Tests run: 137, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.418 s -- in com.tradepulse.paper.PaperMarginEngineContractTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.759 s -- in com.tradepulse.paper.PaperAccountDeletionApiTest
+[INFO] Tests run: 24, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.455 s -- in com.tradepulse.paper.PaperPositionCleanupApiTest
+[INFO] Tests run: 137, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+command: cd /root/.cache/pir-acceptance/r13/copy && mvn -o -B -pl tradepulse-bootstrap -Dtest=StrategyAllocationFeeRateTest,PaperOrderSemanticsApiTest,PaperMarginEngineContractTest,PaperApiTest,PaperPositionDirectionApiTest,PaperPositionCleanupApiTest,PaperAccountDeletionApiTest,KillSwitchOrderOpeningGateTest,PositionPlanMatcherTest,TradeTaskCopyServiceTest,TradeTaskExportServiceTest,TradeTaskBacktestServiceTest,TradeTaskScheduleTest,ExecutionModeGuardTest,ExecutionModeAndTagTest,CustomIndicatorApiTest test
+surefire reports:
+  com.tradepulse.indicator.CustomIndicatorApiTest tests=14 failures=0 errors=0 skipped=0
+  com.tradepulse.paper.PaperAccountDeletionApiTest tests=3 failures=0 errors=0 skipped=0
+  com.tradepulse.paper.PaperApiTest tests=27 failures=0 errors=0 skipped=0
+  com.tradepulse.paper.PaperMarginEngineContractTest tests=1 failures=0 errors=0 skipped=0
+  com.tradepulse.paper.PaperOrderSemanticsApiTest tests=16 failures=0 errors=0 skipped=0
+  com.tradepulse.paper.PaperPositionCleanupApiTest tests=24 failures=0 errors=0 skipped=0
+  com.tradepulse.paper.PaperPositionDirectionApiTest tests=12 failures=0 errors=0 skipped=0
+  com.tradepulse.position.domain.PositionPlanMatcherTest tests=5 failures=0 errors=0 skipped=0
+  com.tradepulse.position.service.ExecutionModeAndTagTest tests=5 failures=0 errors=0 skipped=0
+  com.tradepulse.position.service.ExecutionModeGuardTest tests=6 failures=0 errors=0 skipped=0
+  com.tradepulse.position.service.KillSwitchOrderOpeningGateTest tests=13 failures=0 errors=0 skipped=0
+  com.tradepulse.position.service.StrategyAllocationFeeRateTest tests=4 failures=0 errors=0 skipped=0
+  com.tradepulse.trade.domain.TradeTaskScheduleTest tests=2 failures=0 errors=0 skipped=0
+  com.tradepulse.trade.service.TradeTaskBacktestServiceTest tests=1 failures=0 errors=0 skipped=0
+  com.tradepulse.trade.service.TradeTaskCopyServiceTest tests=2 failures=0 errors=0 skipped=0
+  com.tradepulse.trade.service.TradeTaskExportServiceTest tests=2 failures=0 errors=0 skipped=0

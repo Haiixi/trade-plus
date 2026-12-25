@@ -18,11 +18,22 @@ public final class MacdCalculator {
     private MacdCalculator() {}
 
     public static List<MacdPoint> compute(List<IndicatorBar> barsOrdered) {
+        return compute(
+                barsOrdered,
+                IndicatorParams.MACD_FAST,
+                IndicatorParams.MACD_SLOW,
+                IndicatorParams.MACD_SIGNAL);
+    }
+
+    /**
+     * 参数化 MACD：DIF=EMA(fast)−EMA(slow)，DEA=EMA(DIF,signal)，hist=DIF−DEA。
+     * warmup = max(fast, slow) + signal − 1（DIF 从 max(fast,slow)−1 起有效）。
+     */
+    public static List<MacdPoint> compute(
+            List<IndicatorBar> barsOrdered, int fast, int slow, int signal) {
         List<MacdPoint> points = new ArrayList<>();
-        int fast = IndicatorParams.MACD_FAST;
-        int slow = IndicatorParams.MACD_SLOW;
-        int signal = IndicatorParams.MACD_SIGNAL;
-        if (barsOrdered == null || barsOrdered.size() < slow + signal - 1) {
+        int difStart = Math.max(fast, slow) - 1;
+        if (barsOrdered == null || barsOrdered.size() < difStart + signal) {
             return points;
         }
 
@@ -35,11 +46,10 @@ public final class MacdCalculator {
         BigDecimal[] emaSlow = emaSeries(closes, slow);
 
         BigDecimal[] dif = new BigDecimal[barsOrdered.size()];
-        for (int i = slow - 1; i < barsOrdered.size(); i++) {
+        for (int i = difStart; i < barsOrdered.size(); i++) {
             dif[i] = emaFast[i].subtract(emaSlow[i]);
         }
 
-        int difStart = slow - 1;
         BigDecimal[] difSeries = new BigDecimal[barsOrdered.size() - difStart];
         for (int i = 0; i < difSeries.length; i++) {
             difSeries[i] = dif[difStart + i];

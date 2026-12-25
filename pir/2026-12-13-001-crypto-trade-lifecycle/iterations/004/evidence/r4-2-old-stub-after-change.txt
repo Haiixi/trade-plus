@@ -1,0 +1,75 @@
+$ bash pir/2026-12-13-001-crypto-trade-lifecycle/iterations/003/evidence/r3-5-stub-test.sh
+== R3-5 替身负例测试 ==
+repo   : /root/workspace/projects/trade-pulse
+script : /root/workspace/projects/trade-pulse/scripts/e2e/paper_lifecycle_env.sh
+work   : /tmp/tradepulse-r35.vFpZab
+
+-- case 1：无 ownership 记录 + 同名容器存在 → 不 rm --
+[e2e-env] 跳过删除容器 tradepulse-paper-e2e-pg：无归属记录（非本脚本创建或记录缺失）
+[e2e-env] down 完成
+PASS  case1 cmd_down 退出 0
+PASS  case1 未调用 rm
+calls:
+
+-- case 2：记录 created_by_script=0（借用的已有容器）→ 不 rm --
+[e2e-env] 跳过删除容器 tradepulse-paper-e2e-pg：记录为非本脚本创建（复用），保留
+[e2e-env] down 完成
+PASS  case2 cmd_down 退出 0
+PASS  case2 未调用 rm
+calls:
+
+-- case 3：记录 created_by_script=1 但当前容器 ID 不同 → 不 rm --
+[e2e-env] 跳过删除容器 tradepulse-paper-e2e-pg：归属记录的 ID 不是完整的不可变容器 ID，不按名称删除
+[e2e-env] down 完成
+PASS  case3 cmd_down 退出 0
+PASS  case3 未调用 rm
+calls:
+
+-- case 4：归属记录与当前容器 ID 一致 → 恰好一次 rm -f <name> --
+[e2e-env] 跳过删除容器 tradepulse-paper-e2e-pg：归属记录的 ID 不是完整的不可变容器 ID，不按名称删除
+[e2e-env] down 完成
+PASS  case4 cmd_down 退出 0
+FAIL  case4 恰好一次 rm
+FAIL  case4 rm 目标为受管容器名
+calls:
+
+-- case 5：陈旧 PID（存活但 starttime 记录错误）→ 不 kill --
+[e2e-env] 跳过停止 execution engine（pid 1819757）：starttime 与归属记录不一致（记录 999999999，当前 1149688729），判定 PID 复用
+[e2e-env] 跳过删除容器 tradepulse-paper-e2e-pg：无归属记录（非本脚本创建或记录缺失）
+[e2e-env] down 完成
+PASS  case5 cmd_down 退出 0
+PASS  case5 陈旧 PID 对应的进程仍存活
+PASS  case5 未调用 rm
+
+-- case 6：starttime 正确但 cmdline 不含期望片段（PID 复用/命令不符）→ 不 kill --
+PASS  case6 已记录真实 starttime
+[e2e-env] 跳过停止 execution engine（pid 1819820）：命令行不含期望片段 'r3-5-fragment-not-in-cmdline'，不确认属于本脚本，保留 pid 文件与记录供核对
+[e2e-env] 跳过删除容器 tradepulse-paper-e2e-pg：无归属记录（非本脚本创建或记录缺失）
+[e2e-env] down 完成
+PASS  case6 cmd_down 退出 0
+PASS  case6 命令不符的进程仍存活
+PASS  case6 未调用 rm
+
+-- case 7：PID 归属完全匹配（starttime + cmdline 含 sleep）→ TERM 生效 --
+PASS  case7 归属记录 starttime 匹配
+[e2e-env] 停止 execution engine（pid 1819888，starttime 与命令行归属已核对）
+[e2e-env] 跳过删除容器 tradepulse-paper-e2e-pg：无归属记录（非本脚本创建或记录缺失）
+[e2e-env] down 完成
+PASS  case7 cmd_down 退出 0
+PASS  case7 自建进程已被停止
+PASS  case7 未调用 rm
+
+-- case 8：重复 cmd_down → 无报错、无额外 rm（幂等）--
+[e2e-env] 跳过删除容器 tradepulse-paper-e2e-pg：归属记录的 ID 不是完整的不可变容器 ID，不按名称删除
+[e2e-env] down 完成
+PASS  case8 第一次 cmd_down 退出 0
+FAIL  case8 第一次恰好一次 rm
+PASS  case8 第二次 cmd_down 退出 0
+FAIL  case8 第二次未新增 rm
+第二次 down 输出:
+  [e2e-env] 跳过删除容器 tradepulse-paper-e2e-pg：归属记录的 ID 不是完整的不可变容器 ID，不按名称删除
+  [e2e-env] down 完成
+
+-- case 9（补充）：up 时容器不存在 → 本脚本创建并记录 created_by_script=1 --
+
+[exit=1]

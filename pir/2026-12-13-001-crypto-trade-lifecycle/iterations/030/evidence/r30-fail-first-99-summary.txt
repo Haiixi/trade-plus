@@ -1,0 +1,203 @@
+# r30 fail-first: results of the round-30 tests on the baseline production code, and outbound-sign scan
+# started 2026-12-23T13:55:06+08:00
+# git rev-parse HEAD (baseline): 67e234561f5650233daecae0e2ac429cfce75943
+# expected baseline: 67e234561f5650233daecae0e2ac429cfce75943
+# git status --porcelain: [ M runtime/python/tests/test_admission_api.py; M runtime/python/tests/test_protection_executor_unit.py; M runtime/python/tests/test_protection_integration.py; M runtime/python/tests/test_r29_scripts_unit.py; M tradepulse-bootstrap/src/test/java/com/tradepulse/exchange/deepcoin/DeepcoinMigrationSmokeTest.java; M tradepulse-bootstrap/src/test/java/com/tradepulse/execution/support/RealExecutionFixtureService.java; M tradepulse-bootstrap/src/test/java/com/tradepulse/protection/PositionProtectionApiIntegrationTest.java;?? runtime/python/tests/test_r30_seam_http.py;?? tradepulse-bootstrap/src/test/java/com/tradepulse/alert/AlertOutboundDisabledInTestsTest.java;?? tradepulse-bootstrap/src/test/java/com/tradepulse/protection/PositionProtectionCancelLatchConcurrencyIntegrationTest.java;]
+# EXIT codes:
+/tmp/r30/evidence/r30-fail-first-java-alert.txt:# EXIT=1
+/tmp/r30/evidence/r30-fail-first-java-protection.txt:# EXIT=1
+/tmp/r30/evidence/r30-fail-first-pg-migrate.txt:# EXIT=0
+/tmp/r30/evidence/r30-fail-first-python.txt:# EXIT=1
+# Java per class:
+#   Tests run: 3, Failures: 3, Errors: 0, Skipped: 0, Time elapsed: 20.36 s <<< FAILURE! -- in com.tradepulse.alert.AlertOutboundDisabledInTestsTest
+#   Tests run: 7, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 6.572 s <<< FAILURE! -- in com.tradepulse.exchange.deepcoin.DeepcoinMigrationSmokeTest
+#   Tests run: 1, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 19.07 s <<< FAILURE! -- in com.tradepulse.protection.PositionProtectionCancelLatchConcurrencyIntegrationTest
+#   Tests run: 37, Failures: 6, Errors: 1, Skipped: 0, Time elapsed: 15.77 s <<< FAILURE! -- in com.tradepulse.protection.PositionProtectionApiIntegrationTest
+# Java failing methods (assertion line in the test file of S):
+#   [ERROR]   AlertOutboundDisabledInTestsTest.mainApplicationYmlKeepsProductionDefaultEnabled:168 
+#   [ERROR]   AlertOutboundDisabledInTestsTest.publishAndTestChannel_doNotSendAnyRequest_andStayInboxOnly:130 
+#   [ERROR]   AlertOutboundDisabledInTestsTest.testContextOutboundSwitchIsDisabled:103 
+#   [ERROR]   DeepcoinMigrationSmokeTest.r20_executorRoleGrantsAllowRealExecutionStatements:332 [position_protections 仅由 Java 登记，executor 不应有 INSERT] 
+#   [ERROR]   PositionProtectionApiIntegrationTest.f58_allowedActionsMatchesPostPreconditions:2080 
+#   [ERROR]   PositionProtectionApiIntegrationTest.f66_postOrdersClose_fullSetsCancelRequested_partialDoesNot:2216 
+#   [ERROR]   PositionProtectionApiIntegrationTest.f67_multiRowDisableWithClose_twoRowsAndThreeRows_setsCancelRequested:2262 
+#   [ERROR]   PositionProtectionApiIntegrationTest.f67_sequentialPerPositionClose_twoRowsSetsOnSecond_onlyOneLeavesNull:2315 
+#   [ERROR]   PositionProtectionApiIntegrationTest.f73_coveringCloseOrderInCancelFlow_returnsRetryable_thenSubmitsAfterTerminal:2334 
+#   [ERROR]   PositionProtectionApiIntegrationTest.f78_multiRowFallback_repeatedCallWithNewKeyReturnsExistingClose_notPartial:2482 
+#   [ERROR]   PositionProtectionCancelLatchConcurrencyIntegrationTest.concurrentTwoRowFullClose_bothCommitted_setsCancelRequested:187 
+#   [ERROR]   PositionProtectionApiIntegrationTest.k_deleteStrategyWithProtection_rejectedWithProtectionHistoryPresent_allRowsRetained:2740 » Servlet Request processing failed: org.springframework.dao.DataIntegrityViolationException: could not execute statement [ERROR: update or delete on table "trade_tasks" violates foreign key constraint "fk_pp_trade_task_restrict" on table "position_protections"
+# Python summary line:
+#   87 failed, 58 passed in 76.97s (0:01:16)
+# Python outcome per module (FAILED / PASSED lines of the short summary):
+#        62 tests/test_admission_api.py
+#         3 tests/test_protection_executor_unit.py
+#        34 tests/test_protection_integration.py
+#        42 tests/test_r29_scripts_unit.py
+#         4 tests/test_r30_seam_http.py
+# Python failing tests:
+#   FAILED tests/test_admission_api.py::test_protection_action_retryable_http_status_without_retry_after_is_unavailable[408]
+#   FAILED tests/test_admission_api.py::test_protection_action_retryable_http_status_without_retry_after_is_unavailable[425]
+#   FAILED tests/test_admission_api.py::test_protection_action_retryable_http_status_without_retry_after_is_unavailable[429]
+#   FAILED tests/test_admission_api.py::test_protection_action_429_parses_retry_after_seconds
+#   FAILED tests/test_admission_api.py::test_protection_action_408_parses_retry_after_http_date
+#   FAILED tests/test_admission_api.py::test_protection_action_retry_after_over_fallback_timeout_is_permanent[408]
+#   FAILED tests/test_admission_api.py::test_protection_action_retry_after_over_fallback_timeout_is_permanent[425]
+#   FAILED tests/test_admission_api.py::test_protection_action_retry_after_over_fallback_timeout_is_permanent[429]
+#   FAILED tests/test_admission_api.py::test_protection_action_5xx_retry_after_over_fallback_timeout_is_permanent
+#   FAILED tests/test_admission_api.py::test_protection_action_transport_errors_are_retryable_unavailable[timeout]
+#   FAILED tests/test_admission_api.py::test_protection_action_transport_errors_are_retryable_unavailable[reset]
+#   FAILED tests/test_admission_api.py::test_protection_action_transport_errors_are_retryable_unavailable[refused]
+#   FAILED tests/test_admission_api.py::test_protection_action_transport_errors_are_retryable_unavailable[urlerror_refused]
+#   FAILED tests/test_admission_api.py::test_protection_action_transport_errors_are_retryable_unavailable[urlerror_timeout]
+#   FAILED tests/test_admission_api.py::test_protection_action_transport_errors_are_retryable_unavailable[remote_disconnected]
+#   FAILED tests/test_admission_api.py::test_protection_action_transport_errors_are_retryable_unavailable[incomplete_read]
+#   FAILED tests/test_admission_api.py::test_protection_action_transport_errors_are_retryable_unavailable[bad_status_line]
+#   FAILED tests/test_admission_api.py::test_protection_action_transport_errors_are_retryable_unavailable[httpx_read_timeout]
+#   FAILED tests/test_admission_api.py::test_protection_action_transport_errors_are_retryable_unavailable[httpx_connect_timeout]
+#   FAILED tests/test_admission_api.py::test_protection_action_transport_errors_are_retryable_unavailable[httpx_connect_error]
+#   FAILED tests/test_admission_api.py::test_protection_action_transport_diagnostic_sanitizes_explicit_token
+#   FAILED tests/test_admission_api.py::test_protection_action_config_errors_are_permanent_without_token[urlerror_unknown_scheme]
+#   FAILED tests/test_admission_api.py::test_protection_action_config_errors_are_permanent_without_token[urlerror_unknown_scheme_2]
+#   FAILED tests/test_admission_api.py::test_protection_action_config_errors_are_permanent_without_token[urlerror_cert]
+#   FAILED tests/test_admission_api.py::test_protection_action_config_errors_are_permanent_without_token[ssl_cert]
+#   FAILED tests/test_admission_api.py::test_protection_action_config_errors_are_permanent_without_token[httpx_unsupported_protocol]
+#   FAILED tests/test_admission_api.py::test_protection_action_config_errors_are_permanent_without_token[httpx_invalid_url]
+#   FAILED tests/test_admission_api.py::test_protection_action_outcome_from_exception_classifies
+#   FAILED tests/test_r29_scripts_unit.py::test_preflight_live_trading_unset_defaults_off
+#   FAILED tests/test_r29_scripts_unit.py::test_preflight_live_trading_on_fails_disarmed[1]
+#   FAILED tests/test_r29_scripts_unit.py::test_preflight_live_trading_on_fails_disarmed[true]
+#   FAILED tests/test_r29_scripts_unit.py::test_preflight_live_trading_on_fails_disarmed[TRUE]
+#   FAILED tests/test_r29_scripts_unit.py::test_preflight_live_trading_invalid_value_fails_without_echo
+#   FAILED tests/test_r29_scripts_unit.py::test_preflight_java_live_switches_on_fail_disarmed[TRADEPULSE_EXCHANGE_ALLOW_MAINNET]
+#   FAILED tests/test_r29_scripts_unit.py::test_preflight_java_live_switches_on_fail_disarmed[TRADEPULSE_LADDER_ALLOW_BOOK_LIVE]
+#   FAILED tests/test_r29_scripts_unit.py::test_preflight_yaml_exchange_and_ladder_defaults_true_fail_disarmed
+#   FAILED tests/test_r29_scripts_unit.py::test_preflight_invalid_existing_switch_value_fails_without_echo
+#   FAILED tests/test_r29_scripts_unit.py::test_preflight_missing_application_yml_fails_closed
+#   FAILED tests/test_r29_scripts_unit.py::test_preflight_application_yml_unexpected_exception_fails_closed_without_leak
+#   FAILED tests/test_r29_scripts_unit.py::test_preflight_unexpected_exception_fails_closed_without_leak
+#   FAILED tests/test_r29_scripts_unit.py::test_preflight_allow_mainnet_unset_fails
+#   FAILED tests/test_r29_scripts_unit.py::test_preflight_allow_mainnet_invalid_fails_without_echo[maybe-mainnet-marker]
+#   FAILED tests/test_r29_scripts_unit.py::test_preflight_allow_mainnet_invalid_fails_without_echo[yes]
+#   FAILED tests/test_r29_scripts_unit.py::test_preflight_allow_mainnet_invalid_fails_without_echo[True]
+#   FAILED tests/test_r29_scripts_unit.py::test_preflight_allow_mainnet_invalid_fails_without_echo[False]
+#   FAILED tests/test_r29_scripts_unit.py::test_preflight_allow_mainnet_valid_false_passes[false]
+#   FAILED tests/test_r29_scripts_unit.py::test_preflight_allow_mainnet_valid_false_passes[0]
+#   FAILED tests/test_r29_scripts_unit.py::test_preflight_allow_mainnet_true_armed_send_allowed
+#   FAILED tests/test_r29_scripts_unit.py::test_preflight_protection_switch_without_main_switch_fails[TRADEPULSE_PROTECTION_SCAN_ARMED]
+#   FAILED tests/test_r29_scripts_unit.py::test_preflight_protection_switch_without_main_switch_fails[TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED]
+#   FAILED tests/test_r29_scripts_unit.py::test_preflight_protection_switch_with_main_switch_passes
+#   FAILED tests/test_r29_scripts_unit.py::test_preflight_protection_switch_non_loopback_without_mainnet_fails
+#   FAILED tests/test_r29_scripts_unit.py::test_preflight_protection_switch_loopback_without_mainnet_passes
+#   FAILED tests/test_r29_scripts_unit.py::test_preflight_protection_switch_non_loopback_with_mainnet_passes
+#   FAILED tests/test_r29_scripts_unit.py::test_plan_text_has_v71_v72_minimal_privileges_and_correct_table_name
+#   FAILED tests/test_r29_scripts_unit.py::test_deepcoin_trigger_payload_docstring_marks_clordid_unverified
+#   FAILED tests/test_protection_executor_unit.py::test_fallback_conflict_limit_env_and_retry_code_classification
+#   FAILED tests/test_protection_executor_unit.py::test_manual_review_incident_key_distinguishes_incidents
+#   FAILED tests/test_protection_integration.py::test_manual_review_records_new_incident_per_event_key
+#   FAILED tests/test_protection_integration.py::test_protection_cancel_reject_empty_lists_keeps_cancel_unknown
+#   FAILED tests/test_protection_integration.py::test_protection_cancel_reject_window_not_covering_keeps_cancel_unknown
+#   FAILED tests/test_protection_integration.py::test_protection_cancel_reject_without_clordid_echo_keeps_cancel_unknown
+#   FAILED tests/test_protection_integration.py::test_protection_closed_triggered_fill_is_booked_via_monitor
+#   FAILED tests/test_protection_integration.py::test_protection_closed_with_live_legs_and_position_escalates_not_cancels
+#   FAILED tests/test_protection_integration.py::test_protection_fallback_429_uses_retry_after_and_waits
+#   FAILED tests/test_protection_integration.py::test_protection_fallback_config_error_is_permanent_failure
+#   FAILED tests/test_protection_integration.py::test_protection_fallback_conflict_retry_limit_escalates
+#   FAILED tests/test_protection_integration.py::test_protection_fallback_transport_timeout_or_disconnect_keeps_pending[timeout]
+#   FAILED tests/test_protection_integration.py::test_protection_fallback_transport_timeout_or_disconnect_keeps_pending[reset]
+#   FAILED tests/test_protection_integration.py::test_protection_fallback_transport_timeout_or_disconnect_keeps_pending[remote_disconnected]
+#   FAILED tests/test_protection_integration.py::test_protection_fallback_transport_timeout_or_disconnect_keeps_pending[incomplete_read]
+#   FAILED tests/test_protection_integration.py::test_protection_fallback_transport_timeout_or_disconnect_keeps_pending[bad_status]
+#   FAILED tests/test_protection_integration.py::test_protection_fallback_waiting_code_repeatedly_never_escalates
+#   FAILED tests/test_protection_integration.py::test_protection_fallback_waiting_code_resets_conflict_counter
+#   FAILED tests/test_protection_integration.py::test_protection_half_rearm_without_action_row_does_not_backfill_old_fallback
+#   FAILED tests/test_protection_integration.py::test_protection_rearm_new_cycle_ignores_old_applied_fallback_order
+#   FAILED tests/test_protection_integration.py::test_protection_terminal_with_position_and_all_legs_terminal_reopens_closed_with_open_position[CLOSED]
+#   FAILED tests/test_protection_integration.py::test_protection_terminal_with_position_and_all_legs_terminal_reopens_closed_with_open_position[VOIDED]
+#   FAILED tests/test_protection_integration.py::test_protection_zero_position_fallback_close_without_fill_evidence_closes_other
+#   FAILED tests/test_protection_integration.py::test_protection_zero_position_in_flight_applied_fallback_keeps_fallback_then_terminal[CANCELED]
+#   FAILED tests/test_protection_integration.py::test_protection_zero_position_in_flight_applied_fallback_keeps_fallback_then_terminal[REJECTED]
+#   FAILED tests/test_protection_integration.py::test_protection_zero_position_in_flight_applied_fallback_then_filled_marks_manual_review
+#   FAILED tests/test_protection_integration.py::test_set_manual_review_state_guard_skips_concurrent_rearm
+#   FAILED tests/test_protection_integration.py::test_protection_unknown_without_clordid_echo_stays_unknown_until_manual_review
+#   FAILED tests/test_protection_integration.py::test_protection_runtime_executor_role_minimal_privileges
+#   FAILED tests/test_protection_integration.py::test_protection_fallback_no_position_local_zero_closes_without_fallback_filled
+#   FAILED tests/test_r30_seam_http.py::test_r30_seam_http_fallback_dispatch_failure_retryable_then_recovers[http_429_retry_after]
+# Python passing tests (expected to pass on the baseline; explained in the report):
+#   PASSED tests/test_admission_api.py::test_evaluate_order_allowed_sends_order_id_and_token
+#   PASSED tests/test_admission_api.py::test_evaluate_order_parses_authorization_token_expiry_and_gate
+#   PASSED tests/test_admission_api.py::test_evaluate_order_allowed_without_valid_authorization_is_permit_missing[None]
+#   PASSED tests/test_admission_api.py::test_evaluate_order_allowed_without_valid_authorization_is_permit_missing[authorization1]
+#   PASSED tests/test_admission_api.py::test_evaluate_order_allowed_without_valid_authorization_is_permit_missing[authorization2]
+#   PASSED tests/test_admission_api.py::test_evaluate_order_allowed_without_valid_authorization_is_permit_missing[authorization3]
+#   PASSED tests/test_admission_api.py::test_evaluate_order_allowed_without_valid_authorization_is_permit_missing[authorization4]
+#   PASSED tests/test_admission_api.py::test_evaluate_order_allowed_without_valid_authorization_is_permit_missing[authorization5]
+#   PASSED tests/test_admission_api.py::test_evaluate_order_allowed_without_valid_authorization_is_permit_missing[authorization6]
+#   PASSED tests/test_admission_api.py::test_evaluate_order_allowed_without_valid_authorization_is_permit_missing[authorization7]
+#   PASSED tests/test_admission_api.py::test_evaluate_order_allowed_without_valid_authorization_is_permit_missing[not-an-object]
+#   PASSED tests/test_admission_api.py::test_evaluate_order_denied_keeps_original_code_without_authorization
+#   PASSED tests/test_admission_api.py::test_evaluate_order_denied_returns_blocking_code
+#   PASSED tests/test_admission_api.py::test_evaluate_order_issue_busy_is_retryable_flag
+#   PASSED tests/test_admission_api.py::test_issue_busy_flag_requires_failed_check_and_disallowed
+#   PASSED tests/test_admission_api.py::test_evaluate_order_missing_token_is_fail_closed
+#   PASSED tests/test_admission_api.py::test_evaluate_order_http_or_payload_failure_is_unavailable[500-internal error-None]
+#   PASSED tests/test_admission_api.py::test_evaluate_order_http_or_payload_failure_is_unavailable[404-{"code":"NOT_FOUND"}-None]
+#   PASSED tests/test_admission_api.py::test_evaluate_order_http_or_payload_failure_is_unavailable[200-not json-None]
+#   PASSED tests/test_admission_api.py::test_evaluate_order_http_or_payload_failure_is_unavailable[200-{"checks":[]}-None]
+#   PASSED tests/test_admission_api.py::test_evaluate_order_http_or_payload_failure_is_unavailable[200-{"allowed":"yes","checks":[]}-None]
+#   PASSED tests/test_admission_api.py::test_evaluate_order_transport_failure_is_unavailable
+#   PASSED tests/test_admission_api.py::test_consume_order_allowed_posts_order_id_and_permit_token
+#   PASSED tests/test_admission_api.py::test_consume_order_denial_parses_code_and_message
+#   PASSED tests/test_admission_api.py::test_consume_order_missing_internal_token_is_fail_closed
+#   PASSED tests/test_admission_api.py::test_consume_order_http_or_payload_failure_is_unavailable[500-internal error]
+#   PASSED tests/test_admission_api.py::test_consume_order_http_or_payload_failure_is_unavailable[404-{"code":"NOT_FOUND"}]
+#   PASSED tests/test_admission_api.py::test_consume_order_http_or_payload_failure_is_unavailable[200-not json]
+#   PASSED tests/test_admission_api.py::test_consume_order_http_or_payload_failure_is_unavailable[200-{"code":"TASK_CHANGED"}]
+#   PASSED tests/test_admission_api.py::test_consume_order_http_or_payload_failure_is_unavailable[200-{"allowed":"yes"}]
+#   PASSED tests/test_admission_api.py::test_consume_order_http_or_payload_failure_is_unavailable[200-[]]
+#   PASSED tests/test_admission_api.py::test_consume_order_disconnect_is_unavailable
+#   PASSED tests/test_admission_api.py::test_consume_order_transport_failure_is_unavailable
+#   PASSED tests/test_admission_api.py::test_blocking_code_fallbacks
+#   PASSED tests/test_r29_scripts_unit.py::test_control_api_disabled_returns_404
+#   PASSED tests/test_r29_scripts_unit.py::test_control_api_enabled_state_and_config_endpoints
+#   PASSED tests/test_r29_scripts_unit.py::test_control_api_order_behavior_scope_order_and_trigger
+#   PASSED tests/test_r29_scripts_unit.py::test_control_api_fill_tick_cancel_trigger_echo_and_reset
+#   PASSED tests/test_r29_scripts_unit.py::test_control_api_requires_loopback_host
+#   PASSED tests/test_r29_scripts_unit.py::test_preflight_disarmed_passes_and_never_prints_secret
+#   PASSED tests/test_r29_scripts_unit.py::test_preflight_real_switch_on_fails_disarmed_check
+#   PASSED tests/test_r29_scripts_unit.py::test_preflight_protection_or_mainnet_switch_on_fails_disarmed[TRADEPULSE_PROTECTION_SCAN_ARMED]
+#   PASSED tests/test_r29_scripts_unit.py::test_preflight_protection_or_mainnet_switch_on_fails_disarmed[TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED]
+#   PASSED tests/test_r29_scripts_unit.py::test_preflight_protection_or_mainnet_switch_on_fails_disarmed[TRADEPULSE_ALLOW_MAINNET]
+#   PASSED tests/test_r29_scripts_unit.py::test_preflight_reads_yaml_defaults_and_parses_protection_keys
+#   PASSED tests/test_r29_scripts_unit.py::test_preflight_network_none_comes_from_static_source_analysis
+#   PASSED tests/test_r29_scripts_unit.py::test_preflight_internal_token_empty_reports_boolean_only
+#   PASSED tests/test_r29_scripts_unit.py::test_preflight_source_read_oserror_fails_closed
+#   PASSED tests/test_protection_executor_unit.py::test_run_protection_scan_gate_requires_scan_switch_and_real_send_allowed
+#   PASSED tests/test_protection_integration.py::test_protection_cancel_reject_confirmed_cancelled_marks_cancelled
+#   PASSED tests/test_protection_integration.py::test_protection_closed_with_newer_active_protection_row_does_not_raise_alert
+#   PASSED tests/test_protection_integration.py::test_protection_unknown_creation_rejected_marks_rejected_and_rearmable
+#   PASSED tests/test_protection_integration.py::test_protection_unknown_pagination_incomplete_keeps_unknown_no_resend
+#   PASSED tests/test_protection_integration.py::test_protection_unknown_read_failure_keeps_unknown_no_resend
+#   PASSED tests/test_protection_integration.py::test_protection_stop_trigger_single_scan_books_and_closes
+#   PASSED tests/test_r30_seam_http.py::test_r30_seam_http_fallback_dispatch_failure_retryable_then_recovers[read_timeout]
+#   PASSED tests/test_r30_seam_http.py::test_r30_seam_http_fallback_dispatch_failure_retryable_then_recovers[disconnect]
+#   PASSED tests/test_r30_seam_http.py::test_r30_seam_http_fallback_dispatch_failure_retryable_then_recovers[http_500]
+# outbound signs in the fail-first logs (expected zero for the Feishu host and message). For every non-loopback host name the first matching line is printed, so that tool self-help text, YAML printed by an assertion failure and test source shown in tracebacks are distinguishable from requests:
+#   r30-fail-first-00-baseline-worktree.txt: feishu_send_failed=0 feishu_public_host=0 hosts=[]
+#   r30-fail-first-java-alert.txt: feishu_send_failed=0 feishu_public_host=0 hosts=[127.0.0.1 api.binance.com api.deepcoin.com cwiki.apache.org fapi.binance.com javadoc.io localhost push2his.eastmoney.com quotes.sina.cn www.okx.com ]
+#       api.binance.com: first at line 262 (after the AssertJ failure message at line 217 that prints application.yml as the actual value): binance-rest-base-url: https://api.binance.com
+#       api.deepcoin.com: first at line 309 (after the AssertJ failure message at line 217 that prints application.yml as the actual value): base-url: ${TRADEPULSE_DEEPCOIN_BASE_URL:https://api.deepcoin.com}
+#       fapi.binance.com: first at line 263 (after the AssertJ failure message at line 217 that prints application.yml as the actual value): binance-futures-rest-base-url: ${TRADEPULSE_BINANCE_FUTURES_REST_BASE_URL:https://fapi.binance.com}
+#       push2his.eastmoney.com: first at line 266 (after the AssertJ failure message at line 217 that prints application.yml as the actual value): east-money-kline-base-url: ${TRADEPULSE_EASTMONEY_KLINE_BASE_URL:https://push2his.eastmoney.com}
+#       quotes.sina.cn: first at line 265 (after the AssertJ failure message at line 217 that prints application.yml as the actual value): sina-kline-base-url: ${TRADEPULSE_SINA_KLINE_BASE_URL:https://quotes.sina.cn}
+#       www.okx.com: first at line 264 (after the AssertJ failure message at line 217 that prints application.yml as the actual value): okx-rest-base-url: https://www.okx.com
+#   r30-fail-first-java-protection.txt: feishu_send_failed=0 feishu_public_host=0 hosts=[cwiki.apache.org javadoc.io ]
+#   r30-fail-first-pg-migrate.txt: feishu_send_failed=0 feishu_public_host=0 hosts=[]
+#   r30-fail-first-python.txt: feishu_send_failed=0 feishu_public_host=0 hosts=[127.0.0.1 api.deepcoin.com example.invalid fake-java user ]
+#       api.deepcoin.com: first at line 1992: monkeypatch.setenv("TRADEPULSE_DEEPCOIN_BASE_URL", "https://api.deepcoin.com")
+#       example.invalid: first at line 2072: monkeypatch.setenv("TRADEPULSE_DEEPCOIN_BASE_URL", "https://example.invalid")
+#       fake-java: first at line 24: base_url="http://fake-java",
+#       user: first at line 240: "connection reset https://user:secret-internal-token@host"
+#   (cwiki.apache.org is the help URL Maven prints after a failed build; javadoc.io is inside the Mockito self-attach warning)
+# connection sampler (see r30-fail-first-connections-observed.txt): # samples: 172;# sockets owned by processes of the evidence run (owner or an ancestor has its cwd under /tmp/r30-base), observations by peer class: loopback=644 host-interface=0 docker-bridge=0 link-local=0 EXTERNAL=0 unparsed=0;# RESULT: PASS (0 EXTERNAL observations attributed to a process of the evidence run);
+# RESULT: PASS (no Feishu outbound sign in any fail-first log; no external TCP connection attributed to the fail-first run)
+# finished 2026-12-23T13:55:06+08:00

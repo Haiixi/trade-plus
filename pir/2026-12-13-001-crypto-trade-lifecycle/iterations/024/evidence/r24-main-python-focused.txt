@@ -1,0 +1,10 @@
+# r24 main: Python focused regression on final tree (B)
+# date: 2026-12-21T23:24:55-23:25:23+08:00
+# cmd: .venv/bin/python -m pytest -q -rs tests/test_real_execution_state_machine.py tests/test_deepcoin_adapter.py tests/test_admission_api.py tests/test_deepcoin_fake_server.py tests/test_real_execution_legacy_isolation.py tests/test_perp_ledger.py
+# result: 240 passed in 27.14s; exit=0
+
+........................................................................ [ 30%]
+........................................................................ [ 60%]
+........................................................................ [ 90%]
+........................                                                 [100%]
+240 passed in 27.14s

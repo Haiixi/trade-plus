@@ -1,0 +1,11 @@
+# AC-2 lookahead 回归（五根 bar 夹具：收盘 10,11,12,13,14）
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.1.1, pluggy-1.6.0
+rootdir: /root/workspace/projects/trade-pulse/runtime/python
+configfile: pyproject.toml
+plugins: anyio-4.14.2
+collected 8 items / 4 deselected / 4 selected
+
+tests/test_strategy_runner_indicator_ctx.py ....                         [100%]
+
+======================= 4 passed, 4 deselected in 0.23s ========================

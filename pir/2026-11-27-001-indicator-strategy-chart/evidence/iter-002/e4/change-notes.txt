@@ -1,0 +1,92 @@
+E4 采用的路线、改动与新增断言（change notes，v2 收尾后；第 2 轮验收意见已并入）
+
+== 采用的路线与原因 ==
+评审建议的 LineType.WithSegments 在本仓库实际安装的 lightweight-charts 5.2.0 中不存在
+（该包的 LineType 仅有 Simple/WithSteps/Curved）；单个 LineSeries 会把空白点两侧的有效
+点直连（跨缺口连线，第 1 轮评审实测）。「每段一个独立 LineSeries」的拆段方案是可行的
+备选：独立最小复现（lwc-repro/，不含产品代码）证实颜色正确时它对内容不变的重复
+setData 是稳定的。本次实施中首版拆段方案的像素断言失败，事后定位的真实原因是复现
+脚本/首版实现的颜色分配缺陷（除第一个序列外全部被刷成同一颜色，看起来像「段丢失」
+与「位置漂移」），并非库的渲染损坏。最终研究折线改为挂在蜡烛序列上的绘制图元
+（与既有填充图元同一机制），逐蜡烛 bar 查该序列的 timeSec→值表：有值 → 折线点，
+空白 → 断开段，两侧无相邻值的孤立值 → 圆点。选图元的理由：每条折线保持单一绘制
+路径，不随段数增长库内序列（段数随趋势翻转增加，与后续渲染预算工作相关），空值
+断线语义确定；与库的缺陷无关。
+
+== 最小复现（不含产品代码，保留在 lwc-repro/） ==
+evidence/iter-002/e4/lwc-repro/：只用仓库安装的 lightweight-charts 5.2.0 standalone
+构建 —— 1 个蜡烛序列 + 两条按空白点拆成多段的折线（数据中段起始、含空白点），对
+内容不变的数据重复 setData + applyOptions 5 轮，无界面 Chrome 里逐列像素测量
+（颜色逐序列保留）：
+- 单个 LineSeries 跨缺口连线的缺陷成立（基线对照可证）；
+- 多段 LineSeries：跨缺口连线消失、段与数据段一一对应，重复 setData 5 轮位置
+  逐轮稳定，无段丢失（段计数在边界抗锯齿阈值下的 ±1 合并/拆分属测量噪声）。
+- 复现脚本的早期版本曾把除第一个序列外的所有段刷成同一颜色，得出过「段丢失/碎裂」
+  的错误结论；该行已修正，修正后的输出见 result.txt，README.txt 记录了前后差异。
+
+== 量程载体（autoscale carrier） ==
+库的价格刻度 autoScale 只统计库内序列；纯图元绘制会让叠加值（如探针的 10.0）落到
+蜡烛量程之外而不可见。每条可见折线配一个 lineVisible=false 的库内 LineSeries 携带
+完整数据：参与 autoScale 但不画可见笔迹，可见折线由图元绘制。
+**载体跟随图层显隐（v2）**：visible 同步 s.display——取消勾选某条折线后，其值不再
+撑大量程（S11a 新断言，见下），与旧实现「隐藏的层不参与价格刻度」一致。
+
+== 渲染更新的内容签名守卫 ==
+折线量程载体、histogram 序列、折线/填充图元状态使用与 studyDataSig 同法的全量内容
+哈希（v2 中 lineSig/fillSig 从「数量+首末下标+取整求和」升级为全量哈希）加上颜色、
+线宽、显隐：内容一变才更新，避免无谓的重设。
+
+== 重绘触发（v2） ==
+图元 attached 参数提供 requestUpdate()。填充/折线图元状态变化后改用
+entry.primitive.requestRepaint()（内部调 requestUpdate）请求重绘，不再以
+candles.setData(副本) 触碰序列数据。
+
+== 改动的文件与关键位置 ==
+- apps/web/src/features/markets/chartStudyRender.ts：ChartStudySeriesView 新增 values
+  （timeSec→有限值表，空白点不含）；图元按蜡烛 bar 时间查此表，空白即断线。
+- apps/web/src/features/markets/components/CandleChart.tsx：研究层折线改为图元绘制
+  （makeLinePrimitive，zOrder normal；bar 时间查 values，空白/坐标不可换算即断开，
+  孤立单点画圆点）；量程载体（visible 跟随 s.display）；折线/histogram/载体/填充的
+  全量内容签名守卫；图元 requestRepaint（attached 的 requestUpdate）。
+- apps/web/tests/chartStudyRender.test.ts：values 表断言（缺口 bar 不在表内、有值 bar
+  的值正确）等。
+- apps/web/tests/browser/chart-studies.e2e.mjs：新增/加强的步骤与断言见下。
+
+== 浏览器驱动新增/加强的断言 ==
+1. 受控缺口（S11a，instrument C，只导入 20 根，经产品界面把 kind=indicator 的最小
+   研究脚本编译并挂载）：映射以探针/dots 图案自身锚定（逐 bar 验证 hitRate>=0.8、
+   extraRate<=0.3），逐 bar 断言 [10,10,null,null,null,10,10] 墨迹精确落位
+   （13,14,18,19 有、其余 0）、孤立单点 [10,null,10,null,10] 圆点可见、bar 14→18
+   槽间整段无 magenta 墨迹。
+2. 真实策略缺口（S4，instrument A）：从快照点构建 11 个发布段空值缺口，逐个断言
+   缺口列 0 px、两侧段端有墨迹（points 只发布 >= warmup(120) 的下标，bars 0..8 的
+   bar0=0.0/空值/真实值序列从未发布，属后端设计，故该缺口的精确复验由 C 探针承担）。
+3. 强制有效缩放（S4）：真实 CDP 滚轮（Input.dispatchMouseEvent mouseWheel；必要时
+   回退为向 pane canvas 派发 DOM WheelEvent——与真实滚轮同一事件接口），每 tick 后
+   重校准可见根数，直到不超过缩放前一半。
+4. 缩放后与拖拽平移后的对齐（S4）：bar↔列映射由「蜡烛墨迹列相关 + 已发布线段逐 bar
+   验证」校准得到（市场蜡烛窗口与研究会话窗口不同，且拖拽到左缘会触发页面加载更早
+   历史并重排，不能假设），采样 bar 列 ±2px 与快照值/空逐一相符；事件锚点列出现对应
+   标记色。
+5. 量程载体跟随图层显隐（v2 新增，S11a）：取消勾选「缺口」层 → 探针折线墨迹归 0
+   （显隐同步）；再取消勾选「单点」层 → 蜡烛着色垂直跨度/画布高度从 0.048 升到 0.699
+   （价格轴收回到蜡烛自身量程，不再被 10.0 拉到 0..120）；重新勾选两层 → 恢复 0.048
+   且探针/单点墨迹重现。
+6. 预热退出（S11b，instrument D，恰好 120 根 + 参考策略）：面板「预热中」、快照
+   status=warmingUp；经导入接口补第 121 根 → 断言 chart.patch 带 study.status op
+   (ready, instanceId s0) 且面板变「就绪」。
+7. 复验既有流程 S5–S12 与长跑令牌过期处理（晚段导航遇登录页时经真实 UI 重新登录，
+   openInstrument 辅助）全部通过。
+
+== 驱动写出的新度量 ==
+evidence.json 新增 gapProbe / zoomAlignment / warmupExit 顶层键；每遍运行另存
+gap-probe.txt、zoom-alignment.txt、warmup-exit.txt（经 writeEvidenceFile）。批次级
+gap-probe.txt / zoom-alignment.txt / warmup-exit.txt / run-summary.txt / change-notes.txt
+以 final-run-v2 两遍合成（亦经 writeEvidenceFile）。
+
+== 已知限制 ==
+- 研究折线的绘制从库内序列改为图元，属渲染路径变化：线宽/圆点尺寸与库内序列一致
+  （lineWidth 相同、圆点半径 lineWidth/2+2），像素断言全部基于声明的十六进制色。
+- 折线量程语义与旧实现一致（载体携带同样数据参与量程），并新增了显隐同步。
+- C 探针标的的蜡烛全部为等高平线，蜡烛墨迹相关性无信号；映射校准以探针/dots 图案的
+  逐 bar 验证为接受标准。

@@ -1,0 +1,36 @@
+UTC=2026-12-16T03:14:14Z
+COMMAND=bash scripts/e2e/paper_lifecycle_env.sh status
+NOTE=隔离栈已按 2026-12-16T03:08Z 恢复记录重启（r9-1-stack-recovery.txt）；此为用第 9 轮最终 jar 重启前的健康基线。
+
+== PAPER 验收隔离环境状态 ==
+postgres        : 容器 tradepulse-paper-e2e-pg running
+pg-ownership     : created_by_script=1，容器 ID 与记录一致（1f590221b9fa1fcfe7e94d66f2fbaa6b42b433157d923fa54cf906b7cec0a2c4）
+postgres        : 就绪（127.0.0.1:55432/tradepulse_e2e）
+java-api         : 127.0.0.1:18080 监听，http://127.0.0.1:18080/actuator/health HTTP 200
+python-runtime   : 127.0.0.1:18091 监听，http://127.0.0.1:18091/health HTTP 200
+strategy-runner  : 运行中（pid 3101352）
+execution-engine : 运行中（pid 3101373）
+
+结论：healthy
+STATUS_EXIT=0
+--- ownership.env ---
+pg_container_name=tradepulse-paper-e2e-pg
+pg_container_id=1f590221b9fa1fcfe7e94d66f2fbaa6b42b433157d923fa54cf906b7cec0a2c4
+pg_created_by_script=1
+runtime_pid=3101299
+runtime_starttime=1164148606
+runtime_cmd=tradepulse_runtime.main:app
+runner_pid=3101352
+runner_starttime=1164148714
+runner_cmd=tradepulse_runtime.strategy_runner.main
+execution_pid=3101373
+execution_starttime=1164148719
+execution_cmd=tradepulse_runtime.execution_engine.main
+java_pid=3101395
+java_starttime=1164148724
+java_cmd=/tmp/pir-r8-final-build/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
+--- 进程存活实测 ---
+java: pid=3101395 alive=yes
+runtime: pid=3101299 alive=yes
+runner: pid=3101352 alive=yes
+execution: pid=3101373 alive=yes

@@ -1,0 +1,23 @@
+手写说明：本文件记录经主会话批准的受保护测试 TradeTaskImportResumeRemovalInterleaveApiTest.java 唯一一处改动（r10c L426 中间断言），原因见 r11-0-diagnosis.md 冲突 1 与主会话决定（冲突 A）。其余 3 个受保护文件未改动。
+
+before sha256: 1e4ad1bec535828e22bd5d1afae33c17e8d48ec37a1b45e03b3c2513f326f15f
+after  sha256: 154eb37bc30c6ad579e294841db714947ab7ab0ff2aec1ea6b9ca2ce084c2484
+imports: java.util.List (L16) 与 com.tradepulse.trade.domain.TradeTask (L72) 原已存在，无需新增 import
+
+--- /tmp/r11-r10c-before.java	2026-12-17 01:27:01.623268106 +0800
++++ tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskImportResumeRemovalInterleaveApiTest.java	2026-12-17 01:42:40.546710590 +0800
+@@ -423,7 +423,13 @@
+             MvcResult freezeResult = freezeRequest(ctx.token(), accountPublicId);
+             assertThat(freezeResult.getResponse().getStatus()).isEqualTo(200);
+             assertThat(accountByPublicId(accountPublicId).getStatus()).isEqualTo("FROZEN");
+-            assertThat(tradeTaskRepository.findByUserId(ctx.userId())).isEmpty();
++            // 第 11 轮（F-10）：冻结提交时已把该存量订阅导入为「已暂停」交易，交易表不再为空
++            List<TradeTask> frozenImported = tradeTaskRepository.findByUserId(ctx.userId());
++            assertThat(frozenImported).hasSize(1);
++            assertThat(frozenImported.get(0).getOrigin()).isEqualTo(TradeTask.ORIGIN_IMPORTED);
++            assertThat(frozenImported.get(0).isEnabled()).isTrue();
++            assertThat(frozenImported.get(0).getSuspendedReason()).isEqualTo(TradeTask.REASON_ACCOUNT_FROZEN);
++            assertThat(eventsByIdAsc(frozenImported.get(0).getId())).containsExactly("IMPORTED", "SUSPENDED");
+ 
+             releaseImport.countDown();
+             MvcResult list = importFuture.get(AWAIT_SECONDS, TimeUnit.SECONDS);

@@ -1,0 +1,42 @@
+== 第 12 轮部署 jar 构建（主会话；仓库外副本；不含 V63） ==
+生成时间（本地）: 2026-12-17 13:46:16 CST
+HEAD: 34a55cdbf97082c12919ee0b3af2a12e3b494939  branch: features/261213-trend-smc-full-chain
+副本: /root/.cache/pir-acceptance/r12/jarbuild（只复制 pom.xml、.mvn/jvm.config、tradepulse-bootstrap/pom.xml、tradepulse-bootstrap/src/main；排除 V63）
+maven jvm config: -Xmx512m
+-- 源码摘要（工作区） --
+src/main 文件数: 654
+src/main 文件数（副本，不含 V63）: 1
+DIFF between workspace and copy!
+1,653c1
+< 74b0841f04bdd7ac2c3923829114d1e93e408d8fa08453c3963981c927ffacb7  tradepulse-bootstrap/src/main/java/com/tradepulse/account/api/AccountManagementController.java
+< 86a0c159dd3fd6beadd032283ca32a12456cbe89e230a80699198c517a113127  tradepulse-bootstrap/src/main/java/com/tradepulse/account/domain/AccountCashLedger.java
+< a20c3e8c86caeb9df01f941562412c0941074b2e28a42f279edb9998b8f7d638  tradepulse-bootstrap/src/main/java/com/tradepulse/account/dto/request/AuthorizationUpdateRequest.java
+< a6f42d264be1966f83272169281abfa4d3d9d0c7ca9a0b5fcff2aaf754099a80  tradepulse-bootstrap/src/main/java/com/tradepulse/account/dto/request/CashAdjustRequest.java
+< 4b354e45767529b131e1c111a4b821869e7250bcde2f6de4082871215c89229c  tradepulse-bootstrap/src/main/java/com/tradepulse/account/dto/request/CreateManagedAccountRequest.java
+< 14196e1785c690815e0581e98704714f6a6ae551aaa644cee003efc5dcd377d3  tradepulse-bootstrap/src/main/java/com/tradepulse/account/dto/request/FreezeAccountRequest.java
+< 1f5eb383be79d6a0da05253c424c9e1037b7402e3dbac34132fb49b8413017b5  tradepulse-bootstrap/src/main/java/com/tradepulse/account/dto/request/UpdateAccountMetaCommand.java
+< 16500f102369f6cb106fdd9fde2d3148b496fb4c3eb100201324bd32a243798b  tradepulse-bootstrap/src/main/java/com/tradepulse/account/dto/response/AccountOptionsResponse.java
+< ffe5867c505aefb5beb53b40ae7d85116c474e0f37746d35bb8e987a2a6dea58  tradepulse-bootstrap/src/main/java/com/tradepulse/account/dto/response/AccountView.java
+-- maven --
+command: cd /root/.cache/pir-acceptance/r12/jarbuild && mvn -o -B -pl tradepulse-bootstrap -Dmaven.test.skip=true package
+9177e03270127ac3697e9b4884ce31684b714d70dbdee87efb0903d97d26d1b3  tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/TradePlanOpeningGuard.java
+a9d5f31c13195a547ce5f64ccbfb5162452195f5a7fac8273af09cc3518f5931  tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java
+MVN_EXIT=1
+elapsed: 4s
+[INFO] BUILD FAILURE
+[INFO] Total time:  3.481 s
+[ERROR] Failed to execute goal org.springframework.boot:spring-boot-maven-plugin:4.1.0:repackage (repackage) on project tradepulse-bootstrap: Execution repackage of goal org.springframework.boot:spring-boot-maven-plugin:4.1.0:repackage failed: Unable to find main class -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/PluginExecutionException
+-- jar --
+-rw-r--r-- 1 root root 22 2026-12-17 13:46:20 /root/.cache/pir-acceptance/r12/deploy/tradepulse-bootstrap-r12.jar
+8739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85  /root/.cache/pir-acceptance/r12/deploy/tradepulse-bootstrap-r12.jar
+V63 in jar: 0 （应为 0）
+migrations in jar: 
+class com/tradepulse/position/service/TradePlanOpeningGuard.class jar=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 copy= DIFF
+class com/tradepulse/position/service/SignalPlanPoller.class jar=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 copy= DIFF
+guard class contains currentTradeTask: 0

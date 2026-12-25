@@ -1,0 +1,20 @@
+== 第 15 轮部署 jar 构建（主会话；仓库外副本；排除外部 V63、包含 V64） ==
+生成时间（UTC）: 2026-12-18T08:08:34Z
+HEAD: 378e1196c9dbd7d5c59f0c4cabfc915b0e132011 branch: features/261213-trend-smc-full-chain
+副本: /root/.cache/pir-acceptance/r15/jarbuild（复制 pom.xml、.mvn/jvm.config、tradepulse-bootstrap/pom.xml、tradepulse-bootstrap/src/main；rsync --exclude V63__drop_redundant_lookup_indexes.sql）
+命令: mvn -o -B -pl tradepulse-bootstrap -Dmaven.test.skip=true package
+MVN_EXIT=0
+[INFO] BUILD SUCCESS
+[INFO] Total time:  16.047 s
+-- jar --
+-rw-r--r-- 1 root root 66662493 2026-12-18 15:59:01 /root/.cache/pir-acceptance/r15/deploy/tradepulse-bootstrap-r15.jar
+da7f91b73a09d0a0545b0564de502615197fea839604b333dc6e3ea0a535a542  /root/.cache/pir-acceptance/r15/deploy/tradepulse-bootstrap-r15.jar
+migrations in jar tail:
+BOOT-INF/classes/db/migration/V60__permission_states.sql
+BOOT-INF/classes/db/migration/V61__strategy_roles.sql
+BOOT-INF/classes/db/migration/V62__backtest_metrics.sql
+BOOT-INF/classes/db/migration/V64__strategy_evaluations.sql
+V63 in jar count (expected 0): 0
+diagnosis class contains new transition wording: 1
+diagnosis class contains StrategyEvaluationId ref: 1
+StrategyEvaluation.class present: 1923 bytes

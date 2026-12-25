@@ -1,0 +1,438 @@
+{
+ "runId": "20261224T042742Z",
+ "strategySource": "def on_bar(ctx):\n    pts = ctx[\"indicator\"](\"MACD 副本\")\n    if not pts or len(pts) < 2:\n        return None\n    dif_prev = float(pts[-2][\"values\"][\"dif\"])\n    dea_prev = float(pts[-2][\"values\"][\"dea\"])\n    dif = float(pts[-1][\"values\"][\"dif\"])\n    dea = float(pts[-1][\"values\"][\"dea\"])\n    if dif_prev <= dea_prev and dif > dea:\n        return {\"side\": \"BUY\", \"strength\": \"0.6\", \"reason\": \"macd_golden_cross\", \"dif\": dif, \"dea\": dea}\n    if dif_prev >= dea_prev and dif < dea:\n        return {\"side\": \"SELL\", \"strength\": \"0.6\", \"reason\": \"macd_dead_cross\", \"dif\": dif, \"dea\": dea}\n    return None\n",
+ "accounts": {
+  "own": "f87ce093-3a21-40a6-99f0-e58a8a25d393"
+ },
+ "tasks": {
+  "t5": "c9a62e80-fc0c-4576-bead-4983249b2170"
+ },
+ "B": "2026-12-24T04:30:00Z",
+ "bars": [
+  {
+   "bar": 1,
+   "openTime": "2026-12-24T04:30:00Z",
+   "close": 2940.0,
+   "expect": "DEAD->SELL (task not enabled yet)",
+   "t5": {
+    "task": {
+     "status": "OFF",
+     "enabled": false,
+     "ordersCount": 0,
+     "suspendedReason": null
+    },
+    "signals": {
+     "total": 0,
+     "items": []
+    },
+    "plans": {
+     "total": 0,
+     "items": []
+    },
+    "orders": {
+     "total": 0,
+     "items": []
+    },
+    "fills": {
+     "total": 0,
+     "items": []
+    },
+    "positions": {
+     "total": 0,
+     "items": []
+    },
+    "shadow-orders": {
+     "total": 0,
+     "items": []
+    },
+    "logs": {
+     "total": 1,
+     "items": [
+      {
+       "id": 9,
+       "message": "创建交易：MACD review3 T5 OWN maxNotional200（金额 1000）",
+       "createdAt": "2026-12-24T04:27:43.038551Z"
+      }
+     ]
+    }
+   },
+   "signals": []
+  },
+  {
+   "bar": 2,
+   "openTime": "2026-12-24T04:35:00Z",
+   "close": 3060.0,
+   "expect": "GOLDEN->BUY",
+   "t5": {
+    "task": {
+     "status": "RUNNING",
+     "enabled": true,
+     "ordersCount": 0,
+     "suspendedReason": null
+    },
+    "signals": {
+     "total": 1,
+     "items": [
+      {
+       "id": 35,
+       "side": "BUY",
+       "barTime": "2026-12-24T04:35:00Z",
+       "reason": "macd_golden_cross",
+       "instrumentId": "BINANCE:SWAP:ETH-USDT",
+       "strength": "0.6",
+       "createdAt": "2026-12-24T04:40:04.025642Z"
+      }
+     ]
+    },
+    "plans": {
+     "total": 1,
+     "items": [
+      {
+       "publicId": "23d2adfa-2b9a-47a1-889d-ffd2c1026d81",
+       "side": "LONG",
+       "status": "DRAFT",
+       "stop": "2935.96153847",
+       "target": "3370.09615383",
+       "executionNote": "自动执行被拒：超出 AUTO_LIMITED 单笔名义上限 200.000000000000000000",
+       "instrumentId": "BINANCE:SWAP:ETH-USDT",
+       "createdAt": "2026-12-24T04:40:07.300339Z",
+       "origin": "SIGNAL"
+      }
+     ]
+    },
+    "orders": {
+     "total": 0,
+     "items": []
+    },
+    "fills": {
+     "total": 0,
+     "items": []
+    },
+    "positions": {
+     "total": 0,
+     "items": []
+    },
+    "shadow-orders": {
+     "total": 1,
+     "items": [
+      {
+       "publicId": "54d89d48-2e44-4b2c-87cd-16fe05d75af7",
+       "side": "LONG",
+       "status": "OPEN",
+       "quantity": "0.08062015",
+       "entryPrice": "3060",
+       "reason": "AUTO_REJECTED",
+       "instrumentId": "BINANCE:SWAP:ETH-USDT",
+       "notional": "246.7"
+      }
+     ]
+    },
+    "logs": {
+     "total": 3,
+     "items": [
+      {
+       "id": 29,
+       "message": "超出 AUTO_LIMITED 单笔名义上限 200.000000000000000000",
+       "createdAt": "2026-12-24T04:40:07.321045Z"
+      },
+      {
+       "id": 10,
+       "message": "开启交易：订阅已启用并绑定资金桶",
+       "createdAt": "2026-12-24T04:35:48.098234Z"
+      },
+      {
+       "id": 9,
+       "message": "创建交易：MACD review3 T5 OWN maxNotional200（金额 1000）",
+       "createdAt": "2026-12-24T04:27:43.038551Z"
+      }
+     ]
+    }
+   },
+   "signals": [
+    {
+     "id": 35,
+     "side": "BUY",
+     "barTime": "2026-12-24T04:35:00Z",
+     "instrumentId": "BINANCE:SWAP:ETH-USDT",
+     "strength": "0.6",
+     "createdAt": "2026-12-24T04:40:04.025642Z",
+     "payload": {
+      "reason": "macd_golden_cross",
+      "dif": -3.7945103838833347,
+      "dea": -6.046526153809136
+     }
+    }
+   ]
+  },
+  {
+   "bar": 3,
+   "openTime": "2026-12-24T04:40:00Z",
+   "close": 2940.0,
+   "expect": "DEAD->SELL",
+   "t5": {
+    "task": {
+     "status": "RUNNING",
+     "enabled": true,
+     "ordersCount": 0,
+     "suspendedReason": null
+    },
+    "signals": {
+     "total": 2,
+     "items": [
+      {
+       "id": 40,
+       "side": "SELL",
+       "barTime": "2026-12-24T04:40:00Z",
+       "reason": "macd_dead_cross",
+       "instrumentId": "BINANCE:SWAP:ETH-USDT",
+       "strength": "0.6",
+       "createdAt": "2026-12-24T04:45:03.114326Z"
+      },
+      {
+       "id": 35,
+       "side": "BUY",
+       "barTime": "2026-12-24T04:35:00Z",
+       "reason": "macd_golden_cross",
+       "instrumentId": "BINANCE:SWAP:ETH-USDT",
+       "strength": "0.6",
+       "createdAt": "2026-12-24T04:40:04.025642Z"
+      }
+     ]
+    },
+    "plans": {
+     "total": 2,
+     "items": [
+      {
+       "publicId": "cbbe72e6-ba1e-4aff-93b8-0d1e7d55a5c2",
+       "side": "SHORT",
+       "status": "DRAFT",
+       "stop": "3067.5",
+       "target": "2621.25",
+       "executionNote": "自动执行被拒：超出 AUTO_LIMITED 单笔名义上限 200.000000000000000000",
+       "instrumentId": "BINANCE:SWAP:ETH-USDT",
+       "createdAt": "2026-12-24T04:45:07.748840Z",
+       "origin": "SIGNAL"
+      },
+      {
+       "publicId": "23d2adfa-2b9a-47a1-889d-ffd2c1026d81",
+       "side": "LONG",
+       "status": "DRAFT",
+       "stop": "2935.96153847",
+       "target": "3370.09615383",
+       "executionNote": "自动执行被拒：超出 AUTO_LIMITED 单笔名义上限 200.000000000000000000",
+       "instrumentId": "BINANCE:SWAP:ETH-USDT",
+       "createdAt": "2026-12-24T04:40:07.300339Z",
+       "origin": "SIGNAL"
+      }
+     ]
+    },
+    "orders": {
+     "total": 0,
+     "items": []
+    },
+    "fills": {
+     "total": 0,
+     "items": []
+    },
+    "positions": {
+     "total": 0,
+     "items": []
+    },
+    "shadow-orders": {
+     "total": 2,
+     "items": [
+      {
+       "publicId": "877fd447-cf97-43e1-a65e-2c2f82458080",
+       "side": "SHORT",
+       "status": "OPEN",
+       "quantity": "0.07843137",
+       "entryPrice": "2940",
+       "reason": "AUTO_REJECTED",
+       "instrumentId": "BINANCE:SWAP:ETH-USDT",
+       "notional": "230.59"
+      },
+      {
+       "publicId": "54d89d48-2e44-4b2c-87cd-16fe05d75af7",
+       "side": "LONG",
+       "status": "OPEN",
+       "quantity": "0.08062015",
+       "entryPrice": "3060",
+       "reason": "AUTO_REJECTED",
+       "instrumentId": "BINANCE:SWAP:ETH-USDT",
+       "notional": "246.7"
+      }
+     ]
+    },
+    "logs": {
+     "total": 4,
+     "items": [
+      {
+       "id": 34,
+       "message": "超出 AUTO_LIMITED 单笔名义上限 200.000000000000000000",
+       "createdAt": "2026-12-24T04:45:07.770583Z"
+      },
+      {
+       "id": 29,
+       "message": "超出 AUTO_LIMITED 单笔名义上限 200.000000000000000000",
+       "createdAt": "2026-12-24T04:40:07.321045Z"
+      },
+      {
+       "id": 10,
+       "message": "开启交易：订阅已启用并绑定资金桶",
+       "createdAt": "2026-12-24T04:35:48.098234Z"
+      },
+      {
+       "id": 9,
+       "message": "创建交易：MACD review3 T5 OWN maxNotional200（金额 1000）",
+       "createdAt": "2026-12-24T04:27:43.038551Z"
+      }
+     ]
+    }
+   },
+   "signals": [
+    {
+     "id": 40,
+     "side": "SELL",
+     "barTime": "2026-12-24T04:40:00Z",
+     "instrumentId": "BINANCE:SWAP:ETH-USDT",
+     "strength": "0.6",
+     "createdAt": "2026-12-24T04:45:03.114326Z",
+     "payload": {
+      "reason": "macd_dead_cross",
+      "dif": -8.925696715718459,
+      "dea": -6.622360266191
+     }
+    }
+   ]
+  }
+ ],
+ "enables": {
+  "t5": {
+   "at": "2026-12-24T04:35:48Z",
+   "status": 200
+  }
+ },
+ "final": {
+  "t5": {
+   "task": {
+    "status": "RUNNING",
+    "enabled": true,
+    "ordersCount": 0,
+    "suspendedReason": null
+   },
+   "signals": {
+    "total": 2,
+    "items": [
+     {
+      "id": 40,
+      "side": "SELL",
+      "barTime": "2026-12-24T04:40:00Z",
+      "reason": "macd_dead_cross",
+      "instrumentId": "BINANCE:SWAP:ETH-USDT",
+      "strength": "0.6",
+      "createdAt": "2026-12-24T04:45:03.114326Z"
+     },
+     {
+      "id": 35,
+      "side": "BUY",
+      "barTime": "2026-12-24T04:35:00Z",
+      "reason": "macd_golden_cross",
+      "instrumentId": "BINANCE:SWAP:ETH-USDT",
+      "strength": "0.6",
+      "createdAt": "2026-12-24T04:40:04.025642Z"
+     }
+    ]
+   },
+   "plans": {
+    "total": 2,
+    "items": [
+     {
+      "publicId": "cbbe72e6-ba1e-4aff-93b8-0d1e7d55a5c2",
+      "side": "SHORT",
+      "status": "DRAFT",
+      "stop": "3067.5",
+      "target": "2621.25",
+      "executionNote": "自动执行被拒：超出 AUTO_LIMITED 单笔名义上限 200.000000000000000000",
+      "instrumentId": "BINANCE:SWAP:ETH-USDT",
+      "createdAt": "2026-12-24T04:45:07.748840Z",
+      "origin": "SIGNAL"
+     },
+     {
+      "publicId": "23d2adfa-2b9a-47a1-889d-ffd2c1026d81",
+      "side": "LONG",
+      "status": "DRAFT",
+      "stop": "2935.96153847",
+      "target": "3370.09615383",
+      "executionNote": "自动执行被拒：超出 AUTO_LIMITED 单笔名义上限 200.000000000000000000",
+      "instrumentId": "BINANCE:SWAP:ETH-USDT",
+      "createdAt": "2026-12-24T04:40:07.300339Z",
+      "origin": "SIGNAL"
+     }
+    ]
+   },
+   "orders": {
+    "total": 0,
+    "items": []
+   },
+   "fills": {
+    "total": 0,
+    "items": []
+   },
+   "positions": {
+    "total": 0,
+    "items": []
+   },
+   "shadow-orders": {
+    "total": 2,
+    "items": [
+     {
+      "publicId": "877fd447-cf97-43e1-a65e-2c2f82458080",
+      "side": "SHORT",
+      "status": "OPEN",
+      "quantity": "0.07843137",
+      "entryPrice": "2940",
+      "reason": "AUTO_REJECTED",
+      "instrumentId": "BINANCE:SWAP:ETH-USDT",
+      "notional": "230.59"
+     },
+     {
+      "publicId": "54d89d48-2e44-4b2c-87cd-16fe05d75af7",
+      "side": "LONG",
+      "status": "CLOSED",
+      "quantity": "0.08062015",
+      "entryPrice": "3060",
+      "reason": "AUTO_REJECTED",
+      "closeReason": "STOP",
+      "instrumentId": "BINANCE:SWAP:ETH-USDT",
+      "notional": "246.7"
+     }
+    ]
+   },
+   "logs": {
+    "total": 4,
+    "items": [
+     {
+      "id": 34,
+      "message": "超出 AUTO_LIMITED 单笔名义上限 200.000000000000000000",
+      "createdAt": "2026-12-24T04:45:07.770583Z"
+     },
+     {
+      "id": 29,
+      "message": "超出 AUTO_LIMITED 单笔名义上限 200.000000000000000000",
+      "createdAt": "2026-12-24T04:40:07.321045Z"
+     },
+     {
+      "id": 10,
+      "message": "开启交易：订阅已启用并绑定资金桶",
+      "createdAt": "2026-12-24T04:35:48.098234Z"
+     },
+     {
+      "id": 9,
+      "message": "创建交易：MACD review3 T5 OWN maxNotional200（金额 1000）",
+      "createdAt": "2026-12-24T04:27:43.038551Z"
+     }
+    ]
+   }
+  }
+ }
+}

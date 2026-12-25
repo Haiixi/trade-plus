@@ -1,0 +1,5 @@
+# r21 main: Web TypeScript check (B re-run)
+# date: 2026-12-21T06:17:25+08:00
+# cmd (apps/web): npx tsc --noEmit
+
+# exit=0

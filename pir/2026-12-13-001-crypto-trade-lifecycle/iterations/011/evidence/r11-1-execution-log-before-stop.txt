@@ -1,0 +1,1361 @@
+2026-12-16 16:01:26,341 INFO tradepulse.execution execution worker starting runner_id=paper-e2e-exec live_reconcile_sec=60.0 listen=signal_created
+2026-12-16 16:01:26,342 INFO tradepulse.execution signal execution route=plan: 信号下单由后端计划链路处理，本引擎只负责订单撮合与直接下单
+2026-12-16 16:01:26,342 INFO tradepulse_runtime.execution_engine.user_stream binance user stream disabled
+2026-12-16 16:01:26,342 INFO tradepulse_runtime.execution_engine.okx_user_stream okx private ws disabled
+2026-12-16 16:01:26,373 INFO tradepulse.execution LISTEN signal_created armed
+2026-12-16 16:01:26,384 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:02:27,081 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:03:27,820 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:04:28,640 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:05:29,386 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:06:30,085 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:07:30,805 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:08:31,522 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:09:32,205 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:10:23,655 INFO tradepulse.execution claimed order id=47 public_id=24b0e388-16f3-459d-b10b-430150a2b02a side=BUY
+2026-12-16 16:10:23,674 INFO tradepulse_runtime.execution_engine.engine margin schema ready: switching PAPER matching to margin path
+2026-12-16 16:10:23,683 INFO tradepulse_runtime.execution_engine.engine order 47 FILLED OPEN LONG 1.242236020000000000 @ 115.000000000000000000 leverage=2 margin=71.428571150000000000 cash=9928.571428850000000000
+2026-12-16 16:10:32,942 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:11:33,654 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:12:34,389 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:13:35,114 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:14:35,880 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:15:36,608 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:16:37,321 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:17:38,080 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:18:38,816 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:19:39,511 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:20:23,741 INFO tradepulse.execution claimed order id=48 public_id=4ed3ac90-deb3-4723-b1d5-6db57fe59c83 side=BUY
+2026-12-16 16:20:23,749 INFO tradepulse_runtime.execution_engine.engine order 48 FILLED OPEN LONG 1.221001220000000000 @ 117.000000000000000000 leverage=2 margin=142.857142570000000000 cash=9857.142857430000000000
+2026-12-16 16:20:40,230 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:21:40,917 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:22:41,598 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:23:42,340 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:24:43,033 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:25:43,747 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:26:44,470 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:27:45,169 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:28:45,838 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:29:46,582 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:30:47,291 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:31:47,993 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:32:48,695 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:33:49,434 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:34:50,154 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:35:50,867 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:36:51,545 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:37:52,258 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:38:52,986 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:39:53,695 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:40:54,430 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:41:55,121 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:42:55,854 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:43:56,575 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:44:57,299 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:45:58,042 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:46:58,721 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:47:59,475 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:49:00,191 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:50:00,869 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:51:01,547 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:52:02,179 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:53:02,861 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:54:03,582 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:55:04,296 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:56:05,005 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:57:05,704 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:58:06,417 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 16:59:07,125 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:00:07,831 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:01:08,576 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:02:09,237 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:03:09,998 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:04:10,692 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:05:11,405 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:06:12,142 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:07:12,821 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:08:13,521 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:09:14,259 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:10:14,924 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:11:15,652 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:12:16,306 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:13:17,008 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:14:17,736 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:15:18,468 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:16:19,196 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:17:19,873 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:18:20,565 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:19:21,227 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:20:21,930 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:21:22,650 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:22:23,323 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:23:24,050 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:24:24,795 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:25:25,536 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:26:26,246 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:27:26,935 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:28:27,687 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:29:28,430 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:30:29,136 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:31:29,860 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:32:30,528 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:33:31,229 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:34:31,940 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:35:32,641 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:36:33,376 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:37:34,101 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:38:34,847 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:39:35,546 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:40:36,278 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:41:36,995 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:42:37,661 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:43:38,367 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:44:39,085 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:45:39,778 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:46:40,469 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:47:41,157 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:48:41,872 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:49:42,572 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:50:43,289 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:51:44,026 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:52:44,730 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:53:45,433 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:54:46,130 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:55:46,879 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:56:47,573 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:57:48,242 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:58:49,006 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 17:59:49,719 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:00:50,466 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:01:51,196 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:02:51,906 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:03:52,659 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:04:53,369 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:05:54,075 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:06:54,792 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:07:55,444 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:08:56,151 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:09:56,899 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:10:57,617 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:11:58,359 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:12:59,027 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:13:59,733 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:15:00,440 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:16:01,191 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:17:01,924 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:18:02,582 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:19:03,278 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:20:04,014 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:21:04,730 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:22:05,453 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:23:06,114 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:24:06,833 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:25:07,558 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:26:08,283 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:27:09,081 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:28:09,753 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:29:10,532 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:30:11,289 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:31:12,055 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:32:12,888 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:33:13,690 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:34:14,444 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:35:15,147 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:36:15,858 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:37:16,604 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:38:17,285 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:39:18,022 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:40:18,757 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:41:19,480 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:42:20,231 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:43:20,901 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:44:21,624 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:45:22,375 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:46:23,151 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:47:23,926 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:48:24,577 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:49:25,282 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:50:26,008 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:51:26,729 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:52:27,492 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:53:28,157 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:54:28,862 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:55:29,601 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:56:30,334 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:57:31,074 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:58:31,791 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 18:59:32,491 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:00:33,228 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:01:33,960 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:02:34,661 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:03:35,354 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:04:36,108 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:05:36,825 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:06:37,547 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:07:38,294 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:08:38,964 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:09:39,676 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:10:40,379 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:11:41,076 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:12:41,781 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:13:42,486 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:14:43,185 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:15:43,919 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:16:44,642 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:17:45,390 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:18:46,047 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:19:46,794 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:20:47,457 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:21:48,212 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:22:48,944 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:23:49,574 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:24:50,251 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:25:50,946 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:26:51,644 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:27:52,312 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:28:52,986 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:29:53,641 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:30:54,301 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:31:54,979 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:32:55,659 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:33:56,295 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:34:56,991 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:35:57,647 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:36:58,354 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:37:50,837 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:37:50,842 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:37:52,895 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:37:52,901 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:37:54,980 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:37:54,985 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:37:57,039 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:37:57,045 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:37:59,113 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:37:59,126 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:37:59,130 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:38:01,182 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:38:01,187 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:38:03,240 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:38:03,244 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:38:05,322 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:38:05,326 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:38:07,377 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:38:07,382 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:38:09,466 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:38:09,471 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:38:11,516 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:38:11,521 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:38:13,567 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:38:13,572 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:38:15,657 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:38:15,662 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:38:17,707 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:38:17,712 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:38:19,795 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:38:19,800 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:38:21,849 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:38:21,854 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:38:23,902 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:38:23,907 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:38:25,983 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:38:25,987 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:38:28,031 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:38:28,036 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:38:30,117 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:38:30,121 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:38:32,167 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:38:32,172 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:38:34,222 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:38:34,228 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:38:36,304 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:38:36,309 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:38:38,353 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:38:38,358 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:38:40,442 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:38:40,446 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:38:42,497 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:38:42,502 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:38:44,548 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:38:44,553 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:38:46,632 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:38:46,637 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:38:48,682 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:38:48,686 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:38:50,780 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:38:50,785 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:38:52,835 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:38:52,841 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:38:54,888 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:38:54,892 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:38:56,970 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:38:56,975 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:38:59,021 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:38:59,026 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:39:00,039 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:39:01,113 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:39:01,117 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:39:03,163 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:39:03,168 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:39:05,212 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:39:05,217 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:39:07,293 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:39:07,298 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:39:09,344 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:39:09,349 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:39:11,432 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:39:11,437 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:39:13,488 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:39:13,492 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:39:15,535 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:39:15,540 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:39:17,622 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:39:17,626 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:39:19,671 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:39:19,675 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:39:21,757 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:39:21,762 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:39:23,808 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:39:23,813 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:39:25,859 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:39:25,864 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:39:27,943 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:39:27,948 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:39:29,995 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:39:30,000 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:39:32,083 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:39:32,088 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:39:34,133 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:39:34,138 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:39:36,185 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:39:36,190 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:39:38,264 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:39:38,269 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:39:40,317 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:39:40,321 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:39:42,407 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:39:42,412 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:39:44,467 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:39:44,474 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:39:46,522 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:39:46,527 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:39:48,609 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:39:48,614 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:39:50,668 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:39:50,673 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:39:52,762 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:39:52,767 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:39:54,812 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:39:54,816 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:39:56,864 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:39:56,869 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:39:58,947 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:39:58,951 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:40:00,986 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:40:00,998 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:40:01,003 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:40:03,107 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:40:03,112 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:40:05,169 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:40:05,176 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:40:07,221 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:40:07,226 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:40:09,304 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:40:09,309 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:40:11,364 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:40:11,370 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:40:13,460 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:40:13,465 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:40:15,511 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:40:15,515 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:40:17,560 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:40:17,565 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:40:19,647 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:40:19,653 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:40:21,702 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:40:21,706 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:40:23,787 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:40:23,792 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:40:25,836 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:40:25,841 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:40:27,889 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:40:27,894 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:40:29,968 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:40:29,972 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:40:32,031 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:40:32,036 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:40:34,120 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:40:34,125 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:40:36,173 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:40:36,177 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:40:38,224 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:40:38,228 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:40:40,304 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:40:40,310 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:40:42,360 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:40:42,365 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:40:44,448 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:40:44,453 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:40:46,502 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:40:46,506 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:40:48,551 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:40:48,555 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:40:50,631 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:40:50,636 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:40:52,687 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:40:52,692 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:40:54,775 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:40:54,780 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:40:56,835 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:40:56,840 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:40:58,885 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:40:58,890 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:41:00,967 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:41:00,972 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:41:01,986 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:41:03,019 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:41:03,024 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:41:05,108 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:41:05,114 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:41:07,164 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:41:07,170 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:41:09,219 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:41:09,223 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:41:11,301 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:41:11,306 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:41:13,351 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:41:13,356 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:41:15,438 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:41:15,442 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:41:17,489 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:41:17,495 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:41:19,548 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:41:19,553 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:41:21,637 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:41:21,642 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:41:23,685 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:41:23,690 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:41:25,777 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:41:25,783 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:41:27,833 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:41:27,838 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:41:29,883 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:41:29,888 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:41:31,964 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:41:31,968 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:41:34,017 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:41:34,022 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:41:36,101 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:41:36,105 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:41:38,152 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:41:38,157 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:41:40,202 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:41:40,207 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:41:42,284 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:41:42,288 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:41:44,337 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:41:44,342 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:41:46,425 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:41:46,429 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:41:48,479 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:41:48,484 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:41:50,529 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:41:50,534 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:41:52,612 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:41:52,618 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:41:54,662 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:41:54,667 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:41:56,748 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:41:56,752 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:41:58,796 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:41:58,801 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:42:00,848 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:42:00,854 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:42:02,940 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:42:02,952 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:42:02,957 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:42:05,002 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:42:05,008 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:42:07,093 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:42:07,098 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:42:09,141 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:42:09,145 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:42:11,189 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:42:11,194 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:42:13,272 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:42:13,278 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:42:15,324 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:42:15,329 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:42:17,410 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:42:17,415 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:42:19,459 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:42:19,464 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:42:21,514 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:42:21,519 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:42:23,599 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:42:23,604 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:42:25,652 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:42:25,657 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:42:27,743 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:42:27,748 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:42:29,796 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:42:29,801 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:42:31,845 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:42:31,850 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:42:33,926 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:42:33,931 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:42:35,981 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:42:35,986 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:42:38,068 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:42:38,073 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:42:40,121 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:42:40,126 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:42:42,172 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:42:42,178 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:42:44,255 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:42:44,260 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:42:46,305 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:42:46,310 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:42:48,389 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:42:48,394 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:42:50,441 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:42:50,446 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:42:52,496 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:42:52,501 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:42:54,577 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:42:54,582 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:42:56,627 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:42:56,633 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:42:58,728 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:42:58,732 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:43:00,777 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:43:00,781 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:43:02,826 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:43:02,830 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:43:03,875 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:43:04,907 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:43:04,911 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:43:06,955 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:43:06,960 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:43:09,041 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:43:09,046 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:43:11,092 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:43:11,096 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:43:13,143 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:43:13,148 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:43:15,227 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:43:15,231 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:43:17,276 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:43:17,281 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:43:19,364 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:43:19,369 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:43:21,414 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:43:21,419 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:43:23,462 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:43:23,467 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:43:25,548 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:43:25,553 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:43:27,602 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:43:27,607 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:43:29,691 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:43:29,696 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:43:31,743 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:43:31,748 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:43:33,793 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:43:33,797 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:43:35,878 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:43:35,882 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:43:37,928 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:43:37,934 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:43:40,026 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:43:40,031 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:43:42,076 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:43:42,080 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:43:44,129 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:43:44,135 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:43:46,214 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:43:46,219 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:43:48,264 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:43:48,268 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:43:50,352 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:43:50,357 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:43:52,402 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:43:52,407 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:43:54,451 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:43:54,456 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:43:56,535 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:43:56,539 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:43:58,582 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:43:58,587 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:44:00,666 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:44:00,670 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:44:02,716 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:44:02,721 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:44:04,755 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:44:04,767 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:44:04,772 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:44:06,848 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:44:06,852 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:44:08,897 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:44:08,902 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:44:10,981 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:44:10,985 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:44:13,033 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:44:13,038 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:44:15,083 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:44:15,087 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:44:17,171 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:44:17,176 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:44:19,225 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:44:19,230 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:44:21,320 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:44:21,324 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:44:23,368 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:44:23,373 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:44:25,418 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:44:25,424 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:44:27,505 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:44:27,510 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:44:29,563 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:44:29,568 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:44:31,653 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:44:31,657 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:44:33,703 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:44:33,708 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:44:35,750 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:44:35,755 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:44:37,836 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:44:37,841 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:44:39,886 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:44:39,890 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:44:41,973 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:44:41,978 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:44:44,023 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:44:44,028 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:44:46,072 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:44:46,077 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:44:48,162 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:44:48,167 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:44:50,225 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:44:50,230 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:44:52,323 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:44:52,328 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:44:54,371 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:44:54,376 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:44:56,423 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:44:56,428 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:44:58,511 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:44:58,516 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:45:00,565 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:45:00,571 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:45:02,668 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:45:02,673 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:45:04,721 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:45:04,727 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:45:04,729 INFO tradepulse.execution claimed order id=52 public_id=aa6b32e1-a5a9-49a5-8ed6-eec395563e8a side=BUY
+2026-12-16 19:45:04,738 INFO tradepulse_runtime.execution_engine.engine order 52 FILLED OPEN LONG 1.242236020000000000 @ 115.000000000000000000 leverage=2 margin=71.428571150000000000 cash=9928.571428850000000000
+2026-12-16 19:45:04,740 INFO tradepulse.execution claimed order id=53 public_id=2ae8e4e7-25a2-4f09-9d45-deeaeba0a4ae side=BUY
+2026-12-16 19:45:04,745 INFO tradepulse_runtime.execution_engine.engine order 53 FILLED OPEN LONG 1.242236020000000000 @ 115.000000000000000000 leverage=2 margin=71.428571150000000000 cash=9928.571428850000000000
+2026-12-16 19:45:04,747 INFO tradepulse.execution claimed order id=54 public_id=a4574e65-8740-4cc3-80d1-2b85b82d87da side=BUY
+2026-12-16 19:45:04,752 INFO tradepulse_runtime.execution_engine.engine order 54 FILLED OPEN LONG 1.242236020000000000 @ 115.000000000000000000 leverage=2 margin=71.428571150000000000 cash=9928.571428850000000000
+2026-12-16 19:45:04,754 INFO tradepulse.execution claimed order id=55 public_id=4c9a53f9-14fa-4fcb-8703-211c79958173 side=BUY
+2026-12-16 19:45:04,759 INFO tradepulse_runtime.execution_engine.engine order 55 FILLED OPEN LONG 1.242236020000000000 @ 115.000000000000000000 leverage=2 margin=71.428571150000000000 cash=9928.571428850000000000
+2026-12-16 19:45:05,773 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:45:05,785 INFO tradepulse.execution claimed order id=56 public_id=86e34abc-9cad-4d43-bc81-1559009ac64e side=BUY
+2026-12-16 19:45:05,794 INFO tradepulse_runtime.execution_engine.engine order 56 FILLED OPEN LONG 1.242236020000000000 @ 115.000000000000000000 leverage=2 margin=71.428571150000000000 cash=9928.571428850000000000
+2026-12-16 19:45:06,820 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:45:06,825 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:45:08,902 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:45:08,907 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:45:10,953 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:45:10,957 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:45:13,047 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:45:13,052 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:45:15,101 INFO tradepulse.execution claimed order id=49 public_id=ee226108-73a1-4fa8-bfef-f08a4255a8b7 side=BUY
+2026-12-16 19:45:15,105 INFO tradepulse_runtime.execution_engine.engine order 49 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 19:46:06,550 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:47:07,303 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:48:08,029 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:49:08,700 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:50:09,428 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:51:10,120 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:52:10,843 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:53:11,615 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:54:12,294 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:55:13,097 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:56:13,784 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:57:14,543 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:58:15,299 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 19:59:15,950 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:00:16,683 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:01:17,377 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:02:18,081 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:03:18,811 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:04:19,480 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:05:20,167 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:06:20,874 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:07:21,579 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:08:22,304 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:09:22,973 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:10:23,665 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:11:24,378 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:12:25,096 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:13:25,780 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:14:26,454 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:15:22,034 INFO tradepulse.execution claimed order id=57 public_id=c9c7ece4-cb87-44f5-9216-437436feb7cd side=BUY
+2026-12-16 20:15:22,044 INFO tradepulse_runtime.execution_engine.engine order 57 FILLED OPEN LONG 1.275510200000000000 @ 112.000000000000000000 leverage=2 margin=71.428571200000000000 cash=9928.571428800000000000
+2026-12-16 20:15:27,176 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:16:27,890 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:17:28,623 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:18:29,332 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:19:30,004 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:20:30,708 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:21:31,413 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:22:32,101 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:23:32,847 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:24:33,638 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:25:34,363 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:26:35,098 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:27:35,812 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:28:36,497 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:29:37,156 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:30:37,864 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:31:38,568 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:32:39,254 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:33:39,961 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:34:40,625 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:35:41,313 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:36:42,051 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:37:42,760 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:38:43,500 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:39:44,171 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:40:44,897 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:41:45,572 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:42:46,291 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:43:47,005 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:44:47,680 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:45:48,397 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:46:49,110 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:47:49,837 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:48:50,520 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:49:51,200 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:50:51,910 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:51:52,595 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:52:53,313 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:53:54,056 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:54:54,718 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:55:55,453 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:56:56,162 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:57:56,878 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:58:57,583 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 20:59:58,256 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:00:58,957 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:01:59,657 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:03:00,420 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:04:01,119 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:05:01,834 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:06:02,502 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:07:03,238 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:08:03,934 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:09:04,636 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:10:05,264 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:11:05,956 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:12:06,686 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:13:07,414 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:14:08,145 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:15:08,764 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:16:09,479 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:17:10,186 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:18:10,913 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:19:11,727 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:20:12,383 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:21:13,102 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:22:13,797 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:23:14,489 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:24:15,186 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:25:15,853 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:26:16,550 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:27:17,289 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:28:18,010 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:29:18,694 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:30:19,394 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:31:20,065 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:32:20,811 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:33:21,511 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:34:22,202 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:35:22,843 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:36:23,604 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:37:24,298 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:38:25,011 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:39:25,716 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:40:26,354 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:41:27,046 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:42:27,722 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:43:28,435 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:44:29,167 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:45:29,856 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:46:30,570 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:47:31,277 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:48:31,986 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:49:32,671 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:50:33,345 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:51:34,063 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:52:34,722 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:53:35,419 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:54:36,108 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:55:36,805 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:56:37,497 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:57:38,164 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:58:38,902 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 21:59:39,644 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:00:40,329 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:01:41,074 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:02:41,767 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:03:42,451 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:04:43,193 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:05:43,870 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:06:44,599 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:07:45,293 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:08:46,036 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:09:46,757 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:10:47,406 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:11:48,095 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:12:48,808 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:13:49,482 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:14:50,164 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:15:50,815 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:16:51,521 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:17:52,206 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:18:52,918 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:19:53,614 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:20:54,263 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:21:54,973 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:22:55,651 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:23:56,355 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:24:57,058 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:25:57,733 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:26:58,468 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:27:59,197 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:28:59,921 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:30:00,625 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:31:01,252 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:32:01,954 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:33:02,636 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:34:03,343 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:35:04,101 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:36:04,792 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:37:05,557 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:38:06,257 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:39:06,929 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:40:07,617 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:41:08,284 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:42:08,977 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:43:09,673 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:44:10,373 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:45:11,064 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:46:11,716 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:47:12,459 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:48:13,128 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:49:13,823 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:50:14,534 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:51:15,339 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:52:16,006 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:53:16,358 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:54:17,239 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:55:18,223 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:56:18,921 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:57:19,628 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:58:20,337 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 22:59:21,023 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:00:21,709 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:01:22,431 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:02:23,120 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:03:23,826 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:04:24,428 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:05:25,145 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:06:25,875 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:07:26,591 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:08:27,285 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:09:27,919 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:10:28,644 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:11:29,333 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:12:30,038 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:13:30,716 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:14:31,370 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:15:32,113 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:16:32,840 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:17:33,568 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:18:34,259 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:19:34,923 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:20:35,677 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:21:36,408 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:22:37,138 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:23:37,837 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:24:38,515 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:25:39,211 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:26:39,907 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:27:40,611 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:28:41,303 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:29:42,010 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:30:42,744 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:31:43,427 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:32:44,328 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:33:45,306 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:34:46,029 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:35:46,735 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:36:47,463 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:37:48,173 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:38:48,863 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:39:49,521 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:40:50,205 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:41:50,934 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:42:51,657 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:43:52,392 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:44:53,111 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:45:53,823 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:46:54,541 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:47:55,244 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:48:55,932 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:49:56,583 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:50:57,296 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:51:57,965 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:52:58,662 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:53:59,323 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:54:59,967 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:56:00,654 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:57:01,340 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:58:02,032 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 23:59:02,744 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:00:03,416 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:01:04,120 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:02:04,897 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:03:05,752 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:04:06,501 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:05:07,321 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:06:08,014 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:07:08,799 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:08:09,534 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:09:10,230 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:10:11,057 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:11:11,782 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:12:12,650 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:13:13,480 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:14:14,183 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:15:14,879 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:16:15,589 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:17:16,314 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:18:17,025 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:19:17,885 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:20:18,574 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:21:19,270 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:22:19,974 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:23:20,809 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:24:21,513 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:25:22,170 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:26:22,857 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:27:23,572 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:28:24,374 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:29:25,084 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:30:25,749 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:31:26,410 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:32:27,092 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:33:27,797 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:34:28,528 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:35:29,172 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:36:29,878 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:37:30,590 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:38:31,279 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:39:32,002 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:40:32,634 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:41:33,334 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:42:34,017 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:43:34,678 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:44:35,383 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:45:36,063 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:46:36,809 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:47:37,551 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:48:38,271 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:49:38,967 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:50:39,648 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:51:40,343 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:52:41,044 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:53:41,743 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:54:42,423 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:55:43,086 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:56:43,810 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:57:44,512 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:58:45,254 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 00:59:45,941 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:00:46,622 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:01:47,334 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:02:48,058 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:03:48,759 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:04:49,452 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:05:50,139 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:06:50,891 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:07:51,652 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:08:52,332 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:09:53,043 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:10:53,719 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:11:54,446 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:12:55,170 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:13:55,896 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:14:56,641 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:15:57,310 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:16:58,046 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:17:58,775 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:18:59,483 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:20:00,228 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:21:00,963 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:22:01,677 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:23:02,458 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:24:03,159 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:25:03,911 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:26:04,561 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:27:05,286 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:28:06,015 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:29:06,717 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:30:07,413 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:31:08,082 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:32:08,803 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:33:09,528 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:34:10,277 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:35:10,971 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:36:11,660 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:37:12,410 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:38:13,136 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:39:13,880 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:40:14,595 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:41:15,277 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:42:16,023 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:43:16,752 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:44:17,461 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:45:18,157 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:46:18,840 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:47:19,575 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:48:20,259 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:49:20,985 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:50:21,727 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:51:22,375 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:52:23,068 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:53:23,783 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:54:24,537 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:55:25,268 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:56:25,934 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:57:26,682 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:58:27,351 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 01:59:28,098 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:00:28,854 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:01:29,571 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:02:30,270 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:03:30,990 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:04:31,694 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:05:32,402 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:06:33,135 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:07:33,851 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:08:34,550 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:09:35,289 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:10:36,057 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:11:36,710 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:12:37,447 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:13:38,135 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:14:38,866 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:15:39,539 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:16:40,187 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:17:40,928 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:18:41,670 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:19:42,439 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:20:43,141 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:21:43,801 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:22:44,534 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:23:45,219 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:24:45,939 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:25:46,647 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:26:47,330 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:27:48,064 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:28:48,816 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:29:49,527 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:30:50,257 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:31:50,948 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:32:51,692 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:33:52,391 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:34:53,111 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:35:53,818 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:36:54,556 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:37:55,248 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:38:55,929 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:39:56,619 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:40:57,325 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:41:58,002 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:42:58,706 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:43:59,415 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:45:00,124 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:46:00,816 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:47:01,459 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:48:02,180 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:49:02,879 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:50:03,581 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:51:04,288 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:52:04,972 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:53:05,681 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:54:06,400 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:55:07,072 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:56:07,771 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:57:08,408 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:58:09,129 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 02:59:09,831 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:00:10,529 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:01:11,255 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:02:11,941 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:03:12,650 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:04:13,368 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:05:14,120 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:06:14,875 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:07:15,527 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:08:16,230 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:09:16,925 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:10:17,622 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:11:18,322 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:12:18,964 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:13:19,812 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:14:20,597 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:15:21,348 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:16:22,060 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:17:22,755 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:18:23,519 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:19:24,213 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:20:24,916 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:21:25,644 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:22:26,289 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:23:27,009 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:24:27,693 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:25:28,378 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:26:29,111 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:27:29,794 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:28:30,522 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:29:31,268 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:30:31,980 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:31:32,728 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:32:33,386 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:33:34,109 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:34:34,834 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:35:35,638 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:36:36,361 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:37:37,003 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:38:37,723 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:39:38,489 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:40:39,210 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:41:39,952 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:42:40,632 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:43:41,360 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:44:42,107 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:45:42,804 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:46:43,487 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:47:44,125 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:48:44,834 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:49:45,555 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:50:46,244 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:51:46,952 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:52:47,603 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:53:48,321 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:54:49,081 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:55:49,795 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:56:50,554 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:57:51,285 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:58:51,973 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 03:59:52,708 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:00:53,433 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:01:54,198 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:02:54,871 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:03:55,582 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:04:56,328 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:05:57,059 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:06:57,770 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:07:58,464 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:08:59,149 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:09:59,881 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:11:00,600 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:12:01,323 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:13:01,973 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:14:02,685 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:15:03,390 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:16:04,085 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:17:04,831 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:18:05,511 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:19:06,224 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:20:06,930 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:21:07,649 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:22:08,370 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:23:09,046 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:24:09,765 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:25:10,493 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:26:11,262 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:27:12,104 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:28:12,830 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:29:13,547 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:30:14,244 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:31:14,934 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:32:15,636 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:33:16,305 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:34:17,030 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:35:17,718 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:36:18,461 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:37:19,209 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:38:19,921 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:39:20,595 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:40:21,309 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:41:22,001 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:42:22,727 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:43:23,383 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:44:24,105 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:45:24,828 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:46:25,574 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:47:26,305 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:48:26,969 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:49:27,699 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:50:28,430 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:51:29,132 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:52:29,872 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:53:30,549 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:54:31,255 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:55:31,937 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:56:32,659 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:57:33,358 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:58:34,060 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 04:59:34,778 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:00:35,514 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:01:36,225 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:02:36,929 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:03:37,605 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:04:38,340 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:05:39,082 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:06:39,784 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:07:40,516 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:08:41,232 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:09:42,000 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:10:42,733 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:11:43,469 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:12:44,222 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:13:44,893 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:14:45,622 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:15:46,345 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:16:47,082 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:17:47,829 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:18:48,480 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:19:49,202 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:20:49,922 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:21:50,697 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:22:51,391 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:23:52,088 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:24:52,803 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:25:53,527 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:26:54,228 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:27:54,924 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:28:55,650 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:29:56,375 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:30:57,088 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:31:57,778 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:32:58,518 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:33:59,145 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:34:59,836 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:36:00,518 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:37:01,242 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:38:01,936 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:39:02,646 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:40:03,379 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:41:04,155 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:42:04,844 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:43:05,556 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:44:06,179 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:45:06,894 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:46:07,620 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:47:08,321 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:48:09,048 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:49:09,687 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:50:10,411 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:51:11,108 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:52:11,799 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:53:12,509 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:54:13,184 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:55:13,908 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:56:14,660 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:57:15,420 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:58:16,132 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 05:59:16,793 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:00:17,506 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:01:18,216 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:02:19,153 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:03:19,959 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:04:20,896 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:05:21,755 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:06:22,681 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:07:23,606 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:08:24,377 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:09:25,279 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:10:26,012 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:11:26,724 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:12:27,518 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:13:28,280 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:14:29,061 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:15:29,941 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:16:30,928 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:17:31,737 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:18:32,697 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:19:33,606 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:20:34,454 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:21:35,168 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:22:35,903 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:23:36,622 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:24:37,309 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:25:38,024 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:26:38,751 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:27:39,468 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:28:40,217 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:29:40,925 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:30:41,714 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:31:42,439 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:32:43,164 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:33:43,915 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:34:44,562 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:35:45,306 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:36:46,044 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:37:46,739 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:38:47,429 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:39:48,099 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:40:48,821 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:41:49,557 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:42:50,388 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:43:51,258 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:44:52,050 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:45:52,958 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:46:53,792 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:47:54,689 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:48:55,695 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:49:56,534 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:50:57,400 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:51:58,302 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:52:59,254 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:54:00,097 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:55:00,857 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:56:01,702 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:57:02,517 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:58:03,265 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 06:59:04,149 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 07:00:04,919 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 07:01:05,753 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 07:02:06,688 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 07:03:07,606 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 07:04:08,446 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 07:05:09,191 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 07:06:09,914 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 07:07:10,612 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 07:08:11,581 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 07:09:12,427 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 07:10:13,371 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 07:11:14,385 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 07:12:15,344 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 07:13:16,226 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 07:14:17,160 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 07:15:18,012 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 07:16:18,767 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 07:17:19,636 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-17 07:18:20,326 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED

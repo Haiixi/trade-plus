@@ -1,0 +1,17 @@
+E4 预热退出的界面验证（真实产品 UI，真实 Chrome，两遍运行；final-run-v2）
+
+== run-1 全文 ==
+warmup exit (instrument D, 120 bars == strategy warmup 120, product UI)
+session=1dbd0ff1-1c38-4a6a-bde7-4fff717a07aa snapshotBars=120 snapshotStatus=warmingUp
+
+panel text before the extra close (expect 预热中, no 就绪):
+实时超级趋势特殊形态策略预热中趋势看涨趋势看跌填充填充
+
+imported bar (via POST /marketdata/import/csv): openTime=2026-01-01T10:00:00Z
+patch op: {"op":"study.status","instanceId":"s0","status":"ready"} (frame revision=2 baseRevision=1)
+
+panel text after the close (expect 就绪, no 预热中):
+实时超级趋势特殊形态策略就绪趋势看涨趋势看跌填充填充形态 进/出1开仓1
+
+== run-2 与 run-1 的差异 ==
+（两遍文本一致；仅每次运行的会话 UUID 不同）

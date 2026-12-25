@@ -1,0 +1,9 @@
+$ runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/002/evidence/review-ordering.py
+simulated insert failure before commit
+ordered [(4, 'SELL', 13.0, 11.666666666666666)] delayed [(5, 'SELL', 13.0, 10.333333333333334), (4, 'SELL', 13.0, 11.666666666666666)] retry []
+Traceback (most recent call last):
+  File "/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/002/evidence/review-ordering.py", line 59, in <module>
+    assert late == ordered and retry == ordered, "expected only the fourth bar SELL in both cases"
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: expected only the fourth bar SELL in both cases
+EXIT=1

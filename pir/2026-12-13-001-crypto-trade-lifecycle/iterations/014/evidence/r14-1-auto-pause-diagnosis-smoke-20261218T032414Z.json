@@ -1,0 +1,512 @@
+{
+  "script": "r14-1-auto-pause-diagnosis-smoke",
+  "ok": true,
+  "fatalError": null,
+  "startedAt": "2026-12-18T03:24:14Z",
+  "finishedAt": "2026-12-18T03:35:04Z",
+  "durationSec": 650.0,
+  "checks": [
+    {
+      "name": "R14-1 smoke 预热 6 根 K 线（过去；收盘 105..100） 签名摄入返回 200（received=6, changed=6, unchanged=0）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 6, \"changed\": 6, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRL1U2DUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRL1U2DUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-18T03:10:00Z\", \"missingBarsIn72h\": 858, \"lagSeconds\": 554}]}"
+    },
+    {
+      "name": "注册用户 201（pir-r13-auto-pause-20261218032414-****@***.local）且已装 token",
+      "ok": true,
+      "detail": "status=201 email=pir-r13-auto-pause-20261218032414-****@***.local"
+    },
+    {
+      "name": "R14-1 smoke POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"f8e99e00-1b59-4e46-bead-a3c68b0f6358\", \"category\": \"CRYPTO\", \"mode\": \"PAPER\", \"venue\": \"BINANCE\", \"status\": \"ACTIVE\", \"cash\": \"10000\"}"
+    },
+    {
+      "name": "R14-1 smoke POST /api/v1/custom-indicators 返回 201（ACTIVE/overlay/warmup=3）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"87623aa0-907d-4e89-aaa8-cf5d2d040a23\", \"name\": \"PIRL1U2DUSDT SMA3\", \"status\": \"ACTIVE\", \"overlay\": true, \"warmup\": 3, \"lastError\": null}"
+    },
+    {
+      "name": "R14-1 smoke POST /api/v1/strategies 返回 201（ACTIVE/publicId）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"2667e972-9cb4-467d-a561-6d408fd6cc5d\", \"status\": \"ACTIVE\", \"name\": \"PIRL1U2DUSDT sma-cross\"}"
+    },
+    {
+      "name": "R14-1 smoke POST /api/v1/trade-tasks 返回 201（默认 OFF/enabled=false/AUTO）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"299a246b-1249-49c4-a925-f37e51eb8dc3\", \"enabled\": false, \"status\": \"OFF\", \"executionMode\": \"AUTO\", \"riskPct\": \"0.5\"}"
+    },
+    {
+      "name": "R14-1 smoke POST /enable 返回 200（ok=true、RUNNING、allocationPublicId 非空）",
+      "ok": true,
+      "detail": "status=200 body={\"ok\": true, \"failures\": [], \"task\": {\"status\": \"RUNNING\", \"enabled\": true, \"pauseReason\": null, \"allocationPublicId\": \"7fb43b9a-1e95-44f3-87d4-fbee4b5a3e76\"}}"
+    },
+    {
+      "name": "开启时间早于 B0（K1 为开启后第一根收盘 K 线）",
+      "ok": true,
+      "detail": "enabledAt=2026-12-18T03:24:14.554298116Z B0=2026-12-18T03:30:00Z"
+    },
+    {
+      "name": "R14-1 smoke 投递 K1（open B0, close 70，不触发） 签名摄入返回 200（received=1, changed=1, unchanged=0）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRL1U2DUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRL1U2DUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-18T03:30:00Z\", \"missingBarsIn72h\": 857, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "smoke K1 runner 进度行 last_id = 开盘 epoch 秒（1797564600）",
+      "ok": true,
+      "detail": "cursor={\"name\": \"strategy_runner:BINANCE:SPOT:PIRL1U2DUSDT:5m\", \"lastId\": \"1797564600\", \"updatedAt\": \"2026-12-18T03:35:02Z\"}"
+    },
+    {
+      "name": "smoke K1 无新增信号/计划/订单/成交/持仓，现金仍 10000",
+      "ok": true,
+      "detail": "counts={'signals': 0, 'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0} cash=10000"
+    },
+    {
+      "name": "smoke K1(ACTIVE 正常态) 诊断 SIGNAL INFO 含「已评估」「无触发」",
+      "ok": true,
+      "detail": "期望 code=SIGNAL level=INFO message含['已评估', '无触发'] message不含[] hint含[]；实际同 code=[{\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"行情正常：最新 K 线 2026-12-18T03:30:00Z 已评估，未触发信号（无触发）\", \"hint\": null, \"at\": \"2026-12-18T03:30:00Z\"}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T03:30:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"行情正常：最新 K 线 2026-12-18T03:30:00Z 已评估，未触发信号（无触发）\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS\", \"level\": \"INFO\", \"message\": \"今日订单 0 笔\"}]"
+    },
+    {
+      "name": "smoke K1(ACTIVE 正常态) 诊断 STRATEGY OK 含「策略运行中」",
+      "ok": true,
+      "detail": "期望 code=STRATEGY level=OK message含['策略运行中'] message不含[] hint含[]；实际同 code=[{\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\", \"hint\": null, \"at\": null}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T03:30:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"行情正常：最新 K 线 2026-12-18T03:30:00Z 已评估，未触发信号（无触发）\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS\", \"level\": \"INFO\", \"message\": \"今日订单 0 笔\"}]"
+    },
+    {
+      "name": "smoke K1(ACTIVE 正常态) 诊断整体 status=HEALTHY",
+      "ok": true,
+      "detail": "status=HEALTHY"
+    },
+    {
+      "name": "smoke K1(ACTIVE 正常态) 诊断任何 message 不含「策略未在运行」",
+      "ok": true,
+      "detail": "命中=无；全部=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T03:30:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"行情正常：最新 K 线 2026-12-18T03:30:00Z 已评估，未触发信号（无触发）\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS\", \"level\": \"INFO\", \"message\": \"今日订单 0 笔\"}]"
+    },
+    {
+      "name": "R14-1 smoke 正式 API 暂停策略返回 200 且 status=PAUSED",
+      "ok": true,
+      "detail": "status=200 body={\"publicId\": \"2667e972-9cb4-467d-a561-6d408fd6cc5d\", \"status\": \"PAUSED\"}"
+    },
+    {
+      "name": "R14-1 smoke finally 策略非 ACTIVE（PAUSED）先恢复为 ACTIVE",
+      "ok": true,
+      "detail": "httpStatus=200 status=ACTIVE"
+    },
+    {
+      "name": "R14-1 smoke finally 关闭交易后 OFF/enabled=false",
+      "ok": true,
+      "detail": "status=200 after=OFF/False/None"
+    }
+  ],
+  "checksSummary": {
+    "total": 18,
+    "pass": 18,
+    "fail": 0,
+    "skipped": 0
+  },
+  "skips": [],
+  "notes": [],
+  "stages": [
+    {
+      "label": "smoke-k1-active",
+      "at": "2026-12-18T03:35:03Z",
+      "diagnosis": {
+        "httpStatus": 200,
+        "status": "HEALTHY",
+        "checks": [
+          {
+            "code": "ENABLED",
+            "level": "OK",
+            "message": "交易已开启",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "ACCOUNT",
+            "level": "OK",
+            "message": "账户状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "RISK",
+            "level": "OK",
+            "message": "风控状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY",
+            "level": "OK",
+            "message": "策略运行中",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "CANDLE",
+            "level": "OK",
+            "message": "K 线数据正常：最近一根 K 线 2026-12-18T03:30:00Z",
+            "hint": null,
+            "at": "2026-12-18T03:30:00Z"
+          },
+          {
+            "code": "SIGNAL",
+            "level": "INFO",
+            "message": "行情正常：最新 K 线 2026-12-18T03:30:00Z 已评估，未触发信号（无触发）",
+            "hint": null,
+            "at": "2026-12-18T03:30:00Z"
+          },
+          {
+            "code": "BUCKET",
+            "level": "OK",
+            "message": "整桶型交易，额度上限为资金桶金额",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "TODAY_ORDERS",
+            "level": "INFO",
+            "message": "今日订单 0 笔",
+            "hint": null,
+            "at": null
+          }
+        ],
+        "recentFlow": null
+      },
+      "snapshot": {
+        "signals": {
+          "total": 0,
+          "items": []
+        },
+        "plans": {
+          "total": 0,
+          "items": []
+        },
+        "orders": {
+          "total": 0,
+          "items": []
+        },
+        "fills": {
+          "total": 0,
+          "items": []
+        },
+        "positions": {
+          "total": 0,
+          "items": []
+        },
+        "shadow-orders": {
+          "total": 0,
+          "items": []
+        }
+      },
+      "logs": {
+        "total": 2,
+        "items": [
+          {
+            "id": 1012,
+            "event": "ENABLED",
+            "level": "INFO",
+            "message": "开启交易：订阅已启用并绑定资金桶",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T03:24:14.554301Z"
+          },
+          {
+            "id": 1011,
+            "event": "CREATED",
+            "level": "INFO",
+            "message": "创建交易：PIRL1U2DUSDT R14-1 smoke auto-pause（金额 1000）",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T03:24:14.519312Z"
+          }
+        ]
+      },
+      "cash": "10000",
+      "sql": {
+        "strategy": {
+          "status": "ACTIVE",
+          "errorCount": "0",
+          "lastError": ""
+        },
+        "cursor": {
+          "name": "strategy_runner:BINANCE:SPOT:PIRL1U2DUSDT:5m",
+          "lastId": "1797564600",
+          "updatedAt": "2026-12-18T03:35:02Z"
+        },
+        "maxOpenTime": "2026-12-18T03:30:00Z"
+      }
+    },
+    {
+      "label": "smoke-paused",
+      "at": "2026-12-18T03:35:03Z",
+      "diagnosis": {
+        "httpStatus": 200,
+        "status": "BLOCKED",
+        "checks": [
+          {
+            "code": "ENABLED",
+            "level": "OK",
+            "message": "交易已开启",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "ACCOUNT",
+            "level": "OK",
+            "message": "账户状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "RISK",
+            "level": "OK",
+            "message": "风控状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY",
+            "level": "BLOCK",
+            "message": "策略状态为 PAUSED，不会产生新信号",
+            "hint": "到策略页处理报错或重新启用策略",
+            "at": null
+          },
+          {
+            "code": "CANDLE",
+            "level": "OK",
+            "message": "K 线数据正常：最近一根 K 线 2026-12-18T03:30:00Z",
+            "hint": null,
+            "at": "2026-12-18T03:30:00Z"
+          },
+          {
+            "code": "SIGNAL",
+            "level": "INFO",
+            "message": "行情正常：最新 K 线 2026-12-18T03:30:00Z 已评估，未触发信号（无触发）",
+            "hint": null,
+            "at": "2026-12-18T03:30:00Z"
+          },
+          {
+            "code": "BUCKET",
+            "level": "OK",
+            "message": "整桶型交易，额度上限为资金桶金额",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "TODAY_ORDERS",
+            "level": "INFO",
+            "message": "今日订单 0 笔",
+            "hint": null,
+            "at": null
+          }
+        ],
+        "recentFlow": null
+      },
+      "snapshot": {
+        "signals": {
+          "total": 0,
+          "items": []
+        },
+        "plans": {
+          "total": 0,
+          "items": []
+        },
+        "orders": {
+          "total": 0,
+          "items": []
+        },
+        "fills": {
+          "total": 0,
+          "items": []
+        },
+        "positions": {
+          "total": 0,
+          "items": []
+        },
+        "shadow-orders": {
+          "total": 0,
+          "items": []
+        }
+      },
+      "logs": {
+        "total": 2,
+        "items": [
+          {
+            "id": 1012,
+            "event": "ENABLED",
+            "level": "INFO",
+            "message": "开启交易：订阅已启用并绑定资金桶",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T03:24:14.554301Z"
+          },
+          {
+            "id": 1011,
+            "event": "CREATED",
+            "level": "INFO",
+            "message": "创建交易：PIRL1U2DUSDT R14-1 smoke auto-pause（金额 1000）",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T03:24:14.519312Z"
+          }
+        ]
+      },
+      "cash": "10000",
+      "sql": {
+        "strategy": {
+          "status": "PAUSED",
+          "errorCount": "0",
+          "lastError": ""
+        },
+        "cursor": {
+          "name": "strategy_runner:BINANCE:SPOT:PIRL1U2DUSDT:5m",
+          "lastId": "1797564600",
+          "updatedAt": "2026-12-18T03:35:02Z"
+        },
+        "maxOpenTime": "2026-12-18T03:30:00Z"
+      }
+    }
+  ],
+  "uiCapture": {},
+  "B0": "2026-12-18T03:30:00Z",
+  "config": {
+    "apiBase": "http://127.0.0.1:18080",
+    "scenario": "R14-1-smoke",
+    "mode": "smoke",
+    "b0": "2026-12-18T03:30:00Z"
+  },
+  "symbol": "PIRL1U2DUSDT",
+  "instrumentId": "BINANCE:SPOT:PIRL1U2DUSDT",
+  "warmupStarts": [
+    "2026-12-18T02:45:00Z",
+    "2026-12-18T02:50:00Z",
+    "2026-12-18T02:55:00Z",
+    "2026-12-18T03:00:00Z",
+    "2026-12-18T03:05:00Z",
+    "2026-12-18T03:10:00Z"
+  ],
+  "user": {
+    "emailMasked": "pir-r13-auto-pause-20261218032414-****@***.local",
+    "registerStatus": 201,
+    "registered": true
+  },
+  "accountPublicId": "f8e99e00-1b59-4e46-bead-a3c68b0f6358",
+  "indicatorName": "PIRL1U2DUSDT SMA3",
+  "indicatorPublicId": "87623aa0-907d-4e89-aaa8-cf5d2d040a23",
+  "strategyPublicId": "2667e972-9cb4-467d-a561-6d408fd6cc5d",
+  "tradeTaskPublicId": "299a246b-1249-49c4-a925-f37e51eb8dc3",
+  "allocationPublicId": "7fb43b9a-1e95-44f3-87d4-fbee4b5a3e76",
+  "enabledAt": "2026-12-18T03:24:14.554298116Z",
+  "timeline": {
+    "K1": {
+      "open": "2026-12-18T03:30:00Z",
+      "close": "2026-12-18T03:35:00Z",
+      "delivery": "2026-12-18T03:35:02Z"
+    }
+  },
+  "pauseResponse": {
+    "httpStatus": 200,
+    "status": "PAUSED"
+  },
+  "smokePausedDiagnosis": {
+    "status": "BLOCKED",
+    "checkedAt": "2026-12-18T03:35:03.510989169Z",
+    "checks": [
+      {
+        "code": "ENABLED",
+        "level": "OK",
+        "message": "交易已开启",
+        "hint": null,
+        "at": null
+      },
+      {
+        "code": "ACCOUNT",
+        "level": "OK",
+        "message": "账户状态正常",
+        "hint": null,
+        "at": null
+      },
+      {
+        "code": "RISK",
+        "level": "OK",
+        "message": "风控状态正常",
+        "hint": null,
+        "at": null
+      },
+      {
+        "code": "STRATEGY",
+        "level": "BLOCK",
+        "message": "策略状态为 PAUSED，不会产生新信号",
+        "hint": "到策略页处理报错或重新启用策略",
+        "at": null
+      },
+      {
+        "code": "CANDLE",
+        "level": "OK",
+        "message": "K 线数据正常：最近一根 K 线 2026-12-18T03:30:00Z",
+        "hint": null,
+        "at": "2026-12-18T03:30:00Z"
+      },
+      {
+        "code": "SIGNAL",
+        "level": "INFO",
+        "message": "行情正常：最新 K 线 2026-12-18T03:30:00Z 已评估，未触发信号（无触发）",
+        "hint": null,
+        "at": "2026-12-18T03:30:00Z"
+      },
+      {
+        "code": "BUCKET",
+        "level": "OK",
+        "message": "整桶型交易，额度上限为资金桶金额",
+        "hint": null,
+        "at": null
+      },
+      {
+        "code": "TODAY_ORDERS",
+        "level": "INFO",
+        "message": "今日订单 0 笔",
+        "hint": null,
+        "at": null
+      }
+    ],
+    "recentFlow": null
+  },
+  "smokePausedSql": {
+    "cursor": {
+      "name": "strategy_runner:BINANCE:SPOT:PIRL1U2DUSDT:5m",
+      "lastId": "1797564600",
+      "updatedAt": "2026-12-18T03:35:02Z"
+    },
+    "strategy": {
+      "status": "PAUSED",
+      "errorCount": "0",
+      "lastError": ""
+    }
+  },
+  "cleanup": {
+    "strategyBeforeCleanup": {
+      "status": "PAUSED",
+      "errorCount": "0",
+      "lastError": ""
+    },
+    "strategyResume": {
+      "httpStatus": 200,
+      "status": "ACTIVE"
+    },
+    "task": {
+      "status": "OFF",
+      "enabled": false,
+      "pauseReason": null
+    },
+    "strategyFinal": {
+      "status": "ACTIVE",
+      "errorCount": "0",
+      "lastError": ""
+    },
+    "cursorFinal": {
+      "name": "strategy_runner:BINANCE:SPOT:PIRL1U2DUSDT:5m",
+      "lastId": "1797564600",
+      "updatedAt": "2026-12-18T03:35:02Z"
+    }
+  }
+}

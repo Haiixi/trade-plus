@@ -58,7 +58,8 @@ public class CustomIndicatorController {
         if (!BuiltinIndicatorTemplates.supports(key)) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST,
-                    "unknown builtin key: " + key);
+                    "unknown builtin key: " + key)
+                    .withMessageZh("未知的内置指标 key：" + key);
         }
         Map<String, Double> overrides = new java.util.LinkedHashMap<>();
         for (BuiltinIndicatorTemplates.ParamDef def : BuiltinIndicatorTemplates.paramDefs(key)) {
@@ -79,7 +80,8 @@ public class CustomIndicatorController {
                 throw new ApiException(
                         ErrorCode.VALIDATION_ERROR,
                         HttpStatus.BAD_REQUEST,
-                        "invalid template param " + def.key() + "=" + raw);
+                        "invalid template param " + def.key() + "=" + raw)
+                        .withMessageZh("无效的模板参数 " + def.key() + "=" + raw);
             }
         }
         Map<String, Object> response = new java.util.LinkedHashMap<>();
@@ -137,7 +139,8 @@ public class CustomIndicatorController {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "unsupported dialect: " + dialect + " (supported: PINE_V5, AUTO)");
+                    "unsupported dialect: " + dialect + " (supported: PINE_V5, AUTO)")
+                    .withMessageZh("不支持的 dialect：" + dialect + "（支持：PINE_V5、AUTO）");
         }
         IndicatorRuntimeClient.TranspileOutcome outcome =
                 runtimeClient.transpile(dialect, request.sourceText());
@@ -174,7 +177,8 @@ public class CustomIndicatorController {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "instrumentId and interval are required");
+                    "instrumentId and interval are required")
+                    .withMessageZh("必须提供 instrumentId 与 interval");
         }
         Integer limit = null;
         if (queryParams.get("limit") != null && !queryParams.get("limit").isBlank()) {
@@ -182,7 +186,8 @@ public class CustomIndicatorController {
                 limit = Integer.parseInt(queryParams.get("limit"));
             } catch (NumberFormatException ex) {
                 throw new ApiException(
-                        ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "limit must be an int");
+                        ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "limit must be an int")
+                        .withMessageZh("limit 必须是整数");
             }
         }
         Map<String, String> overrides = new java.util.HashMap<>(queryParams);

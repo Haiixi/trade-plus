@@ -1,0 +1,112 @@
+{
+  "generatedAt": "2026-11-28T21:20:01.805Z",
+  "api": "http://127.0.0.1:8080",
+  "instrument": "BINANCE:SPOT:LDMX0WYVB696",
+  "interval": "5m",
+  "bars": 2000,
+  "sessions": 10,
+  "node": "v24.21.0",
+  "steps": {
+    "seed": {
+      "bars": 2000,
+      "importMs": 8559
+    },
+    "firstScreen": {
+      "coldMs": 1275,
+      "warm": {
+        "n": 9,
+        "p50": 137.1,
+        "p95": 183.3,
+        "max": 183.3
+      },
+      "sessionsCreated": 10
+    },
+    "closeToPush": {
+      "note": "from import request start to chart.patch arrival (ingest + notify + compute + broadcast)",
+      "fullWindow": {
+        "path": "published window is full (limit == bars), every new bar slides it",
+        "stats": {
+          "n": 3,
+          "p50": 2056.2,
+          "p95": 3058.7,
+          "max": 3058.7
+        },
+        "samples": [
+          1731,
+          2056,
+          3059
+        ],
+        "importMs": [
+          26,
+          137,
+          14
+        ]
+      },
+      "headroom": {
+        "path": "second session, same limit (2000 cap), measured for cross-check",
+        "stats": {
+          "n": 5,
+          "p50": 1107.9,
+          "p95": 1597.2,
+          "max": 1597.2
+        },
+        "samples": [
+          1597,
+          1154,
+          1108,
+          1065,
+          968
+        ],
+        "importMs": [
+          13,
+          45,
+          29,
+          30,
+          23
+        ]
+      }
+    },
+    "soak": {
+      "rounds": 300,
+      "delivered": 300,
+      "errors": 0,
+      "all": {
+        "n": 300,
+        "p50": 736.8,
+        "p95": 2864.8,
+        "max": 5057
+      },
+      "firstHalf": {
+        "n": 150,
+        "p50": 933.5,
+        "p95": 3255.7,
+        "max": 5057
+      },
+      "secondHalf": {
+        "n": 150,
+        "p50": 689.2,
+        "p95": 878,
+        "max": 920.1
+      }
+    },
+    "backpressure": {
+      "writeStatus": 200,
+      "normalPatchArrived": true,
+      "note": "a second subscriber (slow consumer) must not block the healthy subscriber"
+    },
+    "release": {
+      "statuses": [
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204
+      ]
+    }
+  }
+}

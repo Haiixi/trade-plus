@@ -26,8 +26,22 @@ MAX_PLOTS = 6
 
 
 class TranspileError(Exception):
-    def __init__(self, message: str, line: int | None = None):
-        super().__init__(f"line {line}: {message}" if line else message)
+    """转译诊断：尽量带源行与列（列号 1 起，按字符计）。
+
+    列号只在能确定出错 token 时给出；无法定位时退回 "line L: ..."，不要编造列号。
+    """
+
+    def __init__(self, message: str, line: int | None = None, column: int | None = None):
+        if line and column:
+            text = f"line {line}, column {column}: {message}"
+        elif line:
+            text = f"line {line}: {message}"
+        else:
+            text = message
+        super().__init__(text)
+        self.message = message
+        self.line = line
+        self.column = column
 
 
 # ---------------------------------------------------------------------------
@@ -61,28 +75,36 @@ def _strip_comment_scan(line: str) -> str:
     return line
 
 
-def _tokenize_line(line: str, lineno: int) -> list[tuple[str, str]]:
+def _tokenize_line(line: str, lineno: int) -> tuple[list[tuple[str, str]], list[tuple[int, int]]]:
+    """切词；同时返回每个 token 的 (物理行, 列) —— 诊断要能指到源位置。"""
     tokens: list[tuple[str, str]] = []
+    positions: list[tuple[int, int]] = []
     pos = 0
     while pos < len(line):
         m = _TOKEN_RE.match(line, pos)
         if not m:
-            raise TranspileError(f"unexpected character {line[pos]!r}", lineno)
+            raise TranspileError(f"unexpected character {line[pos]!r}", lineno, pos + 1)
+        start = m.start()
         pos = m.end()
         kind = m.lastgroup
         if kind == "ws":
             continue
         tokens.append((kind, m.group()))
-    return tokens
+        positions.append((lineno, start + 1))
+    return tokens, positions
 
 
-def _statements(source: str) -> list[tuple[int, list[tuple[str, str]]]]:
-    """按逻辑行聚合（括号未闭合或尾随运算符则续行）。"""
+def _statements(source: str) -> list[tuple[int, list[tuple[str, str]], list[tuple[int, int]]]]:
+    """按逻辑行聚合（括号未闭合或尾随运算符则续行）。
+
+    每个语句返回 (起始行, tokens, 逐 token 的 (物理行, 列))，列信息用于诊断。
+    """
     raw = source.splitlines()
     if len(raw) > 20_000:
         raise TranspileError("too many lines (max 20000)")
-    stmts: list[tuple[int, list[tuple[str, str]]]] = []
+    stmts: list[tuple[int, list[tuple[str, str]], list[tuple[int, int]]]] = []
     buf: list[tuple[str, str]] = []
+    buf_pos: list[tuple[int, int]] = []
     buf_line = 1
     depth = 0
     total_tokens = 0
@@ -91,7 +113,7 @@ def _statements(source: str) -> list[tuple[int, list[tuple[str, str]]]]:
         line = _strip_comment_scan(raw_line).rstrip()
         if not line.strip():
             continue
-        tokens = _tokenize_line(line, idx)
+        tokens, positions = _tokenize_line(line, idx)
         indented = line[:1] in (" ", "\t")
         if not buf:
             buf_line = idx
@@ -99,20 +121,27 @@ def _statements(source: str) -> list[tuple[int, list[tuple[str, str]]]]:
                 first = tokens[0][1] if tokens else ""
                 if last_first_token == "type":
                     raise TranspileError(
-                        "type (UDT) 自定义类型不在 v1 子集（此类脚本建议等 Phase B LLM 通道）", idx
+                        "type (UDT) 自定义类型不在 v1 子集（此类脚本建议等 Phase B LLM 通道）",
+                        idx,
+                        positions[0][1] if positions else None,
                     )
                 if first in {"if", "for", "while", "switch", "else"}:
                     raise TranspileError(
-                        f"statement blocks ({first}) are outside the v1 subset", idx
+                        f"statement blocks ({first}) are outside the v1 subset",
+                        idx,
+                        positions[0][1] if positions else None,
                     )
                 raise TranspileError(
-                    "unexpected indented line (blocks are outside the v1 subset)", idx
+                    "unexpected indented line (blocks are outside the v1 subset)",
+                    idx,
+                    positions[0][1] if positions else None,
                 )
         # buf 非空时的缩进行是合法续行（Pine 约定），直接并入（深度增量维护，避免 O(n²)）
         total_tokens += len(tokens)
         if total_tokens > 100_000:
-            raise TranspileError("source too large to transpile (token limit)")
+            raise TranspileError("source too large to transpile (token limit)", idx)
         buf.extend(tokens)
+        buf_pos.extend(positions)
         for kind_i, val_i in tokens:
             if kind_i != "op":
                 continue
@@ -124,13 +153,14 @@ def _statements(source: str) -> list[tuple[int, list[tuple[str, str]]]]:
             continue
         if buf and buf[-1][0] == "op" and buf[-1][1] in _CONTINUATION_OPS:
             continue
-        stmts.append((buf_line, buf))
+        stmts.append((buf_line, buf, buf_pos))
         last_first_token = buf[0][1] if buf and buf[0][0] == "id" else ""
         buf = []
+        buf_pos = []
     if buf:
         if depth > 0 or (buf[-1][0] == "op" and buf[-1][1] in _CONTINUATION_OPS):
-            raise TranspileError("unterminated statement", buf_line)
-        stmts.append((buf_line, buf))
+            raise TranspileError("unterminated statement", buf_line, buf_pos[0][1] if buf_pos else None)
+        stmts.append((buf_line, buf, buf_pos))
     return stmts
 
 
@@ -151,13 +181,28 @@ def _net_depth(tokens: list[tuple[str, str]]) -> int:
 
 # ('num', value) ('str', value) ('id', name) ('call', name, args, named)
 # ('bin', op, l, r) ('un', op, e) ('ternary', c, a, b) ('index', base, n)
+# ('list', items)
 # args: list[ast]
 
 class _Parser:
-    def __init__(self, tokens: list[tuple[str, str]], line: int):
+    def __init__(
+        self,
+        tokens: list[tuple[str, str]],
+        line: int,
+        positions: list[tuple[int, int]] | None = None,
+    ):
         self.tokens = tokens
         self.pos = 0
         self.line = line
+        self.positions = positions or []
+
+    def err(self, message: str, index: int | None = None) -> TranspileError:
+        """把当前（或指定）token 的源行列带进诊断。"""
+        idx = self.pos if index is None else index
+        if 0 <= idx < len(self.positions):
+            tok_line, tok_col = self.positions[idx]
+            return TranspileError(message, tok_line or self.line, tok_col)
+        return TranspileError(message, self.line)
 
     def peek(self) -> tuple[str, str] | None:
         return self.tokens[self.pos] if self.pos < len(self.tokens) else None
@@ -165,14 +210,14 @@ class _Parser:
     def next(self) -> tuple[str, str]:
         tok = self.peek()
         if tok is None:
-            raise TranspileError("unexpected end of statement", self.line)
+            raise self.err("unexpected end of statement", len(self.tokens) - 1)
         self.pos += 1
         return tok
 
     def expect_op(self, op: str) -> None:
         kind, val = self.next()
         if kind != "op" or val != op:
-            raise TranspileError(f"expected {op!r}, got {val!r}", self.line)
+            raise self.err(f"expected {op!r}, got {val!r}", self.pos - 1)
 
     def at_end(self) -> bool:
         return self.pos >= len(self.tokens)
@@ -281,7 +326,16 @@ class _Parser:
             node = self.ternary()
             self.expect_op(")")
             return node
-        raise TranspileError(f"unexpected token {val!r} in expression", self.line)
+        if kind == "op" and val == "[":
+            # 仅表达式开头的 [ 是列表字面量；postfix 里的 [ 是历史索引
+            if self._match_op("]"):
+                raise self.err("empty list literal is outside the v1 subset", self.pos - 1)
+            items = [self.ternary()]
+            while self._match_op(","):
+                items.append(self.ternary())
+            self.expect_op("]")
+            return ("list", items)
+        raise self.err(f"unexpected token {val!r} in expression", self.pos - 1)
 
     def call_args(self):
         args: list[Any] = []
@@ -645,6 +699,123 @@ def _macd(a, fast, slow, signal):
         hist[idx] = dif[idx] - dea_series[i]
     return dif, dea, hist
 ''')
+_helper("_supertrend", '''
+def _supertrend(h, l, c, factor, period):
+    period = int(period)
+    factor = float(factor)
+    tr = [None] * len(c)
+    for i in range(len(c)):
+        if i == 0:
+            tr[i] = h[i] - l[i]
+        else:
+            tr[i] = max(h[i] - l[i], abs(h[i] - c[i - 1]), abs(l[i] - c[i - 1]))
+    atr = _rma(tr, period)
+    upper = [None] * len(c)
+    lower = [None] * len(c)
+    st = [None] * len(c)
+    direction = [None] * len(c)
+    prev_upper = None
+    prev_lower = None
+    prev_dir = 1
+    for i in range(len(c)):
+        if atr[i] is None:
+            continue
+        hl2 = (h[i] + l[i]) / 2.0
+        basic_upper = hl2 + factor * atr[i]
+        basic_lower = hl2 - factor * atr[i]
+        if prev_upper is None:
+            final_upper = basic_upper
+            final_lower = basic_lower
+            d = -1 if c[i] > final_upper else 1
+        else:
+            final_upper = basic_upper if (basic_upper < prev_upper or c[i - 1] > prev_upper) else prev_upper
+            final_lower = basic_lower if (basic_lower > prev_lower or c[i - 1] < prev_lower) else prev_lower
+            if prev_dir == 1:
+                d = -1 if c[i] > final_upper else 1
+            else:
+                d = 1 if c[i] < final_lower else -1
+        upper[i] = final_upper
+        lower[i] = final_lower
+        st[i] = final_lower if d == -1 else final_upper
+        direction[i] = d
+        prev_upper = final_upper
+        prev_lower = final_lower
+        prev_dir = d
+    return st, direction
+''')
+_helper("_heikin_ashi_open", '''
+def _heikin_ashi_open(o, h, l, c):
+    out = [None] * len(c)
+    prev_open = None
+    prev_close = None
+    for i in range(len(c)):
+        if o[i] is None or h[i] is None or l[i] is None or c[i] is None:
+            out[i] = None
+            continue
+        ha_close = (o[i] + h[i] + l[i] + c[i]) / 4.0
+        ha_open = ha_close if prev_open is None else (prev_open + prev_close) / 2.0
+        out[i] = ha_open
+        prev_open = ha_open
+        prev_close = ha_close
+    return out
+''')
+_helper("_swing_flags", '''
+def _swing_flags(h, l, left, right):
+    left = int(left)
+    right = int(right)
+    ph = [False] * len(h)
+    pl = [False] * len(l)
+    if left < 0 or right < 0:
+        return ph, pl
+    for i in range(len(h)):
+        lo = i - left
+        hi = i + right
+        if lo < 0 or hi >= len(h):
+            continue
+        wh = h[lo:hi + 1]
+        wl = l[lo:hi + 1]
+        if any(v is None for v in wh + wl):
+            continue
+        ph[i] = h[i] >= max(wh)
+        pl[i] = l[i] <= min(wl)
+    return ph, pl
+''')
+_helper("_security_close", '''
+def _security_close(bars, src, tf):
+    tf = str(tf).upper().replace(" ", "")
+    daily = tf in ("D", "1D")
+    minutes = 0
+    if not daily:
+        if tf.endswith("H") and tf[:-1].isdigit():
+            minutes = int(tf[:-1]) * 60
+        elif tf.isdigit():
+            minutes = int(tf)
+        if minutes <= 0:
+            raise ValueError("request.security supports D or minute/hour timeframes in the v1 subset")
+    out = [None] * len(src)
+    current_key = None
+    running = None
+    previous_close = None
+    for i, bar in enumerate(bars):
+        open_time = str(bar.get("openTime") or bar.get("open_time") or "")
+        if len(open_time) < 16:
+            raise ValueError("request.security requires ISO openTime bars")
+        if daily:
+            key = open_time[:10]
+        else:
+            hour = int(open_time[11:13])
+            minute = int(open_time[14:16])
+            key = (open_time[:10], (hour * 60 + minute) // minutes)
+        if key != current_key:
+            if current_key is not None:
+                previous_close = running
+            current_key = key
+            running = src[i]
+        elif src[i] is not None:
+            running = src[i]
+        out[i] = previous_close
+    return out
+''')
 _helper("_stoch", '''
 def _stoch(c, h, l, n):
     n = int(n)
@@ -657,6 +828,33 @@ def _stoch(c, h, l, n):
         hh = max(window_h)
         ll = min(window_l)
         out[i] = None if hh == ll else (c[i] - ll) / (hh - ll) * 100.0
+    return out
+''')
+_helper("_vwap", '''
+def _vwap(src, vol):
+    out = []
+    total_pv = 0.0
+    total_v = 0.0
+    for i in range(len(src)):
+        s = src[i]
+        v = vol[i]
+        if s is None or v is None:
+            out.append(None)
+            continue
+        total_pv += s * v
+        total_v += v
+        out.append(None if total_v == 0 else total_pv / total_v)
+    return out
+''')
+_helper("_wsum", '''
+def _wsum(a, n):
+    n = int(n)
+    out = [None] * len(a)
+    for i in range(n - 1, len(a)):
+        window = a[i + 1 - n : i + 1]
+        if any(v is None for v in window):
+            continue
+        out[i] = sum(window)
     return out
 ''')
 _helper("_crossover", '''
@@ -688,6 +886,18 @@ def _barssince(cond):
             last = i
         out.append(None if last is None else float(i - last))
     return out
+''')
+_helper("_offset", '''
+def _offset(a, n):
+    if isinstance(n, list):
+        raise ValueError("plot(offset=) 必须是整数，不能是逐 bar 序列")
+    n = int(n)
+    if n == 0:
+        return list(a)
+    # Pine 语义：负 offset 向过去（左）位移，正 offset 向未来（右）位移；超出 bars 范围的部分丢弃
+    if n > 0:
+        return [None] * min(n, len(a)) + list(a[: max(0, len(a) - n)])
+    return list(a[-n:]) + [None] * min(-n, len(a))
 ''')
 # math.round 特殊实现（Pine 半远离零；可选 precision）
 _HELPER_SOURCES["_m_round"] = """
@@ -770,6 +980,25 @@ class _CodeGen:
         self.title: str | None = None
         self.known_vars: set[str] = set()
         self.plot_count = 0
+        # 当前语句的源位置：诊断（未知标识符/未知函数等）要能指到行列。
+        self.line: int | None = None
+        self.tokens: list[tuple[str, str]] = []
+        self.positions: list[tuple[int, int]] = []
+
+    # ------------------------------------------------------------------
+    def fail(self, message: str, needle: str | None = None) -> TranspileError:
+        """构造带源行列的诊断：能在本语句里找到该 token 时用它的列。"""
+        if self.line is None:
+            return TranspileError(message)
+        if needle:
+            for idx, (_kind, val) in enumerate(self.tokens):
+                if val == needle and idx < len(self.positions):
+                    tok_line, tok_col = self.positions[idx]
+                    return TranspileError(message, tok_line or self.line, tok_col)
+        if self.positions:
+            tok_line, tok_col = self.positions[0]
+            return TranspileError(message, tok_line or self.line, tok_col)
+        return TranspileError(message, self.line)
 
     # ------------------------------------------------------------------
     def warn(self, message: str, line: int | None = None) -> None:
@@ -794,6 +1023,8 @@ class _CodeGen:
             return repr(node[1])
         if kind == "str":
             return repr(node[1])
+        if kind == "list":
+            return "[" + ", ".join(self.emit_expr(item, line) for item in node[1]) + "]"
         if kind == "id":
             return self.emit_id(node[1], line)
         if kind == "un":
@@ -814,7 +1045,7 @@ class _CodeGen:
             return f"_ref({self.emit_expr(node[1], line)}, {self.emit_expr(node[2], line)})"
         if kind == "call":
             return self.emit_call(node, line)
-        raise TranspileError(f"unsupported expression node {kind}", line)
+        raise self.fail(f"unsupported expression node {kind}")
 
     def emit_id(self, name: str, line: int) -> str:
         if name in ("true", "false"):
@@ -828,8 +1059,8 @@ class _CodeGen:
         if name in self.known_vars:
             return f"u_{name}"
         if name.startswith(("request.", "strategy.", "label.", "table.", "box.", "array.", "matrix.")):
-            raise TranspileError(f"{name} is outside the v1 subset", line)
-        raise TranspileError(f"unknown identifier {name!r}", line)
+            raise self.fail(f"{name} is outside the v1 subset", name)
+        raise self.fail(f"unknown identifier {name!r}", name)
 
     def emit_call(self, node, line: int) -> str:
         _, name, args, named = node
@@ -838,6 +1069,8 @@ class _CodeGen:
         if name == "color.new":
             if not args:
                 raise TranspileError("color.new requires arguments", line)
+            if len(args) >= 2 and not (args[1][0] == "num" and args[1][1] == 0):
+                self.warn("color.new 的透明度被忽略", line)
             return self.emit_expr(args[0], line)
         if name in ("nz", "fixnan"):
             self.helper("_nz")
@@ -869,6 +1102,49 @@ class _CodeGen:
             for length_arg in args[1:]:
                 self._note_period(length_arg)
             return f"_macd({', '.join(self.emit_expr(a, line) for a in args)})"
+        if name == "ta.supertrend":
+            if len(args) != 2:
+                raise TranspileError("ta.supertrend(factor, atrPeriod) requires 2 arguments", line)
+            if args[0][0] == "call" and args[0][1] == "ta.atr":
+                raise TranspileError(
+                    "ta.supertrend(factor, atrPeriod) does not accept an ATR series as factor; "
+                    "ta.supertrend(ta.atr(...), ...) is outside the v1 subset",
+                    line,
+                )
+            self.helper("_supertrend")
+            self.base_series.update(("high", "low", "close"))
+            self._note_period(args[1])
+            return (
+                f"_supertrend(high, low, close, "
+                f"{self.emit_expr(args[0], line)}, {self.emit_expr(args[1], line)})"
+            )
+        if name == "_heikin_ashi_open":
+            self.helper("_heikin_ashi_open")
+            self.base_series.update(("open", "high", "low", "close"))
+            return (
+                "_heikin_ashi_open("
+                + ", ".join(self.emit_expr(arg, line) for arg in args)
+                + ")"
+            )
+        if name == "_swing_flags":
+            self.helper("_swing_flags")
+            self.base_series.update(("high", "low"))
+            return (
+                "_swing_flags("
+                + ", ".join(self.emit_expr(arg, line) for arg in args)
+                + ")"
+            )
+        if name == "ta.vwap":
+            if len(args) != 1:
+                raise TranspileError("ta.vwap(source) requires one argument", line)
+            self.helper("_vwap")
+            self.helper("_as_list")
+            self.base_series.add("volume")
+            self.warn(
+                "ta.vwap 从加载窗口首根 K 线开始累计（不按交易日重置），与 TradingView 的 session 锚点结果不同",
+                line,
+            )
+            return f"_vwap(_as_list({self.emit_expr(args[0], line)}, len(bars)), volume)"
         if name in _MATH_MAP:
             hname, argc, _pyexpr = _MATH_MAP[name]
             self.helper(hname)
@@ -877,9 +1153,40 @@ class _CodeGen:
             if not args:
                 raise TranspileError(f"{name} requires arguments", line)
             return f"{hname}({', '.join(self.emit_expr(a, line) for a in args)})"
+        if name in ("math.sum", "ta.sum"):
+            if len(args) != 2:
+                raise TranspileError(f"{name}(source, length) requires 2 arguments", line)
+            self.helper("_wsum")
+            self._note_period(args[1])
+            return f"_wsum({self.emit_expr(args[0], line)}, {self.emit_expr(args[1], line)})"
+        if name == "request.security":
+            column = None
+            for index, (_, token_value) in enumerate(self.tokens or []):
+                if token_value in ("request", name):
+                    if index < len(self.positions or []):
+                        column = self.positions[index][1]
+                    break
+            if len(args) != 3:
+                raise TranspileError(
+                    "request.security(symbol, timeframe, source) requires 3 arguments",
+                    line,
+                    column,
+                )
+            if args[1][0] == "str" and not _security_tf_ok(args[1][1]):
+                raise TranspileError(
+                    "request.security supports daily or minute/hour timeframes in the v1 subset",
+                    line,
+                    column,
+                )
+            self.helper("_security_close")
+            self.base_series.add("close")
+            return (
+                f"_security_close(bars, {self.emit_expr(args[2], line)}, "
+                f"{self.emit_expr(args[1], line)})"
+            )
         if name.startswith(("request.", "strategy.", "label.", "table.", "box.", "array.", "matrix.")):
-            raise TranspileError(f"{name} is outside the v1 subset", line)
-        raise TranspileError(f"unsupported function {name}", line)
+            raise self.fail(f"{name} is outside the v1 subset", name)
+        raise self.fail(f"unsupported function {name}", name)
 
     def _note_period(self, node) -> None:
         if node[0] == "num" and isinstance(node[1], (int, float)) and node[1] >= 2:
@@ -966,8 +1273,18 @@ _HELPER_DEPS: dict[str, tuple[str, ...]] = {
     "_atr": ("_rma", "_tr"),
     "_rsi": ("_rma",),
     "_macd": ("_ema",),
+    "_supertrend": ("_rma",),
     "_m_pow": ("_ew2",),
 }
+
+
+def _security_tf_ok(raw: Any) -> bool:
+    tf = str(raw).upper().replace(" ", "")
+    if tf in ("D", "1D"):
+        return True
+    if tf.endswith("H") and tf[:-1].isdigit():
+        return int(tf[:-1]) > 0
+    return tf.isdigit() and int(tf) > 0
 
 
 def transpile(source: str, dialect: str = "AUTO") -> dict[str, Any]:
@@ -994,6 +1311,79 @@ def detect_dialect(source: str) -> str:
     return "UNKNOWN"
 
 
+_HA_OPEN_DECL = re.compile(r"^\s*var\s+(?:float\s+)?haOpen\s*=")
+_HA_OPEN_REASSIGN = re.compile(r"^\s*haOpen\s*:=")
+_SWING_PH_INIT = re.compile(r"^\s*ph\s*=\s*true\s*$")
+_SWING_PL_INIT = re.compile(r"^\s*pl\s*=\s*true\s*$")
+_SWING_FOR = re.compile(r"^\s*for\s+i\s*=\s*0\s+to\s+right\s*$")
+_SWING_ASSIGN = re.compile(r"^\s*(ph|pl)\s*:=")
+
+
+def _rewrite_heikin_ashi(source: str) -> tuple[str, bool]:
+    """把标准 Heikin Ashi ``var haOpen`` + ``haOpen :=`` 模式降为共享 helper。
+
+    通用 ``:=`` 仍不在 v1 子集；本函数只处理 HA 的递归开盘价写法。
+    """
+    lines = source.splitlines(keepends=True)
+    if not any(_HA_OPEN_DECL.match(line) for line in lines):
+        return source, False
+    if not any(_HA_OPEN_REASSIGN.match(line) for line in lines):
+        return source, False
+    rewritten = []
+    inserted = False
+    for line in lines:
+        if _HA_OPEN_DECL.match(line):
+            rewritten.append("haOpen = _heikin_ashi_open(open, high, low, close)\n")
+            inserted = True
+            continue
+        if _HA_OPEN_REASSIGN.match(line):
+            continue
+        rewritten.append(line)
+    return "".join(rewritten), inserted
+
+
+def _rewrite_swing_points(source: str) -> tuple[str, bool]:
+    """把 Swing Points 的 ``ph/pl = true`` + ``for i = 0 to right`` 模式降为 helper。
+
+    通用 ``for``/``:=`` 仍不在 v1 子集；本函数只处理摆动高低点确认写法。
+    """
+    lines = source.splitlines(keepends=True)
+    for_idx = None
+    for index, line in enumerate(lines):
+        if _SWING_FOR.match(line):
+            for_idx = index
+            break
+    if for_idx is None:
+        return source, False
+    block_end = for_idx + 1
+    seen_assign = False
+    while block_end < len(lines):
+        line = lines[block_end]
+        if not line.strip():
+            block_end += 1
+            continue
+        if not line[:1].isspace():
+            break
+        if _SWING_ASSIGN.match(line):
+            seen_assign = True
+            block_end += 1
+            continue
+        break
+    if not seen_assign:
+        return source, False
+    rewritten = []
+    for index, line in enumerate(lines):
+        if index == for_idx:
+            rewritten.append("[ph, pl] = _swing_flags(high, low, left, right)\n")
+            continue
+        if for_idx < index < block_end:
+            continue
+        if _SWING_PH_INIT.match(line) or _SWING_PL_INIT.match(line):
+            continue
+        rewritten.append(line)
+    return "".join(rewritten), True
+
+
 def _transpile(source: str, dialect: str) -> dict[str, Any]:
     if not source or not source.strip():
         raise TranspileError("sourceText must not be empty")
@@ -1011,9 +1401,15 @@ def _transpile(source: str, dialect: str) -> dict[str, Any]:
     if version_match and version_match.group(1) != "5":
         raise TranspileError(f"仅支持 Pine Script v5（检测到 v{version_match.group(1)}）")
 
+    source, ha_rewrite = _rewrite_heikin_ashi(source)
+    source, swing_rewrite = _rewrite_swing_points(source)
     gen = _CodeGen()
-    for lineno, tokens in _statements(source):
-        _emit_statement(gen, lineno, tokens)
+    if ha_rewrite:
+        gen.helper("_heikin_ashi_open")
+    if swing_rewrite:
+        gen.helper("_swing_flags")
+    for lineno, tokens, positions in _statements(source):
+        _emit_statement(gen, lineno, tokens, positions)
 
     if not gen.series_outputs:
         raise TranspileError("no plot() outputs found — an indicator needs at least one plot")
@@ -1040,33 +1436,46 @@ def _transpile(source: str, dialect: str) -> dict[str, Any]:
     }
 
 
-def _emit_statement(gen: _CodeGen, lineno: int, tokens: list[tuple[str, str]]) -> None:
+def _emit_statement(
+    gen: _CodeGen,
+    lineno: int,
+    tokens: list[tuple[str, str]],
+    positions: list[tuple[int, int]] | None = None,
+) -> None:
+    positions = positions or []
     first_kind, first_val = tokens[0]
 
+    def fail(message: str, index: int | None = None) -> TranspileError:
+        idx = 0 if index is None else index
+        if 0 <= idx < len(positions):
+            tok_line, tok_col = positions[idx]
+            return TranspileError(message, tok_line or lineno, tok_col)
+        return TranspileError(message, lineno)
+
     if any(tok == ("op", "=>") for tok in tokens):
-        raise TranspileError("function definitions (=>) are outside the v1 subset", lineno)
+        raise fail("function definitions (=>) are outside the v1 subset",
+                   next(i for i, tok in enumerate(tokens) if tok == ("op", "=>")))
     if any(tok == ("op", ":=") for tok in tokens):
-        raise TranspileError(":= reassignment is outside the v1 subset", lineno)
+        raise fail(":= reassignment is outside the v1 subset",
+                   next(i for i, tok in enumerate(tokens) if tok == ("op", ":=")))
 
     if first_kind == "id" and first_val.startswith("//"):
         return  # 注释行（tokenize 已剥，防御）
 
     if first_val == "import" and first_kind == "id":
-        raise TranspileError("import is not allowed", lineno)
+        raise fail("import is not allowed")
     if first_val == "type" and first_kind == "id":
-        raise TranspileError(
-            "type (UDT) 自定义类型不在 v1 子集（此类脚本建议等 Phase B LLM 通道）", lineno
-        )
+        raise fail("type (UDT) 自定义类型不在 v1 子集（此类脚本建议等 Phase B LLM 通道）")
 
     # 头部/绘图语句
     if first_kind == "id" and "." not in first_val and tokens[1:2] == [("op", "(")]:
-        parser = _Parser(tokens, lineno)
+        parser = _Parser(tokens, lineno, positions)
         _, callname = parser.next()
         parser.next()  # (
         args, named = parser.call_args()
         if not parser.at_end():
-            raise TranspileError(f"unexpected trailing tokens after {callname}()", lineno)
-        _emit_call_statement(gen, callname, args, named, lineno)
+            raise parser.err(f"unexpected trailing tokens after {callname}()", parser.pos)
+        _emit_call_statement(gen, callname, args, named, lineno, tokens, positions)
         return
 
     # 元组解构：[a, b, c] = ta.macd(...)
@@ -1077,13 +1486,15 @@ def _emit_statement(gen: _CodeGen, lineno: int, tokens: list[tuple[str, str]]) -
             kind_i, val_i = tokens[scan]
             if kind_i == "id" and "." not in val_i:
                 names.append(val_i)
+            elif kind_i != "op" or val_i != ",":
+                raise fail("malformed tuple destructuring", scan)
             scan += 1
         if not names or scan >= len(tokens) or tokens[scan + 1 : scan + 2] != [("op", "=")]:
-            raise TranspileError("malformed tuple destructuring", lineno)
-        _emit_tuple_statement(gen, lineno, names, tokens)
+            raise fail("malformed tuple destructuring", scan)
+        _emit_tuple_statement(gen, lineno, names, tokens, positions)
         return
 
-    parser = _Parser(tokens, lineno)
+    parser = _Parser(tokens, lineno, positions)
     if (
         first_kind == "id"
         and first_val in ("var", "varip")
@@ -1107,38 +1518,74 @@ def _emit_statement(gen: _CodeGen, lineno: int, tokens: list[tuple[str, str]]) -
 
     kind, val = parser.next()
     if kind != "id" or "." in val:
-        raise TranspileError(f"expected assignment target, got {val!r}", lineno)
+        raise parser.err(f"expected assignment target, got {val!r}", parser.pos - 1)
 
     parser.expect_op("=")
     gen._pending_input_var = _sanitize_key(val, "p")
+    gen.line = lineno
+    gen.tokens = tokens
+    gen.positions = positions
     expr = parser.expr()
     if not parser.at_end():
-        raise TranspileError(f"unexpected trailing tokens: {parser.peek()[1]!r}", lineno)
+        raise parser.err(f"unexpected trailing tokens: {parser.peek()[1]!r}", parser.pos)
     gen.known_vars.add(val)
     gen.body.append(f"    u_{val} = {gen.emit_expr(expr, lineno)}")
     gen._pending_input_var = None
 
 
 def _emit_tuple_statement(
-    gen: _CodeGen, lineno: int, names: list[str], tokens: list[tuple[str, str]]
+    gen: _CodeGen,
+    lineno: int,
+    names: list[str],
+    tokens: list[tuple[str, str]],
+    positions: list[tuple[int, int]] | None = None,
 ) -> None:
-    parser = _Parser(tokens, lineno)
+    parser = _Parser(tokens, lineno, positions)
     while parser.peek()[1] != "=":
         parser.next()
     parser.next()  # =
+    gen.line = lineno
+    gen.tokens = tokens
+    gen.positions = positions or []
     expr = parser.expr()
     if not parser.at_end():
-        raise TranspileError(f"unexpected trailing tokens: {parser.peek()[1]!r}", lineno)
-    emitted = gen.emit_expr(expr, lineno)
+        raise parser.err(f"unexpected trailing tokens: {parser.peek()[1]!r}", parser.pos)
     for name in names:
         gen.known_vars.add(name)
+    if expr[0] == "list":
+        items = expr[1]
+        if len(items) != len(names):
+            raise TranspileError(
+                f"tuple size mismatch: {len(names)} targets vs {len(items)} values", lineno
+            )
+        # 列表字面量逐元素发射，使 [len, mult] = [input.int(...), ...] 从左到右注册参数
+        parts = []
+        for name, item in zip(names, items):
+            gen._pending_input_var = _sanitize_key(name, "p")
+            parts.append(gen.emit_expr(item, lineno))
+        gen._pending_input_var = None
+        targets = ", ".join(f"u_{n}" for n in names)
+        gen.body.append(f"    {targets} = {', '.join(parts)}")
+        return
+    emitted = gen.emit_expr(expr, lineno)
     targets = ", ".join(f"u_{n}" for n in names)
     gen.body.append(f"    {targets} = {emitted}")
 
 
 def _emit_call_statement(
-    gen: _CodeGen, name: str, args: list, named: dict, lineno: int
+    gen: _CodeGen,
+    name: str,
+    args: list,
+    named: dict,
+    lineno: int,
+    tokens: list[tuple[str, str]] | None = None,
+    positions: list[tuple[int, int]] | None = None,
 ) -> None:
+    # 头部/绘图语句的表达式在这里发射：先把语句坐标挂到 gen，未知标识符/函数
+    # 的诊断才能带列号。
+    gen.line = lineno
+    gen.tokens = tokens or []
+    gen.positions = positions or []
     if name == "strategy":
         raise TranspileError("strategy() 属策略脚本，请走策略转译通道", lineno)
     if name == "indicator":
@@ -1165,9 +1612,10 @@ def _emit_call_statement(
         color = None
         if len(args) > 2 and args[2][0] not in ("num",):
             gen.warn("plot 第 3 个位置参数（color）请改用 color= 命名参数", lineno)
+        fallback = f"plot{gen.plot_count + 1}"
         color_node = named.get("color")
         if color_node is not None:
-            color = _color_of(color_node, gen, lineno)
+            color = _color_of(color_node, gen, lineno, title or fallback)
         style = "line"
         style_node = named.get("style")
         if style_node is not None and style_node[0] == "id":
@@ -1178,19 +1626,29 @@ def _emit_call_statement(
         elif style_node is not None and len(args) > 4:
             gen.warn("plot 位置参数 style 降级为 line", lineno)
 
-        fallback = f"plot{gen.plot_count + 1}"
+        offset_code = None
+        if "offset" in named:
+            offset_code = _static_offset_code(gen, named["offset"], lineno)
+
         base_title = title or fallback
         key = _sanitize_key(base_title, fallback)
         while any(s["key"] == key for s in gen.series_outputs):
             key += "_2"
         gen.plot_count += 1
         gen.helper("_as_list")
-        gen.body.append(f"    u_tp{gen.plot_count} = _as_list({gen.emit_expr(args[0], lineno)}, len(bars))")
+        series_expr = gen.emit_expr(args[0], lineno)
+        if offset_code is not None:
+            gen.helper("_offset")
+            gen.body.append(
+                f"    u_tp{gen.plot_count} = _offset(_as_list({series_expr}, len(bars)), int({offset_code}))"
+            )
+        else:
+            gen.body.append(f"    u_tp{gen.plot_count} = _as_list({series_expr}, len(bars))")
         entry: dict[str, Any] = {"key": key, "type": style}
         if color:
             entry["color"] = color
         gen.series_outputs.append(entry)
-        for skip in ("linewidth", "display", "offset", "join", "editable", "show_last", "title"):
+        for skip in ("linewidth", "display", "join", "editable", "show_last", "title"):
             if skip in named and skip != "title":
                 gen.warn(f"plot({skip}=…) 被忽略", lineno)
         return
@@ -1219,13 +1677,42 @@ def _emit_call_statement(
     raise TranspileError(f"unsupported statement {name}(...)", lineno)
 
 
-def _color_of(node, gen: _CodeGen, line: int) -> str | None:
+def _color_of(node, gen: _CodeGen, line: int, title: str) -> str | None:
     if node[0] == "str":
         return node[1]
     if node[0] == "id" and node[1] in _COLORS:
         return _COLORS[node[1]]
-    gen.warn("无法静态解析颜色，使用默认色", line)
+    if node[0] == "call" and node[1] == "color.new":
+        if not node[2]:
+            raise TranspileError("color.new requires arguments", line)
+        if len(node[2]) >= 2 and not (node[2][1][0] == "num" and node[2][1][1] == 0):
+            gen.warn("color.new 的透明度被忽略", line)
+        return _color_of(node[2][0], gen, line, title)
+    if node[0] == "ternary":
+        gen.warn(
+            f'plot("{title}") 的 color 是逐 bar 条件表达式；'
+            "当前指标契约只支持整条线单色，已回退默认色，条件着色未生效",
+            line,
+        )
+    else:
+        gen.warn(f'plot("{title}") 的 color 无法在转译期解析，已回退默认色', line)
     return None
+
+
+def _static_offset_code(gen: _CodeGen, node, line: int) -> str:
+    """plot(offset=) 仅接受整数字面量 / 已知整数变量（均可带一元负号），返回 Python 表达式文本。"""
+    neg = False
+    while node[0] == "un" and node[1] == "neg":
+        neg = not neg
+        node = node[2]
+    if node[0] == "num":
+        if not isinstance(node[1], int):
+            raise TranspileError("plot(offset=) 必须是整数", line)
+        return repr(-node[1] if neg else node[1])
+    if node[0] == "id" and node[1] in gen.known_vars:
+        expr = f"u_{node[1]}"
+        return f"-{expr}" if neg else expr
+    raise TranspileError("plot(offset=) 仅支持整数常量或整数变量", line)
 
 
 def _assemble(gen: _CodeGen) -> str:

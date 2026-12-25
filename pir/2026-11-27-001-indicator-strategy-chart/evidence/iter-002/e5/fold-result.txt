@@ -1,0 +1,66 @@
+E5 收盘增量与重算同终态 —— 结果对照表
+=====================================
+
+验证链路：真实 Spring 服务（HTTP 建会话 + 正常通知路径 chartIncrementService.onCandleChanged）
+→ 真实 WS 帧（MockSocket，socket.framesOfType("chart.patch")）→ 双客户端归并：
+(1) Java 测试客户端模型 ChartWsTestSupport.applyPatch，(2) 真实前端 reducer
+apps/web/src/features/markets/chartStudyState.ts（applySnapshot/applyPatch，经
+node --experimental-strip-types apps/web/tests/chartIncrementFold.test.ts <夹具目录>）。
+每个场景把「初始快照 / 按序补丁 / 最终服务端快照 / 固定起点全新会话快照」写为 JSON 夹具
+（tradepulse-bootstrap/target/chart-fold-fixtures/<用例>/，不进源码树与批次证据）。
+策略计算走真实 Python worker（supertrend_special_patterns.py，经 ChartPythonClient 子进程）；
+既有指标（v1）研究为真实 SMA。四组夹具 + node 回放全部通过（exit=0）。
+
+缺陷 1（合批收盘把已滑出的蜡烛重新加入）对照
+--------------------------------------------------------------------
+| 场景                                   | 预期（终态）        | 实测（客户端归并 = 服务端快照 = 固定起点重算） |
+| 上限 2，已有 2 根，同一批新增 3 根       | 恰好最后 2 根       | 客户端归并 2 根；服务端快照 2 根（rev=2）；固定起点全新会话 2 根；三者逐根相等 |
+| 上限 2,000，已有 2,000 根，同一批新增 2,001 根 | 恰好最后 2,000 根 | 客户端归并 2,000 根；服务端快照 2,000 根（rev=2）；固定起点全新会话 2,000 根；三者逐根相等 |
+
+补丁 op 计数（实测）：
+- 2+3 场景：candle.delete ×3（旧窗口滑出）+ candle.upsert ×2（仅最终窗口内，首个新 bar
+  已滑出、绝不重发，upsert 首根 = 新 bar 第 2 根）+ 0 个 study.status；
+- 2000+2001 场景：candle.delete ×2,001 + candle.upsert ×2,000（恰为新 bar 第 2..2,001 根，
+  即 openTime 升序的最后 2,000 根）+ 0 个 study.status。
+整批输入全部推进计算（fold 计算路径未改动：artifact 上下文 + 全部新 bar 续算，v1 整窗重算）。
+
+缺陷 2（收盘后界面停在预热）对照
+--------------------------------------------------------------------
+场景：上限 125，已有 120 根（artifact warmup=120 + v1 SMA warmup=120），再收 1 根。
+| 状态来源                                   | 预期   | 实测 |
+| 服务端最终快照                              | ready  | trend=ready, ma=ready |
+| 收到该根补丁后的前端状态（真实 reducer 归并） | ready  | trend=ready, ma=ready |
+| 断线补发后（快照 + 按序重放补丁原文）        | ready  | trend=ready, ma=ready |
+补丁内恰 2 个 study.status op（trend、ma 各一条，status=ready）；图层面板读取的
+studyStatus 即此状态。Java 测试客户端模型同步断言通过。
+
+真实帧语义保持（实测）
+--------------------------------------------------------------------
+- baseRevision 链：首个补丁 baseRevision = 初始 revision(1)，此后每帧 baseRevision =
+  上一帧 revision；服务端最终快照 revision = 末帧 revision。四场景全部按此断言通过。
+- 同根多事件：归档样本第 445 根（2026-01-02T13:05:00Z）reversalUp;openLong —— 末帧
+  event.upsert 的 anchorTime = 该根（Java 断言）；同根 order 0..n-1 连续（Java
+  assertEventInvariants + node 断言）；事件 id 客户端归并 = 最终快照 = 固定起点快照
+  （深度相等）。
+- asOf：客户端归并 asOf = 最终快照 asOf = 固定起点快照 asOf（四场景逐一相等）。
+- 重复补丁（revision <= 已应用）被忽略（node 断言 outcome=ignored，状态不变）。
+- 补发判定：按序重放每帧 isGap=false；重放后终态与不重连一致（同为快照+按序归并路径）。
+
+回归对照（归档样本：固定数据集 420 根起步、上限 300、再逐根收 26 根）
+--------------------------------------------------------------------
+- 26 次通知 → 26 帧 patch（rev 2..27）；客户端最终 300 根蜡烛，与最终服务端快照、固定起点
+  （historyStart=数据集第 0 根）全新会话快照三者逐根相等；三条策略曲线（bull/bear/hl2）
+  与填色所依赖的两侧取值（hl2）、段 id、事件（38 个，含同根 order）深度相等；asOf 相等
+  （2026-01-02T13:10:00Z）。
+- 对照修正后的 Pine 结果（evidence/iter-002/e3/reference_run.csv，最终窗口第 146–445 根，
+  2026-01-01T12:10:00Z .. 2026-01-02T13:05:00Z，恰 300 行）：node 夹具回放逐行核对通过——
+  bull/bear/hl2 曲线值（1e-9 容差，na ⇄ v:null）、蜡烛 OHLCV（1e-9 容差）、每行事件 kinds
+  集合（含第 445 根 reversalUp;openLong）与同根 order 0..n-1 全部一致；核对行数恰 300。
+- 数据集来源：evidence/r1/dataset-1500-5m.json（1500 根，2026-01-01T00:00:00Z 起 5m），
+  种子 420 根入库后建会话，第 420..445 根逐根入库 + 逐根通知。
+
+既有行为回归
+--------------------------------------------------------------------
+mvn 选择集（含 ChartStudiesIncrementApiTest、ChartStudiesNoTradeSideEffectsApiTest、
+ChartStudiesWsSocketApiTest、ChartStudiesBudgetApiTest 及改参/回放、SOURCE_REVISED、
+WINDOW_EXPIRED、非图表行情订阅等）86/86 通过（基线 82 + 本轮新增 4），见 mvn-summary.txt。

@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
+import { apiErrorText } from '../../../shared/http/errors';
+import { useI18n } from '../../../shared/i18n';
+import type { UiLang } from '../../../shared/i18n';
 import { cancelRecompute, fetchRecomputeJobs } from '../../markets/api';
 import type { RecomputeJob } from '../../markets/types';
 import { AppShell } from '../../shell/AppShell';
 import { cancelBacktest, fetchBacktests } from '../../strategies/backtestApi';
 import type { BacktestJob } from '../../strategies/backtestTypes';
 import { formatJobStatus, shortPublicId } from '../../strategies/backtestUi';
-
-type TaskKind = 'BACKTEST' | 'RECOMPUTE';
 
 type UnifiedTask =
   | {
@@ -31,16 +32,13 @@ type UnifiedTask =
 const ACTIVE = new Set(['PENDING', 'RUNNING']);
 const POLL_MS = 2000;
 
-function kindLabel(k: TaskKind): string {
-  return k === 'BACKTEST' ? '回测' : '指标重算';
-}
-
-function statusLabel(t: UnifiedTask): string {
-  if (t.kind === 'BACKTEST') return formatJobStatus(t.status, t.followLive);
-  return formatJobStatus(t.status, false);
+function statusLabel(t: UnifiedTask, lang: UiLang): string {
+  if (t.kind === 'BACKTEST') return formatJobStatus(t.status, t.followLive, lang);
+  return formatJobStatus(t.status, false, lang);
 }
 
 export function TasksPage() {
+  const { lang, t } = useI18n();
   const [tasks, setTasks] = useState<UnifiedTask[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -81,12 +79,12 @@ export function TasksPage() {
       });
       if (unified.length === 0) setMobilePane('list');
     } catch (err) {
-      if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setError(apiErrorText(err, lang));
       else setError('加载任务失败');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [lang]);
 
   useEffect(() => {
     void load();
@@ -115,7 +113,7 @@ export function TasksPage() {
       }
       await load();
     } catch (err) {
-      if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setError(apiErrorText(err, lang));
       else setError('取消失败');
     } finally {
       setPending(false);
@@ -123,7 +121,7 @@ export function TasksPage() {
   }
 
   return (
-    <AppShell activeNav="tasks" marketId="cn-stock">
+    <AppShell activeNav="tasks">
       <div className="page">
         <header className="page-header">
           <div>
@@ -157,21 +155,23 @@ export function TasksPage() {
                   <Link to="/account">账户重算指标</Link>
                 </p>
               )}
-              {tasks.map((t) => (
+              {tasks.map((task) => (
                 <button
-                  key={t.id}
+                  key={task.id}
                   type="button"
-                  className={`strategy-item${selectedId === t.id ? ' is-active' : ''}`}
+                  className={`strategy-item${selectedId === task.id ? ' is-active' : ''}`}
                   onClick={() => {
-                    setSelectedId(t.id);
+                    setSelectedId(task.id);
                     setMobilePane('detail');
                   }}
                 >
                   <strong>
-                    {kindLabel(t.kind)} · {statusLabel(t)}
+                    {t(task.kind === 'BACKTEST' ? 'task_kind_backtest' : 'task_kind_recompute')} ·{' '}
+                    {statusLabel(task, lang)}
                   </strong>
                   <span className="small muted">
-                    {new Date(t.createdAt).toLocaleString('zh-CN')} · {shortPublicId(t.id.replace(/^(bt:|rc:)/, ''))}
+                    {new Date(task.createdAt).toLocaleString(lang === 'zh' ? 'zh-CN' : 'en-US')} ·{' '}
+                    {shortPublicId(task.id.replace(/^(bt:|rc:)/, ''))}
                   </span>
                 </button>
               ))}
@@ -190,7 +190,7 @@ export function TasksPage() {
               <>
                 <div className="panel-head">
                   <div>
-                    <h2 className="panel-title">回测 · {statusLabel(selected)}</h2>
+                    <h2 className="panel-title">回测 · {statusLabel(selected, lang)}</h2>
                     <div className="small muted mono">{selected.job.publicId}</div>
                   </div>
                   <div className="panel-actions" style={{ display: 'flex', gap: 8 }}>
@@ -250,7 +250,7 @@ export function TasksPage() {
               <>
                 <div className="panel-head">
                   <div>
-                    <h2 className="panel-title">指标重算 · {statusLabel(selected)}</h2>
+                    <h2 className="panel-title">指标重算 · {statusLabel(selected, lang)}</h2>
                     <div className="small muted mono">{selected.job.jobId}</div>
                   </div>
                   <div className="panel-actions" style={{ display: 'flex', gap: 8 }}>

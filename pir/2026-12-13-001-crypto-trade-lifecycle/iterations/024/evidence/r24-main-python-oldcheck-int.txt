@@ -1,0 +1,20 @@
+# r24 main: new Python integration tests against old implementation snapshot c43528f (B)
+# date: 2026-12-21T23:32-23:33+08:00
+# cmd: PG_DSN=postgresql://postgres:***@127.0.0.1:55435/tradepulse_r24old PYTHONPATH=/tmp/r24-oldpy/runtime/python .venv/bin/python -m pytest -q -rf --tb=line tests/test_real_execution_integration.py -m integration -k 'r24_history_old_ordered or apply_perp_fill_waits_for_bucket_lock' (old runtime, new tests)
+# result: 3 failed / 55 deselected (expected: F-38 history 1 + F-34 bucket lock 2 params); exit=1
+
+FFF                                                                      [100%]
+=================================== FAILURES ===================================
+E   AssertionError: no backend entered Lock wait within 5.0s (pid=2238, query_like='%strategy_allocations%', last=None)
+/tmp/r24-oldpy/runtime/python/tests/test_real_execution_integration.py:728: AssertionError: no backend entered Lock wait within 5.0s (pid=2238, query_like='%strategy_allocations%', last=None)
+E   AssertionError: no backend entered Lock wait within 5.0s (pid=2243, query_like='%strategy_allocations%', last=None)
+/tmp/r24-oldpy/runtime/python/tests/test_real_execution_integration.py:728: AssertionError: no backend entered Lock wait within 5.0s (pid=2243, query_like='%strategy_allocations%', last=None)
+E   assert 0 == 1
+     +  where 0 = <function reconcile_real_intents at 0x780067b70a40>(<psycopg.Connection [IDLE] (host=127.0.0.1 port=55435 user=postgres database=tradepulse_r24old) at 0x780067be48c0>, now=datetime.datetime(2026, 12, 20, 12, 0, 10, tzinfo=datetime.timezone.utc))
+     +    where <function reconcile_real_intents at 0x780067b70a40> = real_execution.reconcile_real_intents
+/tmp/r24-oldpy/runtime/python/tests/test_real_execution_integration.py:4106: assert 0 == 1
+=========================== short test summary info ============================
+FAILED tests/test_real_execution_integration.py::test_apply_perp_fill_waits_for_bucket_lock_and_books_cross_contract_pg[explicit]
+FAILED tests/test_real_execution_integration.py::test_apply_perp_fill_waits_for_bucket_lock_and_books_cross_contract_pg[null_fallback]
+FAILED tests/test_real_execution_integration.py::test_r24_history_old_ordered_full_page_continues_and_recovers_target_pg
+3 failed, 55 deselected in 13.46s

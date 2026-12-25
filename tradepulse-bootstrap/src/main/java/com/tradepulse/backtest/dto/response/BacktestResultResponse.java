@@ -13,4 +13,14 @@ public record BacktestResultResponse(
         /** winCount / closedTrades，无平仓交易时为 null。 */
         String winRate,
         List<String> gaps,
-        Instant updatedAt) {}
+        Instant updatedAt,
+        /** B41：信号数、跳过数、拒单数/率、平均 R、期望值、总 R、利润因子。 */
+        int signalCount,
+        int skippedSignals,
+        int rejectionCount,
+        String rejectionRate,
+        String averageR,
+        String expectancy,
+        String totalR,
+        String profitFactor,
+        List<String> closedPnls) {}

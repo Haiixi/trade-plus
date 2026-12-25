@@ -1,0 +1,56 @@
+# r22 main: new F-32/F-33 Python integration tests run against the OLD implementation (B)
+# date: 2026-12-21T10:24:27+08:00
+# old tree: git archive ef0c451 runtime/python scripts/e2e -> /tmp/r22-oldpy; new tests/ overlaid; PYTHONPATH=/tmp/r22-oldpy/runtime/python (tradepulse_runtime resolves to the old tree)
+# db: B's isolated PostgreSQL tradepulse-r22-b-pg 127.0.0.1:55438 (V1..V69), throwaway test credentials; loopback fakes only
+# tradepulse_runtime from /tmp/r22-oldpy/runtime/python/tradepulse_runtime/__init__.py
+# cmd: ... python -m pytest -q -rf --tb=line -m integration tests/test_real_execution_integration.py -k "<F-32/F-33 selection>"
+FFF.....FFFFFF                                                           [100%]
+=================================== FAILURES ===================================
+E   AssertionError: assert 'REJECTED' == 'NEW'
+      
+      - NEW
+      + REJECTED
+/tmp/r22-oldpy/runtime/python/tests/test_real_execution_integration.py:1697: AssertionError: assert 'REJECTED' == 'NEW'
+E   assert 1 == 3
+/tmp/r22-oldpy/runtime/python/tests/test_real_execution_integration.py:2042: assert 1 == 3
+E   AssertionError: assert 'SENDING' == 'OPEN'
+      
+      - OPEN
+      + SENDING
+/tmp/r22-oldpy/runtime/python/tests/test_real_execution_integration.py:2155: AssertionError: assert 'SENDING' == 'OPEN'
+E   AssertionError: assert 'SUBMITTED' == 'REJECTED'
+      
+      - REJECTED
+      + SUBMITTED
+/tmp/r22-oldpy/runtime/python/tests/test_real_execution_integration.py:2369: AssertionError: assert 'SUBMITTED' == 'REJECTED'
+E   AssertionError: assert 'SENDING' == 'REJECTED'
+      
+      - REJECTED
+      + SENDING
+/tmp/r22-oldpy/runtime/python/tests/test_real_execution_integration.py:2460: AssertionError: assert 'SENDING' == 'REJECTED'
+E   AssertionError: assert 'SUBMITTED' == 'REJECTED'
+      
+      - REJECTED
+      + SUBMITTED
+/tmp/r22-oldpy/runtime/python/tests/test_real_execution_integration.py:2500: AssertionError: assert 'SUBMITTED' == 'REJECTED'
+E   AssertionError: assert 'REJECTED' == 'NEW'
+      
+      - NEW
+      + REJECTED
+/tmp/r22-oldpy/runtime/python/tests/test_real_execution_integration.py:2528: AssertionError: assert 'REJECTED' == 'NEW'
+E   AttributeError: type object 'DeepcoinClient' has no attribute 'pending_page'
+/tmp/r22-oldpy/runtime/python/tests/test_real_execution_integration.py:2678: AttributeError: type object 'DeepcoinClient' has no attribute 'pending_page'
+E   AttributeError: module 'tradepulse_runtime.execution_engine.real_execution' has no attribute '_reset_reconcile_rotation'
+/tmp/r22-oldpy/runtime/python/tests/test_real_execution_integration.py:2778: AttributeError: module 'tradepulse_runtime.execution_engine.real_execution' has no attribute '_reset_reconcile_rotation'
+=========================== short test summary info ============================
+FAILED tests/test_real_execution_integration.py::test_consume_waits_for_intent_row_lock_then_rejects_revoked_intent
+FAILED tests/test_real_execution_integration.py::test_unknown_recovers_with_over_100_fills_pg
+FAILED tests/test_real_execution_integration.py::test_consume_timeout_java_commits_under_lock_python_continues_send_once
+FAILED tests/test_real_execution_integration.py::test_late_commit_never_sent_next_claim_converges_rejected
+FAILED tests/test_real_execution_integration.py::test_extreme_concurrent_consume_and_processing_exactly_one_send_attempt
+FAILED tests/test_real_execution_integration.py::test_permit_expired_before_send_converges_rejected_zero_post
+FAILED tests/test_real_execution_integration.py::test_admission_issue_busy_rolls_back_keeps_new_pending_and_retries
+FAILED tests/test_real_execution_integration.py::test_unknown_scan_big_history_budgeted_resumable_no_rescan
+FAILED tests/test_real_execution_integration.py::test_reconcile_rotation_bounded_per_round_and_processes_later_intents
+9 failed, 5 passed, 22 deselected in 19.10s
+# exit=1

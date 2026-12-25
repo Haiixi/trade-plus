@@ -1,0 +1,162 @@
+=== git diff --stat ===
+ .../state.yaml                                     | 12 ++++---
+ pom.xml                                            | 15 +++++++++
+ .../position/service/SignalPlanPoller.java         | 29 +++++++++++------
+ .../position/service/TradePlanOpeningGuard.java    | 37 ++++++++++++++++++----
+ 4 files changed, 71 insertions(+), 22 deletions(-)
+
+=== git diff -- tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/TradePlanOpeningGuard.java tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java ===
+diff --git a/tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java b/tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java
+index cfc1f41..dcb0162 100644
+--- a/tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java
++++ b/tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java
+@@ -8,6 +8,7 @@ import java.time.Instant;
+ import java.util.Collections;
+ import java.util.List;
+ import java.util.Map;
++import java.util.Optional;
+ import java.util.UUID;
+ 
+ import org.springframework.beans.factory.annotation.Value;
+@@ -108,6 +109,7 @@ public class SignalPlanPoller {
+     private final AlertEventService alertEventService;
+     private final StrategyAllocationRepository allocationRepository;
+     private final PositionPlanService planService;
++    private final TradePlanOpeningGuard openingGuard;
+     private final PositionPlanRepository planRepository;
+     private final ExecutionModeService executionModeService;
+     private final CandleRepository candleRepository;
+@@ -984,15 +986,17 @@ public class SignalPlanPoller {
+             saveShadowForPlan(plan, ShadowOrder.Reason.MANUAL, "账户已冻结，未自动执行");
+             return;
+         }
+-        // 交易守卫（V51）：计划带交易归因但交易不存在、未开启或已暂停时不自动执行；
+-        // 计划保持 DRAFT 留人工处理，信号计划另记 MANUAL 影子
+-        if (plan.getTradeTaskId() != null) {
+-            var tradeTask = tradeTaskRepository.findById(plan.getTradeTaskId()).orElse(null);
+-            if (tradeTask == null || !tradeTask.isEnabled() || tradeTask.getSuspendedReason() != null) {
+-                markExecutionNote(created.planId(), "交易未开启或已暂停，未自动执行");
+-                saveShadowForPlan(plan, ShadowOrder.Reason.MANUAL, "交易未开启或已暂停，未自动执行");
+-                return;
+-            }
++        // 交易守卫（V51 / R12-1）：计划带交易归因，或计划没有归因但订阅此后已导入交易（冻结前生成的存量信号计划，
++        // 按订阅认领同用户同账户的当前交易）时，交易不存在、未开启或已暂停都不自动执行；
++        // 计划保持 DRAFT 留人工处理，信号计划另记 MANUAL 影子（影子归到认领到的交易）
++        Optional<com.tradepulse.trade.domain.TradeTask> currentTask = openingGuard.currentTradeTask(plan);
++        boolean attributed = plan.getTradeTaskId() != null || currentTask.isPresent();
++        if (attributed && (currentTask.isEmpty() || !currentTask.get().isEnabled()
++                || currentTask.get().getSuspendedReason() != null)) {
++            markExecutionNote(created.planId(), "交易未开启或已暂停，未自动执行");
++            saveShadowForPlan(plan, ShadowOrder.Reason.MANUAL, "交易未开启或已暂停，未自动执行",
++                    currentTask.map(com.tradepulse.trade.domain.TradeTask::getId).orElse(null));
++            return;
+         }
+         var mode = executionModeService.resolve(
+                 created.accountId(), created.strategyId(), created.instrumentId());
+@@ -1183,6 +1187,11 @@ public class SignalPlanPoller {
+ 
+     /** 计划上下文的影子：数量 / 名义取自计划 computed，价格取自计划 input；同一信号只记一条。 */
+     private void saveShadowForPlan(PositionPlan plan, ShadowOrder.Reason reason, String detail) {
++        saveShadowForPlan(plan, reason, detail, plan.getTradeTaskId());
++    }
++
++    /** 同上；tradeTaskId 指定这条影子归到哪笔交易（计划没有归因但已按订阅认领到交易时传入）。 */
++    private void saveShadowForPlan(PositionPlan plan, ShadowOrder.Reason reason, String detail, Long tradeTaskId) {
+         if (plan.getSignalId() == null
+                 || shadowOrderRepository.findBySignalId(plan.getSignalId()).isPresent()) {
+             return;
+@@ -1209,7 +1218,7 @@ public class SignalPlanPoller {
+                 decimalOf(computed.get("notional")),
+                 reason,
+                 detail);
+-        shadow.setTradeTaskId(plan.getTradeTaskId());
++        shadow.setTradeTaskId(tradeTaskId);
+         shadowOrderRepository.save(shadow);
+     }
+ 
+diff --git a/tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/TradePlanOpeningGuard.java b/tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/TradePlanOpeningGuard.java
+index 8e220d6..f874163 100644
+--- a/tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/TradePlanOpeningGuard.java
++++ b/tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/TradePlanOpeningGuard.java
+@@ -1,6 +1,7 @@
+ package com.tradepulse.position.service;
+ 
+ import java.time.Instant;
++import java.util.Objects;
+ import java.util.Optional;
+ 
+ import org.springframework.stereotype.Component;
+@@ -21,6 +22,7 @@ import lombok.RequiredArgsConstructor;
+  *
+  * <p>计划带 {@code trade_task_id} 时，交易已关闭、已暂停，或来源信号收盘早于交易本次生效
+  * 时间（最近一次 ENABLED / RESUMED 日志，缺省回退交易创建时间）都不得再开新仓。
++ * 计划没有交易归因时按订阅认领当前交易后再做同样的检查。
+  * 返回 {@code Optional<String>} 为拦截原因（中文文案）；空表示放行。
+  */
+ @Component
+@@ -32,14 +34,14 @@ public class TradePlanOpeningGuard {
+     private final SignalRepository signalRepository;
+     private final TradeTaskLock tradeTaskLock;
+ 
+-    /** 返回开仓拦截原因；无交易归因（独立手动计划）或状态允许时返回空。 */
++    /** 返回开仓拦截原因；无交易归因（独立手动计划等）或状态允许时返回空。 */
+     public Optional<String> openingBlockReason(PositionPlan plan) {
+-        if (plan.getTradeTaskId() == null) {
+-            return Optional.empty();
+-        }
+-        TradeTask task = tradeTaskRepository.findById(plan.getTradeTaskId()).orElse(null);
++        boolean attributed = plan.getTradeTaskId() != null;
++        TradeTask task = currentTradeTask(plan).orElse(null);
+         if (task == null) {
+-            return Optional.of("关联交易不存在，未执行计划");
++            // 计划自带交易归因却查不到交易 → 拦截；没有归因、订阅下也没有同用户同账户的交易
++            // （独立手动计划、融合组合 / 遗留策略路径、从未导入的存量订阅）→ 原行为，放行
++            return attributed ? Optional.of("关联交易不存在，未执行计划") : Optional.empty();
+         }
+         // F-07：先锁定交易行并刷新为最新已提交状态（同时覆盖持久化上下文里的旧副本），
+         // 锁保持到执行事务结束（下单与计划更新之后），与关闭 / 暂停 / 冻结形成先后关系。
+@@ -63,8 +65,12 @@ public class TradePlanOpeningGuard {
+             Signal signal = signalRepository.findById(plan.getSignalId()).orElse(null);
+             if (signal != null) {
+                 Instant barClose = SignalPlanPoller.barClosedAt(signal);
++                // 生效时间 = 最近一次 ENABLED / RESUMED 日志。计划自带归因时没有开启日志回退交易创建时间（原口径不变）；
++                // 按订阅认领的交易不回退创建时间——懒导入后用户从未重新开启的运行中交易，不拦截导入前收盘的计划
++                // （需求 §5.9「不影响运行」）；冻结导入后再恢复 / 重新开启的交易必有 RESUMED / ENABLED 日志，
++                // 晚于冻结前信号的收盘时间，因此旧计划一律在这里被拦截
+                 Instant effectiveAt = tradeTaskLogRepository.findLatestEnabledAt(task.getId())
+-                        .orElse(task.getCreatedAt());
++                        .orElseGet(() -> attributed ? task.getCreatedAt() : null);
+                 if (barClose != null && effectiveAt != null && barClose.isBefore(effectiveAt)) {
+                     return Optional.of("信号早于交易本次生效时间（" + effectiveAt
+                             + "），未执行计划：请等待新的信号计划");
+@@ -73,4 +79,21 @@ public class TradePlanOpeningGuard {
+         }
+         return Optional.empty();
+     }
++
++    /**
++     * 计划当前对应的交易（只读、不加锁）。计划自带 trade_task_id 时按 ID 查；没有归因但带订阅 ID 时
++     * （冻结前生成的存量信号计划）取该订阅当前的交易，且只认领与计划同用户、同账户的那一笔（避免跨账户关联）。
++     * 其余情况（独立手动计划、融合组合 / 遗留策略路径、从未导入的存量订阅）与查不到时返回空。
++     */
++    public Optional<TradeTask> currentTradeTask(PositionPlan plan) {
++        if (plan.getTradeTaskId() != null) {
++            return tradeTaskRepository.findById(plan.getTradeTaskId());
++        }
++        if (plan.getSubscriptionId() == null) {
++            return Optional.empty();
++        }
++        return tradeTaskRepository.findBySubscriptionId(plan.getSubscriptionId())
++                .filter(task -> Objects.equals(task.getUserId(), plan.getUserId())
++                        && Objects.equals(task.getAccountId(), plan.getAccountId()));
++    }
+ }
+
+=== SHA-256 ===
+9177e03270127ac3697e9b4884ce31684b714d70dbdee87efb0903d97d26d1b3  tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/TradePlanOpeningGuard.java
+a9d5f31c13195a547ce5f64ccbfb5162452195f5a7fac8273af09cc3518f5931  tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java
+b3e6eb2333a85b800b57a57f76f989927d5028864d1081ecd79a8a25af0c7b56  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradePlanOpeningGuardApiTest.java
+7b8e3e8afe203ecdb6e38e8b99d8b4420d225c64ec48f538fbcf21545220d1c0  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskOpeningInterleaveApiTest.java
+8f7dc2082e830826b363a881b48c22a3617907a1906a48248d0b9a777b358b4b  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskFreezeMembershipInterleaveApiTest.java
+154eb37bc30c6ad579e294841db714947ab7ab0ff2aec1ea6b9ca2ce084c2484  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskImportResumeRemovalInterleaveApiTest.java
+9e35e8e8820e2ff119a6a7af2fd6500c0d93c4470b886142a6498ff36e2a57a0  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskFreezeLegacyImportCoverageApiTest.java

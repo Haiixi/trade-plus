@@ -1,0 +1,18 @@
+UTC_START=2026-12-15T07:57:05Z
+COMMAND=python3 -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/006/evidence/review-control.py
+CWD=/root/workspace/projects/trade-pulse
+REVIEW disabled initial=EXECUTED note=null
+REVIEW disabled enabled=false pause=null before=APPROVED http=200 after=EXECUTED orders=[CANCELLED]
+REVIEW reopened initial=EXECUTED note=null
+REVIEW reopened enabled=true pause=null before=APPROVED http=200 after=EXECUTED orders=[CANCELLED]
+REVIEW freeze-paused initial=DRAFT note=账户已冻结，未自动执行
+REVIEW freeze-paused enabled=true pause=ACCOUNT_FROZEN before=APPROVED http=200 after=EXECUTED orders=[NEW]
+REVIEW freeze-resumed initial=DRAFT note=账户已冻结，未自动执行
+REVIEW freeze-resumed enabled=true pause=null before=APPROVED http=200 after=EXECUTED orders=[NEW]
+REVIEW freeze-auto initial=DRAFT note=账户已冻结，未自动执行
+REVIEW freeze-auto enabled=true pause=ACCOUNT_FROZEN before=DRAFT http=200 after=EXECUTED orders=[NEW]
+REVIEW manual-off initial=DRAFT note=null
+REVIEW manual-off enabled=false pause=null before=APPROVED http=200 after=EXECUTED orders=[NEW]
+REVIEW manual-reopened initial=DRAFT note=null
+REVIEW manual-reopened enabled=true pause=null before=APPROVED http=200 after=EXECUTED orders=[NEW]
+EXIT=0

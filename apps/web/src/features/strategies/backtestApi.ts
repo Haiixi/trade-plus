@@ -1,13 +1,25 @@
 import { apiFetch } from '../../shared/http';
 import type {
+  BacktestComparison,
   BacktestJob,
   BacktestResult,
+  CompareBacktestBody,
   CreateBacktestBody,
   EquityPoint,
 } from './backtestTypes';
 
 export async function createBacktest(body: CreateBacktestBody): Promise<BacktestJob> {
   return apiFetch('/api/v1/backtests', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+/** B42：一次创建纯趋势 / 纯 SMC / 趋势+SMC 三组对照回测。 */
+export async function createBacktestComparison(
+  body: CompareBacktestBody,
+): Promise<BacktestComparison> {
+  return apiFetch('/api/v1/backtests/compare', {
     method: 'POST',
     body: JSON.stringify(body),
   });

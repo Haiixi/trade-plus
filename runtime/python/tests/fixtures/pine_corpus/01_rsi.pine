@@ -1,0 +1,11 @@
+//@version=5
+indicator("RSI", overlay=false)
+len = input.int(14, "Length", minval=1, maxval=100)
+src = input.source(close, "Source")
+// Wilder 平滑的上涨/下跌幅度
+up = ta.rma(math.max(ta.change(src), 0), len)
+down = ta.rma(-math.min(ta.change(src), 0), len)
+rsi = down == 0 ? 100 : up == 0 ? 0 : 100 - (100 / (1 + up / down))
+plot(rsi, "RSI", color=color.purple)
+hline(70)
+hline(30)

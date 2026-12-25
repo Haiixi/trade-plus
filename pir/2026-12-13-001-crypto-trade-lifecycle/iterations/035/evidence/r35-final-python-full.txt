@@ -1,0 +1,156 @@
+# r35 final clean tree: Python full suite with isolated PG (-rs)
+# started 2026-12-24T16:52:01+08:00
+# git rev-parse HEAD: 31616888c656fac0b4fedf55336762441eb3c442
+# expected source commit S: 31616888c656fac0b4fedf55336762441eb3c442
+# worktree: /tmp/r35-clean
+# git status --porcelain (before): []
+# cmd: env PG_DSN=postgresql://postgres:<redacted>@127.0.0.1:32799/tradepulse /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -m pytest -q -rs -p no:cacheprovider
+........................................................................ [  4%]
+........................................................................ [  9%]
+........................................................................ [ 14%]
+............................................................s........... [ 18%]
+........................................................................ [ 23%]
+........................................................................ [ 28%]
+........................................................................ [ 32%]
+........................................................................ [ 37%]
+........................................................................ [ 42%]
+........................................................................ [ 46%]
+........................................................................ [ 51%]
+........................................................................ [ 56%]
+........................................................................ [ 61%]
+..........sssssssssss................................................... [ 65%]
+........................................................................ [ 70%]
+........................................................................ [ 75%]
+........................................................................ [ 79%]
+........................................................................ [ 84%]
+........................................................................ [ 89%]
+........................................................................ [ 93%]
+.............ss......................................................... [ 98%]
+.....................                                                    [100%]
+=============================== warnings summary ===============================
+../../../../root/workspace/projects/trade-pulse/runtime/python/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1
+  /root/workspace/projects/trade-pulse/runtime/python/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+tests/test_chart_preview_revision.py::test_transpiled_varip_persists_within_a_bar_and_resets_at_close
+  <chart_study>:1662: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_preview_revision.py::test_transpiled_varip_persists_within_a_bar_and_resets_at_close
+  <chart_study>:1664: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:1797: SyntaxWarning: "is" with 'float' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:1799: SyntaxWarning: "is" with 'float' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:1840: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:1846: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:1849: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:1857: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:1882: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:1914: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:1986: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:1989: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:1993: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:1997: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:2002: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:2008: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:2016: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:2017: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:2026: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:2031: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:2047: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:2053: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:2060: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:2073: SyntaxWarning: "is" with 'float' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:2080: SyntaxWarning: "is" with 'float' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:2087: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:2088: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:2094: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:2095: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:2159: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:2163: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:2173: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:2177: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:2199: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_chart_smc_realdata.py:181: local Postgres BINANCE:SWAP:ETH-USDT 1d (807 bars) not available
+SKIPPED [1] tests/test_protection_cross_language.py:778: R29_* driver env unset — this file is driven only by ProtectionCrossLanguageContractTest (real Spring + Testcontainers)
+SKIPPED [1] tests/test_protection_cross_language.py:851: R29_* driver env unset — this file is driven only by ProtectionCrossLanguageContractTest (real Spring + Testcontainers)
+SKIPPED [1] tests/test_protection_cross_language.py:929: R29_* driver env unset — this file is driven only by ProtectionCrossLanguageContractTest (real Spring + Testcontainers)
+SKIPPED [1] tests/test_protection_cross_language.py:1034: R29_* driver env unset — this file is driven only by ProtectionCrossLanguageContractTest (real Spring + Testcontainers)
+SKIPPED [1] tests/test_protection_cross_language.py:1111: R29_* driver env unset — this file is driven only by ProtectionCrossLanguageContractTest (real Spring + Testcontainers)
+SKIPPED [1] tests/test_protection_cross_language.py:1185: R29_* driver env unset — this file is driven only by ProtectionCrossLanguageContractTest (real Spring + Testcontainers)
+SKIPPED [1] tests/test_protection_cross_language.py:1236: R29_* driver env unset — this file is driven only by ProtectionCrossLanguageContractTest (real Spring + Testcontainers)
+SKIPPED [1] tests/test_protection_cross_language.py:1291: R29_* driver env unset — this file is driven only by ProtectionCrossLanguageContractTest (real Spring + Testcontainers)
+SKIPPED [1] tests/test_protection_cross_language.py:1380: R29_* driver env unset — this file is driven only by ProtectionCrossLanguageContractTest (real Spring + Testcontainers)
+SKIPPED [1] tests/test_protection_cross_language.py:1476: R29_* driver env unset — this file is driven only by ProtectionCrossLanguageContractTest (real Spring + Testcontainers)
+SKIPPED [1] tests/test_protection_cross_language.py:1597: R29_* driver env unset — this file is driven only by ProtectionCrossLanguageContractTest (real Spring + Testcontainers)
+SKIPPED [1] tests/test_strategy_runner_integration.py:34: runtime_sandbox role missing — isolation assert SKIPPED pending DBA (tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql)
+SKIPPED [1] tests/test_strategy_runner_integration.py:123: no ACTIVE up-bar strategy in DB — run scripts/smoke_p2_signal.py first
+1519 passed, 14 skipped, 35 warnings in 423.96s (0:07:03)
+# EXIT=0
+# git status --porcelain (after): []
+# finished 2026-12-24T16:59:07+08:00

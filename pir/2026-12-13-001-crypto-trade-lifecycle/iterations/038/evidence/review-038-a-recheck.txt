@@ -1,0 +1,56 @@
+# A review rerun: round 38 guide-only lightweight regression
+# started 2026-12-25T09:25:58+08:00
+# HEAD: 34b3e7f184549cad5d828f91a700257f53acc43b
+# S_new: 1a2aba7d3fba6e8255899d289f795911d42a32d5
+# guide sha256: 6f3675b8e915d0295a99763b1d9e294b412197b5654637889dbc741ba16988bd  docs/superpowers/specs/2026-12-25-macd-paper-trading-guide.md
+# porcelain before:
+?? docs/issues/2026-12-24-pir-2026-12-13-001-regression-audit.md
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-2-indicator-ref-attempt-4.txt
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/038/evidence/review-038-a-recheck.txt
+# cmd1: node --experimental-strip-types --test tests/strategyTemplates.test.ts
+ok 4 - MACD template has no imports and passes simple static source checks
+  ---
+  duration_ms: 0.464503
+  type: 'test'
+  ...
+# Subtest: i18n exposes bilingual labels for the strategy template selector
+ok 5 - i18n exposes bilingual labels for the strategy template selector
+  ---
+  duration_ms: 1.314247
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 142.092629
+# RC1=0
+# cmd2: node --experimental-strip-types --test tests/*.test.ts
+  duration_ms: 0.219666
+  type: 'test'
+  ...
+1..476
+# tests 476
+# suites 0
+# pass 475
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 2292.896956
+# RC2=0
+# cmd3: ./node_modules/.bin/tsc -b
+# RC3=0
+# cmd4: cd runtime/python && .venv/bin/python -m pytest -q -rs -p no:cacheprovider tests/test_macd_cross_template.py
+.....                                                                    [100%]
+5 passed in 7.58s
+# RC4=0
+# finished 2026-12-25T09:26:23+08:00
+# porcelain after:
+?? docs/issues/2026-12-24-pir-2026-12-13-001-regression-audit.md
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-2-indicator-ref-attempt-4.txt
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/038/evidence/review-038-a-recheck.txt

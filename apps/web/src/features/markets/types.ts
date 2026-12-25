@@ -5,7 +5,7 @@ import type {
 
 export type AssetClass = 'CN_STOCK' | 'CRYPTO';
 export type MarketId = 'cn-stock' | 'crypto';
-export type CandleInterval = '5m' | '15m' | '1h' | '4h' | '1d' | '1w' | '1M' | '1y';
+export type CandleInterval = '1m' | '5m' | '15m' | '1h' | '4h' | '1d' | '1w' | '1M' | '1y';
 export type IndicatorKind = 'MA' | 'EMA' | 'BOLL' | 'MACD' | 'KDJ' | 'RSI';
 export type MainIndicatorKind = 'MA' | 'EMA' | 'BOLL';
 /** 副图：内置单选（MACD/KDJ/RSI）+ 自定义指标（`custom:${publicId}`）。 */

@@ -1,0 +1,66 @@
+# Java 全模块测试（B 亲自复跑，R3b 验收时）
+# 命令: source env.sh && mvn -q -pl tradepulse-bootstrap test
+# Maven 退出码 0，墙钟 110s
+# 环境: Temurin JDK 25.0.5.1+2 / Maven 3.9.5 / PostgreSQL 16.10 (隔离实例 127.0.0.1:25432, 经 SPRING_DATASOURCE_* 覆盖 Testcontainers) / python3 垫片 Python 3.12.0
+
+totals: test-classes=58 tests=265 failures=0 errors=0 skipped=0
+
+per-class (all):
+com.tradepulse.agent.AgentApiTest tests= 4, Failures: 0, Errors: 0, Skipped: 0,   agent.AgentApiTest
+com.tradepulse.agent.AgentChatLlmApiTest tests= 2, Failures: 0, Errors: 0, Skipped: 0,   agent.AgentChatLlmApiTest
+com.tradepulse.agent.AgentChatSessionsApiTest tests= 3, Failures: 0, Errors: 0, Skipped: 0,   agent.AgentChatSessionsApiTest
+com.tradepulse.agent.AgentChatStreamApiTest tests= 1, Failures: 0, Errors: 0, Skipped: 0,   agent.AgentChatStreamApiTest
+com.tradepulse.agent.AgentFullToolsApiTest tests= 3, Failures: 0, Errors: 0, Skipped: 0,   agent.AgentFullToolsApiTest
+com.tradepulse.agent.AgentIndicatorToolsTest tests= 3, Failures: 0, Errors: 0, Skipped: 0,   agent.AgentIndicatorToolsTest
+com.tradepulse.agent.AgentToolCallingApiTest tests= 3, Failures: 0, Errors: 0, Skipped: 0,   agent.AgentToolCallingApiTest
+com.tradepulse.agent.AgentUserSettingsApiTest tests= 8, Failures: 0, Errors: 0, Skipped: 0,   agent.AgentUserSettingsApiTest
+com.tradepulse.agent.service.AgentChatLoopTest tests= 2, Failures: 0, Errors: 0, Skipped: 0,   agent.service.AgentChatLoopTest
+com.tradepulse.agent.service.AgentLlmClientTest tests= 5, Failures: 0, Errors: 0, Skipped: 0,   agent.service.AgentLlmClientTest
+com.tradepulse.agent.service.AgentWebBrowseServiceTest tests= 5, Failures: 0, Errors: 0, Skipped: 0,   agent.service.AgentWebBrowseServiceTest
+com.tradepulse.agent.service.DeepseekDsmlSupportTest tests= 3, Failures: 0, Errors: 0, Skipped: 0,   agent.service.DeepseekDsmlSupportTest
+com.tradepulse.auth.AuthIntegrationTest tests= 8, Failures: 0, Errors: 0, Skipped: 0,   auth.AuthIntegrationTest
+com.tradepulse.auth.security.JwtAuthenticationFilterTest tests= 2, Failures: 0, Errors: 0, Skipped: 0,   auth.security.JwtAuthenticationFilterTest
+com.tradepulse.auth.security.JwtServiceTest tests= 1, Failures: 0, Errors: 0, Skipped: 0,   auth.security.JwtServiceTest
+com.tradepulse.backtest.BacktestApiTest tests= 7, Failures: 0, Errors: 0, Skipped: 0,   backtest.BacktestApiTest
+com.tradepulse.book.StrategyBookApiTest tests= 13, Failures: 0, Errors: 0, Skipped: 0,   book.StrategyBookApiTest
+com.tradepulse.chart.ChartNotifyChainApiTest tests= 1, Failures: 0, Errors: 0, Skipped: 0,   chart.ChartNotifyChainApiTest
+com.tradepulse.chart.ChartStudiesApiTest tests= 16, Failures: 0, Errors: 0, Skipped: 0,   chart.ChartStudiesApiTest
+com.tradepulse.chart.ChartStudiesBudgetApiTest tests= 2, Failures: 0, Errors: 0, Skipped: 0,   chart.ChartStudiesBudgetApiTest
+com.tradepulse.chart.ChartStudiesIncrementApiTest tests= 9, Failures: 0, Errors: 0, Skipped: 0,   chart.ChartStudiesIncrementApiTest
+com.tradepulse.chart.ChartStudiesWsSocketApiTest tests= 1, Failures: 0, Errors: 0, Skipped: 0,   chart.ChartStudiesWsSocketApiTest
+com.tradepulse.chart.service.ChartPythonClientTest tests= 5, Failures: 0, Errors: 0, Skipped: 0,   chart.service.ChartPythonClientTest
+com.tradepulse.exchange.ExchangeConnectionApiTest tests= 3, Failures: 0, Errors: 0, Skipped: 0,   exchange.ExchangeConnectionApiTest
+com.tradepulse.exchange.OkxConnectionVerifyApiTest tests= 1, Failures: 0, Errors: 0, Skipped: 0,   exchange.OkxConnectionVerifyApiTest
+com.tradepulse.exchange.SecretCryptoTest tests= 2, Failures: 0, Errors: 0, Skipped: 0,   exchange.SecretCryptoTest
+com.tradepulse.exchange.okx.OkxSignerTest tests= 2, Failures: 0, Errors: 0, Skipped: 0,   exchange.okx.OkxSignerTest
+com.tradepulse.exchange.okx.OkxVerifyClientTest tests= 3, Failures: 0, Errors: 0, Skipped: 0,   exchange.okx.OkxVerifyClientTest
+com.tradepulse.indicator.CustomIndicatorApiTest tests= 14, Failures: 0, Errors: 0, Skipped: 0,   indicator.CustomIndicatorApiTest
+com.tradepulse.marketdata.CategoryApiTest tests= 6, Failures: 0, Errors: 0, Skipped: 0,   marketdata.CategoryApiTest
+com.tradepulse.marketdata.CnSyncApiTest tests= 3, Failures: 0, Errors: 0, Skipped: 0,   marketdata.CnSyncApiTest
+com.tradepulse.marketdata.CnTrendApiTest tests= 4, Failures: 0, Errors: 0, Skipped: 0,   marketdata.CnTrendApiTest
+com.tradepulse.marketdata.CryptoSyncApiTest tests= 4, Failures: 0, Errors: 0, Skipped: 0,   marketdata.CryptoSyncApiTest
+com.tradepulse.marketdata.CsvImportApiTest tests= 4, Failures: 0, Errors: 0, Skipped: 0,   marketdata.CsvImportApiTest
+com.tradepulse.marketdata.IndicatorApiTest tests= 3, Failures: 0, Errors: 0, Skipped: 0,   marketdata.IndicatorApiTest
+com.tradepulse.marketdata.InstrumentCandleApiTest tests= 7, Failures: 0, Errors: 0, Skipped: 0,   marketdata.InstrumentCandleApiTest
+com.tradepulse.marketdata.RecomputeApiTest tests= 8, Failures: 0, Errors: 0, Skipped: 0,   marketdata.RecomputeApiTest
+com.tradepulse.marketdata.adapter.CryptoRestAdapterTest tests= 4, Failures: 0, Errors: 0, Skipped: 0,   marketdata.adapter.CryptoRestAdapterTest
+com.tradepulse.marketdata.indicator.EmaCalculatorTest tests= 3, Failures: 0, Errors: 0, Skipped: 0,   marketdata.indicator.EmaCalculatorTest
+com.tradepulse.marketdata.indicator.KdjCalculatorTest tests= 1, Failures: 0, Errors: 0, Skipped: 0,   marketdata.indicator.KdjCalculatorTest
+com.tradepulse.marketdata.indicator.MaCalculatorTest tests= 2, Failures: 0, Errors: 0, Skipped: 0,   marketdata.indicator.MaCalculatorTest
+com.tradepulse.marketdata.indicator.MacdCalculatorTest tests= 2, Failures: 0, Errors: 0, Skipped: 0,   marketdata.indicator.MacdCalculatorTest
+com.tradepulse.marketdata.indicator.RsiCalculatorTest tests= 2, Failures: 0, Errors: 0, Skipped: 0,   marketdata.indicator.RsiCalculatorTest
+com.tradepulse.marketdata.ingest.BinanceFuturesIngestAuthenticatorTest tests= 2, Failures: 0, Errors: 0, Skipped: 0,   marketdata.ingest.BinanceFuturesIngestAuthenticatorTest
+com.tradepulse.marketdata.ingest.BinanceFuturesIngestServiceIntegrationTest tests= 3, Failures: 0, Errors: 0, Skipped: 0,   marketdata.ingest.BinanceFuturesIngestServiceIntegrationTest
+com.tradepulse.marketdata.ingest.CryptoIngestApiTest tests= 1, Failures: 0, Errors: 0, Skipped: 0,   marketdata.ingest.CryptoIngestApiTest
+com.tradepulse.marketdata.ingest.CryptoIngestServiceIntegrationTest tests= 4, Failures: 0, Errors: 0, Skipped: 0,   marketdata.ingest.CryptoIngestServiceIntegrationTest
+com.tradepulse.marketdata.job.CnPostMarketJobTest tests= 2, Failures: 0, Errors: 0, Skipped: 0,   marketdata.job.CnPostMarketJobTest
+com.tradepulse.marketdata.job.IndicatorRecomputeWorkerTest tests= 2, Failures: 0, Errors: 0, Skipped: 0,   marketdata.job.IndicatorRecomputeWorkerTest
+com.tradepulse.marketdata.support.CandleAggregatorTest tests= 2, Failures: 0, Errors: 0, Skipped: 0,   marketdata.support.CandleAggregatorTest
+com.tradepulse.marketdata.ws.CandleNotifyListenerApiTest tests= 1, Failures: 0, Errors: 0, Skipped: 0,   marketdata.ws.CandleNotifyListenerApiTest
+com.tradepulse.marketdata.ws.MarketdataWsHandshakeInterceptorTest tests= 3, Failures: 0, Errors: 0, Skipped: 0,   marketdata.ws.MarketdataWsHandshakeInterceptorTest
+com.tradepulse.mcp.McpServerApiTest tests= 5, Failures: 0, Errors: 0, Skipped: 0,   mcp.McpServerApiTest
+com.tradepulse.paper.PaperApiTest tests= 17, Failures: 0, Errors: 0, Skipped: 0,   paper.PaperApiTest
+com.tradepulse.paper.service.PaperStatsTest tests= 5, Failures: 0, Errors: 0, Skipped: 0,   paper.service.PaperStatsTest
+com.tradepulse.strategy.StrategyApiTest tests= 18, Failures: 0, Errors: 0, Skipped: 0,   strategy.StrategyApiTest
+com.tradepulse.subscription.SubscriptionApiTest tests= 6, Failures: 0, Errors: 0, Skipped: 0,   subscription.SubscriptionApiTest
+com.tradepulse.watchlist.WatchlistApiTest tests= 9, Failures: 0, Errors: 0, Skipped: 0,   watchlist.WatchlistApiTest

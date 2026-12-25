@@ -1,0 +1,41 @@
+# review-034s1-teardown.txt — isolated review stack teardown and before/after listener comparison (2026-12-24, +0800)
+# teardown of the A-side isolated review stack — 2026-12-24T13:03:14+0800
+# command: E2E_PG_PORT=55433 E2E_PG_DB=tradepulse_macd_review E2E_PG_CONTAINER=tradepulse-macd-review-pg E2E_API_PORT=18098 E2E_RUNTIME_PORT=18099 E2E_RUN_DIR=/tmp/tradepulse-macd-review E2E_JAR=<repo jar> TRADEPULSE_MARKETDATA_TRADING_FILTER_REFRESH_ENABLED=false TRADEPULSE_MARKETDATA_TRADING_FILTER_REFRESH_CRON=- TRADEPULSE_CN_POST_MARKET_CRON=- scripts/e2e/paper_lifecycle_env.sh down
+[e2e-env] 停止 execution engine（pid 397725，starttime 与命令行归属已核对）
+[e2e-env] 停止 strategy runner（pid 397705，starttime 与命令行归属已核对）
+[e2e-env] 停止 Java（pid 396948，starttime 与命令行归属已核对）
+[e2e-env] 停止 Python Runtime（pid 397401，starttime 与命令行归属已核对）
+[e2e-env] 删除容器 tradepulse-macd-review-pg（ID 60c1cf2c68561171c93ca30b8aaccf0c62d780ce2364ff59115ff66a6bde10f2，归属已核对）
+[e2e-env] down 完成
+# exit=0 at 2026-12-24T13:03:17+0800
+
+## listeners BEFORE teardown
+LISTEN 0 2048 127.0.0.1:18099 0.0.0.0:* users:(("python",pid=397401,fd=6)) 
+LISTEN 0 2048 127.0.0.1:18091 0.0.0.0:* users:(("python",pid=93411,fd=6)) 
+LISTEN 0 2048 0.0.0.0:8091 0.0.0.0:* users:(("python",pid=3869208,fd=6)) 
+LISTEN 0 4096 127.0.0.1:55432 0.0.0.0:* users:(("docker-proxy",pid=61181,fd=7)) 
+LISTEN 0 4096 127.0.0.1:55433 0.0.0.0:* users:(("docker-proxy",pid=396709,fd=7)) 
+LISTEN 0 511 0.0.0.0:5173 0.0.0.0:* users:(("node",pid=189217,fd=22)) 
+LISTEN 0 200 0.0.0.0:5432 0.0.0.0:* users:(("postgres",pid=986,fd=6)) 
+LISTEN 0 100 [::ffff:127.0.0.1]:18098 *:* users:(("java",pid=396948,fd=35)) 
+LISTEN 0 100 [::ffff:127.0.0.1]:18080 *:* users:(("java",pid=1315074,fd=35)) 
+LISTEN 0 100 *:8080 *:* users:(("java",pid=3868555,fd=35)) 
+LISTEN 0 200 [::]:5432 [::]:* users:(("postgres",pid=986,fd=7)) 
+
+## listeners AFTER teardown
+LISTEN 0 2048 127.0.0.1:18091 0.0.0.0:* users:(("python",pid=93411,fd=6)) 
+LISTEN 0 2048 0.0.0.0:8091 0.0.0.0:* users:(("python",pid=3869208,fd=6)) 
+LISTEN 0 4096 127.0.0.1:55432 0.0.0.0:* users:(("docker-proxy",pid=61181,fd=7)) 
+LISTEN 0 511 0.0.0.0:5173 0.0.0.0:* users:(("node",pid=189217,fd=22)) 
+LISTEN 0 200 0.0.0.0:5432 0.0.0.0:* users:(("postgres",pid=986,fd=6)) 
+LISTEN 0 100 [::ffff:127.0.0.1]:18080 *:* users:(("java",pid=1315074,fd=35)) 
+LISTEN 0 100 *:8080 *:* users:(("java",pid=3868555,fd=35)) 
+LISTEN 0 200 [::]:5432 [::]:* users:(("postgres",pid=986,fd=7)) 
+
+## verification
+# review-stack pids alive? 396948:gone 397401:gone 397705:gone 397725:gone 
+# docker containers matching review/e2e names:
+# docker images possibly left by the env script:
+# volumes matching:
+# diff (before vs after listener lines): only the three review-stack listeners (18098, 18099, 55433) disappeared
+# review run dir /tmp/tradepulse-macd-review left in place (logs only); no docker image or volume was left behind

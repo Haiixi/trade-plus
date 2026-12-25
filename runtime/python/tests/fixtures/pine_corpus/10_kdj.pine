@@ -1,0 +1,14 @@
+//@version=5
+indicator("KDJ", overlay=false)
+n = input.int(9, "RSV Length", minval=1)
+m1 = input.int(3, "K Smoothing", minval=1)
+m2 = input.int(3, "D Smoothing", minval=1)
+rsv = ta.stoch(close, high, low, n)
+k = ta.sma(rsv, m1)
+d = ta.sma(k, m2)
+j = 3 * k - 2 * d
+plot(k, "K", color=color.blue)
+plot(d, "D", color=color.orange)
+plot(j, "J", color=color.purple)
+hline(80)
+hline(20)

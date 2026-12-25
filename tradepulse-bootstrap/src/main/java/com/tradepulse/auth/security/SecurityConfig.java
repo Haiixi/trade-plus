@@ -97,6 +97,17 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers("/internal/v1/marketdata/crypto/**")
                         .permitAll()
+                        .requestMatchers("/internal/v1/marketdata/trading-filters/**")
+                        .permitAll()
+                        .requestMatchers("/internal/v1/risk/evaluate")
+                        .permitAll()
+                        .requestMatchers(
+                                "/internal/v1/execution/admission",
+                                "/internal/v1/execution/admission/consume",
+                                "/internal/v1/execution/protections/actions")
+                        .permitAll()
+                        .requestMatchers("/internal/v1/zones/**")
+                        .permitAll()
                         .requestMatchers("/ws/marketdata")
                         .permitAll()
                         .requestMatchers("/mcp", "/mcp/**")
@@ -104,6 +115,9 @@ public class SecurityConfig {
                         .requestMatchers("/sse", "/sse/**", "/message", "/message/**")
                         .authenticated()
                         .requestMatchers("/api/v1/**")
+                        .authenticated()
+                        // 指标端点暴露运行细节，必须登录：health / info 仍保持公开
+                        .requestMatchers("/actuator/metrics", "/actuator/metrics/**")
                         .authenticated()
                         .anyRequest()
                         .permitAll())

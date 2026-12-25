@@ -1,0 +1,27 @@
+# r34 clean-tree evidence: final state (written BEFORE zero-external-network scan and included in it)
+# started 2026-12-23T23:56:27+08:00
+# git rev-parse HEAD: 93bf42ed2be58dd3b647d48d271a9f23724ae365
+# expected source commit S: 93bf42ed2be58dd3b647d48d271a9f23724ae365
+# worktree: /tmp/r34-clean (detached; created with: git worktree add --detach /tmp/r34-clean 93bf42ed2be58dd3b647d48d271a9f23724ae365)
+# git status --porcelain (before): []
+# cmd: git rev-parse HEAD; git status --porcelain; git log -1 --format='%H %cI %s'; git log -1 --format='%P'; docker rm -f tradepulse-r34-clean-pg; for each r34-clean-*.txt except r34-clean-98-final.txt and r34-clean-99-zero-external-network.txt: grep -H '^# EXIT=' <file>; ls /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/034/evidence/r34-clean-*.txt
+# commit: 93bf42ed2be58dd3b647d48d271a9f23724ae365 2026-12-23T23:45:04+08:00 fix(ac7): real Java external clientOrderId, non-integer plan quantity, DB authoritative disable check (R34)
+# parent: 92bef2e5275b5f0efc12be4e7535e4bc2ada8ff8
+# connection sampler process exit code: 0
+# cleanup: docker rm -f tradepulse-r34-clean-pg -> exit 0 (temporary PostgreSQL container removed before this file was written)
+# EXIT codes of every log written before this file (this file and r34-clean-99-zero-external-network.txt excluded):
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/034/evidence/r34-clean-00-worktree.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/034/evidence/r34-clean-ac7-preflight-unconfigured.txt:# EXIT=1
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/034/evidence/r34-clean-ac7-rehearsal.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/034/evidence/r34-clean-connections-observed.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/034/evidence/r34-clean-pg-migrate.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/034/evidence/r34-clean-python-full.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/034/evidence/r34-clean-python-integration.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/034/evidence/r34-clean-python-unit.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/034/evidence/r34-clean-r34-tests.txt:# EXIT=0
+# logs present at this point: r34-clean-00-worktree.txt r34-clean-98-final.txt r34-clean-ac7-preflight-unconfigured.txt r34-clean-ac7-rehearsal.txt r34-clean-connections-observed.txt r34-clean-pg-migrate.txt r34-clean-python-full.txt r34-clean-python-integration.txt r34-clean-python-unit.txt r34-clean-r34-tests.txt 
+# Java/Maven was not re-run (no Java source/migration change in S; not applicable).
+# temporary worktree /tmp/r34-clean will be removed immediately after the zero-external-network scan is written; no log file is generated after that scan.
+# EXIT=0
+# git status --porcelain (after): []
+# finished 2026-12-23T23:56:27+08:00

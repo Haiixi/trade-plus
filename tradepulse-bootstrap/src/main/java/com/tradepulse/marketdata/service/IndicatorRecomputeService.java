@@ -60,7 +60,8 @@ public class IndicatorRecomputeService {
             throw new ApiException(
                     ErrorCode.RECOMPUTE_IN_PROGRESS,
                     HttpStatus.CONFLICT,
-                    "An indicator recompute job is already running");
+                    "An indicator recompute job is already running")
+                    .withMessageZh("已有指标重算任务正在运行");
         }
 
         List<String> instrumentIds = resolveInstrumentIds(request);
@@ -71,7 +72,8 @@ public class IndicatorRecomputeService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "No instruments match recompute scope");
+                    "No instruments match recompute scope")
+                    .withMessageZh("没有品种匹配重算范围");
         }
 
         Map<String, Object> scope = new LinkedHashMap<>();
@@ -131,7 +133,8 @@ public class IndicatorRecomputeService {
             throw new ApiException(
                     ErrorCode.CONFLICT,
                     HttpStatus.CONFLICT,
-                    "Only PENDING or RUNNING jobs can be cancelled");
+                    "Only PENDING or RUNNING jobs can be cancelled")
+                    .withMessageZh("只能取消 PENDING 或 RUNNING 状态的任务");
         }
         job.setStatus(STATUS_CANCELLED);
         job.setFinishedAt(Instant.now());
@@ -156,10 +159,12 @@ public class IndicatorRecomputeService {
                                         new ApiException(
                                                 ErrorCode.NOT_FOUND,
                                                 HttpStatus.NOT_FOUND,
-                                                "Recompute job not found"));
+                                                "Recompute job not found")
+                                                .withMessageZh("重算任务不存在"));
         if (!job.getRequestedBy().equals(userId)) {
             throw new ApiException(
-                    ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Not your recompute job");
+                    ErrorCode.FORBIDDEN, HttpStatus.FORBIDDEN, "Not your recompute job")
+                    .withMessageZh("不是你的重算任务");
         }
         return job;
     }
@@ -203,7 +208,8 @@ public class IndicatorRecomputeService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "intervals must not be empty");
+                    "intervals must not be empty")
+                    .withMessageZh("intervals 不能为空");
         }
         return new ArrayList<>(resolved);
     }
@@ -222,7 +228,8 @@ public class IndicatorRecomputeService {
                 throw new ApiException(
                         ErrorCode.VALIDATION_ERROR,
                         HttpStatus.BAD_REQUEST,
-                        "Unknown indicator: " + raw);
+                        "Unknown indicator: " + raw)
+                        .withMessageZh("未知指标：" + raw);
             }
             types.add(resolved);
         }
@@ -230,7 +237,8 @@ public class IndicatorRecomputeService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "indicators must not be empty");
+                    "indicators must not be empty")
+                    .withMessageZh("indicators 不能为空");
         }
         return types;
     }

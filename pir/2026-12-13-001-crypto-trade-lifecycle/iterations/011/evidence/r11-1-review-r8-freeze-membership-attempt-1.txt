@@ -1,0 +1,20 @@
+== 评审者脚本 review-freeze-membership.py（第 8 轮，原样复跑；预期首例固定期待 200 得到 422 ACCOUNT_FROZEN） ==
+REVIEW switch waiting
+REVIEW switch committed before freeze: startAnother=false
+REVIEW frozen: enabled=false pause=null
+REVIEW unfrozen without resume: enabled=false pause=null
+[[1;31mERROR[m] com.tradepulse.trade.TradeTaskOpeningInterleaveApiTest.reviewFreezeAndEnable -- Time elapsed: 5.227 s <<< ERROR!
+[[1;31mERROR[m] [1;31mErrors: [m
+[[1;31mERROR[m] [1;31m  TradeTaskOpeningInterleaveApiTest.reviewFreezeAndEnable:971->freezeWithConcurrentSwitch:1022 » Execution java.lang.AssertionError: Status expected:<200> but was:<422>[m
+[[1;31mERROR[m] [1;31mTests run: 9, Failures: 0, Errors: 1, Skipped: 0[m
+[[1;31mERROR[m] Failed to execute goal [32morg.apache.maven.plugins:maven-surefire-plugin:3.5.6:test[m [1m(default-test)[m on project [36mtradepulse-bootstrap[m: [1;31m[m
+[[1;31mERROR[m] [1;31m[m
+[[1;31mERROR[m] [1;31mSee dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.[m
+[[1;31mERROR[m] -> [1m[Help 1][m
+[[1;31mERROR[m] 
+[[1;31mERROR[m] To see the full stack trace of the errors, re-run Maven with the [1m-e[m switch.
+[[1;31mERROR[m] Re-run Maven using the [1m-X[m switch to enable full debug logging.
+[[1;31mERROR[m] 
+[[1;31mERROR[m] For more information about the errors and possible solutions, please read the following articles:
+[[1;31mERROR[m] [1m[Help 1][m http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException
+exit=1

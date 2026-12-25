@@ -1,0 +1,7 @@
+UTC_START=2026-12-16T23:04:24Z
+COMMAND=python3 -B pir/2026-12-13-001-crypto-trade-lifecycle/010/evidence/review-late-import.py
+CWD=/root/workspace/projects/trade-pulse
+HEAD=be198625602b82572dfd27949afd4f08a233f338
+说明: 评审者的第 10 轮原脚本未改；修复前 21 项里 3 项失败（r11-0-repro-before.txt），修复后应 21 项全过。
+python3: can't open file '/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/010/evidence/review-late-import.py': [Errno 2] No such file or directory
+EXIT=2

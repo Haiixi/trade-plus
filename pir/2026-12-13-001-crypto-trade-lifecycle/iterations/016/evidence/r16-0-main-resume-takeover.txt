@@ -1,0 +1,67 @@
+== 第 16 轮同轮恢复接手核验（主会话；只读；接手时刻 2026-12-18T12:04:48Z） ==
+生成时间（UTC）: 2026-12-18T12:15:45Z
+repo: /root/workspace/projects/trade-pulse
+branch: features/261213-trend-smc-full-chain | upstream: origin/features/261213-trend-smc-full-chain | remote: git@gitee.com:tp_6/trade-pulse.git
+开工前拉取: 拉取前 HEAD 2f9b5cce71bcd7a8d4b89223be669b4ca84b836c -> git fetch origin（exit 0）-> git merge --ff-only origin/features/261213-trend-smc-full-chain（Already up to date）-> 拉取后 HEAD 2f9b5cce71bcd7a8d4b89223be669b4ca84b836c（新增提交 0；远端引用相同）
+第 15 轮送审源码提交（本轮代码基线）: 3b439d84d002257c50f2cca3aa6f9686d2b6bfb6 为 HEAD 祖先: yes
+pir_check: {"valid": false, "legacy": true, "error": "legacy batch: use original manual checks"} 退出码 1（legacy 批次，按原派工人工核验）
+state.yaml: phase: IMPLEMENTING status: IMPLEMENTING iteration: 16 
+repair_prompt:   repair_prompt: iterations/016/repair-prompt.md   implementation_report: null   review_report: iterations/015/review-report.md 
+repair-prompt 首三行: Prompt status: READY|PIR-Task: 2026-12-13-001-crypto-trade-lifecycle 16|PIR-Required: ["R16-1","R16-2"]|
+repair-prompt sha256: bbc0ffb096833661b8190dc22f6b17f9ccf2a03f7216a0ac2bb0705560fdd5bc
+本轮实施报告: 接手时尚不存在（无 PARTIAL/BLOCKED 检查点；上一会话未写报告）
+-- 接手时工作区（git status --short --untracked-files=all 共 40 条；源码 mtime 均不晚于 2026-12-18 18:02:50+08:00，部署 jar 构建于 18:07:21）--
+   M docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md
+   M docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md
+   M pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-2-indicator-ref.txt
+   M pir/2026-12-13-001-crypto-trade-lifecycle/state.yaml
+   M runtime/python/tests/test_strategy_runner_evaluation_fact.py
+   M runtime/python/tests/test_strategy_runner_indicator_ctx.py
+   M runtime/python/tradepulse_runtime/strategy_runner/db.py
+   M runtime/python/tradepulse_runtime/strategy_runner/engine.py
+   M tradepulse-bootstrap/src/main/java/com/tradepulse/strategy/domain/StrategyEvaluation.java
+   M tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskDiagnosisService.java
+   M tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeDiagnosisRuntimeStateApiTest.java
+   M tradepulse-bootstrap/src/test/java/com/tradepulse/trade/service/TradeTaskDiagnosisServiceTest.java
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-2-indicator-ref-attempt-4.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-2-indicator-ref-attempt-5.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-2-indicator-ref-attempt-6.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/015/evidence/r15-1-evaluation-fact-probe-20261218T114107Z.json
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-0-main-resume-takeover.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-0-main-takeover.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-0-minimal-localization-check.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-error-resume-probe-20261218T114107Z.json
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-error-resume-probe-attempt-1.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-error-resume-probe-attempt-2.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-error-resume-probe.py
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-error-resume-probe.sh
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-error-resume-probe.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-main-db-result-semantics.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-main-diffstat.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-main-java-focused.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-main-mutation-check.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-main-python-focused.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-main-python-full.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-main-stack-deploy.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-main-stack-redeploy.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-regress-r14-1-interrupted-1010Z.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-regress-r14-1-interrupted-1050Z.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-regress-r14-1.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-regress-r15-1-interrupted-1010Z.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-regress-r15-1-interrupted-1050Z.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-regress-r15-1.txt
+  ?? tradepulse-bootstrap/src/main/resources/db/migration/V65__strategy_evaluation_result.sql
+-- 上一会话遗留、脱离会话仍在运行的进程（PPID 1；均启动于 2026-12-18 19:41:06+08:00；未终止，沿用其输出）--
+  2135155 1 Fri Dec 18 19:41:06 2026 bash pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-2-indicator-ref.sh run --with-delete
+  2135175 2135155 Fri Dec 18 19:41:06 2026 /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -B /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iteratio
+  2135181 1 Fri Dec 18 19:41:06 2026 bash pir/2026-12-13-001-crypto-trade-lifecycle/iterations/014/evidence/r14-1-auto-pause-diagnosis.sh run pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evi
+  2135198 2135181 Fri Dec 18 19:41:07 2026 /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -B /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iteratio
+-- 隔离栈（systemd 瞬态单元，启动于 2026-12-18 19:40:35+08:00；jar /root/.cache/pir-acceptance/r16/deploy/tradepulse-bootstrap-r16.jar）--
+  r16-java: MainPID=2134344 ActiveState=active 
+  r16-runner: MainPID=2134784 ActiveState=active 
+-- 外部进程未触碰（pid / 启动时间）--
+   1551 Thu Dec 17 10:40:45 2026 /usr/bin/java -Xms1g -Xmx6g -jar /root/workspace/projects/trade-pulse/tradepulse-bootstrap/target/tradepulse-
+   1560 Thu Dec 17 10:40:45 2026 /root/workspace/projects/trade-pulse-deploy/runtime/python/.venv/bin/python -m tradepulse_runtime.strategy_ru
+   93411 Thu Dec 17 14:14:18 2026 /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -m uvicorn tradepulse_runtime.main:app 
+-- git diff --check（源码；空即通过）--
+  (empty = clean)

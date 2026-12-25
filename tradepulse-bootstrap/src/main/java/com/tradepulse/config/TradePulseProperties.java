@@ -13,7 +13,8 @@ public record TradePulseProperties(
         Cors cors,
         Marketdata marketdata,
         CnPostMarket cnPostMarket,
-        Agent agent
+        Agent agent,
+        Account account
 ) {
     public TradePulseProperties {
         if (marketdata == null) {
@@ -24,6 +25,9 @@ public record TradePulseProperties(
         }
         if (agent == null) {
             agent = new Agent(null, null);
+        }
+        if (account == null) {
+            account = new Account(null);
         }
     }
 
@@ -60,6 +64,15 @@ public record TradePulseProperties(
         public CnPostMarket {
             if (cron == null || cron.isBlank()) {
                 cron = "0 0 16 * * MON-FRI";
+            }
+        }
+    }
+
+    /** 账户管理（需求 §3.6）：平台出口 IP 列表，供交易所 API 绑定 IP 的用户复制。 */
+    public record Account(List<String> egressIps) {
+        public Account {
+            if (egressIps == null) {
+                egressIps = List.of();
             }
         }
     }

@@ -1,0 +1,150 @@
+== R7-1 主会话复跑（验收；亲自执行，非沿用子智能体结果） ==
+UTC start: 2026-12-15T13:49:04Z
+repo: /root/workspace/projects/trade-pulse
+branch: features/261213-trend-smc-full-chain
+HEAD: be198625602b82572dfd27949afd4f08a233f338
+说明: Web、Python、评审复现脚本与替身检查均不触碰隔离栈进程；review-control.py 在 iterations/006/evidence 下的临时目录里用一次性 Testcontainers 库运行，结束即清理。
+未复跑: Maven 定向测试（18:04:57–18:05:48 已由主会话在 /tmp/pir-r7-build 复跑 192 项 0 失败，见 r7-1-main-java-focused.txt；此后源码未变且隔离 Java 正在使用该目录的 jar，不再重建）。
+
+== Step 1: Web 六个测试文件 ==
+cmd: bash -c cd apps/web && node --experimental-strip-types --test tests/tradeFilters.test.ts tests/tradeFormat.test.ts tests/accountFilters.test.ts tests/enumLabels.test.ts tests/shadowOrders.test.ts tests/positionMath.test.ts
+start (UTC): 2026-12-15T13:49:04Z
+end (UTC):   2026-12-15T13:49:04Z
+exit: 0
+  duration_ms: 0.223897
+  type: 'test'
+  ...
+1..122
+# tests 122
+# suites 0
+# pass 122
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 459.209262
+
+== Step 2: Python 运行器四个测试文件（indicator_ctx / event_order / role_sql / sweep） ==
+cmd: bash -c cd runtime/python && env -u PG_DSN .venv/bin/python -B -m pytest -q -p no:cacheprovider tests/test_strategy_runner_indicator_ctx.py tests/test_strategy_runner_event_order.py tests/test_strategy_runner_role_sql.py tests/test_strategy_runner_sweep.py
+start (UTC): 2026-12-15T13:49:04Z
+end (UTC):   2026-12-15T13:49:09Z
+exit: 0
+.........................................................                [100%]
+57 passed in 4.55s
+
+== Step 3: 评审复现脚本 1/5：第 1 轮事件顺序 ==
+cmd: runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/evidence/review-r1-ordering.py
+start (UTC): 2026-12-15T13:49:09Z
+end (UTC):   2026-12-15T13:49:10Z
+exit: 0
+ordered [] delayed []
+
+== Step 4: 评审复现脚本 2/5：第 2 轮首写失败重试 ==
+cmd: runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/002/evidence/review-ordering.py
+start (UTC): 2026-12-15T13:49:10Z
+end (UTC):   2026-12-15T13:49:10Z
+exit: 0
+simulated insert failure before commit
+ordered [(4, 'SELL', 13.0, 11.666666666666666)] delayed [(4, 'SELL', 13.0, 11.666666666666666)] retry [(4, 'SELL', 13.0, 11.666666666666666)]
+
+== Step 5: 评审复现脚本 3/5：第 3 轮清扫 ==
+cmd: runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/003/evidence/review-sweep.py
+start (UTC): 2026-12-15T13:49:10Z
+end (UTC):   2026-12-15T13:49:11Z
+exit: 0
+sweep-first sweeps (after, returned) [(1, [2, 3, 4, 5]), (2, [3, 4, 5]), (3, [4, 5]), (3, [4, 5]), (5, []), (5, [])] rows [(4, 'SELL')]
+notify-first sweeps (after, returned) [(1, [2, 3, 4, 5]), (2, [3, 4, 5]), (3, [4, 5]), (3, [4, 5]), (5, []), (5, [])] rows [(4, 'SELL')]
+skipped sweeps (after, returned) [(1, [2, 3, 4, 5]), (2, [3, 4, 5]), (3, [4, 5]), (5, []), (5, [])] rows [(4, 'SELL')]
+
+== Step 6: 评审复现脚本 4/5：第 4 轮首写 ==
+cmd: runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/004/evidence/review-first-write.py
+start (UTC): 2026-12-15T13:49:11Z
+end (UTC):   2026-12-15T13:49:11Z
+exit: 0
+sweep-first after failed 4: None {datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc): 1}
+sweep-first final: 2026-12-14 09:20:00+00:00 bar 4 calls: 2 rows: [(datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc), 'SELL')]
+notify-first after failed 4: None {datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc): 1}
+notify-first final: 2026-12-14 09:20:00+00:00 bar 4 calls: 2 rows: [(datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc), 'SELL')]
+late after failed 4: 2026-12-14 09:20:00+00:00 {datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc): 1}
+late final: 2026-12-14 09:20:00+00:00 bar 4 calls: 2 rows: [(datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc), 'SELL')]
+
+== Step 7: 评审复现脚本 5/5：第 5 轮清扫用例 ==
+cmd: runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/005/evidence/r5-1-sweep-cases.py
+start (UTC): 2026-12-15T13:49:11Z
+end (UTC):   2026-12-15T13:49:13Z
+exit: 0
+  state receive=['notify BTCUSDT 5', 'notify BTCUSDT 3', 'sweep #1'] cursor=5 attempts={} rows=[('BINANCE:SPOT:BTCUSDT', 3, 'BUY', 1), ('BINANCE:SPOT:BTCUSDT', 5, 'BUY', 1)]
+CASE count-warmup: PASS expected=[(3, 3), (5, 5)] actual=[(3, 3), (5, 5)]
+CASE count-warmup-cursor: PASS expected=5 actual=5
+CASE count-warmup-attempts: PASS expected={} actual={}
+
+RESULT: PASS all 6 cases
+
+== Step 8: F-06 清理负例（替身）：r4-2-stub-test.sh ==
+cmd: bash pir/2026-12-13-001-crypto-trade-lifecycle/iterations/004/evidence/r4-2-stub-test.sh
+start (UTC): 2026-12-15T13:49:13Z
+end (UTC):   2026-12-15T13:49:16Z
+exit: 0
+PASS  case14 --help 退出 0
+PASS  case14 帮助文案包含『不可变 ID』
+
+== 结果：PASS=107 FAIL=0 ==
+
+== Step 9: F-06 清理负例（替身）：review-container.sh ==
+cmd: bash pir/2026-12-13-001-crypto-trade-lifecycle/iterations/003/evidence/review-container.sh
+start (UTC): 2026-12-15T13:49:16Z
+end (UTC):   2026-12-15T13:49:16Z
+exit: 0
+[e2e-env] 跳过删除容器 review-paper-db：归属记录的 ID 不是完整的不可变容器 ID，不按名称删除
+[e2e-env] down 完成
+
+== Step 10: 修复后评审定位工具复跑（review-control.py，一次性 Testcontainers） ==
+cmd: python3 -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/006/evidence/review-control.py
+start (UTC): 2026-12-15T13:49:16Z
+end (UTC):   2026-12-15T13:49:57Z
+exit: 0
+REVIEW disabled initial=EXECUTED note=null
+REVIEW disabled enabled=false pause=null before=REJECTED http=409 after=REJECTED orders=[CANCELLED]
+REVIEW reopened initial=EXECUTED note=null
+REVIEW reopened enabled=true pause=null before=REJECTED http=409 after=REJECTED orders=[CANCELLED]
+REVIEW freeze-paused initial=DRAFT note=账户已冻结，未自动执行
+REVIEW freeze-paused enabled=true pause=ACCOUNT_FROZEN before=APPROVED http=409 after=APPROVED orders=[]
+REVIEW freeze-resumed initial=DRAFT note=账户已冻结，未自动执行
+REVIEW freeze-resumed enabled=true pause=null before=APPROVED http=409 after=APPROVED orders=[]
+REVIEW freeze-auto initial=DRAFT note=账户已冻结，未自动执行
+REVIEW freeze-auto enabled=true pause=ACCOUNT_FROZEN before=DRAFT http=409 after=DRAFT orders=[]
+REVIEW manual-off initial=DRAFT note=null
+REVIEW manual-off enabled=false pause=null before=APPROVED http=409 after=APPROVED orders=[]
+REVIEW manual-reopened initial=DRAFT note=null
+REVIEW manual-reopened enabled=true pause=null before=APPROVED http=409 after=APPROVED orders=[]
+
+== Step 11: 修复后详情页回放复跑（r7-1-review-ui-after.py，离线 Chrome + 真实 TradeDetail） ==
+cmd: python3 -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/007/evidence/r7-1-review-ui-after.py /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/007/evidence/r7-1-trade-control-20261215T123219Z.json
+start (UTC): 2026-12-15T13:49:57Z
+end (UTC):   2026-12-15T13:49:58Z
+exit: 0
+  LAST_REJECTION rendered: level='注意' message='账户冻结，信号计划未自动执行：账户已冻结，未自动执行' hint='解冻账户后点「恢复」；冻结期间的信号不会补单'
+[case] T2-paused-afterUnfreeze task=T2 snapshot=afterUnfreeze
+  button='恢复' clicked='yes'
+  diagnosisHeader='运行诊断不会下单 刷新'
+  LAST_REJECTION rendered: level='注意' message='账户冻结，信号计划未自动执行：账户已冻结，未自动执行' hint='账户已解冻，点「恢复」后交易继续运行；冻结期间的信号不会补单'
+[case] T3-off-afterDisable task=T3 snapshot=afterDisable
+  button='开启' clicked='yes'
+  diagnosisHeader='运行诊断不会下单 刷新'
+  LAST_REJECTION rendered: level='阻断' message='交易未开启' hint='打开交易开关后才会自动下单'
+
+[PASS] T1-running-manualWaiting: 按钮=关闭，LAST_REJECTION=说明/执行方式为人工确认…
+[PASS] T1-running-manualWaiting:dom-no-freeze-wording: T1 页面文本不含冻结说明
+[PASS] T2-paused-duringFreeze: 按钮=恢复，LAST_REJECTION=注意/账户冻结文案，无人工确认文案
+[PASS] T2-paused-duringFreeze:hint-wording: 冻结期提示词含“解冻”“恢复”
+[PASS] T2-paused-duringFreeze:hint-no-manual: 页面文本不含“执行方式为人工确认”
+[PASS] T2-paused-afterUnfreeze: 按钮=恢复，LAST_REJECTION=注意/账户冻结文案，无人工确认文案
+[PASS] T2-paused-afterUnfreeze:hint-wording: 解冻后提示词含“账户已解冻”“恢复”
+[PASS] T2-paused-afterUnfreeze:hint-no-manual: 页面文本不含“执行方式为人工确认”
+[PASS] T3-off-afterDisable: 按钮=开启（T3 OFF）
+[PASS] T3-off-afterDisable:no-freeze-or-manual-wording: T3 关闭后页面不含冻结/人工确认文案
+10 PASS / 0 FAIL
+RESULT: PASS
+
+UTC end: 2026-12-15T13:49:58Z
+EXIT=0

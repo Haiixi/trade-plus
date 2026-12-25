@@ -1,0 +1,108 @@
+== 第 14 轮接手核验（主会话；只读） ==
+生成时间（本地）: 2026-12-18 10:11:04 CST
+repo: /root/workspace/projects/trade-pulse
+branch: features/261213-trend-smc-full-chain
+HEAD: fcf22a73f8225dc29ea3749ebcb06a75612a95a3
+HEAD~1: 6de3fdacdfe391f3d0aa8d03f6b023495d9f0db0  HEAD~2: 76b9ec006502ab096e857765c9fc4d5a30d6bad4
+upstream: origin/features/261213-trend-smc-full-chain fcf22a73f8225dc29ea3749ebcb06a75612a95a3
+remote (ls-remote): fcf22a73f8225dc29ea3749ebcb06a75612a95a3
+original baseline: be198625602b82572dfd27949afd4f08a233f338
+round-14 code baseline (r13 送审源码提交): 76b9ec006502ab096e857765c9fc4d5a30d6bad4
+commits since code baseline:
+  fcf22a73f8225dc29ea3749ebcb06a75612a95a3 docs(pir): 第 13 轮评审 CHANGES_REQUESTED,F-13 诊断失实,派发第 14 轮缺陷修复(PIR 2026-12-13
+  6de3fdacdfe391f3d0aa8d03f6b023495d9f0db0 docs(pir): 第 13 轮实施报告 COMPLETED,批次切 READY_FOR_REVIEW 交独立评审(PIR 2026-12-13-001 r
+files changed 76b9ec0..HEAD (name-status):
+  A	pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-1-main-post-commit.txt
+  A	pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-1-main-secret-scan-final.txt
+  A	pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-1-pir-check.txt
+  A	pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/review-013-error-strategy-probe.txt
+  A	pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/review-013-r13-1-independent.txt
+  A	pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/review-013-r13-2-independent.txt
+  A	pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/implementation-report.md
+  A	pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/review-report.md
+  A	pir/2026-12-13-001-crypto-trade-lifecycle/iterations/014/repair-prompt.md
+  M	pir/2026-12-13-001-crypto-trade-lifecycle/state.yaml
+code paths changed 76b9ec0..HEAD (should be none):
+staged: 0
+porcelain:
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/014/evidence/
+
+state: READY_FOR_IMPLEMENTATION PLANNED iteration 14 | pir_version 2.3.0
+artifacts.repair_prompt: iterations/014/repair-prompt.md | implementation_prompt: implementation-prompt.md | implementation_report: None | review_report: iterations/013/review-report.md
+repair-prompt line 1: Prompt status: READY
+repair-prompt line 2: PIR-Task: 2026-12-13-001-crypto-trade-lifecycle 14
+repair-prompt line 3: PIR-Required: ["R14-1"]
+repair-prompt lines: 49 bytes: 10167 sha256: dc2e5b8baac445d325ec4ce127702de8e392e67bcc69560ccc699e5863758ab8
+workspace.branch: features/261213-trend-smc-full-chain
+workspace.base_revision: be198625602b82572dfd27949afd4f08a233f338
+workspace.current_revision: 76b9ec006502ab096e857765c9fc4d5a30d6bad4
+workspace.current_dirty_files: []
+history entries: 13 | last: {'iteration': 13, 'conclusion': 'CHANGES_REQUESTED', 'failed_round_items': ['R13-2'], 'passed_round_items': ['R13-1', 'R13-3'], 'open_findings': ['F-13'], 'executor_score': 86}
+blocker: None
+next_action: 独立评审者 A 已完成第 13 轮评审，结论 CHANGES_REQUESTED：R13-1、R13-3 通过，R13-2 留有缺陷 F-13（策略连续报错自动暂停后，运行诊断仍称最新 K 线已评估 / 无触发），评审报告 iterations/013/review-report.md。第 14 轮派发缺陷修复，提示词 iterations/014/repair-prompt.md（PIR-Required R14-1）。B 按提示词修复、自验，提交并推送后切 READY_FOR_REVIEW / IMPLEMENTING 交独立 A 评审。
+round-13 report sha256 (file, LF): 6E6885A47643CA907012E0D3996765942CA187FBCBFF40C4C4924B7DC2A60853
+round-13 report sha256 (CRLF)   : EBF82384C99E16E4C9C48CAEDA407B8F16A0EFB6C4F918C81E9FD536939AFECD
+round-13 review cites           : EBF82384C99E16E4C9C48CAEDA407B8F16A0EFB6C4F918C81E9FD536939AFECD
+round-13 review-report sha256: 895cafc5a6239323b2ec0406d428a2586849223298099985a17cbd8b1c9a16e5
+round-13 report file-table digest rows: 13 | mismatches now: 1
+  MISMATCH ('pir/2026-12-13-001-crypto-trade-lifecycle/state.yaml', 'd02ec31d19630942', '11400adabddf5145') (state.yaml 由 A 在评审后改写属预期)
+  SAME  TradePlanOpeningGuardApiTest.java: b3e6eb2333a85b80
+  SAME  TradeTaskOpeningInterleaveApiTest.java: 7b8e3e8afe203ecd
+  SAME  TradeTaskFreezeMembershipInterleaveApiTest.java: 8f7dc2082e830826
+  SAME  TradeTaskImportResumeRemovalInterleaveApiTest.java: 154eb37bc30c6ad5
+  SAME  TradeTaskFreezeLegacyImportCoverageApiTest.java: 9e35e8e8820e2ff1
+  SAME  TradeTaskLegacyPlanOpeningApiTest.java: 15927314ada6cd45
+  SAME  TradePlanOpeningGuard.java: 9177e03270127ac3
+  SAME  SignalPlanPoller.java: a9d5f31c13195a54
+  SAME  chart_compute.py: 3625d1854029fc42
+  SAME  import_binance_swap_data.py: 7764adf84eb29029
+  SAME  import_cn_stock_data.py: 06d905c5a8c2ce59
+  SAME  V63__drop_redundant_lookup_indexes.sql: 21ce75b466d027df
+  OWNED-NOW 4d07360df8d54c900d294feec9d31e528460f5de8d466f6ba3e2d4768b5bfd59 tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskDiagnosisService.java
+  OWNED-NOW 0f14b044980741553462110ea815a315e811efcea4bb08125fbb2a747a1b1a99 tradepulse-bootstrap/src/test/java/com/tradepulse/trade/service/TradeTaskDiagnosisServiceTest.java
+  OWNED-NOW e3f22b64416e32aa4568472219a58dcd7d85353fe49c26e918b6f0e16d17f9cc tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeDiagnosisRuntimeStateApiTest.java
+  OWNED-NOW 07b7325e6cadece55093355a671761ffc97a596499a57df1ac610906aee24f35 docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md
+  OWNED-NOW f709cd0e04a92f08146b4f222afc1065bfe1482054ff75f0829336d88e6fde53 docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md
+  REVIEWER-FILE iterations/002/evidence/review-ordering.py 92401f29b3a8e217a31a8d30f06c28f40af843979a535d49c19b65ba538d28a9 2159
+  REVIEWER-FILE iterations/003/evidence/review-sweep.py c9d1d94cd3dbbdb1e0698237b0147fba8b7f1165c6fe9e2bbf930cec8ebb1825 3043
+  REVIEWER-FILE iterations/004/evidence/review-first-write.py 54dc199238147b6e31620dd162ab4270dc89edb6611e31b4f86a66e6968e4ced 1811
+  REVIEWER-FILE iterations/006/evidence/review-control.py 4f42921923436a7da8177d83f831be9d405d5a72d4d8173681892ad25483caee 6623
+  REVIEWER-FILE iterations/006/evidence/review-ui.py 16fe31fc59a72cd2ab81392310ec7e095b09e64b71f4fe0bea87cb9cb99387b5 3217
+  REVIEWER-FILE iterations/007/evidence/review-flow.py 6ded2e7fa3ae6bd2b629107638ea23d0f46ed7afd3f68a16d98eabe0e782d1a3 1124
+  REVIEWER-FILE iterations/007/evidence/review-interleave.py fd54679467498c983d58970216a12d77e99d172273d13da982cd041b0e1f7095 4825
+  REVIEWER-FILE iterations/008/evidence/review-freeze-membership.py d990a0e0363bdf4637491294e290a749cf55b5490e05173890932a1ee3d15808 5173
+  REVIEWER-FILE iterations/009/evidence/review-resume-membership.py 94c9ed141b682f7ffbe68afa78c8fce8c431827dd53371b6df4efbc255935726 9385
+  REVIEWER-FILE iterations/010/evidence/review-late-import.py a6e1657e21a38c2bb86679938bf0275407e6339d5e1c2e62b8418d6da25e1eaa 7392
+  REVIEWER-FILE iterations/011/evidence/review-legacy-dispatch.py dde27915e2a45996b5fc50479eab956190e5f706d1301f4d86c4336cfd30fd10 5048
+  REVIEWER-FILE iterations/003/evidence/review-container.sh 8db044a86d22046c62ce76ab515a18cc043cdfe738feb46a1881c0cb7b35b679 1096
+  REVIEWER-FILE iterations/009/evidence/review-resume-membership.txt 272976903b1bcd6cd42f563187b5276444a216ff36443d9f385947fdef09f428 2942
+  REVIEWER-FILE iterations/010/evidence/review-late-import.txt cd7083040248ec1c147fdea5f601135e37b7d2d1ebf8794f2c5fecc98ad5af35 3708
+  REVIEWER-FILE iterations/011/evidence/review-legacy-dispatch.txt d658e60ed1637474f28c1bc4278f6c6989f8e9e4c300f1373dc387e1d4cb084d 3904
+  REVIEWER-FILE iterations/012/evidence/review-011-legacy-dispatch-rerun.txt f937b9d967bcc1fe8ba5cc1043022b4069709b547b8ae78295cfb04f3e5625ff 3877
+  REVIEWER-FILE iterations/012/evidence/review-new-test-class-rerun.txt 8c9b62c54bb66f71c6ffc606157c25d30a4b98149ae79247ceb6cff228ed1e51 30288
+  REVIEWER-FILE iterations/013/evidence/review-013-error-strategy-probe.txt 054a34f4798552805c711e4c6ee08dc65404e1d772c4bfb787d6750afbf2fa62 4347
+  REVIEWER-FILE iterations/013/evidence/review-013-r13-1-independent.txt 118e527be50558bcb49709c63e3fd3bba1e961400c1783d5572960fa8dee90cf 17613
+  REVIEWER-FILE iterations/013/evidence/review-013-r13-2-independent.txt d413a16751c27ea03825ebbe8db0cb0338f363ad648e46cac23d75ff6aad5e22 20964
+
+== 隔离环境（只读核对） ==
+uptime: up 23 hours, 30 minutes | load: 0.59 0.57 0.51
+mem: total=15989MB used=5140MB avail=10848MB
+  java_pid=886191 alive=yes cmd=java -jar /root/.cache/pir-acceptance/r13/deploy/tradepulse-bootstrap-r13.jar --tradepulse.python-runtime.base-url=http:
+  runner_pid=814584 alive=yes cmd=/root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -m tradepulse_runtime.strategy_runner.main 
+  execution_pid=842105 alive=yes cmd=/root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -m tradepulse_runtime.execution_engine.main 
+  runtime_pid=93411 alive=yes cmd=/root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -m uvicorn tradepulse_runtime.main:app --host 127.0
+health 18080=200 18091=200
+isolated PG container: running started=2026-12-17T04:09:57.302828615Z
+reviewer scratch copy: /tmp/r13-review
+external services (must stay untouched):
+  pid 1551 Thu Dec 17 10:40:45 2026 java
+  pid 1552 Thu Dec 17 10:40:45 2026 python
+  pid 1555 Thu Dec 17 10:40:45 2026 python
+  pid 1557 Thu Dec 17 10:40:45 2026 python
+  pid 1558 Thu Dec 17 10:40:45 2026 python
+  pid 1560 Thu Dec 17 10:40:45 2026 python
+heavy processes now: 1
+
+== PIR 校验器 ==
+  {"valid": false, "legacy": true, "error": "legacy batch: use original manual checks"}
+  exit=1

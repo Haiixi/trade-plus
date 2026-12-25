@@ -1,0 +1,68 @@
+$ bash pir/2026-12-13-001-crypto-trade-lifecycle/iterations/004/evidence/r4-2-real-docker-probe.sh
+== R4-2 真机隔离探针 ==
+repo   : /root/workspace/projects/trade-pulse
+script : /root/workspace/projects/trade-pulse/scripts/e2e/paper_lifecycle_env.sh
+PASS  前置：本地已有 postgres:16-alpine 镜像（未触发 pull）
+PASS  前置：选定空闲端口 55433（55433-55439 内第一个空闲者）
+
+== 探针前 docker ps -a 快照 ==
+1f590221b9fa tradepulse-paper-e2e-pg Up 2 hours
+4d807e7dee56 pir-r1-pg-round1 Exited (0) 6 hours ago
+PASS  前置：快照包含在用容器 tradepulse-paper-e2e-pg
+
+== 隔离参数 ==
+container : pir-r4-id-probe-233ae5f0
+port      : 55433
+run_dir   : /tmp/pir-r4-probe.iVDMVS
+PASS  隔离：容器名不是默认 tradepulse-paper-e2e-pg
+PASS  隔离：端口不是 55432
+PASS  隔离：run 目录不是 /tmp/tradepulse-paper-e2e
+
+== start_postgres ==
+[e2e-env] 创建容器 pir-r4-id-probe-233ae5f0（postgres:16-alpine，127.0.0.1:55433 -> 5432）
+[e2e-env] 容器 pir-r4-id-probe-233ae5f0 由本脚本创建（ID 取自 docker run 返回值：dac134f37c9e63602caae0d4177ca78d2feaa576077efdda0b8d6f66658b6a96），记录归属
+[e2e-env] 等待 PostgreSQL 就绪（pg_isready）…
+[e2e-env] PostgreSQL 就绪：127.0.0.1:55433/tradepulse_e2e
+PASS  start_postgres 退出 0（实际 0）
+
+== docker run 原始输出 ==
+dac134f37c9e63602caae0d4177ca78d2feaa576077efdda0b8d6f66658b6a96
+
+== 身份断言 ==
+PASS  docker run 输出了内容
+PASS  docker run 最后一行是 64 位小写十六进制（实际：dac134f37c9e63602caae0d4177ca78d2feaa576077efdda0b8d6f66658b6a96）
+PASS  归属记录 ID 与 docker run 返回 ID 逐字符相等（记录：dac134f37c9e63602caae0d4177ca78d2feaa576077efdda0b8d6f66658b6a96）
+PASS  归属 created_by_script=1
+inspect : dac134f37c9e63602caae0d4177ca78d2feaa576077efdda0b8d6f66658b6a96 /pir-r4-id-probe-233ae5f0
+PASS  inspect 输出为「记录 ID /探针容器名」
+mounts  :
+volume 2b2cf1129a73cbbdaa45e0ca7c76f420571afe174d73ceedddfe64afef61f53d
+volumes : 2b2cf1129a73cbbdaa45e0ca7c76f420571afe174d73ceedddfe64afef61f53d
+PASS  探针容器至少记录到一个匿名卷
+
+== cmd_down ==
+[e2e-env] 删除容器 pir-r4-id-probe-233ae5f0（ID dac134f37c9e63602caae0d4177ca78d2feaa576077efdda0b8d6f66658b6a96，归属已核对）
+[e2e-env] down 完成
+PASS  cmd_down 退出 0（实际 0）
+PASS  down 日志出现「删除容器 …（ID …，归属已核对）」
+PASS  docker-calls 中恰有一条 rm -f <记录ID>（实际 1）
+PASS  docker-calls 中不存在 rm -f <名称>（实际 0）
+PASS  探针容器已不存在（docker ps -a --filter 为空）
+PASS  归属 name/id/created_by_script 三项已清空
+
+== 清理探针匿名卷 ==
+[probe] 清理本探针匿名卷：2b2cf1129a73cbbdaa45e0ca7c76f420571afe174d73ceedddfe64afef61f53d
+PASS  探针临时目录已删除
+
+== 探针后 docker ps -a ==
+1f590221b9fa tradepulse-paper-e2e-pg Up 2 hours
+4d807e7dee56 pir-r1-pg-round1 Exited (0) 6 hours ago
+PASS  收尾 docker ps -a 与探针前快照逐行一致
+PASS  tradepulse-paper-e2e-pg 仍为 Up
+PASS  pir-r1-pg-round1 仍为 Exited 且未变
+PASS  无 pir-r4-id-probe* 容器残留
+PASS  无 pir-r4-id-probe* 卷残留
+
+== 结果：PASS=25 FAIL=0 ==
+
+[exit=0]

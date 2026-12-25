@@ -1,0 +1,15 @@
+# r23 main: Python latency measurement for slow full pages and sustained ReadFailed on isolated PostgreSQL V1..V70 (B)
+# date: 2026-12-21T19:47+08:00
+# db: docker tradepulse-r23-b-pg 127.0.0.1:55433/tradepulse_r23b; loopback fakes only
+# cmd (runtime/python): PG_DSN=postgresql://postgres:***@127.0.0.1:55433/tradepulse_r23b .venv/bin/python -m pytest -q -s --durations=0 tests/test_real_execution_integration.py -m integration -k "r23_unknown_read_failures_backoff_then_deadline_manual_review_pg or r23_reconcile_round_latency_bounded_slow_full_pages_pg"
+.r23 reconcile latency (real PG): single-intent budget round=0.0857s calls=4; limit=4 round=0.3225s calls=16
+.
+============================== slowest durations ===============================
+1.01s teardown tests/test_real_execution_integration.py::test_r23_reconcile_round_latency_bounded_slow_full_pages_pg
+0.78s teardown tests/test_real_execution_integration.py::test_r23_unknown_read_failures_backoff_then_deadline_manual_review_pg
+0.45s call     tests/test_real_execution_integration.py::test_r23_reconcile_round_latency_bounded_slow_full_pages_pg
+0.14s call     tests/test_real_execution_integration.py::test_r23_unknown_read_failures_backoff_then_deadline_manual_review_pg
+0.08s setup    tests/test_real_execution_integration.py::test_r23_unknown_read_failures_backoff_then_deadline_manual_review_pg
+0.05s setup    tests/test_real_execution_integration.py::test_r23_reconcile_round_latency_bounded_slow_full_pages_pg
+2 passed, 53 deselected in 2.72s
+# exit=0

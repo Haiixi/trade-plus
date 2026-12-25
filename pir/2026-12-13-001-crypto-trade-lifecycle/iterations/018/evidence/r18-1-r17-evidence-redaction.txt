@@ -1,0 +1,20 @@
+R18 redaction of credential-shaped test values in unpushed round-17 evidence
+date_utc: 2026-12-19T21:50:24Z
+file: pir/2026-12-13-001-crypto-trade-lifecycle/iterations/017/evidence/r17-1-java-full.txt
+reason: PIR requires tokens and credentials to be removed from persisted logs before handover. The file was produced in round 17 but never pushed (the r17 session skipped its docs handoff commit), so this is the first time it leaves the machine.
+what the values were (verified against the test sources, none is a real credential):
+  - 4 accessToken JWTs and 4 refreshTokens: login responses printed in MockMvc failure bodies of ExchangeConnectionApiTest / StrategyBookApiTest;
+    issued for the synthetic test user 11111111-1111-1111-1111-111111111111 in a throwaway Testcontainers database, access tokens expired 2026-12-19T16:17Z;
+  - 4 apiKey and 1 apiSecret: request bodies printed by ExchangeConnectionApiTest; the test builds them as "tp-test-key-" + System.nanoTime() / "tp-test-secret-" + System.nanoTime() (ExchangeConnectionApiTest.java:93-94).
+method: Python re.sub on this one file only; JWT -> <REDACTED_TEST_JWT>; opaque values of keys accessToken/refreshToken/token/apiKey/apiSecret/secret/password (>=16 chars) -> <REDACTED_TEST_SECRET>.
+replaced: jwt=4 opaque=9
+lines_changed: 8 (line numbers [403, 531, 672, 684, 823, 911, 1988, 2076]); line count unchanged (7561)
+sha256_before: a8dcf17fa8aed25d7a56eca95e51db3b267d0eafa537b4f1e34bd40b7ce9b67e
+sha256_after:  cb43e2fc320f4fe4a1c2bc6056e94ef3cd8a9a210f00f7ada902e04d5ffa894a
+everything else in the file is byte-identical; no other round-17 or round-18 evidence file contained a match (same patterns scanned over iterations/017 and iterations/018).
+scan after redaction over iterations/017 and iterations/018: jwt=0 opaque=0 (see the command output recorded by the main session).
+
+second pass (2026-12-19T23:54Z): 3 "apiSecret" values of 14 characters (below the first-pass threshold; synthetic strings built by ExchangeConnectionApiTest) replaced with <REDACTED_TEST_SECRET>.
+lines_changed: 3 (line numbers [531, 911, 2076]); line count unchanged (7561).
+sha256_before: cb43e2fc320f4fe4a1c2bc6056e94ef3cd8a9a210f00f7ada902e04d5ffa894a
+sha256_after:  b8bf95835bddd7cb5a25de531035a479bacb2bb29401bed3c705df2c2cc4665b

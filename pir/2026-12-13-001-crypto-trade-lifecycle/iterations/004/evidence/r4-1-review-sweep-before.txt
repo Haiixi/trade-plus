@@ -1,0 +1,9 @@
+sweep-first sweeps (after, returned) [(3, [4, 5]), (5, []), (5, [])] rows [(4, 'SELL')]
+notify-first sweeps (after, returned) [(5, []), (5, [])] rows []
+skipped sweeps (after, returned) [(5, []), (5, [])] rows []
+Traceback (most recent call last):
+  File "/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/003/evidence/review-sweep.py", line 80, in <module>
+    assert results == [[(4, "SELL")]] * len(cases), "expected one SELL on bar 4"
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: expected one SELL on bar 4
+EXIT=1

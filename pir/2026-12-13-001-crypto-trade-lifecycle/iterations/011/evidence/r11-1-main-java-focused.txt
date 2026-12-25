@@ -1,0 +1,69 @@
+== R11 主会话复跑 Java 受影响测试类（终态验收；亲自执行） ==
+副本: /tmp/pir-r11-accept-build（一次性；从工作区复制 pom、tradepulse-bootstrap 与 runtime/python，不含 target 与 .venv；包含工作区里不属于本任务的迁移文件 V63）
+副本中不属于本任务的迁移文件: V63__drop_redundant_lookup_indexes.sql 
+PAPER_ENGINE_PYTHON=/root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python
+test classes: 30
+cmd: mvn -o -pl tradepulse-bootstrap -Dtest=TradeTaskFreezeLegacyImportCoverageApiTest,TradeTaskImportResumeRemovalInterleaveApiTest,TradeTaskFreezeMembershipInterleaveApiTest,TradeTaskOpeningInterleaveApiTest,TradePlanOpeningGuardApiTest,PositionPlanReconcilerTest,TradeTaskDiagnosisServiceTest,TradeTaskApiTest,PositionPlanServiceTest,AccountManagementApiTest,SubscriptionApiTest,SignalPlanPollerTest,SignalPlanPollerTradeBoundaryTest,SignalPlanPollerDeriveStopTargetTest,PositionPlanLifecycleApiTest,ExecutionModeLinkageApiTest,OrderTokenStoreTest,FrozenAccountOrderOpeningGateTest,TradeTaskBatchServiceTest,TradeTaskScheduleJobTest,TradeTaskStatusResolverTest,TradeTaskSharedBucketBackfillTest,TradeTaskQueryServiceListCacheTest,StrategyDeletionApiTest,StrategyListRobustnessApiTest,ExchangeConnectionApiTest,ChartStudiesNoTradeSideEffectsApiTest,DeleteEndpointsGuardApiTest,ShadowOrderTest,StrategyAllocationFeeRateTest test
+start 2026-12-16T22:58:30Z
+end 2026-12-16T23:00:51Z
+mvn exit=0
+Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 18.78 s -- in com.tradepulse.platform.DeleteEndpointsGuardApiTest
+Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.965 s -- in com.tradepulse.exchange.ExchangeConnectionApiTest
+Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.013 s -- in com.tradepulse.trade.TradeTaskStatusResolverTest
+Tests run: 17, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 13.18 s -- in com.tradepulse.trade.TradeTaskImportResumeRemovalInterleaveApiTest
+Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.119 s -- in com.tradepulse.trade.TradePlanOpeningGuardApiTest
+Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.028 s -- in com.tradepulse.trade.service.TradeTaskScheduleJobTest
+Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.984 s -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.145 s -- in com.tradepulse.trade.service.TradeTaskBatchServiceTest
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.782 s -- in com.tradepulse.trade.service.TradeTaskQueryServiceListCacheTest
+Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 22.56 s -- in com.tradepulse.trade.TradeTaskOpeningInterleaveApiTest
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.179 s -- in com.tradepulse.trade.TradeTaskSharedBucketBackfillTest
+R11 c listHTTP=200 account=ACTIVE items=1 subMatch=true pause=ACCOUNT_FROZEN events=[IMPORTED, SUSPENDED] orders=0
+R11 i frozenPatch=422 frozenPut=422 frozenActivate=422 pauseStatus=200 modeOff=200 bindOther=200 afterUnfreeze(patch=200,put=200,activate=200)
+R11 h duringFreeze=4 afterUnfreeze=4 tasks=1 importedLogRows=1 events=[IMPORTED, SUSPENDED] orders=0
+R11 j reverse freezeHTTP=200 oldWriteHTTP=422 account=FROZEN imported(pause=ACCOUNT_FROZEN,events=[IMPORTED, SUSPENDED])
+R11 l freezeHTTP=409 message=交易正在被并发创建，请刷新后重试冻结 statusAfterFailure=ACTIVE tasks=0 logs=0 audits=0 retryFreeze=200 imported(pause=ACCOUNT_FROZEN,events=[IMPORTED, SUSPENDED]) audit=冻结账户：原因 r11冻结；撤销模拟挂单 0 笔；暂停交易 1 个（解冻后不自动恢复）；其中冻结时导入存量订阅 1 个
+R11 d events=[IMPORTED, SUSPENDED, RESUMED] oldSignal=25 freshSignal=26 plans=2 order(status=NEW,auto=true,qty=1.428571420000000000,price=100.000000000000000000,leverage=2,tradeTask=48,alloc=43) replayOrders=1
+R11 f audit=冻结账户：原因 r11冻结；撤销模拟挂单 0 笔；暂停交易 2 个（解冻后不自动恢复）；其中冻结时导入存量订阅 1 个 tasks=3 existing(pause=ACCOUNT_FROZEN) closed(enabled=false,pause=null,events=[IMPORTED, DISABLED]) imported(pause=ACCOUNT_FROZEN,events=[IMPORTED, SUSPENDED]) orders=0
+R11 g accountA=FROZEN accountB=ACTIVE legacyBSub=ACTIVE legacyBTasks=0 enabledB(view=RUNNING,pause=null) A(alloc=49,amount=1000.000000000000000000)
+R11 b account=ACTIVE items=1 status=PAUSED pause=ACCOUNT_FROZEN events=[IMPORTED, SUSPENDED] logCount=2 orders=0
+R11 e duringFreezeItems=1 afterUnfreezeItems=1 status=PAUSED pause=ACCOUNT_FROZEN events=[IMPORTED, SUSPENDED] logCount=2 orders=0
+R11 k failed=true statusAfterFailure=ACTIVE tasks=0 logs=0 audits=0 retryFreeze=200 imported(pause=ACCOUNT_FROZEN,events=[IMPORTED, SUSPENDED])
+R11 j forward oldWriteHTTP=200 freezeHTTP=200 account=ACTIVE imported(pause=ACCOUNT_FROZEN,events=[IMPORTED, SUSPENDED]) orders=0
+R11 a account=ACTIVE task(origin=IMPORTED,enabled=true,pause=ACCOUNT_FROZEN,events=[IMPORTED, SUSPENDED]) audit=冻结账户：原因 r11冻结；撤销模拟挂单 0 笔；暂停交易 1 个（解冻后不自动恢复）；其中冻结时导入存量订阅 1 个 orders=0 fills=0 positions=0 planNote=交易未开启或已暂停，未自动执行
+R11 d2 fillEngine=python order(status=FILLED,qty=1.428571420000000000,price=100.000000000000000000,leverage=2,margin=71.428571) fill(qty=1.428571420000000000,fee=0E-18) position(qty=1.428571420000000000,avg=100.000000000000000000,alloc=55) cash=9928.571429 use
+Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.784 s -- in com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest
+Tests run: 36, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.016 s -- in com.tradepulse.trade.TradeTaskApiTest
+Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 5.476 s -- in com.tradepulse.trade.TradeTaskFreezeMembershipInterleaveApiTest
+Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.024 s -- in com.tradepulse.position.service.SignalPlanPollerDeriveStopTargetTest
+Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.017 s -- in com.tradepulse.position.service.OrderTokenStoreTest
+Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.852 s -- in com.tradepulse.position.service.SignalPlanPollerTradeBoundaryTest
+Tests run: 31, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.391 s -- in com.tradepulse.position.service.SignalPlanPollerTest
+Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.133 s -- in com.tradepulse.position.service.StrategyAllocationFeeRateTest
+Tests run: 30, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.141 s -- in com.tradepulse.position.service.PositionPlanServiceTest
+Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.016 s -- in com.tradepulse.position.service.PositionPlanReconcilerTest
+Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.427 s -- in com.tradepulse.position.api.ShadowOrderTest
+Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.761 s -- in com.tradepulse.position.api.ExecutionModeLinkageApiTest
+Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.551 s -- in com.tradepulse.position.api.PositionPlanLifecycleApiTest
+Tests run: 27, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.073 s -- in com.tradepulse.account.AccountManagementApiTest
+Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.797 s -- in com.tradepulse.strategy.StrategyDeletionApiTest
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.353 s -- in com.tradepulse.strategy.StrategyListRobustnessApiTest
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 17.73 s -- in com.tradepulse.chart.ChartStudiesNoTradeSideEffectsApiTest
+Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.006 s -- in com.tradepulse.paper.support.FrozenAccountOrderOpeningGateTest
+Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.285 s -- in com.tradepulse.subscription.SubscriptionApiTest
+Tests run: 296, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS
+
+== 部署 jar 身份（实施子智能体在 /tmp/pir-r11-build 打包；主会话只读核对，未在该目录重新打包） ==
+jar=/tmp/pir-r11-build/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
+sha256=b59402564438ce0178a0b17bc594285fd76ce119eab16f0fdf1601377e486a53
+mtime=2026-12-17 06:56:32 CST
+-- 打包副本与工作区 src 的差异（逐条列出） --
+Only in tradepulse-bootstrap/src/main/resources/db/migration: V63__drop_redundant_lookup_indexes.sql
+src 差异条数=1
+pom.xml=same
+jar mtime 晚于 src/main 下最新的本任务源码改动? yes
+2026-12-17 06:36:30 CST tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java
+2026-12-17 06:36:30 CST tradepulse-bootstrap/src/main/java/com/tradepulse/account/service/AccountManagementService.java
+2026-12-17 01:42:30 CST tradepulse-bootstrap/src/main/java/com/tradepulse/subscription/service/StrategySubscriptionService.java
+EXIT=0

@@ -1,0 +1,103 @@
+== 主会话复跑：受影响 Java 测试类（一次性副本；真实 Python 引擎） ==
+2026-12-17T07:04:35Z repo=/root/workspace/projects/trade-pulse HEAD=34a55cdbf97082c12919ee0b3af2a12e3b494939 tests=PaperOrderSemanticsApiTest,PaperMarginEngineContractTest,PaperApiTest,PaperPositionDirectionApiTest,PaperPositionCleanupApiTest,PaperAccountDeletionApiTest,KillSwitchOrderOpeningGateTest,PositionPlanMatcherTest,SubscriptionApiTest,TradeTaskCopyServiceTest,TradeTaskExportServiceTest,TradeTaskBacktestServiceTest,TradeTaskScheduleTest,ExecutionModeGuardTest,ExecutionModeAndTagTest
+2026-12-17T07:04:35Z PAPER_ENGINE_PYTHON=/root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python
+WORKSPACE_DIGEST_BEGIN
+9177e03270127ac3697e9b4884ce31684b714d70dbdee87efb0903d97d26d1b3  tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/TradePlanOpeningGuard.java
+56c05df9d7b1c634c30802a5b2c4ea22a3374ccbb204c9446584473c47ba51ed  tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/PositionPlanService.java
+5d126b574e847997f1670dd25fce2cbd59af46441bff795183db2641a3d2f144  tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/PositionPlanReconciler.java
+b4a39c2470e2cab792ed2479ef6d5e139a4dcfe27559b90327108fd315b7a6cc  tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskDiagnosisService.java
+6e78d8d96b50f562d49983644a062005f2091cf32d1fe619168ddf927d3bc093  tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskLock.java
+4da60980c57d3e4377fc614e941f8cb93c633d826c06bc4ccfcefe671cc8f2f8  tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/AccountMembershipLock.java
+1ad51ca9e5f79d04c443a20e6b87bf9621fbe7237fede3d7355df0f72a8d10af  tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java
+06c0b8c150e6c15902886abb105a4b3f3482473908943b8d782f1ef5d0aa1111  tradepulse-bootstrap/src/main/java/com/tradepulse/account/service/AccountManagementService.java
+982899a0ca5496db81ff0192d7778b1ac9cafdae94e0c715196fe1e3263efa37  tradepulse-bootstrap/src/main/java/com/tradepulse/subscription/service/StrategySubscriptionService.java
+b3e6eb2333a85b800b57a57f76f989927d5028864d1081ecd79a8a25af0c7b56  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradePlanOpeningGuardApiTest.java
+7b8e3e8afe203ecdb6e38e8b99d8b4420d225c64ec48f538fbcf21545220d1c0  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskOpeningInterleaveApiTest.java
+8f7dc2082e830826b363a881b48c22a3617907a1906a48248d0b9a777b358b4b  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskFreezeMembershipInterleaveApiTest.java
+154eb37bc30c6ad579e294841db714947ab7ab0ff2aec1ea6b9ca2ce084c2484  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskImportResumeRemovalInterleaveApiTest.java
+9e35e8e8820e2ff119a6a7af2fd6500c0d93c4470b886142a6498ff36e2a57a0  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskFreezeLegacyImportCoverageApiTest.java
+8057ad05ed13fd7589de81d70944efae1773cc3cc0889e0213e52b2dbce52fb7  tradepulse-bootstrap/src/test/java/com/tradepulse/position/service/PositionPlanReconcilerTest.java
+2ef656c92f88806109ad70e75a939f07ae3950343486aea19170d432007175f0  tradepulse-bootstrap/src/test/java/com/tradepulse/position/service/PositionPlanServiceTest.java
+61f7cec2667de8b9755062ab5a0dfcf68208a2c9a08e8090d85f215086fe3320  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/service/TradeTaskDiagnosisServiceTest.java
+f80ae89dfa07b644e1dc927d02f3aa53deb565f66bdeb88929df9b068cebe2bc  apps/web/src/features/position/shadowLabels.ts
+7c3aaeacf2757983022c99449e8f097bccac54afcc5294d8cc9ea97ea5b931bc  apps/web/src/features/trades/components/TradeDetail.tsx
+6e08e1fec81c12b9537c3ad210d51415342dbf3d8b69076e98c42bc56ac0280c  apps/web/src/features/position/components/ShadowOrdersPanel.tsx
+68fa26781a2c81e42791a94ec17920eeaf04cac5e27056c342a0445c86a9f6df  apps/web/tests/shadowReasonLabel.test.ts
+a6700c2328115aa6cc5a581ef09c35cd7459ee69a8df972f56729b46bb6b21a7  docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md
+4c7cc3dc236919a08dcf3275cd128812ee72dac0061875ac3116112789f88875  docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md
+a9d5f31c13195a547ce5f64ccbfb5162452195f5a7fac8273af09cc3518f5931  tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java
+c97689ace7885624a59c6061b16b0fd1d6022eb450aec2369492e803daa9fdf8  tradepulse-bootstrap/src/main/java/com/tradepulse/trade/repo/TradeTaskLogRepository.java
+a9da26a1f03138a70a2193a4446288871c35a40313e5e5f4cddaa60c4c32b86e  tradepulse-bootstrap/src/test/java/com/tradepulse/position/service/SignalPlanPollerTest.java
+625f215a90bc058649d140841ed4f87c00f6059bd85242eb13f582556b399487  tradepulse-bootstrap/src/test/java/com/tradepulse/position/service/SignalPlanPollerTradeBoundaryTest.java
+ac6c90f3a988c091b6fcb7b9cdf0cc27bd6086d4964e6f4cb86af74d166c0db8  tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql
+614d2a5ba678f85063f26401f6eeb0cad8a196de4e3c4385252e56abe5feee0d  tradepulse-bootstrap/src/main/resources/application.yml
+269b691eae447e917e5bec8e9ccfceb00f976053f80a32903533496b7d029688  runtime/python/tradepulse_runtime/strategy_runner/app.py
+78e8373e3fba736037ce9585339bc80b21736a5de6581ef513e11fa83cf83acb  runtime/python/tradepulse_runtime/strategy_runner/engine.py
+7ffc430abc2b0d5ae48e27b341b1529cd3008b8922b0b68b63bbad0eca494506  runtime/python/tradepulse_runtime/strategy_runner/executor.py
+8424e4654e012c20aab335295a863675eda552b9a37c6ab9188757766a37398a  runtime/python/tradepulse_runtime/strategy_runner/db.py
+37c3d482318d3e63e2ea55f95f158390680701e238aa25cd01ad79c5e78f3c2a  runtime/python/tests/test_strategy_runner_indicator_ctx.py
+b15c5c78c246f74814d986ba1187f83e01f622bb8c4e2d7fb3eb5f67af1589dc  runtime/python/tests/test_strategy_runner_event_order.py
+f5a86cf929725c18bf680613f9dd022d6eb04ceeaf91555ea55eddd9f5c8e2ff  runtime/python/tests/test_strategy_runner_role_sql.py
+ddc7238f61e521f43ec618332a3afc18fcae92f670bdab3139e5462e73b25b56  runtime/python/tests/test_strategy_runner_sweep.py
+e08122120e2726bb122d7e614cd72e490b1ba35a1d14569e2572a1fbad68780d  scripts/e2e/paper_lifecycle_env.sh
+128ba15d9542f656335982277b6c2a3fe0cb53d54f19e4d6affebbc25202e0bc  scripts/e2e/paper_lifecycle_check.py
+b3e6eb2333a85b800b57a57f76f989927d5028864d1081ecd79a8a25af0c7b56  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradePlanOpeningGuardApiTest.java
+7b8e3e8afe203ecdb6e38e8b99d8b4420d225c64ec48f538fbcf21545220d1c0  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskOpeningInterleaveApiTest.java
+8f7dc2082e830826b363a881b48c22a3617907a1906a48248d0b9a777b358b4b  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskFreezeMembershipInterleaveApiTest.java
+154eb37bc30c6ad579e294841db714947ab7ab0ff2aec1ea6b9ca2ce084c2484  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskImportResumeRemovalInterleaveApiTest.java
+9e35e8e8820e2ff119a6a7af2fd6500c0d93c4470b886142a6498ff36e2a57a0  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskFreezeLegacyImportCoverageApiTest.java
+3625d1854029fc42e76cfaa36cc57ecc9360ed37841df35c68690d57122ba74d  runtime/python/tradepulse_runtime/chart_compute.py
+7764adf84eb29029077daa23ae873decfee75ff9fb0a689555d8540f6d42526d  runtime/python/scripts/import_binance_swap_data.py
+06d905c5a8c2ce59e5af63dcfe127d46b53a7270add01eb466feb00584629eaf  runtime/python/scripts/import_cn_stock_data.py
+21ce75b466d027df4eae9cf25c2cca2a47a88aad3f0befc3c5240c4d0c181df7  tradepulse-bootstrap/src/main/resources/db/migration/V63__drop_redundant_lookup_indexes.sql
+c013c16a76e2d0b5b288e2bd5258f37ee0c6f96ee700bfd1c23ef10845cec2a2  pom.xml
+fec6fe359b1b85861c2c380d9f502166968808173340f56145910e1bdbc65396  .mvn/jvm.config
+dde27915e2a45996b5fc50479eab956190e5f706d1301f4d86c4336cfd30fd10  pir/2026-12-13-001-crypto-trade-lifecycle/iterations/011/evidence/review-legacy-dispatch.py
+a6e1657e21a38c2bb86679938bf0275407e6339d5e1c2e62b8418d6da25e1eaa  pir/2026-12-13-001-crypto-trade-lifecycle/iterations/010/evidence/review-late-import.py
+94c9ed141b682f7ffbe68afa78c8fce8c431827dd53371b6df4efbc255935726  pir/2026-12-13-001-crypto-trade-lifecycle/iterations/009/evidence/review-resume-membership.py
+d990a0e0363bdf4637491294e290a749cf55b5490e05173890932a1ee3d15808  pir/2026-12-13-001-crypto-trade-lifecycle/iterations/008/evidence/review-freeze-membership.py
+fd54679467498c983d58970216a12d77e99d172273d13da982cd041b0e1f7095  pir/2026-12-13-001-crypto-trade-lifecycle/iterations/007/evidence/review-interleave.py
+6ded2e7fa3ae6bd2b629107638ea23d0f46ed7afd3f68a16d98eabe0e782d1a3  pir/2026-12-13-001-crypto-trade-lifecycle/iterations/007/evidence/review-flow.py
+9177e03270127ac3697e9b4884ce31684b714d70dbdee87efb0903d97d26d1b3  tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/TradePlanOpeningGuard.java
+a9d5f31c13195a547ce5f64ccbfb5162452195f5a7fac8273af09cc3518f5931  tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java
+56c05df9d7b1c634c30802a5b2c4ea22a3374ccbb204c9446584473c47ba51ed  tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/PositionPlanService.java
+15927314ada6cd453c6cae8b62933de06f6d98cf03be8fd8b11b12f5104335ea  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskLegacyPlanOpeningApiTest.java
+WORKSPACE_DIGEST_END
+2026-12-17T07:04:35Z start
+MVN_EXIT=0 elapsed=67s
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.151 s -- in com.tradepulse.trade.domain.TradeTaskScheduleTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.369 s -- in com.tradepulse.trade.service.TradeTaskCopyServiceTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.486 s -- in com.tradepulse.trade.service.TradeTaskExportServiceTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.107 s -- in com.tradepulse.trade.service.TradeTaskBacktestServiceTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.011 s -- in com.tradepulse.position.domain.PositionPlanMatcherTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.437 s -- in com.tradepulse.position.service.ExecutionModeGuardTest
+[INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.129 s -- in com.tradepulse.position.service.KillSwitchOrderOpeningGateTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.016 s -- in com.tradepulse.position.service.ExecutionModeAndTagTest
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 19.14 s -- in com.tradepulse.paper.PaperPositionDirectionApiTest
+[INFO] Tests run: 27, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.939 s -- in com.tradepulse.paper.PaperApiTest
+[INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.839 s -- in com.tradepulse.paper.PaperOrderSemanticsApiTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.686 s -- in com.tradepulse.paper.PaperMarginEngineContractTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.336 s -- in com.tradepulse.paper.PaperAccountDeletionApiTest
+[INFO] Tests run: 24, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.590 s -- in com.tradepulse.paper.PaperPositionCleanupApiTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.370 s -- in com.tradepulse.subscription.SubscriptionApiTest
+[INFO] Tests run: 127, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+surefire reports:
+  com.tradepulse.paper.PaperAccountDeletionApiTest tests=3 failures=0 errors=0 skipped=0
+  com.tradepulse.paper.PaperApiTest tests=27 failures=0 errors=0 skipped=0
+  com.tradepulse.paper.PaperMarginEngineContractTest tests=1 failures=0 errors=0 skipped=0
+  com.tradepulse.paper.PaperOrderSemanticsApiTest tests=16 failures=0 errors=0 skipped=0
+  com.tradepulse.paper.PaperPositionCleanupApiTest tests=24 failures=0 errors=0 skipped=0
+  com.tradepulse.paper.PaperPositionDirectionApiTest tests=12 failures=0 errors=0 skipped=0
+  com.tradepulse.position.domain.PositionPlanMatcherTest tests=5 failures=0 errors=0 skipped=0
+  com.tradepulse.position.service.ExecutionModeAndTagTest tests=5 failures=0 errors=0 skipped=0
+  com.tradepulse.position.service.ExecutionModeGuardTest tests=6 failures=0 errors=0 skipped=0
+  com.tradepulse.position.service.KillSwitchOrderOpeningGateTest tests=13 failures=0 errors=0 skipped=0
+  com.tradepulse.subscription.SubscriptionApiTest tests=8 failures=0 errors=0 skipped=0
+  com.tradepulse.trade.domain.TradeTaskScheduleTest tests=2 failures=0 errors=0 skipped=0
+  com.tradepulse.trade.service.TradeTaskBacktestServiceTest tests=1 failures=0 errors=0 skipped=0
+  com.tradepulse.trade.service.TradeTaskCopyServiceTest tests=2 failures=0 errors=0 skipped=0
+  com.tradepulse.trade.service.TradeTaskExportServiceTest tests=2 failures=0 errors=0 skipped=0
+WORKSPACE_DIGEST_BEGIN
+9177e03270127ac3697e9b4884ce31684b714d70dbdee87efb0903d97d26d1b3  tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/TradePlanOpeningGuard.java
+WORKSPACE_DIGEST_END

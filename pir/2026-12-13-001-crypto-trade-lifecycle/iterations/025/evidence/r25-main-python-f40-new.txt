@@ -1,0 +1,15 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.1.1, pluggy-1.6.0 -- /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /root/workspace/projects/trade-pulse/runtime/python
+configfile: pyproject.toml
+plugins: anyio-4.14.2
+collecting ... collected 85 items / 80 deselected / 5 selected
+
+tests/test_real_execution_integration.py::test_booking_held_cas_race_preserves_manual_and_terminal_states_pg[MANUAL_REVIEW-HELD_CONFLICT-MANUAL_REVIEW] PASSED [ 20%]
+tests/test_real_execution_integration.py::test_booking_held_cas_race_preserves_manual_and_terminal_states_pg[REJECTED-HELD_CONFLICT-REJECTED] PASSED [ 40%]
+tests/test_real_execution_integration.py::test_booking_held_cas_race_preserves_manual_and_terminal_states_pg[FILLED-HELD_CONFLICT-FILLED] PASSED [ 60%]
+tests/test_real_execution_integration.py::test_booking_held_cas_race_preserves_manual_and_terminal_states_pg[CANCELED-HELD_CONFLICT-CANCELED] PASSED [ 80%]
+tests/test_real_execution_integration.py::test_booking_held_cas_race_preserves_manual_and_terminal_states_pg[None-HELD-BOOKING_HELD] PASSED [100%]
+
+======================= 5 passed, 80 deselected in 5.24s =======================

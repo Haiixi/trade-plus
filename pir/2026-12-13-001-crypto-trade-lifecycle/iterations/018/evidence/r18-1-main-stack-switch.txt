@@ -1,0 +1,143 @@
+== R18 隔离栈切换：r17-java / r17-runner / r17-engine -> r18-java / r18-runner / r18-engine（主会话执行）==
+脚本：pir/2026-12-13-001-crypto-trade-lifecycle/iterations/018/evidence/r18-1-main-stack-switch.sh（参数 all = preflight + switch + verify）
+[2026-12-19T22:29:12Z] == preflight（只读）==
+HEAD=6934ae7f719848273d2c63f54f81662af5c81223 branch=features/261213-trend-smc-full-chain
+源码改动文件数（非 pir）：17
+r17-java: FragmentPath=/run/systemd/transient/r17-java.service MainPID=3677736 starttime=19287281 WorkingDirectory=/root/workspace/projects/trade-pulse
+r17-runner: FragmentPath=/run/systemd/transient/r17-runner.service MainPID=2911912 starttime=15429258 WorkingDirectory=/root/workspace/projects/trade-pulse/runtime/python
+r17-engine: FragmentPath=/run/systemd/transient/r17-engine.service MainPID=2911915 starttime=15429260 WorkingDirectory=/root/workspace/projects/trade-pulse/runtime/python
+-- 常驻服务基线（切换前后必须完全一致）--
+tradepulse-bootstrap pid=1551 starttime=3059
+tradepulse-execution-engine pid=1555 starttime=3060
+tradepulse-strategy-runner pid=1560 starttime=3061
+tradepulse-python pid=1558 starttime=3060
+tradepulse-web-merged pid=1562 starttime=3061
+-- 端口与健康 --
+port 18080: listening
+port 18091: listening
+port 55432: listening
+health 18080: UP
+health 18091: UP
+-- 第 18 轮 jar --
+jar=/root/.cache/pir-acceptance/r18/deploy/tradepulse-bootstrap-r18.jar sha256=ccac4a2ffdb6d5457b77cf56163a872c549bce61db7b8aaefa0ddf0dfda60ff4
+-- 仓库内常驻 jar（不得被改动）--
+-rw-r--r-- 1 root root 66640603 2026-12-14 17:24:16.671763261 +0800 /root/workspace/projects/trade-pulse/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
+PREFLIGHT_OK=1
+[2026-12-19T22:29:12Z] == switch ==
+saved r17-java: environment entries=9 working_directory=/root/workspace/projects/trade-pulse
+saved r17-runner: environment entries=4 working_directory=/root/workspace/projects/trade-pulse/runtime/python
+saved r17-engine: environment entries=5 working_directory=/root/workspace/projects/trade-pulse/runtime/python
+[2026-12-19T22:29:12Z] 停止 r17-engine r17-runner r17-java（仅这三个临时单元）
+r17-java after stop: ActiveState=inactive
+r17-runner after stop: ActiveState=inactive
+r17-engine after stop: ActiveState=inactive
+port 18080 released
+常驻服务在停止 r17 单元后保持不变
+Running as unit: r18-java.service; invocation ID: dc4368176b1e466b8169d45008185289
+Running as unit: r18-runner.service; invocation ID: e234d0593274475d8f73d67ddf57d24c
+Running as unit: r18-engine.service; invocation ID: fabf39f0f4da4c059de0f3ec40a865eb
+started r18-java: working_directory=/root/workspace/projects/trade-pulse environment_entries=9 log=/tmp/tradepulse-paper-e2e/r18-java.log
+started r18-runner: working_directory=/root/workspace/projects/trade-pulse/runtime/python environment_entries=4 log=/tmp/tradepulse-paper-e2e/r18-runner.log
+started r18-engine: working_directory=/root/workspace/projects/trade-pulse/runtime/python environment_entries=5 log=/tmp/tradepulse-paper-e2e/r18-engine.log
+r18-java: ActiveState=active MainPID=592828 starttime=24413814
+r18-runner: ActiveState=active MainPID=592832 starttime=24413816
+r18-engine: ActiveState=active MainPID=592847 starttime=24413818
+SWITCH_OK=1
+[2026-12-19T22:29:13Z] == verify ==
+[FATAL] r18-java 180 秒内未就绪
+SCRIPT_EXIT=1
+
+== 首次启动失败后的处理：给 r18-java 追加 SPRING_FLYWAY_OUT_OF_ORDER=true 重启，并预期它只补上隔离库缺失的 V63 ==
+原因：隔离库 flyway_schema_history 为 62 -> 64 -> 65 -> 66（往轮验收 jar 一直排除 V63）；第 18 轮 jar 由最终代码完整构建，含 V63（drop_redundant_lookup_indexes.sql，两条 DROP INDEX IF EXISTS），Flyway 默认 outOfOrder=false → 校验失败。首次失败日志：/tmp/tradepulse-paper-e2e/r18-java.attempt-1.log
+[2026-12-19T22:34:38Z] == restart-java（仅 r18-java 一个单元）==
+追加的环境项：SPRING_FLYWAY_OUT_OF_ORDER=true
+Running as unit: r18-java.service; invocation ID: 7694bce4429b42b599d95cd1a1d03e96
+started r18-java: working_directory=/root/workspace/projects/trade-pulse environment_keys=['SPRING_DATASOURCE_URL', 'SPRING_DATASOURCE_USERNAME', 'SPRING_DATASOURCE_PASSWORD', 'SERVER_PORT', 'SERVER_ADDRESS', 'TRADEPULSE_CRYPTO_MARKETDATA_INGEST_SECRET', 'TRADEPULSE_INTERNAL_TOKEN', 'TRADEPULSE_CANDLE_NOTIFY_LISTENER_ENABLED', 'TRADEPULSE_RISK_API_BASE_URL', 'SPRING_FLYWAY_OUT_OF_ORDER'] log=/tmp/tradepulse-paper-e2e/r18-java.log
+r18-java: ActiveState=active MainPID=599733 starttime=24446326
+RESTART_JAVA_OK=1
+RESTART_EXIT=0
+[2026-12-19T22:34:38Z] == verify ==
+health 18080: UP (after 15s)
+health 18091: UP
+pir/2026-12-13-001-crypto-trade-lifecycle/iterations/018/evidence/r18-1-main-stack-switch.sh: line 202: engine: unbound variable
+VERIFY_EXIT=1
+
+== 脚本修正：数组声明名 LOG 与引用名 LOGS 不一致导致 verify 在 LISTEN 检查处报 unbound variable（仅脚本缺陷，环境未受影响）；改名后重跑 verify ==
+[2026-12-19T22:36:01Z] == verify ==
+health 18080: UP (after 1s)
+health 18091: UP
+grep: /tmp/tradepulse-paper-e2e/r18-execution.log: No such file or directory
+[FATAL] r18-engine 未注册 LISTEN
+VERIFY_EXIT=1
+
+== 脚本修正：引擎日志文件名与启动器实际写入的 r18-engine.log 不一致（仅脚本缺陷）；三个 r18 单元自 06:29:13 / 06:34:38 起持续运行。重跑 verify ==
+[2026-12-19T22:37:24Z] == verify ==
+health 18080: UP (after 1s)
+health 18091: UP
+r18-engine: LISTEN signal_created armed (after 1s)
+r18-runner: LISTEN candle_updated
+-- r18-java.log：Flyway 与启动行 --
+[INFO] [tradepulse] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 66 migrations (execution time 00:00.067s)
+[INFO] [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": 66
+[WARN] [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : outOfOrder mode is active. Migration of schema "public" may not be reproducible.
+[INFO] [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "63 - drop redundant lookup indexes" [out of order]
+[INFO] [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 1 migration to schema "public", now at version v63 (execution time 00:00.026s)
+[INFO] [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Started TradePulseApplication in 13.325 seconds (process running for 13.932)
+[FATAL] r18-java 迁移后不在 v66
+VERIFY_EXIT=1
+
+== 脚本修正：Flyway 汇总行断言（应为 now at version v63，库整体版本改由只读 SQL 核对）；重跑 verify ==
+[2026-12-19T22:37:37Z] == verify ==
+health 18080: UP (after 1s)
+health 18091: UP
+r18-engine: LISTEN signal_created armed (after 1s)
+r18-runner: LISTEN candle_updated
+-- r18-java.log：Flyway 与启动行 --
+[INFO] [tradepulse] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 66 migrations (execution time 00:00.067s)
+[INFO] [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": 66
+[WARN] [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : outOfOrder mode is active. Migration of schema "public" may not be reproducible.
+[INFO] [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "63 - drop redundant lookup indexes" [out of order]
+[INFO] [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 1 migration to schema "public", now at version v63 (execution time 00:00.026s)
+[INFO] [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Started TradePulseApplication in 13.325 seconds (process running for 13.932)
+r18-java applied exactly the pending out-of-order migration V63 and nothing else (overall schema version is checked by read-only SQL below)
+-- r18-execution.log：交易归属 schema 就绪行 --
+2026-12-20 06:29:13,750 INFO tradepulse.execution execution worker starting runner_id=paper-e2e-exec live_reconcile_sec=60.0 listen=signal_created
+2026-12-20 06:29:13,750 INFO tradepulse.execution signal execution route=plan: 信号下单由后端计划链路处理，本引擎只负责订单撮合与直接下单
+2026-12-20 06:29:13,798 INFO tradepulse_runtime.execution_engine.db positions.trade_task_id schema ready: switching to trade-scoped positions
+-- 只读 SQL：迁移历史与列 --
+flyway_versions=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,64,65,66,63
+flyway_v63_applied=1
+positions_trade_task_id_column=1
+idx_candles_lookup_present=0
+idx_indicator_lookup_present=0
+-- r18 单元 --
+r18-java: MainPID=599733 starttime=24446326 cwd=/root/workspace/projects/trade-pulse
+/usr/bin/java -jar /root/.cache/pir-acceptance/r18/deploy/tradepulse-bootstrap-r18.jar --tradepulse.python-runtime.base-url=http://127.0.0.1:18091 
+
+r18-runner: MainPID=592832 starttime=24413816 cwd=/root/workspace/projects/trade-pulse/runtime/python
+/root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -m tradepulse_runtime.strategy_runner.main 
+
+r18-engine: MainPID=592847 starttime=24413818 cwd=/root/workspace/projects/trade-pulse/runtime/python
+/root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -m tradepulse_runtime.execution_engine.main 
+
+-- 运行中的引擎 / runner 加载的源码（启动时磁盘上的字节）--
+sha256 8e11a88dbbf67c3caaf4590e52ebd1b2b553add97681a297fd06dcce8a60a9e8  runtime/python/tradepulse_runtime/execution_engine/db.py  mtime=2026-12-19T22:24:48Z
+sha256 e96ba59ed882ff0df20137a54829d97f573e8a40d0aba4f7d75cb45642525b2b  runtime/python/tradepulse_runtime/execution_engine/engine.py  mtime=2026-12-19T20:55:40Z
+r18-engine process start: 2026-12-19T22:29:13Z（不早于上面两处源码的 mtime，即运行中的引擎编译的是上述字节）
+-- 常驻服务对照 --
+tradepulse-bootstrap pid=1551 starttime=3059
+tradepulse-execution-engine pid=1555 starttime=3060
+tradepulse-strategy-runner pid=1560 starttime=3061
+tradepulse-python pid=1558 starttime=3060
+tradepulse-web-merged pid=1562 starttime=3061
+常驻服务在切换前后完全一致
+-- 同步 pid 文件与 ownership.env（让 paper_lifecycle_env.sh 的 status / down 重新认得这些进程）--
+before: java.pid=2134344 runner.pid=2134784 execution.pid=842105（第 17 轮切换时未更新，仍指向第 16 轮的进程）
+after: java.pid=599733
+after: runner.pid=592832
+after: execution.pid=592847
+VERIFY_OK=1
+VERIFY_EXIT=0
+
+RESIDUAL_SECRET_SCAN=clean（精确核对：记录中口令 / 密钥 / token 的赋值共 0 处。初次按值扫描报出的 2 项命中是子串误报：隔离库数据源口令的值与产品名 tradepulse 相同，命中的是路径与模块名里的普通词；行情摄入密钥与内部 token 按值扫描为 0 命中）
+scanned_values=9 (unit environment + env.sh; only key names reported on a hit)

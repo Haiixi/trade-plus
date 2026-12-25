@@ -1,0 +1,253 @@
+[PASS] signature_check_swap：status=200 payload={'items': [{'symbol': 'ETHUSDT', 'instrumentId': 'BINANCE:SWAP:ETH-USDT', 'interval': '5m', 'latestOpenTime': None, 'missingBarsIn72h': 864, 'lagSeconds': -1}]}
+[07:13:56Z] [ok] 注册用户：pir-r35-20261224071356-****@tradepulse.local
+[PASS] account.own.created：status=201 body={'publicId': '8131071e-63e6-4e34-80e1-8627b2c30aa7', 'name': 'R35 MACD OWN 071356', 'category': 'OWN', 'mode': 'PAPER', 'status': 'ACTIVE', 'assetClass': 'CRYPTO', 'currency': 'USDT', 'cash': '10000', 'venue': None, 'balanceSource': 'SYSTEM', 'notes': None, 'testAccount': False, 'frozenAt': None, 'f
+[PASS] account.own.fields：category=OWN mode=PAPER assetClass=CRYPTO venue=None cash=10000
+[PASS] account.crypto.created：status=201 body={'publicId': '559f8cd7-68b3-4d9b-bfd5-1c5abc4b9d3e', 'name': 'R35 MACD CRYPTO 071356', 'category': 'CRYPTO', 'mode': 'PAPER', 'status': 'ACTIVE', 'assetClass': 'CRYPTO', 'currency': 'USDT', 'cash': '10000', 'venue': 'BINANCE', 'balanceSource': 'SYSTEM', 'notes': None, 'testAccount': False, 'frozenAt
+[PASS] account.crypto.fields：category=CRYPTO mode=PAPER assetClass=CRYPTO venue=BINANCE cash=10000
+[PASS] account.own2.created：status=201 body={'publicId': '2b6e9a66-e9cf-48e5-86cf-8105514cfb6a', 'name': 'R35 MACD OWN2 071356', 'category': 'OWN', 'mode': 'PAPER', 'status': 'ACTIVE', 'assetClass': 'CRYPTO', 'currency': 'USDT', 'cash': '10000', 'venue': None, 'balanceSource': 'SYSTEM', 'notes': None, 'testAccount': False, 'frozenAt': None, '
+[PASS] account.own2.fields：category=OWN mode=PAPER assetClass=CRYPTO venue=None cash=10000
+[PASS] indicator.template_fetched：status=200 suggestedName=MACD 副本 sourceLen=1633
+[PASS] indicator.template_defaults_12_26_9：found={'fast': True, 'slow': True, 'signal': True} paramsDeclared=True
+[PASS] indicator.copied_active：status=201 state=ACTIVE warmup=250 lastError=None
+[07:13:57Z] [ok] 指标：MACD 副本 (7c8e39c5-c503-4ff7-9624-55e5994da56a) ACTIVE warmup=250
+[PASS] strategy.t1.created_active (t1)：status=201 state=ACTIVE transpile=OK versionNo=1 sourceShaMatch=True
+[PASS] strategy.t2.created_active (t2)：status=201 state=ACTIVE transpile=OK versionNo=1 sourceShaMatch=True
+[PASS] strategy.t3.created_active (t3)：status=201 state=ACTIVE transpile=OK versionNo=1 sourceShaMatch=True
+[07:13:57Z] [ok] 选定合法边界窗口：B=2026-12-24T07:15:00Z，提前 62.5s（要求 60s <= lead <= 295s；最后一根预热 K 线 close_2026-12-24T07:10:00Z 已收盘至少 5s）
+[PASS] offline_macd_sequence：bars=6 crosses=['GOLDEN', 'DEAD', 'GOLDEN', 'DEAD', 'GOLDEN', 'DEAD']
+[07:13:57Z] [ok] 对齐边界 B=2026-12-24T07:15:00Z；选定提前 62.5s（当前距边界 62s）；离线 MACD 交叉=['GOLDEN', 'DEAD', 'GOLDEN', 'DEAD', 'GOLDEN', 'DEAD']
+[PASS] warmup_ingest.0：sent=200 status=200 payload={'received': 200, 'changed': 200, 'unchanged': 0, 'checkpoints': [{'symbol': 'ETHUSDT', 'instrumentId': 'BINANCE:SWAP:ETH-USDT', 'interval': '5m', 'latestOpenTime': '2026-12-23T21:10:00Z', 'missingBarsIn72h': 664, 'lagSeconds': 35937}]}
+[PASS] warmup_ingest.1：sent=119 status=200 payload={'received': 119, 'changed': 119, 'unchanged': 0, 'checkpoints': [{'symbol': 'ETHUSDT', 'instrumentId': 'BINANCE:SWAP:ETH-USDT', 'interval': '5m', 'latestOpenTime': '2026-12-24T07:05:00Z', 'missingBarsIn72h': 545, 'lagSeconds': 238}]}
+[PASS] instrument.searchable：status=200 hits=['BINANCE:SWAP:ETH-USDT']
+[07:13:58Z] [ok] 预热 319 根（含基准线性收盘），标的可检索=True
+[PASS] task.t1.created_off (t1)：status=201 enabled=False state=OFF executionMode=AUTO riskPct=None maxNotional=None
+[PASS] task.t1.subscription_paused_off (t1)：matches=1 status=PAUSED execution={'mode': 'OFF', 'accountPublicId': None, 'qty': None, 'connectionPublicId': None, 'allocationPublicId': None, 'maxNotional': None}
+[07:13:58Z] [ok] 交易 t1: id=3a9c0cd5-b076-4dca-be4c-3300262a873f 策略=builtin:minimal 模式=AUTO riskPct=None maxNotional=None
+[PASS] task.t2.created_off (t2)：status=201 enabled=False state=OFF executionMode=AUTO riskPct=None maxNotional=None
+[PASS] task.t2.subscription_paused_off (t2)：matches=1 status=PAUSED execution={'mode': 'OFF', 'accountPublicId': None, 'qty': None, 'connectionPublicId': None, 'allocationPublicId': None, 'maxNotional': None}
+[07:13:58Z] [ok] 交易 t2: id=3132c474-3a1f-447a-9275-ad5c591caece 策略=builtin:explicit-stop 模式=AUTO riskPct=None maxNotional=None
+[PASS] task.t3.created_off (t3)：status=201 enabled=False state=OFF executionMode=AUTO riskPct=None maxNotional=200
+[PASS] task.t3.subscription_paused_off (t3)：matches=1 status=PAUSED execution={'mode': 'OFF', 'accountPublicId': None, 'qty': None, 'connectionPublicId': None, 'allocationPublicId': None, 'maxNotional': None}
+[07:13:58Z] [ok] 交易 t3: id=ff1fe58f-74ad-42f1-b632-84cb6d6328dd 策略=builtin:minimal 模式=AUTO riskPct=None maxNotional=200
+  … 等待 63s：基准 K 线收盘 B+2s，随后开启交易 @ 2026-12-24T07:15:02Z
+[PASS] bar0_ingest：open=2026-12-24T07:10:00Z close=3000 status=200 payload={'received': 1, 'changed': 1, 'unchanged': 0, 'checkpoints': [{'symbol': 'ETHUSDT', 'instrumentId': 'BINANCE:SWAP:ETH-USDT', 'interval': '5m', 'latestOpenTime': '2026-12-24T07:10:00Z', 'missingBarsIn72h': 544, 'lagSeconds': 2}]}
+[PASS] t1.enable_http (t1)：status=200 body={'ok': True, 'task': {'publicId': '3a9c0cd5-b076-4dca-be4c-3300262a873f', 'name': 'MACD cross T1 OWN minimal', 'origin': 'MANUAL', 'archived': False, 'accountPublicId': '8131071e-63e6-4e34-80e1-8627b2c30aa7', 'accountName': 'R35 MACD OWN 071356', 'accountCategory': 'OWN', 'accountMode': 'PAPER', 'accountStatus': 'ACTIVE', 'strategyPublicId': '5ef48309-c4a7-4ce9-a8db-5f4f3b61ed17', 'strategyName': 'R35 MACD cross T1 OWN minimal 071356', 'strategyStatus': 'ACTIVE', 'instrumentId': 'BINANCE:SWAP:ETH-USDT', 'interval': '5m', 'executionMode': 'AUTO', 'executionChannel': 'SHADOW', 'executionConnection': None, 'realSubmitArmed': False, 'amount': '1000', 'usedAmount': '0', 'allocatedAmount': '1000', 'sharedBucket': True, 'allocationPublicId': '7ce1c50b-576e-45c0-9418-80048bd4fce2', 'riskPct': None, 'maxNotionalPerOrder': None, 'maxAutoOrdersPerDay': None, 'enabled': True, 'status': 'RUNNING', 'pauseReason': None, 'authStatus': None, 'lastSignalAt': None, 'lastOrderAt': None, 'ordersCount': 0, 'realizedPnl': '0', 'unrealizedPnl': '0', 'todayRealizedPnl': '0', 'fees': '0', 'closedTrades': 0, 'winCount': 0, 'maxDrawdown': '0', 'blockedCount': 0, 'profitFactor': None, 'expectancy': None, 'notes': None, 'scheduledStartAt': None, 'expiresAt': None, 'autoStartAttemptedAt': None, 'createdAt': '2026-12-24T07:13:58.565938Z', 'updatedAt': '2026-12-24T07:15:02.223955055Z'}, 'noticeZh': None, 'realNoticeZh': None, 'failures': []}
+[PASS] t1.enable_running (t1)：ok=True enabled=True status=RUNNING allocation=7ce1c50b-576e-45c0-9418-80048bd4fce2
+[PASS] t1.enabled_detail (t1)：status=RUNNING enabled=True ordersCount=0
+[PASS] t2.enable_http (t2)：status=200 body={'ok': True, 'task': {'publicId': '3132c474-3a1f-447a-9275-ad5c591caece', 'name': 'MACD cross T2 CRYPTO explicit-stop', 'origin': 'MANUAL', 'archived': False, 'accountPublicId': '559f8cd7-68b3-4d9b-bfd5-1c5abc4b9d3e', 'accountName': 'R35 MACD CRYPTO 071356', 'accountCategory': 'CRYPTO', 'accountMode': 'PAPER', 'accountStatus': 'ACTIVE', 'strategyPublicId': 'c551404f-483b-42e3-811d-4cea72b07fd1', 'strategyName': 'R35 MACD cross T2 CRYPTO explicit-stop 071356', 'strategyStatus': 'ACTIVE', 'instrumentId': 'BINANCE:SWAP:ETH-USDT', 'interval': '5m', 'executionMode': 'AUTO', 'executionChannel': 'SHADOW', 'executionConnection': None, 'realSubmitArmed': False, 'amount': '1000', 'usedAmount': '0', 'allocatedAmount': '1000', 'sharedBucket': True, 'allocationPublicId': '765eeed5-8949-4c37-b99d-b5a2e5e491cf', 'riskPct': None, 'maxNotionalPerOrder': None, 'maxAutoOrdersPerDay': None, 'enabled': True, 'status': 'RUNNING', 'pauseReason': None, 'authStatus': None, 'lastSignalAt': None, 'lastOrderAt': None, 'ordersCount': 0, 'realizedPnl': '0', 'unrealizedPnl': '0', 'todayRealizedPnl': '0', 'fees': '0', 'closedTrades': 0, 'winCount': 0, 'maxDrawdown': '0', 'blockedCount': 0, 'profitFactor': None, 'expectancy': None, 'notes': None, 'scheduledStartAt': None, 'expiresAt': None, 'autoStartAttemptedAt': None, 'createdAt': '2026-12-24T07:13:58.676839Z', 'updatedAt': '2026-12-24T07:15:02.367548980Z'}, 'noticeZh': None, 'realNoticeZh': None, 'failures': []}
+[PASS] t2.enable_running (t2)：ok=True enabled=True status=RUNNING allocation=765eeed5-8949-4c37-b99d-b5a2e5e491cf
+[PASS] t2.enabled_detail (t2)：status=RUNNING enabled=True ordersCount=0
+[PASS] t3.enable_http (t3)：status=200 body={'ok': True, 'task': {'publicId': 'ff1fe58f-74ad-42f1-b632-84cb6d6328dd', 'name': 'MACD cross T3 OWN maxNotional=200', 'origin': 'MANUAL', 'archived': False, 'accountPublicId': '2b6e9a66-e9cf-48e5-86cf-8105514cfb6a', 'accountName': 'R35 MACD OWN2 071356', 'accountCategory': 'OWN', 'accountMode': 'PAPER', 'accountStatus': 'ACTIVE', 'strategyPublicId': 'e24c2225-72b5-487e-9d01-dbc8fa1696ee', 'strategyName': 'R35 MACD cross T3 OWN maxNotional=200 071356', 'strategyStatus': 'ACTIVE', 'instrumentId': 'BINANCE:SWAP:ETH-USDT', 'interval': '5m', 'executionMode': 'AUTO', 'executionChannel': 'SHADOW', 'executionConnection': None, 'realSubmitArmed': False, 'amount': '1000', 'usedAmount': '0', 'allocatedAmount': '1000', 'sharedBucket': True, 'allocationPublicId': '0e50801a-213c-4a18-9e1a-584b3742dc8e', 'riskPct': None, 'maxNotionalPerOrder': '200', 'maxAutoOrdersPerDay': None, 'enabled': True, 'status': 'RUNNING', 'pauseReason': None, 'authStatus': None, 'lastSignalAt': None, 'lastOrderAt': None, 'ordersCount': 0, 'realizedPnl': '0', 'unrealizedPnl': '0', 'todayRealizedPnl': '0', 'fees': '0', 'closedTrades': 0, 'winCount': 0, 'maxDrawdown': '0', 'blockedCount': 0, 'profitFactor': None, 'expectancy': None, 'notes': None, 'scheduledStartAt': None, 'expiresAt': None, 'autoStartAttemptedAt': None, 'createdAt': '2026-12-24T07:13:58.741191Z', 'updatedAt': '2026-12-24T07:15:02.504246257Z'}, 'noticeZh': None, 'realNoticeZh': None, 'failures': []}
+[PASS] t3.enable_running (t3)：ok=True enabled=True status=RUNNING allocation=0e50801a-213c-4a18-9e1a-584b3742dc8e
+[PASS] t3.enabled_detail (t3)：status=RUNNING enabled=True ordersCount=0
+[07:15:02Z] [ok] 基准 K 线已收盘，交易全部开启（enabledAt=['2026-12-24T07:15:02Z', '2026-12-24T07:15:02Z', '2026-12-24T07:15:02Z']）
+[PASS] t1.baseline_empty (t1)：counts={'signals': 0, 'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0, 'shadow-orders': 0}（开启前/基准 K 线不得已有信号或交易产物）
+[PASS] t2.baseline_empty (t2)：counts={'signals': 0, 'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0, 'shadow-orders': 0}（开启前/基准 K 线不得已有信号或交易产物）
+[PASS] t3.baseline_empty (t3)：counts={'signals': 0, 'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0, 'shadow-orders': 0}（开启前/基准 K 线不得已有信号或交易产物）
+  … 等待 300s：bar#1 收盘 +3s（GOLDEN） @ 2026-12-24T07:20:03Z
+[PASS] bar#1.ingest bar#1：open=2026-12-24T07:15:00Z close=3060.00000000 delay=3.0s status=200 payload={'received': 1, 'changed': 1, 'unchanged': 0, 'checkpoints': [{'symbol': 'ETHUSDT', 'instrumentId': 'BINANCE:SWAP:ETH-USDT', 'interval': '5m', 'latestOpenTime': '2026-12-24T07:15:00Z', 'missingBarsIn72h': 543, 'lagSeconds': 3}]}
+[PASS] bar#1.ingest_freshness bar#1：投递距收盘 3.0s（上限 300s）
+[07:20:03Z] bar#1 已投递：open=2026-12-24T07:15:00Z close=3060.00000000 cross=GOLDEN ingestDelay=3.0s
+[PASS] bar#1.t1.signal (t1) bar#1：new signals=1 latest=BUY@2026-12-24T07:15:00Z 期望 BUY@2026-12-24T07:15:00Z
+[PASS] bar#1.t1.signal_freshness (t1) bar#1：createdAt-close=7.8s ingest-close=3.0s（上限 300s）
+[PASS] bar#1.t1.plan_attributes (t1) bar#1：side=LONG/LONG status=EXECUTED/EXECUTED executionNote='计划阶段按有效单笔名义上限收敛：层级 SATELLITE 剩余额度 240.00，有效单笔上限 240.00（LAYER_CAP）；收敛前名义 744.67（数量 0.2434，风险 1.0%）→ 收敛后名义 240.00（数量 0.0784，风险 0.32%）'
+[PASS] bar#1.t1.convergence_reason (t1) bar#1：reason=LAYER_CAP 期望包含 LAYER_CAP
+[PASS] bar#1.t1.convergence_layer (t1) bar#1：layer=SATELLITE
+[PASS] bar#1.t1.convergence_effective_cap (t1) bar#1：effectiveMaxNotional=240.0 期望 240.00
+[PASS] bar#1.t1.convergence_only_shrinks (t1) bar#1：beforeQty=0.24335783 afterQty=0.07843137 beforeNotional=744.67 afterNotional=240.0 computedNotional=240.0 cap=240.00
+[PASS] bar#1.t1.convergence_execution_note (t1) bar#1：executionNote=计划阶段按有效单笔名义上限收敛：层级 SATELLITE 剩余额度 240.00，有效单笔上限 240.00（LAYER_CAP）；收敛前名义 744.67（数量 0.2434，风险 1.0%）→ 收敛后名义 240.00（数量 0.0784，风险 0.32%）
+[PASS] bar#1.t1.convergence_task_log (t1) bar#1：期望 PLAN_CONVERGED 日志含 SATELLITE 与 240.00；现有 events=['PLAN_CONVERGED', 'ENABLED', 'CREATED']
+[PASS] bar#1.t1.order_filled (t1) bar#1：status=FILLED side=BUY dir=LONG effect=OPEN qty=0.07843137 price=3060
+[PASS] bar#1.t1.fill_recorded (t1) bar#1：fills=[{'id': 1, 'orderPublicId': '1d646420-3aaf-4b5c-bc98-de6b85023174', 'instrumentId': 'BINANCE:SWAP:ETH-USDT', 'side': 'BUY', 'quantity': '0.07843137', 'price': '3060', 'fee': '0', 'createdAt': '2026-12-24T07:20:12.873961Z'}]
+[PASS] bar#1.t1.order_qty_matches_plan (t1) bar#1：plan qty=0.07843137 order qty=0.07843137
+[PASS] bar#1.t1.position_long (t1) bar#1：positions=[('LONG', '0.07843137')]
+[PASS] bar#1.t1.position_notional_cap (t1) bar#1：qty=0.07843137 avgPrice=3060 notional=239.99999220 cap=240.00
+[PASS] bar#1.t1.no_shadow (t1) bar#1：shadows=[]
+[PASS] bar#1.t2.signal (t2) bar#1：new signals=1 latest=BUY@2026-12-24T07:15:00Z 期望 BUY@2026-12-24T07:15:00Z
+[PASS] bar#1.t2.signal_freshness (t2) bar#1：createdAt-close=7.8s ingest-close=3.0s（上限 300s）
+[PASS] bar#1.t2.plan_attributes (t2) bar#1：side=LONG/LONG status=EXECUTED/EXECUTED executionNote=None
+[PASS] bar#1.t2.no_unexpected_convergence (t2) bar#1：收敛前名义 200.00 ≤ 上限 240.00，不应记录 convergence，实际 None
+[PASS] bar#1.t2.notional_within_cap (t2) bar#1：notional=200.0 cap=240.00
+[PASS] bar#1.t2.order_filled (t2) bar#1：status=FILLED side=BUY dir=LONG effect=OPEN qty=0.06535947 price=3060
+[PASS] bar#1.t2.fill_recorded (t2) bar#1：fills=[{'id': 2, 'orderPublicId': 'f7deae05-1abc-4ef8-b17e-4eb858c4a819', 'instrumentId': 'BINANCE:SWAP:ETH-USDT', 'side': 'BUY', 'quantity': '0.06535947', 'price': '3060', 'fee': '0', 'createdAt': '2026-12-24T07:20:12.940819Z'}]
+[PASS] bar#1.t2.order_qty_matches_plan (t2) bar#1：plan qty=0.06535947 order qty=0.06535947
+[PASS] bar#1.t2.position_long (t2) bar#1：positions=[('LONG', '0.06535947')]
+[PASS] bar#1.t2.position_notional_cap (t2) bar#1：qty=0.06535947 avgPrice=3060 notional=199.99997820 cap=240.00
+[PASS] bar#1.t2.no_shadow (t2) bar#1：shadows=[]
+[PASS] bar#1.t3.signal (t3) bar#1：new signals=1 latest=BUY@2026-12-24T07:15:00Z 期望 BUY@2026-12-24T07:15:00Z
+[PASS] bar#1.t3.signal_freshness (t3) bar#1：createdAt-close=7.8s ingest-close=3.0s（上限 300s）
+[PASS] bar#1.t3.plan_attributes (t3) bar#1：side=LONG/LONG status=EXECUTED/EXECUTED executionNote='计划阶段按有效单笔名义上限收敛：层级 SATELLITE 剩余额度 240.00，有效单笔上限 200.00（MAX_NOTIONAL_PER_ORDER）；收敛前名义 744.67（数量 0.2434，风险 1.0%）→ 收敛后名义 200.00（数量 0.0654，风险 0.27%）'
+[PASS] bar#1.t3.convergence_reason (t3) bar#1：reason=MAX_NOTIONAL_PER_ORDER 期望包含 MAX_NOTIONAL_PER_ORDER
+[PASS] bar#1.t3.convergence_layer (t3) bar#1：layer=SATELLITE
+[PASS] bar#1.t3.convergence_effective_cap (t3) bar#1：effectiveMaxNotional=200.0 期望 200.00
+[PASS] bar#1.t3.convergence_only_shrinks (t3) bar#1：beforeQty=0.24335783 afterQty=0.06535947 beforeNotional=744.67 afterNotional=200.0 computedNotional=200.0 cap=200.00
+[PASS] bar#1.t3.convergence_execution_note (t3) bar#1：executionNote=计划阶段按有效单笔名义上限收敛：层级 SATELLITE 剩余额度 240.00，有效单笔上限 200.00（MAX_NOTIONAL_PER_ORDER）；收敛前名义 744.67（数量 0.2434，风险 1.0%）→ 收敛后名义 200.00（数量 0.0654，风险 0.27%）
+[PASS] bar#1.t3.convergence_task_log (t3) bar#1：期望 PLAN_CONVERGED 日志含 SATELLITE 与 200.00；现有 events=['PLAN_CONVERGED', 'ENABLED', 'CREATED']
+[PASS] bar#1.t3.order_filled (t3) bar#1：status=FILLED side=BUY dir=LONG effect=OPEN qty=0.06535947 price=3060
+[PASS] bar#1.t3.fill_recorded (t3) bar#1：fills=[{'id': 3, 'orderPublicId': 'b3ef52e2-d5d0-44fd-b859-56f4bf7c701c', 'instrumentId': 'BINANCE:SWAP:ETH-USDT', 'side': 'BUY', 'quantity': '0.06535947', 'price': '3060', 'fee': '0', 'createdAt': '2026-12-24T07:20:13.977714Z'}]
+[PASS] bar#1.t3.order_qty_matches_plan (t3) bar#1：plan qty=0.06535947 order qty=0.06535947
+[PASS] bar#1.t3.position_long (t3) bar#1：positions=[('LONG', '0.06535947')]
+[PASS] bar#1.t3.position_notional_cap (t3) bar#1：qty=0.06535947 avgPrice=3060 notional=199.99997820 cap=200
+[PASS] bar#1.t3.no_shadow (t3) bar#1：shadows=[]
+[07:20:16Z] bar#1 完成：ready=True bar_ok=True
+  … 等待 286s：bar#2 收盘 +3s（DEAD） @ 2026-12-24T07:25:03Z
+[PASS] bar#2.ingest bar#2：open=2026-12-24T07:20:00Z close=2940.00000000 delay=3.0s status=200 payload={'received': 1, 'changed': 1, 'unchanged': 0, 'checkpoints': [{'symbol': 'ETHUSDT', 'instrumentId': 'BINANCE:SWAP:ETH-USDT', 'interval': '5m', 'latestOpenTime': '2026-12-24T07:20:00Z', 'missingBarsIn72h': 542, 'lagSeconds': 3}]}
+[PASS] bar#2.ingest_freshness bar#2：投递距收盘 3.0s（上限 300s）
+[07:25:03Z] bar#2 已投递：open=2026-12-24T07:20:00Z close=2940.00000000 cross=DEAD ingestDelay=3.0s
+[PASS] bar#2.t1.signal (t1) bar#2：new signals=1 latest=SELL@2026-12-24T07:20:00Z 期望 SELL@2026-12-24T07:20:00Z
+[PASS] bar#2.t1.signal_freshness (t1) bar#2：createdAt-close=3.1s ingest-close=3.0s（上限 300s）
+[PASS] bar#2.t1.plan_attributes (t1) bar#2：side=SHORT/SHORT status=DRAFT/DRAFT executionNote='反向信号：已平旧仓，等待人工确认开新仓（P0 只平不开）'
+[PASS] bar#2.t1.reversal_plan_waits_manual (t1) bar#2：status=DRAFT note='反向信号：已平旧仓，等待人工确认开新仓（P0 只平不开）'
+[PASS] bar#2.t1.reversal_draft_computed (t1) bar#2：computed=0.20831606
+[PASS] bar#2.t1.order_filled (t1) bar#2：status=FILLED side=SELL dir=LONG effect=CLOSE qty=0.07843137 price=2940
+[PASS] bar#2.t1.fill_recorded (t1) bar#2：fills=[{'id': 4, 'orderPublicId': 'f9aa128a-b393-41ef-9646-a1994743703f', 'instrumentId': 'BINANCE:SWAP:ETH-USDT', 'side': 'SELL', 'quantity': '0.07843137', 'price': '2940', 'fee': '0', 'createdAt': '2026-12-24T07:25:04.240561Z'}]
+[PASS] bar#2.t1.close_qty_matches_open (t1) bar#2：open qty=0.07843137 close qty=0.07843137
+[PASS] bar#2.t1.position_closed (t1) bar#2：positions=[]
+[PASS] bar#2.t1.no_shadow (t1) bar#2：shadows=[]
+[PASS] bar#2.t2.signal (t2) bar#2：new signals=1 latest=SELL@2026-12-24T07:20:00Z 期望 SELL@2026-12-24T07:20:00Z
+[PASS] bar#2.t2.signal_freshness (t2) bar#2：createdAt-close=3.1s ingest-close=3.0s（上限 300s）
+[PASS] bar#2.t2.plan_attributes (t2) bar#2：side=SHORT/SHORT status=DRAFT/DRAFT executionNote='反向信号：已平旧仓，等待人工确认开新仓（P0 只平不开）'
+[PASS] bar#2.t2.reversal_plan_waits_manual (t2) bar#2：status=DRAFT note='反向信号：已平旧仓，等待人工确认开新仓（P0 只平不开）'
+[PASS] bar#2.t2.reversal_draft_computed (t2) bar#2：computed=0.06802721
+[PASS] bar#2.t2.order_filled (t2) bar#2：status=FILLED side=SELL dir=LONG effect=CLOSE qty=0.06535947 price=2940
+[PASS] bar#2.t2.fill_recorded (t2) bar#2：fills=[{'id': 5, 'orderPublicId': 'aceda415-2715-441c-8799-89abae7dd8ac', 'instrumentId': 'BINANCE:SWAP:ETH-USDT', 'side': 'SELL', 'quantity': '0.06535947', 'price': '2940', 'fee': '0', 'createdAt': '2026-12-24T07:25:04.269202Z'}]
+[PASS] bar#2.t2.close_qty_matches_open (t2) bar#2：open qty=0.06535947 close qty=0.06535947
+[PASS] bar#2.t2.position_closed (t2) bar#2：positions=[]
+[PASS] bar#2.t2.no_shadow (t2) bar#2：shadows=[]
+[PASS] bar#2.t3.signal (t3) bar#2：new signals=1 latest=SELL@2026-12-24T07:20:00Z 期望 SELL@2026-12-24T07:20:00Z
+[PASS] bar#2.t3.signal_freshness (t3) bar#2：createdAt-close=3.1s ingest-close=3.0s（上限 300s）
+[PASS] bar#2.t3.plan_attributes (t3) bar#2：side=SHORT/SHORT status=DRAFT/DRAFT executionNote='反向信号：已平旧仓，等待人工确认开新仓（P0 只平不开）'
+[PASS] bar#2.t3.reversal_plan_waits_manual (t3) bar#2：status=DRAFT note='反向信号：已平旧仓，等待人工确认开新仓（P0 只平不开）'
+[PASS] bar#2.t3.reversal_draft_computed (t3) bar#2：computed=0.20831606
+[PASS] bar#2.t3.order_filled (t3) bar#2：status=FILLED side=SELL dir=LONG effect=CLOSE qty=0.06535947 price=2940
+[PASS] bar#2.t3.fill_recorded (t3) bar#2：fills=[{'id': 6, 'orderPublicId': 'cf93663b-1f70-4de3-be0f-e75e600127f9', 'instrumentId': 'BINANCE:SWAP:ETH-USDT', 'side': 'SELL', 'quantity': '0.06535947', 'price': '2940', 'fee': '0', 'createdAt': '2026-12-24T07:25:04.278006Z'}]
+[PASS] bar#2.t3.close_qty_matches_open (t3) bar#2：open qty=0.06535947 close qty=0.06535947
+[PASS] bar#2.t3.position_closed (t3) bar#2：positions=[]
+[PASS] bar#2.t3.no_shadow (t3) bar#2：shadows=[]
+[07:25:06Z] bar#2 完成：ready=True bar_ok=True
+  … 等待 297s：bar#3 收盘 +3s（GOLDEN） @ 2026-12-24T07:30:03Z
+[PASS] bar#3.ingest bar#3：open=2026-12-24T07:25:00Z close=3060.00000000 delay=3.0s status=200 payload={'received': 1, 'changed': 1, 'unchanged': 0, 'checkpoints': [{'symbol': 'ETHUSDT', 'instrumentId': 'BINANCE:SWAP:ETH-USDT', 'interval': '5m', 'latestOpenTime': '2026-12-24T07:25:00Z', 'missingBarsIn72h': 541, 'lagSeconds': 3}]}
+[PASS] bar#3.ingest_freshness bar#3：投递距收盘 3.0s（上限 300s）
+[07:30:03Z] bar#3 已投递：open=2026-12-24T07:25:00Z close=3060.00000000 cross=GOLDEN ingestDelay=3.0s
+  … access token 已刷新
+[PASS] bar#3.t1.signal (t1) bar#3：new signals=1 latest=BUY@2026-12-24T07:25:00Z 期望 BUY@2026-12-24T07:25:00Z
+[PASS] bar#3.t1.signal_freshness (t1) bar#3：createdAt-close=3.1s ingest-close=3.0s（上限 300s）
+[PASS] bar#3.t1.plan_attributes (t1) bar#3：side=LONG/LONG status=EXECUTED/EXECUTED executionNote='计划阶段按有效单笔名义上限收敛：层级 SATELLITE 剩余额度 240.00，有效单笔上限 240.00（LAYER_CAP）；收敛前名义 557.21（数量 0.1821，风险 1.0%）→ 收敛后名义 240.00（数量 0.0784，风险 0.43%）'
+[PASS] bar#3.t1.convergence_reason (t1) bar#3：reason=LAYER_CAP 期望包含 LAYER_CAP
+[PASS] bar#3.t1.convergence_layer (t1) bar#3：layer=SATELLITE
+[PASS] bar#3.t1.convergence_effective_cap (t1) bar#3：effectiveMaxNotional=240.0 期望 240.00
+[PASS] bar#3.t1.convergence_only_shrinks (t1) bar#3：beforeQty=0.18209561 afterQty=0.07843137 beforeNotional=557.21 afterNotional=240.0 computedNotional=240.0 cap=240.00
+[PASS] bar#3.t1.convergence_execution_note (t1) bar#3：executionNote=计划阶段按有效单笔名义上限收敛：层级 SATELLITE 剩余额度 240.00，有效单笔上限 240.00（LAYER_CAP）；收敛前名义 557.21（数量 0.1821，风险 1.0%）→ 收敛后名义 240.00（数量 0.0784，风险 0.43%）
+[PASS] bar#3.t1.convergence_task_log (t1) bar#3：期望 PLAN_CONVERGED 日志含 SATELLITE 与 240.00；现有 events=['PLAN_CONVERGED', 'PLAN_CONVERGED', 'ENABLED', 'CREATED']
+[PASS] bar#3.t1.order_filled (t1) bar#3：status=FILLED side=BUY dir=LONG effect=OPEN qty=0.07843137 price=3060
+[PASS] bar#3.t1.fill_recorded (t1) bar#3：fills=[{'id': 7, 'orderPublicId': 'fe80526e-e2d0-4aaa-9b47-fa8c30df2ede', 'instrumentId': 'BINANCE:SWAP:ETH-USDT', 'side': 'BUY', 'quantity': '0.07843137', 'price': '3060', 'fee': '0', 'createdAt': '2026-12-24T07:30:04.390510Z'}]
+[PASS] bar#3.t1.order_qty_matches_plan (t1) bar#3：plan qty=0.07843137 order qty=0.07843137
+[PASS] bar#3.t1.position_long (t1) bar#3：positions=[('LONG', '0.07843137')]
+[PASS] bar#3.t1.position_notional_cap (t1) bar#3：qty=0.07843137 avgPrice=3060 notional=239.99999220 cap=240.00
+[PASS] bar#3.t1.no_shadow (t1) bar#3：shadows=[]
+[PASS] bar#3.t2.signal (t2) bar#3：new signals=1 latest=BUY@2026-12-24T07:25:00Z 期望 BUY@2026-12-24T07:25:00Z
+[PASS] bar#3.t2.signal_freshness (t2) bar#3：createdAt-close=3.1s ingest-close=3.0s（上限 300s）
+[PASS] bar#3.t2.plan_attributes (t2) bar#3：side=LONG/LONG status=EXECUTED/EXECUTED executionNote=None
+[PASS] bar#3.t2.no_unexpected_convergence (t2) bar#3：收敛前名义 200.00 ≤ 上限 240.00，不应记录 convergence，实际 None
+[PASS] bar#3.t2.notional_within_cap (t2) bar#3：notional=200.0 cap=240.00
+[PASS] bar#3.t2.order_filled (t2) bar#3：status=FILLED side=BUY dir=LONG effect=OPEN qty=0.06535947 price=3060
+[PASS] bar#3.t2.fill_recorded (t2) bar#3：fills=[{'id': 8, 'orderPublicId': 'c39a97e1-78a5-4c9e-b1f8-7927ab144a16', 'instrumentId': 'BINANCE:SWAP:ETH-USDT', 'side': 'BUY', 'quantity': '0.06535947', 'price': '3060', 'fee': '0', 'createdAt': '2026-12-24T07:30:04.415183Z'}]
+[PASS] bar#3.t2.order_qty_matches_plan (t2) bar#3：plan qty=0.06535947 order qty=0.06535947
+[PASS] bar#3.t2.position_long (t2) bar#3：positions=[('LONG', '0.06535947')]
+[PASS] bar#3.t2.position_notional_cap (t2) bar#3：qty=0.06535947 avgPrice=3060 notional=199.99997820 cap=240.00
+[PASS] bar#3.t2.no_shadow (t2) bar#3：shadows=[]
+[PASS] bar#3.t3.signal (t3) bar#3：new signals=1 latest=BUY@2026-12-24T07:25:00Z 期望 BUY@2026-12-24T07:25:00Z
+[PASS] bar#3.t3.signal_freshness (t3) bar#3：createdAt-close=3.1s ingest-close=3.0s（上限 300s）
+[PASS] bar#3.t3.plan_attributes (t3) bar#3：side=LONG/LONG status=EXECUTED/EXECUTED executionNote='计划阶段按有效单笔名义上限收敛：层级 SATELLITE 剩余额度 240.00，有效单笔上限 200.00（MAX_NOTIONAL_PER_ORDER）；收敛前名义 557.21（数量 0.1821，风险 1.0%）→ 收敛后名义 200.00（数量 0.0654，风险 0.36%）'
+[PASS] bar#3.t3.convergence_reason (t3) bar#3：reason=MAX_NOTIONAL_PER_ORDER 期望包含 MAX_NOTIONAL_PER_ORDER
+[PASS] bar#3.t3.convergence_layer (t3) bar#3：layer=SATELLITE
+[PASS] bar#3.t3.convergence_effective_cap (t3) bar#3：effectiveMaxNotional=200.0 期望 200.00
+[PASS] bar#3.t3.convergence_only_shrinks (t3) bar#3：beforeQty=0.18209561 afterQty=0.06535947 beforeNotional=557.21 afterNotional=200.0 computedNotional=200.0 cap=200.00
+[PASS] bar#3.t3.convergence_execution_note (t3) bar#3：executionNote=计划阶段按有效单笔名义上限收敛：层级 SATELLITE 剩余额度 240.00，有效单笔上限 200.00（MAX_NOTIONAL_PER_ORDER）；收敛前名义 557.21（数量 0.1821，风险 1.0%）→ 收敛后名义 200.00（数量 0.0654，风险 0.36%）
+[PASS] bar#3.t3.convergence_task_log (t3) bar#3：期望 PLAN_CONVERGED 日志含 SATELLITE 与 200.00；现有 events=['PLAN_CONVERGED', 'PLAN_CONVERGED', 'ENABLED', 'CREATED']
+[PASS] bar#3.t3.order_filled (t3) bar#3：status=FILLED side=BUY dir=LONG effect=OPEN qty=0.06535947 price=3060
+[PASS] bar#3.t3.fill_recorded (t3) bar#3：fills=[{'id': 9, 'orderPublicId': '7f687665-faa1-4943-9260-e8e8f2f379fc', 'instrumentId': 'BINANCE:SWAP:ETH-USDT', 'side': 'BUY', 'quantity': '0.06535947', 'price': '3060', 'fee': '0', 'createdAt': '2026-12-24T07:30:04.424100Z'}]
+[PASS] bar#3.t3.order_qty_matches_plan (t3) bar#3：plan qty=0.06535947 order qty=0.06535947
+[PASS] bar#3.t3.position_long (t3) bar#3：positions=[('LONG', '0.06535947')]
+[PASS] bar#3.t3.position_notional_cap (t3) bar#3：qty=0.06535947 avgPrice=3060 notional=199.99997820 cap=200
+[PASS] bar#3.t3.no_shadow (t3) bar#3：shadows=[]
+[07:30:06Z] bar#3 完成：ready=True bar_ok=True
+  … 等待 297s：bar#4 收盘 +3s（DEAD） @ 2026-12-24T07:35:03Z
+[PASS] bar#4.ingest bar#4：open=2026-12-24T07:30:00Z close=2940.00000000 delay=3.0s status=200 payload={'received': 1, 'changed': 1, 'unchanged': 0, 'checkpoints': [{'symbol': 'ETHUSDT', 'instrumentId': 'BINANCE:SWAP:ETH-USDT', 'interval': '5m', 'latestOpenTime': '2026-12-24T07:30:00Z', 'missingBarsIn72h': 540, 'lagSeconds': 3}]}
+[PASS] bar#4.ingest_freshness bar#4：投递距收盘 3.0s（上限 300s）
+[07:35:03Z] bar#4 已投递：open=2026-12-24T07:30:00Z close=2940.00000000 cross=DEAD ingestDelay=3.0s
+[PASS] bar#4.t1.signal (t1) bar#4：new signals=1 latest=SELL@2026-12-24T07:30:00Z 期望 SELL@2026-12-24T07:30:00Z
+[PASS] bar#4.t1.signal_freshness (t1) bar#4：createdAt-close=3.1s ingest-close=3.0s（上限 300s）
+[PASS] bar#4.t1.plan_attributes (t1) bar#4：side=SHORT/SHORT status=DRAFT/DRAFT executionNote='反向信号：已平旧仓，等待人工确认开新仓（P0 只平不开）'
+[PASS] bar#4.t1.reversal_plan_waits_manual (t1) bar#4：status=DRAFT note='反向信号：已平旧仓，等待人工确认开新仓（P0 只平不开）'
+[PASS] bar#4.t1.reversal_draft_computed (t1) bar#4：computed=0.16173789
+[PASS] bar#4.t1.order_filled (t1) bar#4：status=FILLED side=SELL dir=LONG effect=CLOSE qty=0.07843137 price=2940
+[PASS] bar#4.t1.fill_recorded (t1) bar#4：fills=[{'id': 10, 'orderPublicId': 'b6490660-3930-4bf7-97fc-3f4df63b1ad2', 'instrumentId': 'BINANCE:SWAP:ETH-USDT', 'side': 'SELL', 'quantity': '0.07843137', 'price': '2940', 'fee': '0', 'createdAt': '2026-12-24T07:35:04.669068Z'}]
+[PASS] bar#4.t1.close_qty_matches_open (t1) bar#4：open qty=0.07843137 close qty=0.07843137
+[PASS] bar#4.t1.position_closed (t1) bar#4：positions=[]
+[PASS] bar#4.t1.no_shadow (t1) bar#4：shadows=[]
+[PASS] bar#4.t2.signal (t2) bar#4：new signals=1 latest=SELL@2026-12-24T07:30:00Z 期望 SELL@2026-12-24T07:30:00Z
+[PASS] bar#4.t2.signal_freshness (t2) bar#4：createdAt-close=3.1s ingest-close=3.0s（上限 300s）
+[PASS] bar#4.t2.plan_attributes (t2) bar#4：side=SHORT/SHORT status=DRAFT/DRAFT executionNote='反向信号：已平旧仓，等待人工确认开新仓（P0 只平不开）'
+[PASS] bar#4.t2.reversal_plan_waits_manual (t2) bar#4：status=DRAFT note='反向信号：已平旧仓，等待人工确认开新仓（P0 只平不开）'
+[PASS] bar#4.t2.reversal_draft_computed (t2) bar#4：computed=0.06802721
+[PASS] bar#4.t2.order_filled (t2) bar#4：status=FILLED side=SELL dir=LONG effect=CLOSE qty=0.06535947 price=2940
+[PASS] bar#4.t2.fill_recorded (t2) bar#4：fills=[{'id': 11, 'orderPublicId': 'dd565ae5-a647-4aac-bd54-59e61cd6e7f0', 'instrumentId': 'BINANCE:SWAP:ETH-USDT', 'side': 'SELL', 'quantity': '0.06535947', 'price': '2940', 'fee': '0', 'createdAt': '2026-12-24T07:35:04.693241Z'}]
+[PASS] bar#4.t2.close_qty_matches_open (t2) bar#4：open qty=0.06535947 close qty=0.06535947
+[PASS] bar#4.t2.position_closed (t2) bar#4：positions=[]
+[PASS] bar#4.t2.no_shadow (t2) bar#4：shadows=[]
+[PASS] bar#4.t3.signal (t3) bar#4：new signals=1 latest=SELL@2026-12-24T07:30:00Z 期望 SELL@2026-12-24T07:30:00Z
+[PASS] bar#4.t3.signal_freshness (t3) bar#4：createdAt-close=3.1s ingest-close=3.0s（上限 300s）
+[PASS] bar#4.t3.plan_attributes (t3) bar#4：side=SHORT/SHORT status=DRAFT/DRAFT executionNote='反向信号：已平旧仓，等待人工确认开新仓（P0 只平不开）'
+[PASS] bar#4.t3.reversal_plan_waits_manual (t3) bar#4：status=DRAFT note='反向信号：已平旧仓，等待人工确认开新仓（P0 只平不开）'
+[PASS] bar#4.t3.reversal_draft_computed (t3) bar#4：computed=0.16173789
+[PASS] bar#4.t3.order_filled (t3) bar#4：status=FILLED side=SELL dir=LONG effect=CLOSE qty=0.06535947 price=2940
+[PASS] bar#4.t3.fill_recorded (t3) bar#4：fills=[{'id': 12, 'orderPublicId': 'a3f8dbda-c066-410d-9a3b-e8aace462d9d', 'instrumentId': 'BINANCE:SWAP:ETH-USDT', 'side': 'SELL', 'quantity': '0.06535947', 'price': '2940', 'fee': '0', 'createdAt': '2026-12-24T07:35:04.701711Z'}]
+[PASS] bar#4.t3.close_qty_matches_open (t3) bar#4：open qty=0.06535947 close qty=0.06535947
+[PASS] bar#4.t3.position_closed (t3) bar#4：positions=[]
+[PASS] bar#4.t3.no_shadow (t3) bar#4：shadows=[]
+[07:35:06Z] bar#4 完成：ready=True bar_ok=True
+  … 等待 297s：bar#5 收盘 +3s（GOLDEN） @ 2026-12-24T07:40:03Z
+[PASS] bar#5.ingest bar#5：open=2026-12-24T07:35:00Z close=3060.00000000 delay=3.0s status=200 payload={'received': 1, 'changed': 1, 'unchanged': 0, 'checkpoints': [{'symbol': 'ETHUSDT', 'instrumentId': 'BINANCE:SWAP:ETH-USDT', 'interval': '5m', 'latestOpenTime': '2026-12-24T07:35:00Z', 'missingBarsIn72h': 539, 'lagSeconds': 3}]}
+[PASS] bar#5.ingest_freshness bar#5：投递距收盘 3.0s（上限 300s）
+[07:40:03Z] bar#5 已投递：open=2026-12-24T07:35:00Z close=3060.00000000 cross=GOLDEN ingestDelay=3.0s
+[FAIL] bar#5.settle_timeout bar#5：等待 150s 后仍有任务未达到期望终态：{"t1": {"signals": 5, "plans": 5, "orders": 4, "fills": 4, "positions": 0, "shadow-orders": 1}, "t2": {"signals": 5, "plans": 5, "orders": 4, "fills": 4, "positions": 0, "shadow-orders": 1}, "t3": {"signals": 5, "plans": 5, "orders": 4, "fills": 4, "positions": 0, "shadow-orders": 1}}
+[PASS] bar#5.t1.signal (t1) bar#5：new signals=1 latest=BUY@2026-12-24T07:35:00Z 期望 BUY@2026-12-24T07:35:00Z
+[PASS] bar#5.t1.signal_freshness (t1) bar#5：createdAt-close=3.1s ingest-close=3.0s（上限 300s）
+[FAIL] bar#5.t1.plan_attributes (t1) bar#5：side=LONG/LONG status=DRAFT/EXECUTED executionNote='自动执行被拒：连亏上限 连亏 2 笔，达到上限 2 笔（低风险），已触发冷静期至 2026-12-24T11:25:04.240561Z'
+[PASS] bar#5.t1.convergence_reason (t1) bar#5：reason=LAYER_CAP 期望包含 LAYER_CAP
+[PASS] bar#5.t1.convergence_layer (t1) bar#5：layer=SATELLITE
+[PASS] bar#5.t1.convergence_effective_cap (t1) bar#5：effectiveMaxNotional=240.0 期望 240.00
+[PASS] bar#5.t1.convergence_only_shrinks (t1) bar#5：beforeQty=0.14547431 afterQty=0.07843137 beforeNotional=445.15 afterNotional=240.0 computedNotional=240.0 cap=240.00
+[FAIL] bar#5.t1.convergence_execution_note (t1) bar#5：executionNote=自动执行被拒：连亏上限 连亏 2 笔，达到上限 2 笔（低风险），已触发冷静期至 2026-12-24T11:25:04.240561Z
+[PASS] bar#5.t1.convergence_task_log (t1) bar#5：期望 PLAN_CONVERGED 日志含 SATELLITE 与 240.00；现有 events=['AUTO_REJECTED', 'PLAN_CONVERGED', 'PLAN_CONVERGED', 'PLAN_CONVERGED', 'ENABLED', 'CREATED']
+[FAIL] bar#5.t1.order_created (t1) bar#5：期望 1 笔订单，实际 0
+[FAIL] bar#5.t1.position_long (t1) bar#5：positions=[]
+[FAIL] bar#5.t1.position_notional_cap (t1) bar#5：持仓缺失或方向不符
+[FAIL] bar#5.t1.no_shadow (t1) bar#5：shadows=[('AUTO_REJECTED', '连亏上限 连亏 2 笔，达到上限 2 笔（低风险），已触发冷静期至 2026-12-24T11:25:04.240561Z')]
+[PASS] bar#5.t2.signal (t2) bar#5：new signals=1 latest=BUY@2026-12-24T07:35:00Z 期望 BUY@2026-12-24T07:35:00Z
+[PASS] bar#5.t2.signal_freshness (t2) bar#5：createdAt-close=3.1s ingest-close=3.0s（上限 300s）
+[FAIL] bar#5.t2.plan_attributes (t2) bar#5：side=LONG/LONG status=DRAFT/EXECUTED executionNote='自动执行被拒：连亏上限 连亏 2 笔，达到上限 2 笔（低风险），已触发冷静期至 2026-12-24T11:25:04.269202Z'
+[PASS] bar#5.t2.no_unexpected_convergence (t2) bar#5：收敛前名义 200.00 ≤ 上限 240.00，不应记录 convergence，实际 None
+[PASS] bar#5.t2.notional_within_cap (t2) bar#5：notional=200.0 cap=240.00
+[FAIL] bar#5.t2.order_created (t2) bar#5：期望 1 笔订单，实际 0
+[FAIL] bar#5.t2.position_long (t2) bar#5：positions=[]
+[FAIL] bar#5.t2.position_notional_cap (t2) bar#5：持仓缺失或方向不符
+[FAIL] bar#5.t2.no_shadow (t2) bar#5：shadows=[('AUTO_REJECTED', '连亏上限 连亏 2 笔，达到上限 2 笔（低风险），已触发冷静期至 2026-12-24T11:25:04.269202Z')]
+[PASS] bar#5.t3.signal (t3) bar#5：new signals=1 latest=BUY@2026-12-24T07:35:00Z 期望 BUY@2026-12-24T07:35:00Z
+[PASS] bar#5.t3.signal_freshness (t3) bar#5：createdAt-close=3.1s ingest-close=3.0s（上限 300s）
+[FAIL] bar#5.t3.plan_attributes (t3) bar#5：side=LONG/LONG status=DRAFT/EXECUTED executionNote='自动执行被拒：连亏上限 连亏 2 笔，达到上限 2 笔（低风险），已触发冷静期至 2026-12-24T11:25:04.278006Z'
+[PASS] bar#5.t3.convergence_reason (t3) bar#5：reason=MAX_NOTIONAL_PER_ORDER 期望包含 MAX_NOTIONAL_PER_ORDER
+[PASS] bar#5.t3.convergence_layer (t3) bar#5：layer=SATELLITE
+[PASS] bar#5.t3.convergence_effective_cap (t3) bar#5：effectiveMaxNotional=200.0 期望 200.00
+[PASS] bar#5.t3.convergence_only_shrinks (t3) bar#5：beforeQty=0.14547431 afterQty=0.06535947 beforeNotional=445.15 afterNotional=200.0 computedNotional=200.0 cap=200.00
+[FAIL] bar#5.t3.convergence_execution_note (t3) bar#5：executionNote=自动执行被拒：连亏上限 连亏 2 笔，达到上限 2 笔（低风险），已触发冷静期至 2026-12-24T11:25:04.278006Z
+[PASS] bar#5.t3.convergence_task_log (t3) bar#5：期望 PLAN_CONVERGED 日志含 SATELLITE 与 200.00；现有 events=['AUTO_REJECTED', 'PLAN_CONVERGED', 'PLAN_CONVERGED', 'PLAN_CONVERGED', 'ENABLED', 'CREATED']
+[FAIL] bar#5.t3.order_created (t3) bar#5：期望 1 笔订单，实际 0
+[FAIL] bar#5.t3.position_long (t3) bar#5：positions=[]
+[FAIL] bar#5.t3.position_notional_cap (t3) bar#5：持仓缺失或方向不符
+[FAIL] bar#5.t3.no_shadow (t3) bar#5：shadows=[('AUTO_REJECTED', '连亏上限 连亏 2 笔，达到上限 2 笔（低风险），已触发冷静期至 2026-12-24T11:25:04.278006Z')]
+[07:42:34Z] bar#5 完成：ready=False bar_ok=False
+[07:42:34Z] 存在失败断言，提前结束并写出证据
+证据 JSON：/tmp/r35-evidence/e2e/script-out/evidence.json
+RESULT: FAIL（exit=1）

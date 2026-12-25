@@ -1,0 +1,16 @@
+# 主会话验收复跑：2026-12-14 17:46:35 +0800，对交付版脚本（sha256 128ba15d9542f656335982277b6c2a3fe0cb53d54f19e4d6affebbc25202e0bc）
+  timeline sma: {"P(close=110)": "103.66666666666667", "S(close=111)": "107.0", "R(close=90)": "103.66666666666667", "F(close=112)": "104.33333333333333"}
+[PASS] P close>sma 且 sma≈103.667: (110, Decimal('103.66666666666667'), True)
+[PASS] S close>sma 且 sma=107: (111, Decimal('107.0'), True)
+[PASS] R close<sma（零信号）、sma≈103.667: (90, Decimal('103.66666666666667'), False)
+[PASS] F close>sma（唯一上穿）、sma≈104.3333: (112, Decimal('104.33333333333333'), True)
+[PASS] 订阅按 标的/周期 过滤后恰 1 条: found=1
+[PASS] 订阅证据含 publicId/status 与 ExecutionConfigResponse 六字段: {"publicId": "sub-1", "strategyPublicId": "strategy-1", "instrumentId": "BINANCE:SPOT:TESTUSDT", "interval": "5m", "status": "ACTIVE", "execution": {"mode": "PAPER", "accountPublicId": "account-1", "qty": null, "connectionPublicId": null, "allocationPublicId": "bucket-1", "maxNotional": null}, "updatedAt": "2026-01-01T00:00:00Z"}
+[PASS] 复投快照归集成交总量/订单/计划/持仓/桶统计/现金: {"signalsTotal": 3, "plansTotal": 1, "ordersTotal": 1, "fillsTotal": 1, "positionsTotal": 1, "shadowOrdersTotal": 0, "fillsQuantitySum": "10", "fillsNotional": "1120", "fillOrderPublicIds": ["order-1"], "orderPublicIds": ["order-1"], "planQty": "10", "planOrderPublicId": "order-1", "positionQuantity": "10", "positionAllocationPublicId": "bucket-1", "taskAllocationPublicId": "bucket-1", "bucketPublicId": "bucket-1", "bucketOrdersCount": 1, "bucketUsedAmount": "560", "cash": "9440"}
+[PASS] 缺字段/归属不符即失败（成交缺 orderPublicId）: 复投前快照：fills[0] 含 quantity/price/orderPublicId: {"quantity": "10", "price": "112", "fee": "0"}
+[PASS] 缺字段/归属不符即失败（成交为空）: 复投前快照：成交非空（fills 至少 1 条）: fills=0
+[PASS] 缺字段/归属不符即失败（持仓桶归属不符）: 复投前快照：持仓 allocationPublicId == 交易资金桶: position=bucket-other task=bucket-1
+[PASS] 缺字段/归属不符即失败（桶 publicId 不符）: 复投前快照：资金桶统计为对象且 publicId 匹配: {"publicId": "bucket-other", "ordersCount": 1, "usedAmount": "560", "allocatedAmount": "100
+[PASS] 复投前后完全相同 → 全部通过: checks=19
+[PASS] 成交总量不同 → 恰该一项失败: [('复投前后成交总量（fills.quantity 求和）一致', False, "before='10' after='20'")]
+RESULT: PASS (3/3 groups)

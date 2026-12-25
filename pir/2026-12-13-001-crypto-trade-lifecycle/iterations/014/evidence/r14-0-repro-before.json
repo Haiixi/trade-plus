@@ -1,0 +1,307 @@
+{
+ "tag": "r14-0-repro-before",
+ "startedAt": "2026-12-18T02:20:00Z",
+ "observations": {
+  "1-active": {
+   "status": "HEALTHY",
+   "checks": [
+    {
+     "code": "ENABLED",
+     "level": "OK",
+     "message": "交易已开启",
+     "hint": null,
+     "at": null
+    },
+    {
+     "code": "ACCOUNT",
+     "level": "OK",
+     "message": "账户状态正常",
+     "hint": null,
+     "at": null
+    },
+    {
+     "code": "RISK",
+     "level": "OK",
+     "message": "风控状态正常",
+     "hint": null,
+     "at": null
+    },
+    {
+     "code": "STRATEGY",
+     "level": "OK",
+     "message": "策略运行中",
+     "hint": null,
+     "at": null
+    },
+    {
+     "code": "CANDLE",
+     "level": "OK",
+     "message": "K 线数据正常：最近一根 K 线 2026-12-18T02:15:00Z",
+     "hint": null,
+     "at": "2026-12-18T02:15:00Z"
+    },
+    {
+     "code": "SIGNAL",
+     "level": "INFO",
+     "message": "行情正常：最新 K 线 2026-12-18T02:15:00Z 已评估，未触发信号（无触发）",
+     "hint": null,
+     "at": "2026-12-18T02:15:00Z"
+    },
+    {
+     "code": "BUCKET",
+     "level": "OK",
+     "message": "整桶型交易，额度上限为资金桶金额",
+     "hint": null,
+     "at": null
+    },
+    {
+     "code": "TODAY_ORDERS",
+     "level": "INFO",
+     "message": "今日订单 0 笔",
+     "hint": null,
+     "at": null
+    }
+   ],
+   "signalClaimsEvaluatedNoTrigger": true,
+   "strategyBlocked": false
+  },
+  "2-paused": {
+   "status": "BLOCKED",
+   "checks": [
+    {
+     "code": "ENABLED",
+     "level": "OK",
+     "message": "交易已开启",
+     "hint": null,
+     "at": null
+    },
+    {
+     "code": "ACCOUNT",
+     "level": "OK",
+     "message": "账户状态正常",
+     "hint": null,
+     "at": null
+    },
+    {
+     "code": "RISK",
+     "level": "OK",
+     "message": "风控状态正常",
+     "hint": null,
+     "at": null
+    },
+    {
+     "code": "STRATEGY",
+     "level": "BLOCK",
+     "message": "策略状态为 PAUSED，不会产生新信号",
+     "hint": "到策略页处理报错或重新启用策略",
+     "at": null
+    },
+    {
+     "code": "CANDLE",
+     "level": "OK",
+     "message": "K 线数据正常：最近一根 K 线 2026-12-18T02:15:00Z",
+     "hint": null,
+     "at": "2026-12-18T02:15:00Z"
+    },
+    {
+     "code": "SIGNAL",
+     "level": "INFO",
+     "message": "行情正常：最新 K 线 2026-12-18T02:15:00Z 已评估，未触发信号（无触发）",
+     "hint": null,
+     "at": "2026-12-18T02:15:00Z"
+    },
+    {
+     "code": "BUCKET",
+     "level": "OK",
+     "message": "整桶型交易，额度上限为资金桶金额",
+     "hint": null,
+     "at": null
+    },
+    {
+     "code": "TODAY_ORDERS",
+     "level": "INFO",
+     "message": "今日订单 0 笔",
+     "hint": null,
+     "at": null
+    }
+   ],
+   "signalClaimsEvaluatedNoTrigger": true,
+   "strategyBlocked": true
+  },
+  "3-error-equivalent": {
+   "status": "BLOCKED",
+   "checks": [
+    {
+     "code": "ENABLED",
+     "level": "OK",
+     "message": "交易已开启",
+     "hint": null,
+     "at": null
+    },
+    {
+     "code": "ACCOUNT",
+     "level": "OK",
+     "message": "账户状态正常",
+     "hint": null,
+     "at": null
+    },
+    {
+     "code": "RISK",
+     "level": "OK",
+     "message": "风控状态正常",
+     "hint": null,
+     "at": null
+    },
+    {
+     "code": "STRATEGY",
+     "level": "BLOCK",
+     "message": "策略状态为 ERROR，不会产生新信号：策略引用的指标「PIRKMG3SUSDT SMA3」不存在（已删除或已改名）",
+     "hint": "到策略页处理报错或重新启用策略",
+     "at": null
+    },
+    {
+     "code": "CANDLE",
+     "level": "OK",
+     "message": "K 线数据正常：最近一根 K 线 2026-12-18T02:15:00Z",
+     "hint": null,
+     "at": "2026-12-18T02:15:00Z"
+    },
+    {
+     "code": "SIGNAL",
+     "level": "INFO",
+     "message": "行情正常：最新 K 线 2026-12-18T02:15:00Z 已评估，未触发信号（无触发）",
+     "hint": null,
+     "at": "2026-12-18T02:15:00Z"
+    },
+    {
+     "code": "BUCKET",
+     "level": "OK",
+     "message": "整桶型交易，额度上限为资金桶金额",
+     "hint": null,
+     "at": null
+    },
+    {
+     "code": "TODAY_ORDERS",
+     "level": "INFO",
+     "message": "今日订单 0 笔",
+     "hint": null,
+     "at": null
+    }
+   ],
+   "signalClaimsEvaluatedNoTrigger": true,
+   "strategyBlocked": true
+  }
+ },
+ "objects": {
+  "accountPublicId": "a1ea6912-8cfb-4222-b15e-af6a8e0ac0bc",
+  "indicatorPublicId": "2a2558e4-a12b-45ca-87ce-15ac0b9b0c3e",
+  "indicatorName": "PIRKMG3SUSDT SMA3",
+  "strategyPublicId": "b8c5e7d1-f581-47b7-8bb4-6a06955026a0",
+  "tradeTaskPublicId": "5bc2ae69-abfc-47ff-a6fe-9c01d1a09455",
+  "symbol": "PIRKMG3SUSDT",
+  "instrumentId": "BINANCE:SPOT:PIRKMG3SUSDT",
+  "allocationPublicId": "0b40cb6e-a4f6-47eb-ba5f-6351eeb9b584",
+  "enabledAt": "2026-12-18T02:20:01.196180362Z",
+  "userEmailMasked": "pir-r13-r14-repro-20261218022000-****@***.local",
+  "strategyStateAfterPause": {
+   "status": "PAUSED",
+   "errorCount": "0",
+   "lastError": ""
+  },
+  "strategyStateBeforeEquivalentWrite": {
+   "status": "PAUSED",
+   "errorCount": "0",
+   "lastError": ""
+  },
+  "strategyStateAfterEquivalentWrite": {
+   "status": "ERROR",
+   "errorCount": "5",
+   "lastError": "策略引用的指标「PIRKMG3SUSDT SMA3」不存在（已删除或已改名）"
+  },
+  "strategyStateFinal": {
+   "status": "ACTIVE",
+   "errorCount": "0",
+   "lastError": ""
+  }
+ },
+ "cleanup": {
+  "taskStatus": "OFF"
+ },
+ "f13Reproduced": {
+  "paused": true,
+  "error": true
+ },
+ "checks": [
+  {
+   "name": "R14-REPRO POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）",
+   "ok": true,
+   "detail": "status=201 body={\"publicId\": \"a1ea6912-8cfb-4222-b15e-af6a8e0ac0bc\", \"category\": \"CRYPTO\", \"mode\": \"PAPER\", \"venue\": \"BINANCE\", \"status\": \"ACTIVE\", \"cash\": \"10000\"}"
+  },
+  {
+   "name": "R14-REPRO 预热 签名摄入返回 200（received=6, changed=6）",
+   "ok": true,
+   "detail": "status=200 raw={\"received\": 6, \"changed\": 6, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRKMG3SUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRKMG3SUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-18T02:10:00Z\", \"missingBarsIn72h\": 858, \"lagSeconds\": 301}]}"
+  },
+  {
+   "name": "R14-REPRO POST /api/v1/custom-indicators 返回 201（ACTIVE/overlay/warmup=3）",
+   "ok": true,
+   "detail": "status=201 body={\"publicId\": \"2a2558e4-a12b-45ca-87ce-15ac0b9b0c3e\", \"name\": \"PIRKMG3SUSDT SMA3\", \"status\": \"ACTIVE\", \"overlay\": true, \"warmup\": 3, \"lastError\": null}"
+  },
+  {
+   "name": "R14-REPRO POST /api/v1/strategies 返回 201（ACTIVE/publicId）",
+   "ok": true,
+   "detail": "status=201 body={\"publicId\": \"b8c5e7d1-f581-47b7-8bb4-6a06955026a0\", \"status\": \"ACTIVE\", \"name\": \"PIRKMG3SUSDT sma\"}"
+  },
+  {
+   "name": "R14-REPRO POST /api/v1/trade-tasks 返回 201（默认 OFF/enabled=false/AUTO）",
+   "ok": true,
+   "detail": "status=201 body={\"publicId\": \"5bc2ae69-abfc-47ff-a6fe-9c01d1a09455\", \"enabled\": false, \"status\": \"OFF\", \"executionMode\": \"AUTO\", \"riskPct\": \"0.5\"}"
+  },
+  {
+   "name": "R14-REPRO POST /enable 返回 200（ok=true、RUNNING、allocationPublicId 非空）",
+   "ok": true,
+   "detail": "status=200 body={\"ok\": true, \"failures\": [], \"task\": {\"status\": \"RUNNING\", \"enabled\": true, \"pauseReason\": null, \"allocationPublicId\": \"0b40cb6e-a4f6-47eb-ba5f-6351eeb9b584\"}}"
+  },
+  {
+   "name": "R14-REPRO 投递 K1（close 70，不触发） 签名摄入返回 200（received=1, changed=1）",
+   "ok": true,
+   "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRKMG3SUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRKMG3SUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-18T02:15:00Z\", \"missingBarsIn72h\": 857, \"lagSeconds\": 4}]}"
+  },
+  {
+   "name": "K1 已被 runner 处理（进度行 last_id = K1 开盘 epoch 秒）",
+   "ok": true,
+   "detail": "cursor={'name': 'strategy_runner:BINANCE:SPOT:PIRKMG3SUSDT:5m', 'lastId': '1797560100', 'updatedAt': '2026-12-18T02:20:04Z'} expected=1797560100"
+  },
+  {
+   "name": "K1 不触发：signals=0 orders=0",
+   "ok": true,
+   "detail": "signals=0 orders=0"
+  },
+  {
+   "name": "正式 API 暂停策略返回 200 且 status=PAUSED",
+   "ok": true,
+   "detail": "status=200 body={\"publicId\": \"b8c5e7d1-f581-47b7-8bb4-6a06955026a0\", \"name\": \"PIRKMG3SUSDT sma\", \"assetClass\": \"CRYPTO\", \"instrumentId\": null, \"interval\": null, \"status\": \"PAUSED\", \"errorCount\": 0, \"lastError\": null, \"latestVersion\": {\"versionNo\": 1, \"dialect\": \"PYTHON\", \"sourceText\": \"\\ndef on_bar(ctx):\\n    pts ="
+  },
+  {
+   "name": "隔离库写入与 bump_error 等价的状态（单条 UPDATE，仅本脚本自建策略）执行成功",
+   "ok": true,
+   "detail": "rc=0 out= err="
+  },
+  {
+   "name": "写入后策略 status=ERROR、error_count=5",
+   "ok": true,
+   "detail": "after={'status': 'ERROR', 'errorCount': '5', 'lastError': '策略引用的指标「PIRKMG3SUSDT SMA3」不存在（已删除或已改名）'}"
+  },
+  {
+   "name": "R14-REPRO finally 关闭交易后 OFF/enabled=false",
+   "ok": true,
+   "detail": "status=200 after=OFF/False/None"
+  }
+ ],
+ "checksSummary": {
+  "total": 13,
+  "pass": 13,
+  "fail": 0
+ },
+ "finishedAt": "2026-12-18T02:20:06Z"
+}

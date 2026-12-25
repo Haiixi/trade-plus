@@ -202,6 +202,7 @@ def test_cli_validate_and_compute() -> None:
         input=json.dumps(payload),
         capture_output=True,
         text=True,
+        encoding="utf-8",
         timeout=60,
     )
     assert proc.returncode == 0, proc.stderr
@@ -213,6 +214,7 @@ def test_cli_validate_and_compute() -> None:
         input=json.dumps(payload),
         capture_output=True,
         text=True,
+        encoding="utf-8",
         timeout=60,
     )
     assert proc.returncode == 0, proc.stderr

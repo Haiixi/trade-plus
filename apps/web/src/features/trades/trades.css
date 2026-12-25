@@ -1,0 +1,542 @@
+/*
+ * 交易管理（阶段二）专属样式：
+ * 列表工具条、开关、徽标行、账户信息卡、校验失败列表、明细页签。
+ * 颜色与间距全部走 index.css 的设计变量；通用布局复用 quant-platform.css 的公共类
+ * （modal / metric-strip / toolbar / form-grid / data-table / badge / chip 等）。
+ */
+
+/* ---- 开关（本特性没有通用开关组件，样式只在 features/trades/trades.css） ---- */
+.trade-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  padding: 3px 10px 3px 8px;
+  font-size: var(--text-xs);
+  cursor: pointer;
+  transition: border-color var(--motion-fast, 120ms) var(--ease-standard, ease), background var(--motion-fast, 120ms) var(--ease-standard, ease);
+  white-space: nowrap;
+}
+
+.trade-switch:hover {
+  border-color: var(--accent);
+}
+
+.trade-switch:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.trade-switch .trade-switch-knob {
+  width: 26px;
+  height: 14px;
+  border-radius: var(--radius-pill);
+  background: var(--border);
+  position: relative;
+  flex: none;
+}
+
+.trade-switch .trade-switch-knob::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--surface);
+  transition: left var(--motion-fast, 120ms) var(--ease-standard, ease);
+}
+
+.trade-switch.is-on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.trade-switch.is-on .trade-switch-knob {
+  background: var(--accent);
+}
+
+.trade-switch.is-on .trade-switch-knob::after {
+  left: 14px;
+}
+
+/* ---- 影子运行徽标：醒目紫，与 success / warn / danger 区分 ---- */
+.badge.badge-shadow {
+  background: color-mix(in oklab, #6d5bd0 16%, transparent);
+  color: #7c6be0;
+  border: 1px solid color-mix(in oklab, #6d5bd0 35%, transparent);
+}
+
+/* ---- 列表行状态徽标 + 暂停原因 ---- */
+.trade-status-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-start;
+}
+
+.trade-pause-reason {
+  color: var(--warn);
+  font-size: var(--text-xs);
+}
+
+.trade-name-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.trade-name-text {
+  font-weight: 600;
+  font-size: var(--text-sm);
+}
+
+.trade-instrument-sub {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-family: var(--font-mono, monospace);
+}
+
+.trade-account-badges {
+  display: inline-flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+/* ---- 「更多」下拉（归档 / 删除） ---- */
+.trade-more {
+  position: relative;
+  display: inline-block;
+}
+
+.trade-more > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.trade-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.trade-more-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 30;
+  min-width: 120px;
+  display: grid;
+  gap: 2px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+
+/* ---- 工具条筛选 ---- */
+.trade-toolbar .select,
+.trade-toolbar .input {
+  min-width: 0;
+}
+
+.trade-date-filter {
+  gap: 4px;
+}
+
+.trade-date-input {
+  width: 132px;
+}
+
+@media (max-width: 520px) {
+  .trade-date-filter {
+    width: 100%;
+  }
+
+  .trade-date-input {
+    flex: 1;
+    width: auto;
+  }
+}
+
+.trade-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.trade-filter-row .select {
+  max-width: 180px;
+}
+
+.trade-filter-row .input {
+  max-width: 200px;
+}
+
+/* ---- 深链打开的明细/弹窗期间的行点击 ---- */
+.trade-row-clickable {
+  cursor: pointer;
+}
+
+.trade-row-clickable:hover {
+  background: var(--surface-2);
+}
+
+/* ---- 账户信息卡（新建 / 编辑弹窗顶部） ---- */
+.trade-account-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  padding: var(--space-3) var(--space-4);
+  display: grid;
+  gap: 6px;
+  margin-bottom: var(--space-3);
+}
+
+.trade-account-card-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  font-size: var(--text-xs);
+}
+
+.trade-account-card-grid dt {
+  color: var(--muted);
+  display: inline;
+}
+
+.trade-account-card-grid dd {
+  margin: 0;
+  display: inline;
+}
+
+/* ---- 开启校验失败列表 ---- */
+.trade-failures {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+}
+
+.trade-failure-item {
+  border: 1px solid color-mix(in oklab, var(--danger) 35%, transparent);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+  display: grid;
+  gap: 4px;
+  background: color-mix(in oklab, var(--danger) 6%, transparent);
+}
+
+.trade-failure-title {
+  font-weight: 600;
+  font-size: var(--text-sm);
+  color: var(--danger);
+}
+
+.trade-failure-hint {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.trade-failure-actions {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+/* ---- 明细头部与页签 ---- */
+.trade-detail-head {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.trade-detail-elements {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: var(--text-sm);
+}
+
+.trade-detail-elements dt {
+  color: var(--muted);
+  display: inline;
+  margin-right: 4px;
+}
+
+.trade-detail-elements dd {
+  margin: 0;
+  display: inline;
+}
+
+.trade-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 1px solid var(--border-soft);
+  margin-top: var(--space-3);
+}
+
+.trade-tab {
+  appearance: none;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 8px 12px;
+  font-size: var(--text-sm);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.trade-tab:hover {
+  color: var(--accent);
+}
+
+.trade-tab.is-active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+
+.trade-tab-panel {
+  padding-top: var(--space-3);
+}
+
+.trade-tab-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.trade-tab-pager {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+/* ---- 账户详情「关联交易」面板 ---- */
+.trade-mini-list {
+  display: grid;
+  gap: 8px;
+}
+
+.trade-mini-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  padding: 8px 12px;
+  background: var(--surface);
+}
+
+.trade-mini-name {
+  font-weight: 600;
+  font-size: var(--text-sm);
+}
+
+.trade-mini-meta {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.trade-mini-amount {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  font-family: var(--font-mono, monospace);
+}
+
+/* ---- 运行诊断（需求 §5.8 / T9） ---- */
+.trade-diagnosis {
+  margin-bottom: var(--space-4, 16px);
+  border: 1px solid var(--border-soft);
+  border-left: 3px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  padding: 12px 14px;
+}
+
+.trade-diagnosis.is-healthy { border-left-color: var(--success); }
+.trade-diagnosis.is-warning { border-left-color: var(--warn); }
+.trade-diagnosis.is-blocked { border-left-color: var(--danger); }
+
+.trade-diagnosis-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: 8px;
+}
+
+.trade-diagnosis-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-sm);
+}
+
+.trade-diagnosis-status {
+  font-size: var(--text-xs);
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+}
+
+.trade-diagnosis-status.is-healthy { color: var(--success); }
+.trade-diagnosis-status.is-warning { color: var(--warn); }
+.trade-diagnosis-status.is-blocked { color: var(--danger); }
+
+.trade-diagnosis-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trade-diagnosis-item {
+  display: grid;
+  grid-template-columns: 52px 1fr;
+  gap: 10px;
+  align-items: start;
+  font-size: var(--text-sm);
+}
+
+.trade-diagnosis-level {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  padding-top: 2px;
+}
+
+.trade-diagnosis-item.is-ok .trade-diagnosis-level { color: var(--success); }
+.trade-diagnosis-item.is-info .trade-diagnosis-level { color: var(--accent); }
+.trade-diagnosis-item.is-warn .trade-diagnosis-level { color: var(--warn); }
+.trade-diagnosis-item.is-block .trade-diagnosis-level { color: var(--danger); }
+
+.trade-diagnosis-time { font-family: var(--font-mono, monospace); }
+
+.trade-diagnosis-flow {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-soft);
+}
+
+.trade-diagnosis-flow-list {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trade-diagnosis-flow-list li {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  gap: 10px;
+  align-items: start;
+  font-size: var(--text-sm);
+}
+
+.trade-diagnosis-flow-label {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  padding-top: 2px;
+}
+
+/* ---- 执行通道徽标（影子 / 真实执行 + 未武装提示） ---- */
+.trade-execution-cell {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.trade-channel-field {
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  margin: 0;
+}
+
+.trade-channel-field legend {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  padding: 0 4px;
+}
+
+.trade-channel-real {
+  display: grid;
+  gap: 8px;
+}
+
+.trade-real-disarmed {
+  color: var(--warn);
+  font-weight: 600;
+  margin: 0;
+}
+
+/* ---- 真实执行资格面板 ---- */
+.trade-eligibility {
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  padding: 10px 12px;
+  display: grid;
+  gap: 6px;
+}
+
+.trade-eligibility-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.trade-eligibility-connection {
+  margin: 0;
+}
+
+.trade-eligibility-checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.trade-eligibility-check {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px;
+  align-items: start;
+  font-size: var(--text-sm);
+}
+
+.trade-eligibility-check-title {
+  font-weight: 600;
+}
+
+/* ---- 交易明细：真实执行订单区块 ---- */
+.trade-intents {
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  margin-bottom: 14px;
+  display: grid;
+  gap: 8px;
+}
+
+.trade-intents-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}

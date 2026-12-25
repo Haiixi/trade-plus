@@ -1,0 +1,493 @@
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-17T14:14:06.404+08:00  INFO 93224 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Starting TradePulseApplication v0.1.0-SNAPSHOT using Java 25.0.3 with PID 93224 (/root/.cache/pir-acceptance/r12/deploy/tradepulse-bootstrap-r12.jar started by root in /root/workspace/projects/trade-pulse)
+2026-12-17T14:14:06.410+08:00  INFO 93224 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : No active profile set, falling back to 1 default profile: "default"
+2026-12-17T14:14:08.020+08:00  INFO 93224 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-17T14:14:08.343+08:00  INFO 93224 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 312 ms. Found 57 JPA repository interfaces.
+2026-12-17T14:14:09.219+08:00  INFO 93224 --- [tradepulse] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 18080 (http)
+2026-12-17T14:14:09.234+08:00  INFO 93224 --- [tradepulse] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-17T14:14:09.235+08:00  INFO 93224 --- [tradepulse] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.22]
+2026-12-17T14:14:09.259+08:00  INFO 93224 --- [tradepulse] [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 2755 ms
+2026-12-17T14:14:09.858+08:00  INFO 93224 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-12-17T14:14:10.077+08:00  INFO 93224 --- [tradepulse] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection org.postgresql.jdbc.PgConnection@441aa7ae
+2026-12-17T14:14:10.079+08:00  INFO 93224 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-12-17T14:14:10.102+08:00  INFO 93224 --- [tradepulse] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://127.0.0.1:55432/tradepulse_e2e?ssl=false (PostgreSQL 16.16)
+2026-12-17T14:14:10.235+08:00  INFO 93224 --- [tradepulse] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 62 migrations (execution time 00:00.075s)
+2026-12-17T14:14:10.256+08:00  INFO 93224 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": 62
+2026-12-17T14:14:10.262+08:00  INFO 93224 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Schema "public" is up to date. No migration necessary.
+2026-12-17T14:14:10.463+08:00  INFO 93224 --- [tradepulse] [           main] org.hibernate.orm.jpa                    : HHH008540: Processing PersistenceUnitInfo [name: default]
+2026-12-17T14:14:10.526+08:00  INFO 93224 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000001: Hibernate ORM core version 7.4.1.Final
+2026-12-17T14:14:11.133+08:00  INFO 93224 --- [tradepulse] [           main] o.s.o.j.p.SpringPersistenceUnitInfo      : No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-12-17T14:14:11.226+08:00  INFO 93224 --- [tradepulse] [           main] org.hibernate.orm.connections.pooling    : HHH10001005: Database info:
+	Database JDBC URL [jdbc:postgresql://127.0.0.1:55432/tradepulse_e2e?ssl=false]
+	Database driver: PostgreSQL JDBC Driver
+	Database dialect: PostgreSQLDialect
+	Database version: 16.16
+	Default catalog/schema: tradepulse_e2e/public
+	Autocommit mode: undefined/unknown
+	Isolation level: READ_COMMITTED [default READ_COMMITTED]
+	JDBC fetch size: none
+	Pool: DataSourceConnectionProvider
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+2026-12-17T14:14:13.348+08:00  INFO 93224 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-12-17T14:14:13.435+08:00  INFO 93224 --- [tradepulse] [           main] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-17T14:14:13.501+08:00  INFO 93224 --- [tradepulse] [           main] o.s.d.j.r.query.QueryEnhancerFactories   : Hibernate is in classpath; If applicable, HQL parser will be used.
+2026-12-17T14:14:17.805+08:00  INFO 93224 --- [tradepulse] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 3 endpoints beneath base path '/actuator'
+2026-12-17T14:14:17.902+08:00  INFO 93224 --- [tradepulse] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 18080 (http) with context path '/'
+2026-12-17T14:14:17.926+08:00  INFO 93224 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Started TradePulseApplication in 12.12 seconds (process running for 12.723)
+2026-12-17T14:14:17.930+08:00  INFO 93224 --- [tradepulse] [notify-listener] c.t.marketdata.ws.CandleNotifyListener   : Listening on PG channel candle_updated
+2026-12-17T14:14:18.168+08:00  INFO 93224 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionPlanReconciler     : 计划过期扫描：3 个 APPROVED 计划已置为 EXPIRED
+2026-12-17T14:14:18.487+08:00  INFO 93224 --- [tradepulse] [omcat-handler-0] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-17T14:14:18.488+08:00  INFO 93224 --- [tradepulse] [omcat-handler-0] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-17T14:14:18.491+08:00  INFO 93224 --- [tradepulse] [omcat-handler-0] o.s.web.servlet.DispatcherServlet        : Completed initialization in 3 ms
+2026-12-17T14:14:19.760+08:00  INFO 93224 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号计划 TTL 过期：4 个 DRAFT 计划已置为 EXPIRED
+2026-12-17T14:31:20.067+08:00  INFO 93224 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 2 笔
+2026-12-17T14:36:18.717+08:00  INFO 93224 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionPlanReconciler     : 订单回退核对：1 个计划已按订单结果更新（被拒回退待执行 / 撤单终止）
+2026-12-17T14:41:13.245+08:00  INFO 93224 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #418 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-17T06:40:00Z 早于交易 224 生效时间 2026-12-17T06:40:50.028892Z
+2026-12-17T14:46:20.320+08:00  INFO 93224 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-17T14:51:10.987+08:00  INFO 93224 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #420 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-17T06:45:00Z 距今 370 秒 > 300
+2026-12-17T14:51:10.990+08:00  INFO 93224 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #421 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-17T06:50:00Z 早于交易 225 生效时间 2026-12-17T06:50:50.024047Z
+2026-12-17T14:59:11.480+08:00  INFO 93224 --- [tradepulse] [at-handler-1012] c.t.trade.service.TradeTaskService       : 订阅 f3bd0301-e5a7-40a3-b34a-d8571d05ed74 已懒迁移为 IMPORTED 交易
+2026-12-17T15:05:20.724+08:00  INFO 93224 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-17T15:06:19.639+08:00  INFO 93224 --- [tradepulse] [at-handler-1609] c.t.trade.service.TradeTaskService       : 订阅 6efda57c-cf96-4d03-a813-cd4694420525 已懒迁移为 IMPORTED 交易
+2026-12-17T15:06:19.908+08:00  INFO 93224 --- [tradepulse] [at-handler-1638] c.t.trade.service.TradeTaskService       : 订阅 ba465252-6794-4c7c-8a8c-65283daa9c7b 已懒迁移为 IMPORTED 交易
+2026-12-17T15:15:20.929+08:00  INFO 93224 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 5 笔
+2026-12-17T15:30:05.391+08:00  INFO 93224 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #437 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-17T07:30:00Z 早于交易 250 生效时间 2026-12-17T07:30:02.034917Z
+2026-12-17T15:40:23.939+08:00  INFO 93224 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #438 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-17T07:35:00Z 距今 323 秒 > 300
+2026-12-17T15:46:21.495+08:00  INFO 93224 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-17T15:59:18.253+08:00  INFO 93224 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionPlanReconciler     : 计划过期扫描：1 个 APPROVED 计划已置为 EXPIRED
+2026-12-17T16:09:18.262+08:00  INFO 93224 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionPlanReconciler     : 计划过期扫描：1 个 APPROVED 计划已置为 EXPIRED
+2026-12-17T16:24:18.271+08:00  INFO 93224 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionPlanReconciler     : 计划过期扫描：1 个 APPROVED 计划已置为 EXPIRED
+2026-12-17T16:35:05.211+08:00  INFO 93224 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #440 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-17T08:35:00Z 早于交易 251 生效时间 2026-12-17T08:35:02.041336Z
+2026-12-17T16:45:23.671+08:00  INFO 93224 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #441 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-17T08:40:00Z 距今 323 秒 > 300
+2026-12-17T16:51:22.749+08:00  INFO 93224 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-17T17:05:23.005+08:00  INFO 93224 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-17T17:10:23.105+08:00  INFO 93224 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-17T17:15:23.200+08:00  INFO 93224 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-17T17:20:23.312+08:00  INFO 93224 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-17T17:25:23.416+08:00  INFO 93224 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-17T17:30:07.358+08:00  INFO 93224 --- [tradepulse] [ionShutdownHook] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-12-17T17:30:07.361+08:00  INFO 93224 --- [tradepulse] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete
+2026-12-17T17:30:07.416+08:00  INFO 93224 --- [tradepulse] [ionShutdownHook] j.LocalContainerEntityManagerFactoryBean : Closing JPA EntityManagerFactory for persistence unit 'default'
+2026-12-17T17:30:07.421+08:00  INFO 93224 --- [tradepulse] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown initiated...
+2026-12-17T17:30:07.423+08:00  INFO 93224 --- [tradepulse] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown completed.
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-17T17:30:09.088+08:00  INFO 328953 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Starting TradePulseApplication v0.1.0-SNAPSHOT using Java 25.0.3 with PID 328953 (/root/.cache/pir-acceptance/r12/deploy/tradepulse-bootstrap-r12.jar started by root in /root/workspace/projects/trade-pulse)
+2026-12-17T17:30:09.093+08:00  INFO 328953 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : No active profile set, falling back to 1 default profile: "default"
+2026-12-17T17:30:10.939+08:00  INFO 328953 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-17T17:30:11.225+08:00  INFO 328953 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 276 ms. Found 57 JPA repository interfaces.
+2026-12-17T17:30:12.112+08:00  INFO 328953 --- [tradepulse] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 18080 (http)
+2026-12-17T17:30:12.127+08:00  INFO 328953 --- [tradepulse] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-17T17:30:12.128+08:00  INFO 328953 --- [tradepulse] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.22]
+2026-12-17T17:30:12.153+08:00  INFO 328953 --- [tradepulse] [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 2955 ms
+2026-12-17T17:30:12.703+08:00  INFO 328953 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-12-17T17:30:12.921+08:00  INFO 328953 --- [tradepulse] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection org.postgresql.jdbc.PgConnection@3d02ff64
+2026-12-17T17:30:12.923+08:00  INFO 328953 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-12-17T17:30:12.950+08:00  INFO 328953 --- [tradepulse] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://127.0.0.1:55432/tradepulse_e2e?ssl=false (PostgreSQL 16.16)
+2026-12-17T17:30:13.150+08:00  INFO 328953 --- [tradepulse] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 62 migrations (execution time 00:00.090s)
+2026-12-17T17:30:13.175+08:00  INFO 328953 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": 62
+2026-12-17T17:30:13.182+08:00  INFO 328953 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Schema "public" is up to date. No migration necessary.
+2026-12-17T17:30:13.398+08:00  INFO 328953 --- [tradepulse] [           main] org.hibernate.orm.jpa                    : HHH008540: Processing PersistenceUnitInfo [name: default]
+2026-12-17T17:30:13.466+08:00  INFO 328953 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000001: Hibernate ORM core version 7.4.1.Final
+2026-12-17T17:30:14.129+08:00  INFO 328953 --- [tradepulse] [           main] o.s.o.j.p.SpringPersistenceUnitInfo      : No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-12-17T17:30:14.225+08:00  INFO 328953 --- [tradepulse] [           main] org.hibernate.orm.connections.pooling    : HHH10001005: Database info:
+	Database JDBC URL [jdbc:postgresql://127.0.0.1:55432/tradepulse_e2e?ssl=false]
+	Database driver: PostgreSQL JDBC Driver
+	Database dialect: PostgreSQLDialect
+	Database version: 16.16
+	Default catalog/schema: tradepulse_e2e/public
+	Autocommit mode: undefined/unknown
+	Isolation level: READ_COMMITTED [default READ_COMMITTED]
+	JDBC fetch size: none
+	Pool: DataSourceConnectionProvider
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+2026-12-17T17:30:16.204+08:00  INFO 328953 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-12-17T17:30:16.296+08:00  INFO 328953 --- [tradepulse] [           main] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-17T17:30:16.364+08:00  INFO 328953 --- [tradepulse] [           main] o.s.d.j.r.query.QueryEnhancerFactories   : Hibernate is in classpath; If applicable, HQL parser will be used.
+2026-12-17T17:30:21.030+08:00  INFO 328953 --- [tradepulse] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 3 endpoints beneath base path '/actuator'
+2026-12-17T17:30:21.154+08:00  INFO 328953 --- [tradepulse] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 18080 (http) with context path '/'
+2026-12-17T17:30:21.190+08:00  INFO 328953 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Started TradePulseApplication in 12.762 seconds (process running for 13.345)
+2026-12-17T17:30:21.198+08:00  INFO 328953 --- [tradepulse] [notify-listener] c.t.marketdata.ws.CandleNotifyListener   : Listening on PG channel candle_updated
+2026-12-17T17:30:22.168+08:00  INFO 328953 --- [tradepulse] [omcat-handler-0] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-17T17:30:22.168+08:00  INFO 328953 --- [tradepulse] [omcat-handler-0] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-17T17:30:22.170+08:00  INFO 328953 --- [tradepulse] [omcat-handler-0] o.s.web.servlet.DispatcherServlet        : Completed initialization in 2 ms
+2026-12-17T17:30:23.463+08:00  INFO 328953 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-17T17:35:23.630+08:00  INFO 328953 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-17T19:40:11.844+08:00  INFO 328953 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号计划 TTL 过期：4 个 DRAFT 计划已置为 EXPIRED
+2026-12-17T20:57:45.912+08:00  INFO 328953 --- [tradepulse] [ionShutdownHook] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-12-17T20:57:45.914+08:00  INFO 328953 --- [tradepulse] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete
+2026-12-17T20:57:45.952+08:00  INFO 328953 --- [tradepulse] [ionShutdownHook] j.LocalContainerEntityManagerFactoryBean : Closing JPA EntityManagerFactory for persistence unit 'default'
+2026-12-17T20:57:45.956+08:00  INFO 328953 --- [tradepulse] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown initiated...
+2026-12-17T20:57:45.960+08:00  INFO 328953 --- [tradepulse] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown completed.
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-17T20:57:47.673+08:00  INFO 566688 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Starting TradePulseApplication v0.1.0-SNAPSHOT using Java 25.0.3 with PID 566688 (/root/.cache/pir-acceptance/r13/deploy/tradepulse-bootstrap-r13.jar started by root in /root/workspace/projects/trade-pulse)
+2026-12-17T20:57:47.680+08:00  INFO 566688 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : No active profile set, falling back to 1 default profile: "default"
+2026-12-17T20:57:49.305+08:00  INFO 566688 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-17T20:57:49.640+08:00  INFO 566688 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 322 ms. Found 57 JPA repository interfaces.
+2026-12-17T20:57:50.731+08:00  INFO 566688 --- [tradepulse] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 18080 (http)
+2026-12-17T20:57:50.746+08:00  INFO 566688 --- [tradepulse] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-17T20:57:50.746+08:00  INFO 566688 --- [tradepulse] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.22]
+2026-12-17T20:57:50.770+08:00  INFO 566688 --- [tradepulse] [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 3007 ms
+2026-12-17T20:57:51.290+08:00  INFO 566688 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-12-17T20:57:51.515+08:00  INFO 566688 --- [tradepulse] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection org.postgresql.jdbc.PgConnection@441aa7ae
+2026-12-17T20:57:51.516+08:00  INFO 566688 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-12-17T20:57:51.538+08:00  INFO 566688 --- [tradepulse] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://127.0.0.1:55432/tradepulse_e2e?ssl=false (PostgreSQL 16.16)
+2026-12-17T20:57:51.676+08:00  INFO 566688 --- [tradepulse] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 62 migrations (execution time 00:00.079s)
+2026-12-17T20:57:51.695+08:00  INFO 566688 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": 62
+2026-12-17T20:57:51.699+08:00  INFO 566688 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Schema "public" is up to date. No migration necessary.
+2026-12-17T20:57:51.853+08:00  INFO 566688 --- [tradepulse] [           main] org.hibernate.orm.jpa                    : HHH008540: Processing PersistenceUnitInfo [name: default]
+2026-12-17T20:57:51.915+08:00  INFO 566688 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000001: Hibernate ORM core version 7.4.1.Final
+2026-12-17T20:57:52.521+08:00  INFO 566688 --- [tradepulse] [           main] o.s.o.j.p.SpringPersistenceUnitInfo      : No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-12-17T20:57:52.607+08:00  INFO 566688 --- [tradepulse] [           main] org.hibernate.orm.connections.pooling    : HHH10001005: Database info:
+	Database JDBC URL [jdbc:postgresql://127.0.0.1:55432/tradepulse_e2e?ssl=false]
+	Database driver: PostgreSQL JDBC Driver
+	Database dialect: PostgreSQLDialect
+	Database version: 16.16
+	Default catalog/schema: tradepulse_e2e/public
+	Autocommit mode: undefined/unknown
+	Isolation level: READ_COMMITTED [default READ_COMMITTED]
+	JDBC fetch size: none
+	Pool: DataSourceConnectionProvider
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+2026-12-17T20:57:54.553+08:00  INFO 566688 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-12-17T20:57:54.639+08:00  INFO 566688 --- [tradepulse] [           main] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-17T20:57:54.710+08:00  INFO 566688 --- [tradepulse] [           main] o.s.d.j.r.query.QueryEnhancerFactories   : Hibernate is in classpath; If applicable, HQL parser will be used.
+2026-12-17T20:57:59.174+08:00  INFO 566688 --- [tradepulse] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 3 endpoints beneath base path '/actuator'
+2026-12-17T20:57:59.270+08:00  INFO 566688 --- [tradepulse] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 18080 (http) with context path '/'
+2026-12-17T20:57:59.303+08:00  INFO 566688 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Started TradePulseApplication in 12.259 seconds (process running for 12.875)
+2026-12-17T20:57:59.304+08:00  INFO 566688 --- [tradepulse] [notify-listener] c.t.marketdata.ws.CandleNotifyListener   : Listening on PG channel candle_updated
+2026-12-17T20:57:59.708+08:00  INFO 566688 --- [tradepulse] [omcat-handler-0] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-17T20:57:59.708+08:00  INFO 566688 --- [tradepulse] [omcat-handler-0] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-17T20:57:59.710+08:00  INFO 566688 --- [tradepulse] [omcat-handler-0] o.s.web.servlet.DispatcherServlet        : Completed initialization in 2 ms
+2026-12-17T21:16:02.202+08:00  INFO 566688 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-17T21:20:05.385+08:00  INFO 566688 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #454 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-17T13:20:00Z 早于交易 259 生效时间 2026-12-17T13:20:02.015753Z
+2026-12-17T21:26:02.430+08:00  INFO 566688 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-17T21:30:20.918+08:00  INFO 566688 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #457 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-17T13:25:00Z 距今 320 秒 > 300
+2026-12-17T21:31:02.550+08:00  INFO 566688 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-17T21:36:02.665+08:00  INFO 566688 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-17T21:45:06.035+08:00  INFO 566688 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #459 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-17T13:35:00Z 距今 606 秒 > 300
+2026-12-17T21:50:06.103+08:00  INFO 566688 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 计划 def2eb68-262c-486b-8429-7fe012e282b3 自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）
+2026-12-17T21:50:06.157+08:00  INFO 566688 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 计划 a3c33cbf-d5f2-4948-92bc-4da12e9f8970 自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）
+2026-12-17T22:15:06.202+08:00  INFO 566688 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #462 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-17T14:15:00Z 早于交易 266 生效时间 2026-12-17T14:15:02.053263Z
+2026-12-17T22:18:56.715+08:00  INFO 566688 --- [tradepulse] [at-handler-2251] c.t.trade.service.TradeTaskService       : 订阅 b4dca9a0-205b-490b-990b-3ff1eefd086d 已懒迁移为 IMPORTED 交易
+2026-12-17T22:21:04.330+08:00  INFO 566688 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-17T22:25:21.610+08:00  INFO 566688 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #470 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-17T14:20:00Z 距今 321 秒 > 300
+2026-12-17T22:26:04.453+08:00  INFO 566688 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 2 笔
+2026-12-17T22:31:04.573+08:00  INFO 566688 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-17T22:40:06.931+08:00  INFO 566688 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #472 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-17T14:30:00Z 距今 606 秒 > 300
+2026-12-17T22:55:05.764+08:00  INFO 566688 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-17T23:15:32.741+08:00  INFO 566688 --- [tradepulse] [ionShutdownHook] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-12-17T23:15:32.746+08:00  INFO 566688 --- [tradepulse] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete
+2026-12-17T23:15:32.795+08:00  INFO 566688 --- [tradepulse] [ionShutdownHook] j.LocalContainerEntityManagerFactoryBean : Closing JPA EntityManagerFactory for persistence unit 'default'
+2026-12-17T23:15:32.800+08:00  INFO 566688 --- [tradepulse] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown initiated...
+2026-12-17T23:15:32.804+08:00  INFO 566688 --- [tradepulse] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown completed.
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-17T23:20:42.683+08:00  INFO 759945 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Starting TradePulseApplication v0.1.0-SNAPSHOT using Java 25.0.3 with PID 759945 (/root/.cache/pir-acceptance/r13/deploy/tradepulse-bootstrap-r13.jar started by root in /root/workspace/projects/trade-pulse)
+2026-12-17T23:20:42.690+08:00  INFO 759945 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : No active profile set, falling back to 1 default profile: "default"
+2026-12-17T23:20:44.447+08:00  INFO 759945 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-17T23:20:44.779+08:00  INFO 759945 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 318 ms. Found 57 JPA repository interfaces.
+2026-12-17T23:20:45.658+08:00  INFO 759945 --- [tradepulse] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 18080 (http)
+2026-12-17T23:20:45.672+08:00  INFO 759945 --- [tradepulse] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-17T23:20:45.673+08:00  INFO 759945 --- [tradepulse] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.22]
+2026-12-17T23:20:45.696+08:00  INFO 759945 --- [tradepulse] [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 2918 ms
+2026-12-17T23:20:46.256+08:00  INFO 759945 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-12-17T23:20:46.463+08:00  INFO 759945 --- [tradepulse] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection org.postgresql.jdbc.PgConnection@50d666a2
+2026-12-17T23:20:46.465+08:00  INFO 759945 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-12-17T23:20:46.488+08:00  INFO 759945 --- [tradepulse] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://127.0.0.1:55432/tradepulse_e2e?ssl=false (PostgreSQL 16.16)
+2026-12-17T23:20:46.630+08:00  INFO 759945 --- [tradepulse] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 62 migrations (execution time 00:00.076s)
+2026-12-17T23:20:46.649+08:00  INFO 759945 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": 62
+2026-12-17T23:20:46.653+08:00  INFO 759945 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Schema "public" is up to date. No migration necessary.
+2026-12-17T23:20:46.819+08:00  INFO 759945 --- [tradepulse] [           main] org.hibernate.orm.jpa                    : HHH008540: Processing PersistenceUnitInfo [name: default]
+2026-12-17T23:20:46.887+08:00  INFO 759945 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000001: Hibernate ORM core version 7.4.1.Final
+2026-12-17T23:20:47.528+08:00  INFO 759945 --- [tradepulse] [           main] o.s.o.j.p.SpringPersistenceUnitInfo      : No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-12-17T23:20:47.625+08:00  INFO 759945 --- [tradepulse] [           main] org.hibernate.orm.connections.pooling    : HHH10001005: Database info:
+	Database JDBC URL [jdbc:postgresql://127.0.0.1:55432/tradepulse_e2e?ssl=false]
+	Database driver: PostgreSQL JDBC Driver
+	Database dialect: PostgreSQLDialect
+	Database version: 16.16
+	Default catalog/schema: tradepulse_e2e/public
+	Autocommit mode: undefined/unknown
+	Isolation level: READ_COMMITTED [default READ_COMMITTED]
+	JDBC fetch size: none
+	Pool: DataSourceConnectionProvider
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+2026-12-17T23:20:49.795+08:00  INFO 759945 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-12-17T23:20:49.885+08:00  INFO 759945 --- [tradepulse] [           main] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-17T23:20:49.954+08:00  INFO 759945 --- [tradepulse] [           main] o.s.d.j.r.query.QueryEnhancerFactories   : Hibernate is in classpath; If applicable, HQL parser will be used.
+2026-12-17T23:20:54.538+08:00  INFO 759945 --- [tradepulse] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 3 endpoints beneath base path '/actuator'
+2026-12-17T23:20:54.622+08:00  INFO 759945 --- [tradepulse] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 18080 (http) with context path '/'
+2026-12-17T23:20:54.648+08:00  INFO 759945 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Started TradePulseApplication in 12.541 seconds (process running for 13.143)
+2026-12-17T23:20:54.654+08:00  INFO 759945 --- [tradepulse] [notify-listener] c.t.marketdata.ws.CandleNotifyListener   : Listening on PG channel candle_updated
+2026-12-17T23:20:54.807+08:00  INFO 759945 --- [tradepulse] [omcat-handler-0] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-17T23:20:54.808+08:00  INFO 759945 --- [tradepulse] [omcat-handler-0] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-17T23:20:54.819+08:00  INFO 759945 --- [tradepulse] [omcat-handler-0] o.s.web.servlet.DispatcherServlet        : Completed initialization in 10 ms
+2026-12-17T23:37:56.788+08:00  INFO 759945 --- [tradepulse] [ionShutdownHook] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-12-17T23:37:56.792+08:00  INFO 759945 --- [tradepulse] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete
+2026-12-17T23:37:56.835+08:00  INFO 759945 --- [tradepulse] [ionShutdownHook] j.LocalContainerEntityManagerFactoryBean : Closing JPA EntityManagerFactory for persistence unit 'default'
+2026-12-17T23:37:56.841+08:00  INFO 759945 --- [tradepulse] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown initiated...
+2026-12-17T23:37:56.844+08:00  INFO 759945 --- [tradepulse] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown completed.
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-17T23:37:58.789+08:00  INFO 778220 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Starting TradePulseApplication v0.1.0-SNAPSHOT using Java 25.0.3 with PID 778220 (/root/.cache/pir-acceptance/r13/deploy/tradepulse-bootstrap-r13.jar started by root in /root/workspace/projects/trade-pulse)
+2026-12-17T23:37:58.796+08:00  INFO 778220 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : No active profile set, falling back to 1 default profile: "default"
+2026-12-17T23:38:00.645+08:00  INFO 778220 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-17T23:38:00.993+08:00  INFO 778220 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 337 ms. Found 57 JPA repository interfaces.
+2026-12-17T23:38:01.918+08:00  INFO 778220 --- [tradepulse] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 18080 (http)
+2026-12-17T23:38:01.933+08:00  INFO 778220 --- [tradepulse] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-17T23:38:01.934+08:00  INFO 778220 --- [tradepulse] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.22]
+2026-12-17T23:38:01.957+08:00  INFO 778220 --- [tradepulse] [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 3073 ms
+2026-12-17T23:38:02.515+08:00  INFO 778220 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-12-17T23:38:02.717+08:00  INFO 778220 --- [tradepulse] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection org.postgresql.jdbc.PgConnection@441aa7ae
+2026-12-17T23:38:02.718+08:00  INFO 778220 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-12-17T23:38:02.743+08:00  INFO 778220 --- [tradepulse] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://127.0.0.1:55432/tradepulse_e2e?ssl=false (PostgreSQL 16.16)
+2026-12-17T23:38:02.897+08:00  INFO 778220 --- [tradepulse] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 62 migrations (execution time 00:00.079s)
+2026-12-17T23:38:02.915+08:00  INFO 778220 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": 62
+2026-12-17T23:38:02.919+08:00  INFO 778220 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Schema "public" is up to date. No migration necessary.
+2026-12-17T23:38:03.089+08:00  INFO 778220 --- [tradepulse] [           main] org.hibernate.orm.jpa                    : HHH008540: Processing PersistenceUnitInfo [name: default]
+2026-12-17T23:38:03.160+08:00  INFO 778220 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000001: Hibernate ORM core version 7.4.1.Final
+2026-12-17T23:38:03.716+08:00  INFO 778220 --- [tradepulse] [           main] o.s.o.j.p.SpringPersistenceUnitInfo      : No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-12-17T23:38:03.809+08:00  INFO 778220 --- [tradepulse] [           main] org.hibernate.orm.connections.pooling    : HHH10001005: Database info:
+	Database JDBC URL [jdbc:postgresql://127.0.0.1:55432/tradepulse_e2e?ssl=false]
+	Database driver: PostgreSQL JDBC Driver
+	Database dialect: PostgreSQLDialect
+	Database version: 16.16
+	Default catalog/schema: tradepulse_e2e/public
+	Autocommit mode: undefined/unknown
+	Isolation level: READ_COMMITTED [default READ_COMMITTED]
+	JDBC fetch size: none
+	Pool: DataSourceConnectionProvider
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+2026-12-17T23:38:05.908+08:00  INFO 778220 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-12-17T23:38:06.000+08:00  INFO 778220 --- [tradepulse] [           main] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-17T23:38:06.093+08:00  INFO 778220 --- [tradepulse] [           main] o.s.d.j.r.query.QueryEnhancerFactories   : Hibernate is in classpath; If applicable, HQL parser will be used.
+2026-12-17T23:38:10.985+08:00  INFO 778220 --- [tradepulse] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 3 endpoints beneath base path '/actuator'
+2026-12-17T23:38:11.072+08:00  INFO 778220 --- [tradepulse] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 18080 (http) with context path '/'
+2026-12-17T23:38:11.093+08:00  INFO 778220 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Started TradePulseApplication in 12.9 seconds (process running for 13.531)
+2026-12-17T23:38:11.102+08:00  INFO 778220 --- [tradepulse] [notify-listener] c.t.marketdata.ws.CandleNotifyListener   : Listening on PG channel candle_updated
+2026-12-17T23:38:11.873+08:00  INFO 778220 --- [tradepulse] [omcat-handler-0] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-17T23:38:11.873+08:00  INFO 778220 --- [tradepulse] [omcat-handler-0] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-17T23:38:11.875+08:00  INFO 778220 --- [tradepulse] [omcat-handler-0] o.s.web.servlet.DispatcherServlet        : Completed initialization in 2 ms
+2026-12-17T23:38:12.380+08:00  INFO 778220 --- [tradepulse] [ionShutdownHook] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-12-17T23:38:12.382+08:00  INFO 778220 --- [tradepulse] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete
+2026-12-17T23:38:13.387+08:00  INFO 778220 --- [tradepulse] [ionShutdownHook] j.LocalContainerEntityManagerFactoryBean : Closing JPA EntityManagerFactory for persistence unit 'default'
+2026-12-17T23:38:13.390+08:00  INFO 778220 --- [tradepulse] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown initiated...
+2026-12-17T23:38:13.394+08:00  INFO 778220 --- [tradepulse] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown completed.
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-17T23:38:15.094+08:00  INFO 778718 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Starting TradePulseApplication v0.1.0-SNAPSHOT using Java 25.0.3 with PID 778718 (/root/.cache/pir-acceptance/r13/deploy/tradepulse-bootstrap-r13.jar started by root in /root/workspace/projects/trade-pulse)
+2026-12-17T23:38:15.100+08:00  INFO 778718 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : No active profile set, falling back to 1 default profile: "default"
+2026-12-17T23:38:16.808+08:00  INFO 778718 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-17T23:38:17.186+08:00  INFO 778718 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 367 ms. Found 57 JPA repository interfaces.
+2026-12-17T23:38:18.156+08:00  INFO 778718 --- [tradepulse] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 18080 (http)
+2026-12-17T23:38:18.170+08:00  INFO 778718 --- [tradepulse] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-17T23:38:18.170+08:00  INFO 778718 --- [tradepulse] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.22]
+2026-12-17T23:38:18.195+08:00  INFO 778718 --- [tradepulse] [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 3018 ms
+2026-12-17T23:38:18.794+08:00  INFO 778718 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-12-17T23:38:19.004+08:00  INFO 778718 --- [tradepulse] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection org.postgresql.jdbc.PgConnection@67b3960b
+2026-12-17T23:38:19.005+08:00  INFO 778718 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-12-17T23:38:19.032+08:00  INFO 778718 --- [tradepulse] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://127.0.0.1:55432/tradepulse_e2e?ssl=false (PostgreSQL 16.16)
+2026-12-17T23:38:19.177+08:00  INFO 778718 --- [tradepulse] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 62 migrations (execution time 00:00.088s)
+2026-12-17T23:38:19.196+08:00  INFO 778718 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": 62
+2026-12-17T23:38:19.200+08:00  INFO 778718 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Schema "public" is up to date. No migration necessary.
+2026-12-17T23:38:19.382+08:00  INFO 778718 --- [tradepulse] [           main] org.hibernate.orm.jpa                    : HHH008540: Processing PersistenceUnitInfo [name: default]
+2026-12-17T23:38:19.456+08:00  INFO 778718 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000001: Hibernate ORM core version 7.4.1.Final
+2026-12-17T23:38:20.076+08:00  INFO 778718 --- [tradepulse] [           main] o.s.o.j.p.SpringPersistenceUnitInfo      : No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-12-17T23:38:20.183+08:00  INFO 778718 --- [tradepulse] [           main] org.hibernate.orm.connections.pooling    : HHH10001005: Database info:
+	Database JDBC URL [jdbc:postgresql://127.0.0.1:55432/tradepulse_e2e?ssl=false]
+	Database driver: PostgreSQL JDBC Driver
+	Database dialect: PostgreSQLDialect
+	Database version: 16.16
+	Default catalog/schema: tradepulse_e2e/public
+	Autocommit mode: undefined/unknown
+	Isolation level: READ_COMMITTED [default READ_COMMITTED]
+	JDBC fetch size: none
+	Pool: DataSourceConnectionProvider
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+2026-12-17T23:38:22.225+08:00  INFO 778718 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-12-17T23:38:22.309+08:00  INFO 778718 --- [tradepulse] [           main] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-17T23:38:22.376+08:00  INFO 778718 --- [tradepulse] [           main] o.s.d.j.r.query.QueryEnhancerFactories   : Hibernate is in classpath; If applicable, HQL parser will be used.
+2026-12-17T23:38:26.890+08:00  INFO 778718 --- [tradepulse] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 3 endpoints beneath base path '/actuator'
+2026-12-17T23:38:26.975+08:00  INFO 778718 --- [tradepulse] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 18080 (http) with context path '/'
+2026-12-17T23:38:26.995+08:00  INFO 778718 --- [tradepulse] [notify-listener] c.t.marketdata.ws.CandleNotifyListener   : Listening on PG channel candle_updated
+2026-12-17T23:38:27.005+08:00  INFO 778718 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Started TradePulseApplication in 12.508 seconds (process running for 13.112)
+2026-12-17T23:38:27.150+08:00  INFO 778718 --- [tradepulse] [omcat-handler-0] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-17T23:38:27.150+08:00  INFO 778718 --- [tradepulse] [omcat-handler-0] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-17T23:38:27.153+08:00  INFO 778718 --- [tradepulse] [omcat-handler-0] o.s.web.servlet.DispatcherServlet        : Completed initialization in 2 ms
+2026-12-17T23:40:16.196+08:00  INFO 778718 --- [tradepulse] [ionShutdownHook] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-12-17T23:40:16.198+08:00  INFO 778718 --- [tradepulse] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete
+2026-12-17T23:40:16.240+08:00  INFO 778718 --- [tradepulse] [ionShutdownHook] j.LocalContainerEntityManagerFactoryBean : Closing JPA EntityManagerFactory for persistence unit 'default'
+2026-12-17T23:40:16.244+08:00  INFO 778718 --- [tradepulse] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown initiated...
+2026-12-17T23:40:16.246+08:00  INFO 778718 --- [tradepulse] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown completed.
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-17T23:40:18.342+08:00  INFO 781301 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Starting TradePulseApplication v0.1.0-SNAPSHOT using Java 25.0.3 with PID 781301 (/root/.cache/pir-acceptance/r13/deploy/tradepulse-bootstrap-r13.jar started by root in /root/workspace/projects/trade-pulse)
+2026-12-17T23:40:18.348+08:00  INFO 781301 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : No active profile set, falling back to 1 default profile: "default"
+2026-12-17T23:40:20.029+08:00  INFO 781301 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-17T23:40:20.347+08:00  INFO 781301 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 307 ms. Found 57 JPA repository interfaces.
+2026-12-17T23:40:21.480+08:00  INFO 781301 --- [tradepulse] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 18080 (http)
+2026-12-17T23:40:21.498+08:00  INFO 781301 --- [tradepulse] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-17T23:40:21.498+08:00  INFO 781301 --- [tradepulse] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.22]
+2026-12-17T23:40:21.527+08:00  INFO 781301 --- [tradepulse] [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 3075 ms
+2026-12-17T23:40:22.287+08:00  INFO 781301 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-12-17T23:40:22.515+08:00  INFO 781301 --- [tradepulse] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection org.postgresql.jdbc.PgConnection@441aa7ae
+2026-12-17T23:40:22.517+08:00  INFO 781301 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-12-17T23:40:22.539+08:00  INFO 781301 --- [tradepulse] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://127.0.0.1:55432/tradepulse_e2e?ssl=false (PostgreSQL 16.16)
+2026-12-17T23:40:22.673+08:00  INFO 781301 --- [tradepulse] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 62 migrations (execution time 00:00.063s)
+2026-12-17T23:40:22.696+08:00  INFO 781301 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": 62
+2026-12-17T23:40:22.702+08:00  INFO 781301 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Schema "public" is up to date. No migration necessary.
+2026-12-17T23:40:22.868+08:00  INFO 781301 --- [tradepulse] [           main] org.hibernate.orm.jpa                    : HHH008540: Processing PersistenceUnitInfo [name: default]
+2026-12-17T23:40:22.928+08:00  INFO 781301 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000001: Hibernate ORM core version 7.4.1.Final
+2026-12-17T23:40:23.582+08:00  INFO 781301 --- [tradepulse] [           main] o.s.o.j.p.SpringPersistenceUnitInfo      : No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-12-17T23:40:23.682+08:00  INFO 781301 --- [tradepulse] [           main] org.hibernate.orm.connections.pooling    : HHH10001005: Database info:
+	Database JDBC URL [jdbc:postgresql://127.0.0.1:55432/tradepulse_e2e?ssl=false]
+	Database driver: PostgreSQL JDBC Driver
+	Database dialect: PostgreSQLDialect
+	Database version: 16.16
+	Default catalog/schema: tradepulse_e2e/public
+	Autocommit mode: undefined/unknown
+	Isolation level: READ_COMMITTED [default READ_COMMITTED]
+	JDBC fetch size: none
+	Pool: DataSourceConnectionProvider
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+2026-12-17T23:40:25.712+08:00  INFO 781301 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-12-17T23:40:25.809+08:00  INFO 781301 --- [tradepulse] [           main] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-17T23:40:25.905+08:00  INFO 781301 --- [tradepulse] [           main] o.s.d.j.r.query.QueryEnhancerFactories   : Hibernate is in classpath; If applicable, HQL parser will be used.
+2026-12-17T23:40:30.373+08:00  INFO 781301 --- [tradepulse] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 3 endpoints beneath base path '/actuator'
+2026-12-17T23:40:30.477+08:00  INFO 781301 --- [tradepulse] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 18080 (http) with context path '/'
+2026-12-17T23:40:30.501+08:00  INFO 781301 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Started TradePulseApplication in 12.852 seconds (process running for 13.539)
+2026-12-17T23:40:30.532+08:00  INFO 781301 --- [tradepulse] [notify-listener] c.t.marketdata.ws.CandleNotifyListener   : Listening on PG channel candle_updated
+2026-12-17T23:40:31.253+08:00  INFO 781301 --- [tradepulse] [omcat-handler-0] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-17T23:40:31.254+08:00  INFO 781301 --- [tradepulse] [omcat-handler-0] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-17T23:40:31.257+08:00  INFO 781301 --- [tradepulse] [omcat-handler-0] o.s.web.servlet.DispatcherServlet        : Completed initialization in 3 ms
+2026-12-17T23:50:33.290+08:00  INFO 781301 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-18T00:10:32.771+08:00  INFO 781301 --- [tradepulse] [ionShutdownHook] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-12-18T00:10:32.774+08:00  INFO 781301 --- [tradepulse] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete
+2026-12-18T00:10:32.816+08:00  INFO 781301 --- [tradepulse] [ionShutdownHook] j.LocalContainerEntityManagerFactoryBean : Closing JPA EntityManagerFactory for persistence unit 'default'
+2026-12-18T00:10:32.819+08:00  INFO 781301 --- [tradepulse] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown initiated...
+2026-12-18T00:10:32.820+08:00  INFO 781301 --- [tradepulse] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown completed.
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-18T00:15:41.548+08:00  INFO 814269 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Starting TradePulseApplication v0.1.0-SNAPSHOT using Java 25.0.3 with PID 814269 (/root/.cache/pir-acceptance/r13/deploy/tradepulse-bootstrap-r13.jar started by root in /root/workspace/projects/trade-pulse)
+2026-12-18T00:15:41.557+08:00  INFO 814269 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : No active profile set, falling back to 1 default profile: "default"
+2026-12-18T00:15:43.251+08:00  INFO 814269 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-18T00:15:43.606+08:00  INFO 814269 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 344 ms. Found 57 JPA repository interfaces.
+2026-12-18T00:15:44.508+08:00  INFO 814269 --- [tradepulse] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 18080 (http)
+2026-12-18T00:15:44.523+08:00  INFO 814269 --- [tradepulse] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-18T00:15:44.524+08:00  INFO 814269 --- [tradepulse] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.22]
+2026-12-18T00:15:44.548+08:00  INFO 814269 --- [tradepulse] [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 2914 ms
+2026-12-18T00:15:45.105+08:00  INFO 814269 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-12-18T00:15:45.327+08:00  INFO 814269 --- [tradepulse] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection org.postgresql.jdbc.PgConnection@68360fb9
+2026-12-18T00:15:45.329+08:00  INFO 814269 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-12-18T00:15:45.352+08:00  INFO 814269 --- [tradepulse] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://127.0.0.1:55432/tradepulse_e2e?ssl=false (PostgreSQL 16.16)
+2026-12-18T00:15:45.500+08:00  INFO 814269 --- [tradepulse] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 62 migrations (execution time 00:00.084s)
+2026-12-18T00:15:45.520+08:00  INFO 814269 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": 62
+2026-12-18T00:15:45.524+08:00  INFO 814269 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Schema "public" is up to date. No migration necessary.
+2026-12-18T00:15:45.679+08:00  INFO 814269 --- [tradepulse] [           main] org.hibernate.orm.jpa                    : HHH008540: Processing PersistenceUnitInfo [name: default]
+2026-12-18T00:15:45.746+08:00  INFO 814269 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000001: Hibernate ORM core version 7.4.1.Final
+2026-12-18T00:15:46.373+08:00  INFO 814269 --- [tradepulse] [           main] o.s.o.j.p.SpringPersistenceUnitInfo      : No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-12-18T00:15:46.467+08:00  INFO 814269 --- [tradepulse] [           main] org.hibernate.orm.connections.pooling    : HHH10001005: Database info:
+	Database JDBC URL [jdbc:postgresql://127.0.0.1:55432/tradepulse_e2e?ssl=false]
+	Database driver: PostgreSQL JDBC Driver
+	Database dialect: PostgreSQLDialect
+	Database version: 16.16
+	Default catalog/schema: tradepulse_e2e/public
+	Autocommit mode: undefined/unknown
+	Isolation level: READ_COMMITTED [default READ_COMMITTED]
+	JDBC fetch size: none
+	Pool: DataSourceConnectionProvider
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+2026-12-18T00:15:48.498+08:00  INFO 814269 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-12-18T00:15:48.583+08:00  INFO 814269 --- [tradepulse] [           main] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-18T00:15:48.652+08:00  INFO 814269 --- [tradepulse] [           main] o.s.d.j.r.query.QueryEnhancerFactories   : Hibernate is in classpath; If applicable, HQL parser will be used.
+2026-12-18T00:15:53.105+08:00  INFO 814269 --- [tradepulse] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 3 endpoints beneath base path '/actuator'
+2026-12-18T00:15:53.204+08:00  INFO 814269 --- [tradepulse] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 18080 (http) with context path '/'
+2026-12-18T00:15:53.233+08:00  INFO 814269 --- [tradepulse] [           main] com.tradepulse.TradePulseApplication     : Started TradePulseApplication in 12.308 seconds (process running for 12.947)
+2026-12-18T00:15:53.248+08:00  INFO 814269 --- [tradepulse] [notify-listener] c.t.marketdata.ws.CandleNotifyListener   : Listening on PG channel candle_updated
+2026-12-18T00:15:53.567+08:00  INFO 814269 --- [tradepulse] [omcat-handler-0] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-18T00:15:53.569+08:00  INFO 814269 --- [tradepulse] [omcat-handler-0] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-18T00:15:53.572+08:00  INFO 814269 --- [tradepulse] [omcat-handler-0] o.s.web.servlet.DispatcherServlet        : Completed initialization in 2 ms
+2026-12-18T00:35:56.070+08:00  INFO 814269 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 2 笔
+2026-12-18T00:41:28.664+08:00  INFO 814269 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionPlanReconciler     : 订单回退核对：1 个计划已按订单结果更新（被拒回退待执行 / 撤单终止）
+2026-12-18T00:46:14.064+08:00  INFO 814269 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #486 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-17T16:45:00Z 早于交易 278 生效时间 2026-12-17T16:45:50.028568Z
+2026-12-18T00:50:56.453+08:00  INFO 814269 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔
+2026-12-18T00:56:10.769+08:00  INFO 814269 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #488 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-17T16:50:00Z 距今 370 秒 > 300
+2026-12-18T00:56:10.774+08:00  INFO 814269 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #489 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-17T16:55:00Z 早于交易 279 生效时间 2026-12-17T16:55:50.022373Z
+2026-12-18T01:01:15.071+08:00  INFO 814269 --- [tradepulse] [at-handler-1082] c.t.trade.service.TradeTaskService       : 订阅 0b342619-4082-4a02-9a4f-8dc29b2db9c7 已懒迁移为 IMPORTED 交易
+2026-12-18T01:01:15.394+08:00  INFO 814269 --- [tradepulse] [at-handler-1111] c.t.trade.service.TradeTaskService       : 订阅 914a44b4-a7c3-495d-ab51-cf0dcebf6d10 已懒迁移为 IMPORTED 交易
+2026-12-18T01:10:56.964+08:00  INFO 814269 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 5 笔
+2026-12-18T01:15:57.108+08:00  INFO 814269 --- [tradepulse] [   scheduling-2] c.t.p.service.PositionTagReconciler      : 持仓标签对账：补写 1 笔

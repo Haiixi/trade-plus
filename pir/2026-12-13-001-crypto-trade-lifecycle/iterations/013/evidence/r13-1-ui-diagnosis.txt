@@ -1,0 +1,58 @@
+
+  ...o-trade-lifecycle/iterations/013/evidence/r13-ui-sd16nrs_/app.js  929.7kb
+  ...-trade-lifecycle/iterations/013/evidence/r13-ui-sd16nrs_/app.css    7.9kb
+
+⚡ Done in 60ms
+
+  ...o-trade-lifecycle/iterations/013/evidence/r13-ui-181m1iwi/app.js  929.9kb
+  ...-trade-lifecycle/iterations/013/evidence/r13-ui-181m1iwi/app.css    7.9kb
+
+⚡ Done in 52ms
+
+  ...o-trade-lifecycle/iterations/013/evidence/r13-ui-g2cr8mg8/app.js  927.5kb
+  ...-trade-lifecycle/iterations/013/evidence/r13-ui-g2cr8mg8/app.css    7.9kb
+
+⚡ Done in 50ms
+UTC_START=2026-12-17T16:21:08Z
+COMMAND=python3 -B /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-1-ui-diagnosis.py /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-1-stale-market-20261217T140801Z.json /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-2-indicator-ref-20261217T140801Z.json /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-3-notify-restart-20261217T154043Z.json
+JSON_INPUTS=['/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-1-stale-market-20261217T140801Z.json', '/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-2-indicator-ref-20261217T140801Z.json', '/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-3-notify-restart-20261217T154043Z.json']
+CAPTURES_FOUND=['runnerPending', 'stale', 'strategyError']
+DATA_NOTE=诊断/详情/列表/页签/options/accounts/strategies 均为探测脚本捕获的真实响应；未编造数据。
+
+== 回放 uiCapture.stale（来源 r13-1-stale-market-20261217T140801Z.json） ==
+statusText='有风险' title='运行诊断' items=8
+
+== 回放 uiCapture.runnerPending（来源 r13-3-notify-restart-20261217T154043Z.json） ==
+statusText='有风险' title='运行诊断' items=9
+
+== 回放 uiCapture.strategyError（来源 r13-2-indicator-ref-20261217T140801Z.json） ==
+statusText='有风险' title='运行诊断' items=9
+
+[PASS] stale-render: diagnosisCardFound=True detailFound=True
+[PASS] stale-diagnosis-title: title='运行诊断'（期望 运行诊断）
+[PASS] stale-diagnosis-status-warning: statusText='有风险'（期望 有风险）
+[PASS] stale-diagnosis-item-count: 渲染条目=8 捕获 checks=8
+[PASS] stale-diagnosis-all-messages-visible: 未呈现 message=[]
+[PASS] stale-diagnosis-text-contains-K 线数据陈旧: contains=True
+[PASS] stale-diagnosis-text-contains-等待行情: contains=True
+[PASS] stale-warn-level-label: levelLabels=["正常", "正常", "正常", "正常", "注意", "说明", "正常", "说明"]
+[PASS] stale-info-level-label: levelLabels=["正常", "正常", "正常", "正常", "注意", "说明", "正常", "说明"]
+[PASS] runnerPending-render: diagnosisCardFound=True detailFound=True
+[PASS] runnerPending-diagnosis-title: title='运行诊断'（期望 运行诊断）
+[PASS] runnerPending-diagnosis-status-warning: statusText='有风险'（期望 有风险）
+[PASS] runnerPending-diagnosis-item-count: 渲染条目=9 捕获 checks=9
+[PASS] runnerPending-diagnosis-all-messages-visible: 未呈现 message=[]
+[PASS] runnerPending-diagnosis-text-contains-尚未被策略处理: contains=True
+[PASS] runnerPending-warn-level-label: levelLabels=["正常", "正常", "正常", "正常", "正常", "注意", "说明", "正常", "说明"]
+[PASS] runnerPending-info-level-label: levelLabels=["正常", "正常", "正常", "正常", "正常", "注意", "说明", "正常", "说明"]
+[PASS] strategyError-render: diagnosisCardFound=True detailFound=True
+[PASS] strategyError-diagnosis-title: title='运行诊断'（期望 运行诊断）
+[PASS] strategyError-diagnosis-status-warning: statusText='有风险'（期望 有风险）
+[PASS] strategyError-diagnosis-item-count: 渲染条目=9 捕获 checks=9
+[PASS] strategyError-diagnosis-all-messages-visible: 未呈现 message=[]
+[PASS] strategyError-diagnosis-text-contains-报错: contains=True
+[PASS] strategyError-diagnosis-text-contains-策略报错: contains=True
+[PASS] strategyError-warn-level-label: levelLabels=["正常", "正常", "正常", "正常", "注意", "正常", "说明", "正常", "说明"]
+[PASS] strategyError-info-level-label: levelLabels=["正常", "正常", "正常", "正常", "注意", "正常", "说明", "正常", "说明"]
+26 PASS / 0 FAIL
+RESULT: PASS

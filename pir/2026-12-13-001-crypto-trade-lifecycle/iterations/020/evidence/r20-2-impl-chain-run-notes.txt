@@ -1,0 +1,9 @@
+# 第 20 轮全链路取证的实施者各轮运行记录（脚本实施者 E，产物原件在 /tmp/pir-r20/chain/run-1..5/）
+# 最终通过轮 run-5：SUMMARY total=213 pass=213 fail=0 exit=0；主会话随后独立复跑一轮，见 r20-2-main-chain-*
+
+run-1  total=138 pass=137 fail=1  —— [S5] 脚本把订单张数 contracts=2 与基础数量 quantity=0.2 直接比较（脚本断言错误，已修）
+run-2  total=4   pass=3   fail=1  —— [SETUP] 预检：上一轮的临时连接残留占用 127.0.0.1:55434（TIME_WAIT），未启动任何栈
+run-3  total=146 pass=146 fail=0  —— 全部检查通过，但新增的 RESTING 断言引用了未定义变量（NameError），脚本异常退出（脚本错误，已修）
+run-4  total=116 pass=115 fail=1  —— [S3] 脚本分两次查询 orders 与 order_submit_intents，读到引擎提交瞬间的混合快照；失败快照里最终状态正确（venue_order_id 已绑定、state=OPEN、send_attempts=1）。读取改为单事务一致性快照（脚本错误，已修）
+run-5  total=213 pass=213 fail=0  —— 最终通过
+以上四轮失败均定位为取证脚本自身问题，没有改动后端 Java 或 Python 引擎代码。

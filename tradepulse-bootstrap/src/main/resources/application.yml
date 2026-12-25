@@ -8,7 +8,7 @@ spring:
     virtual:
       enabled: true
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://117.72.111.152:5432/tradepulse?ssl=false}
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/tradepulse?ssl=false}
     username: ${SPRING_DATASOURCE_USERNAME:tradepulse}
     password: ${SPRING_DATASOURCE_PASSWORD:tradepulse}
   jpa:
@@ -23,10 +23,16 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,metrics
 
 tradepulse:
   contract-version: "1"
+  alerts:
+    outbound-enabled: ${TRADEPULSE_ALERTS_OUTBOUND_ENABLED:true}
+  internal-token: "${TRADEPULSE_INTERNAL_TOKEN:}"
+  protection:
+    default-fallback-mode: FULL_CLOSE
+    max-retries: 3
   python-runtime:
     base-url: http://localhost:8091
   jwt:
@@ -55,12 +61,39 @@ tradepulse:
     cron: "0 0 16 * * MON-FRI"
   secrets:
     aes-key: "${TRADEPULSE_SECRETS_AES_KEY:tradepulse-dev-aes-key-32bytes!!}"
+  risk:
+    # 连亏触发的强制冷静时长（分钟）；冷静期从最近一笔亏损的成交时间起算
+    cooldown-minutes: ${TRADEPULSE_RISK_COOLDOWN_MINUTES:240}
+  execution:
+    # 需求 §6.1 第 6 条：连续 N 次自动单被风控拒绝后自动降级为 MANUAL 的阈值
+    auto-max-consecutive-rejections: ${TRADEPULSE_EXECUTION_AUTO_MAX_CONSECUTIVE_REJECTIONS:3}
+    # 需求 §15.3 D6：信号 → 计划轮询器开关；关闭后不再自动生成计划（影子/结算一并停止）
+    signal-plan-enabled: ${TRADEPULSE_SIGNAL_PLAN_ENABLED:true}
+    # 信号计划轮询间隔（毫秒）
+    signal-plan-poll-millis: 5000
+    # 信号最大回看年龄（秒）：按 bar 收盘时点计（补写历史信号不重置有效期），
+    # 更旧的信号只推进游标，避免按过期价格下单
+    signal-plan-max-age-seconds: 300
+    # 信号计划 DRAFT 保留时长（分钟）：超时未确认自动置为 EXPIRED（不影响手动计划）
+    signal-plan-ttl-minutes: 1440
+    # 影子订单最大持有 K 线数：超过后按最后一根收盘价结算假设盈亏
+    shadow-max-bars: 200
+    # 影子订单结算节流间隔（毫秒）：OPEN 影子按行情结算的扫描周期下限（单实例内存时间戳）
+    shadow-settle-interval-millis: 60000
+  account:
+    # 平台出口 IP（逗号分隔，需求 §3.6）：展示给用户，供交易所 API 绑定 IP 时复制
+    egress-ips: ${TRADEPULSE_EGRESS_IPS:}
   exchange:
     live-verify: true
     allow-mainnet: false
     okx:
       base-url: https://www.okx.com
       demo-base-url: https://www.okx.com
+  deepcoin:
+    # 执行场所基址与只读客户端超时（R20）；真实提交武装开关默认关闭，只由部署环境变量打开
+    base-url: ${TRADEPULSE_DEEPCOIN_BASE_URL:https://api.deepcoin.com}
+    real-submit-armed: ${TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED:false}
+    read-timeout-ms: 5000
   agent:
     llm:
       base-url: ${TRADEPULSE_AGENT_LLM_BASE_URL:}

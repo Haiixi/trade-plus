@@ -1,0 +1,112 @@
+{
+  "generatedAt": "2026-11-28T21:27:33.926Z",
+  "api": "http://127.0.0.1:8080",
+  "instrument": "BINANCE:SPOT:LDMX0X8K6B1QT",
+  "interval": "5m",
+  "bars": 2000,
+  "sessions": 10,
+  "node": "v24.21.0",
+  "steps": {
+    "seed": {
+      "bars": 2000,
+      "importMs": 4801
+    },
+    "firstScreen": {
+      "coldMs": 818,
+      "warm": {
+        "n": 9,
+        "p50": 94.8,
+        "p95": 103,
+        "max": 103
+      },
+      "sessionsCreated": 10
+    },
+    "closeToPush": {
+      "note": "from import request start to chart.patch arrival (ingest + notify + compute + broadcast)",
+      "fullWindow": {
+        "path": "published window is full (limit == bars), every new bar slides it",
+        "stats": {
+          "n": 3,
+          "p50": 599.6,
+          "p95": 653.2,
+          "max": 653.2
+        },
+        "samples": [
+          476,
+          653,
+          600
+        ],
+        "importMs": [
+          8,
+          24,
+          12
+        ]
+      },
+      "headroom": {
+        "path": "second session, same limit (2000 cap), measured for cross-check",
+        "stats": {
+          "n": 5,
+          "p50": 650.5,
+          "p95": 668.8,
+          "max": 668.8
+        },
+        "samples": [
+          654,
+          644,
+          669,
+          505,
+          650
+        ],
+        "importMs": [
+          8,
+          16,
+          9,
+          9,
+          9
+        ]
+      }
+    },
+    "soak": {
+      "rounds": 300,
+      "delivered": 300,
+      "errors": 0,
+      "all": {
+        "n": 300,
+        "p50": 598.4,
+        "p95": 749.9,
+        "max": 891.2
+      },
+      "firstHalf": {
+        "n": 150,
+        "p50": 589.4,
+        "p95": 738.7,
+        "max": 875.4
+      },
+      "secondHalf": {
+        "n": 150,
+        "p50": 611.3,
+        "p95": 759.9,
+        "max": 891.2
+      }
+    },
+    "backpressure": {
+      "writeStatus": 200,
+      "normalPatchArrived": true,
+      "note": "a second subscriber (slow consumer) must not block the healthy subscriber"
+    },
+    "release": {
+      "statuses": [
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204
+      ]
+    }
+  }
+}

@@ -1,0 +1,29 @@
+== 第 14 轮源码提交后的核对（主会话；2026-12-18T04:41:08Z） ==
+分支: features/261213-trend-smc-full-chain
+HEAD: 7f81c12153eb58414798fcb06046b0f86e738341
+父提交: fcf22a73f8225dc29ea3749ebcb06a75612a95a3
+提交说明首行: fix(trade): 策略非 ACTIVE(自动暂停/暂停/停用/不存在)时运行诊断不再称最新 K 线已评估无触发(PIR 2026-12-13-001 r14 实施)
+提交文件数: 5
+-- 提交内文件 --
+  M	docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md
+  M	docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md
+  M	tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskDiagnosisService.java
+  M	tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeDiagnosisRuntimeStateApiTest.java
+  M	tradepulse-bootstrap/src/test/java/com/tradepulse/trade/service/TradeTaskDiagnosisServiceTest.java
+-- pir/ 是否在本次提交内（应为 0；批次文档另起提交） --
+  0
+-- 推送与远端引用 --
+  git ls-remote origin refs/heads/features/261213-trend-smc-full-chain: 7f81c12153eb58414798fcb06046b0f86e738341
+  upstream: 7f81c12153eb58414798fcb06046b0f86e738341
+  本地 HEAD 与远端一致: yes
+-- 工作区状态（源码提交之后；应只剩 pir/ 下的批次文档） --
+   M pir/2026-12-13-001-crypto-trade-lifecycle/state.yaml
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/014/evidence/
+-- 已跟踪的源码 / 文档改动是否已全部进入提交（应为空） --
+  (以上为空表示源码已全部提交)
+-- 提交内 5 个文件的工作区 SHA-256（与实施报告文件表一致） --
+  e11d0eefc75612018b2794a6e48d746ed9dfda3d88783dac331610644e7befcd  docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md
+  3a5c52f33981fe05fed45f829cbc6a1bac7d0d4e04b2205cfdd3ce44384313ad  docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md
+  d6023cb290d55268a3790755c96c1887ceb0debabc14b88f5b8460111b1adb29  tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskDiagnosisService.java
+  e5b9fef3469006c40c3b6fe5544b8c0295accc3bfffbb6fc987f22b7d1d8ab33  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeDiagnosisRuntimeStateApiTest.java
+  3c45a619482f1d3b297fcfbfa8d37bc483993ae4507e58506faadb3aa703043b  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/service/TradeTaskDiagnosisServiceTest.java

@@ -45,6 +45,7 @@ class MarketdataWsHandshakeInterceptorTest {
                 new TradePulseProperties.Cors(List.of("http://localhost:5173")),
                 new TradePulseProperties.Marketdata(null, null, null, null, null),
                 null,
+                null,
                 null);
         jwtService = new JwtService(properties);
         userRepository = org.mockito.Mockito.mock(UserRepository.class);

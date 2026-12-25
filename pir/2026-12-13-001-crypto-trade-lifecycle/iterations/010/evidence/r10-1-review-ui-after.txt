@@ -1,0 +1,156 @@
+
+  ...o-trade-lifecycle/iterations/010/evidence/r10-ui-lukfttlm/app.js  958.0kb
+  ...-trade-lifecycle/iterations/010/evidence/r10-ui-lukfttlm/app.css    7.9kb
+
+⚡ Done in 153ms
+UTC_START=2026-12-16T08:21:59Z
+COMMAND=python3 -B /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/010/evidence/r10-1-review-ui-after.py
+CWD=/root/workspace/projects/trade-pulse
+JSON=pir/2026-12-13-001-crypto-trade-lifecycle/iterations/010/evidence/r10-1-trade-control-20261216T073837Z.json
+SCOPE_NOTE=页面层「恢复」验证范围：TradeDetail 点击切换按钮只验证 onToggleTask 回调被触发；真正的 enable/disable 请求由列表页 TradesPage.onToggleTask 发出，不在 TradeDetail 中；不声称页面点击完成了恢复。
+LOGS_SOURCE_NOTE=日志页签数据依据：JSON diagnoses 各快照无 logs 字段；使用 final[<taskKey>].logs（任务级最终日志，时间线结束时保存的真实行），未按快照裁剪、未编造。
+[case] T1-running-manualWaiting task=T1 snapshot=manualWaiting
+  button='关闭' buttonDisabled=False clickAttempted=True clickedBefore=None clicked='yes' confirmCalls=0
+  diagnosisHeader='运行诊断正常 刷新'
+  tabs=["信号", "计划", "订单", "成交", "持仓", "运行日志"]
+  LAST_REJECTION rendered: {"level": "说明", "message": "执行方式为人工确认，信号生成计划后等待人工执行", "hint": null}
+  flow[最近拦截]: {"label": "最近拦截", "firstLine": "等待人工确认"}
+[case] T2-paused-duringFreeze task=T2 snapshot=duringFreeze
+  button='恢复' buttonDisabled=False clickAttempted=True clickedBefore=None clicked='yes' confirmCalls=0
+  diagnosisHeader='运行诊断不会下单 刷新'
+  tabs=["信号", "计划", "订单", "成交", "持仓", "运行日志"]
+  LAST_REJECTION rendered: {"level": "注意", "message": "账户冻结，信号计划未自动执行：账户已冻结，未自动执行", "hint": "解冻账户后点「恢复」；冻结期间的信号不会补单"}
+  flow[最近拦截]: {"label": "最近拦截", "firstLine": "账户冻结"}
+[case] T2-paused-afterUnfreeze task=T2 snapshot=afterUnfreeze
+  button='恢复' buttonDisabled=False clickAttempted=True clickedBefore=None clicked='yes' confirmCalls=0
+  diagnosisHeader='运行诊断不会下单 刷新'
+  tabs=["信号", "计划", "订单", "成交", "持仓", "运行日志"]
+  LAST_REJECTION rendered: {"level": "注意", "message": "账户冻结，信号计划未自动执行：账户已冻结，未自动执行", "hint": "账户已解冻，点「恢复」后交易继续运行；冻结期间的信号不会补单"}
+  flow[最近拦截]: {"label": "最近拦截", "firstLine": "账户冻结"}
+[case] T2-running-afterResume task=T2 snapshot=afterResume
+  button='关闭' buttonDisabled=False clickAttempted=True clickedBefore=None clicked='yes' confirmCalls=0
+  diagnosisHeader='运行诊断有风险 刷新'
+  tabs=["信号", "计划", "订单", "成交", "持仓", "运行日志"]
+  LAST_REJECTION rendered: {"level": "注意", "message": "账户冻结，信号计划未自动执行：账户已冻结，未自动执行", "hint": "查看「运行日志」页签了解详情"}
+  flow[最近拦截]: {"label": "最近拦截", "firstLine": "账户冻结"}
+[case] T3-off-afterDisable task=T3 snapshot=afterDisable
+  button='开启' buttonDisabled=False clickAttempted=True clickedBefore=None clicked='yes' confirmCalls=0
+  diagnosisHeader='运行诊断不会下单 刷新'
+  tabs=["信号", "计划", "订单", "成交", "持仓", "运行日志"]
+  LAST_REJECTION rendered: {}
+  flow[最近拦截]: {}
+
+== TradeDetail 切换按钮点击（onToggleTask 回调） ==
+说明：页面层只验证 TradeDetail 按钮点击触发了 onToggleTask 回调；真正的 enable/disable 请求由列表页 TradesPage.onToggleTask 发出，不在 TradeDetail 中；不表示页面点击完成了恢复。
+CONFIRM_STUB={"installed": true, "returns": true, "totalCalls": 0, "perCase": {}}（window.confirm 已替换为返回 true 的 stub）
+[click] T1-running-manualWaiting button='关闭' disabled=False clickAttempted=True clicked='yes' confirmCalls=0
+[click] T2-paused-duringFreeze button='恢复' disabled=False clickAttempted=True clicked='yes' confirmCalls=0
+[click] T2-paused-afterUnfreeze button='恢复' disabled=False clickAttempted=True clicked='yes' confirmCalls=0
+[click] T2-running-afterResume button='关闭' disabled=False clickAttempted=True clicked='yes' confirmCalls=0
+[click] T3-off-afterDisable button='开启' disabled=False clickAttempted=True clicked='yes' confirmCalls=0
+
+== TradeDetail「运行日志」页签（真实组件，按可见标签点击；数据=final[<taskKey>].logs 任务级最终日志） ==
+说明：diagnoses 各快照无 logs 字段；JSON 仅保存 final[T1/T2/T3].logs（时间线结束时抓取的任务级最终日志）。回放将这些真实行返回给 GET /logs 页签请求，不按快照裁剪、不编造。
+[logs] T1-running-manualWaiting source=final[T1].logs rowsInJson=5 logTabFound='yes' activeTabTestId='trade-tab-logs' renderedRows=5 headers=["时间", "事件", "等级", "说明"]
+  logPanelText="5\n导出 CSV\n刷新\n时间\t事件\t等级\t说明\n2026/12/16 16:21:10\t关闭\t提示\t关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 0 笔\n2026/12/16 16:00:22\tMANUAL\t警告\t—\n2026/12/16 15:55:20\tMANUAL\t警告\t—\n2026/12/16 15:38:38\t开启\t提示\t开启交易：订阅已启用并绑定资金桶\n2026/12/16 15:38:38\t创建\t提示\t创建交易：R10 T1 PIR106H66DUSDT MANUAL（金额 1000）"
+[logs] T2-paused-duringFreeze source=final[T2].logs rowsInJson=6 logTabFound='yes' activeTabTestId='trade-tab-logs' renderedRows=6 headers=["时间", "事件", "等级", "说明"]
+  logPanelText="6\n导出 CSV\n刷新\n时间\t事件\t等级\t说明\n2026/12/16 16:05:50\t恢复\t提示\t恢复交易运行\n2026/12/16 16:00:23\tMANUAL\t警告\t账户已冻结，未自动执行\n2026/12/16 15:55:20\tMANUAL\t警告\t账户已冻结，未自动执行\n2026/12/16 15:38:38\t暂停\t警告\t账户已冻结，交易暂停（原因 ACCOUNT_FROZEN）\n2026/12/16 15:38:38\t开启\t提示\t开启交易：订阅已启用并绑定资金桶\n2026/12/16 15:38:38\t创建\t提示\t创建交易：R10 T2 PIR10CP0RQUSDT AUTO（金额 1000）"
+[logs] T2-paused-afterUnfreeze source=final[T2].logs rowsInJson=6 logTabFound='yes' activeTabTestId='trade-tab-logs' renderedRows=6 headers=["时间", "事件", "等级", "说明"]
+  logPanelText="6\n导出 CSV\n刷新\n时间\t事件\t等级\t说明\n2026/12/16 16:05:50\t恢复\t提示\t恢复交易运行\n2026/12/16 16:00:23\tMANUAL\t警告\t账户已冻结，未自动执行\n2026/12/16 15:55:20\tMANUAL\t警告\t账户已冻结，未自动执行\n2026/12/16 15:38:38\t暂停\t警告\t账户已冻结，交易暂停（原因 ACCOUNT_FROZEN）\n2026/12/16 15:38:38\t开启\t提示\t开启交易：订阅已启用并绑定资金桶\n2026/12/16 15:38:38\t创建\t提示\t创建交易：R10 T2 PIR10CP0RQUSDT AUTO（金额 1000）"
+[logs] T2-running-afterResume source=final[T2].logs rowsInJson=6 logTabFound='yes' activeTabTestId='trade-tab-logs' renderedRows=6 headers=["时间", "事件", "等级", "说明"]
+  logPanelText="6\n导出 CSV\n刷新\n时间\t事件\t等级\t说明\n2026/12/16 16:05:50\t恢复\t提示\t恢复交易运行\n2026/12/16 16:00:23\tMANUAL\t警告\t账户已冻结，未自动执行\n2026/12/16 15:55:20\tMANUAL\t警告\t账户已冻结，未自动执行\n2026/12/16 15:38:38\t暂停\t警告\t账户已冻结，交易暂停（原因 ACCOUNT_FROZEN）\n2026/12/16 15:38:38\t开启\t提示\t开启交易：订阅已启用并绑定资金桶\n2026/12/16 15:38:38\t创建\t提示\t创建交易：R10 T2 PIR10CP0RQUSDT AUTO（金额 1000）"
+[logs] T3-off-afterDisable source=final[T3].logs rowsInJson=4 logTabFound='yes' activeTabTestId='trade-tab-logs' renderedRows=4 headers=["时间", "事件", "等级", "说明"]
+  logPanelText="4\n导出 CSV\n刷新\n时间\t事件\t等级\t说明\n2026/12/16 16:15:50\t开启\t提示\t开启交易：订阅已启用并绑定资金桶\n2026/12/16 16:01:10\t关闭\t提示\t关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 1 笔\n2026/12/16 15:38:38\t开启\t提示\t开启交易：订阅已启用并绑定资金桶\n2026/12/16 15:38:38\t创建\t提示\t创建交易：R10 T3 PIR105FDRWUSDT AUTO（金额 1000）"
+
+== TradeDetail「影子订单」页签探测 ==
+[tab] T1-running-manualWaiting accountMode='PAPER' paperHasShadowTab=False capturedShadowRows=1
+  liveForcedShadowTabFound='yes' headers=["开仓时间", "方向", "开仓价", "止损价", "止盈价", "数量", "状态", "盈亏", "收益率", "平仓原因"] rows=1 panelText="1\n刷新\n开仓时间\t方向\t开仓价\t止损价\t止盈价\t数量\t状态\t盈亏\t收益率\t平仓原因\n2026/12/16 15:55:20\t做多\t112\t104.16\t135.52\t1.2755102\t持有中\t—\t—\t—"
+[tab] T2-paused-duringFreeze accountMode='PAPER' paperHasShadowTab=False capturedShadowRows=1
+  liveForcedShadowTabFound='yes' headers=["开仓时间", "方向", "开仓价", "止损价", "止盈价", "数量", "状态", "盈亏", "收益率", "平仓原因"] rows=1 panelText="1\n刷新\n开仓时间\t方向\t开仓价\t止损价\t止盈价\t数量\t状态\t盈亏\t收益率\t平仓原因\n2026/12/16 15:55:20\t做多\t112\t104.16\t135.52\t1.2755102\t持有中\t—\t—\t—"
+[tab] T2-paused-afterUnfreeze accountMode='PAPER' paperHasShadowTab=False capturedShadowRows=2
+  liveForcedShadowTabFound='yes' headers=["开仓时间", "方向", "开仓价", "止损价", "止盈价", "数量", "状态", "盈亏", "收益率", "平仓原因"] rows=2 panelText="2\n刷新\n开仓时间\t方向\t开仓价\t止损价\t止盈价\t数量\t状态\t盈亏\t收益率\t平仓原因\n2026/12/16 16:00:23\t做多\t113\t105.09\t136.73\t1.2642225\t持有中\t—\t—\t—\n2026/12/16 15:55:20\t做多\t112\t104.16\t135.52\t1.2755102\t持有中\t—\t—\t—"
+[tab] T2-running-afterResume accountMode='PAPER' paperHasShadowTab=False capturedShadowRows=2
+  liveForcedShadowTabFound='yes' headers=["开仓时间", "方向", "开仓价", "止损价", "止盈价", "数量", "状态", "盈亏", "收益率", "平仓原因"] rows=2 panelText="2\n刷新\n开仓时间\t方向\t开仓价\t止损价\t止盈价\t数量\t状态\t盈亏\t收益率\t平仓原因\n2026/12/16 16:00:23\t做多\t113\t105.09\t136.73\t1.2642225\t持有中\t—\t—\t—\n2026/12/16 15:55:20\t做多\t112\t104.16\t135.52\t1.2755102\t持有中\t—\t—\t—"
+[tab] T3-off-afterDisable accountMode='PAPER' paperHasShadowTab=False capturedShadowRows=0
+  liveForcedShadowTabFound='yes' headers=[] rows=0 panelText="0\n刷新\n\n暂无记录"
+
+== ShadowOrdersPanel 影子原因列（真实组件，输入=各时点捕获的影子列表） ==
+[panel] T1-running-manualWaiting rows=1 reasonCells=["等待人工确认"]
+[panel] T2-paused-duringFreeze rows=1 reasonCells=["账户冻结\n账户已冻结，未自动执行"]
+[panel] T2-paused-afterUnfreeze rows=2 reasonCells=["账户冻结\n账户已冻结，未自动执行", "账户冻结\n账户已冻结，未自动执行"]
+[panel] T2-running-afterResume rows=2 reasonCells=["账户冻结\n账户已冻结，未自动执行", "账户冻结\n账户已冻结，未自动执行"]
+[panel] T3-off-afterDisable rows=0 reasonCells=[]
+
+[PASS] T1-running-manualWaiting:button: 按钮=关闭
+[PASS] T1-running-manualWaiting:full-manual-text: 完整诊断文本与组件文本含「等待人工确认」
+[PASS] T1-running-manualWaiting:last-rejection: LAST_REJECTION=说明/执行方式为人工确认，信号生成计划后等待人工执行
+[PASS] T1-running-manualWaiting:flow-first-line: 「最近拦截」首行=等待人工确认
+[PASS] T1-running-manualWaiting:no-freeze: 页面与诊断文本不含「账户冻结」
+[PASS] T2-paused-duringFreeze:button: 按钮=恢复
+[PASS] T2-paused-duringFreeze:no-manual-text: 完整诊断文本与组件文本不含「等待人工确认」/「执行方式为人工确认」
+[PASS] T2-paused-duringFreeze:flow-first-line: 「最近拦截」首行=账户冻结
+[PASS] T2-paused-duringFreeze:last-rejection: LAST_REJECTION=注意/账户冻结，信号计划未自动执行：账户已冻结，未自动执行
+[PASS] T2-paused-duringFreeze:hint-exact: 冻结期提示=解冻账户后点「恢复」；冻结期间的信号不会补单
+[PASS] T2-paused-duringFreeze:flow-detail: 诊断文本含「账户已冻结，未自动执行」
+[PASS] T2-paused-afterUnfreeze:button: 按钮=恢复
+[PASS] T2-paused-afterUnfreeze:no-manual-text: 完整诊断文本与组件文本不含「等待人工确认」/「执行方式为人工确认」
+[PASS] T2-paused-afterUnfreeze:flow-first-line: 「最近拦截」首行=账户冻结
+[PASS] T2-paused-afterUnfreeze:last-rejection: LAST_REJECTION=注意/账户冻结，信号计划未自动执行：账户已冻结，未自动执行
+[PASS] T2-paused-afterUnfreeze:hint-exact: 解冻后提示=账户已解冻，点「恢复」后交易继续运行；冻结期间的信号不会补单
+[PASS] T2-paused-afterUnfreeze:flow-detail: 诊断文本含「账户已冻结，未自动执行」
+[PASS] T2-running-afterResume:button: 按钮=关闭
+[PASS] T2-running-afterResume:history-kept: 完整文本保留「账户冻结，信号计划未自动执行」
+[PASS] T2-running-afterResume:flow-first-line: 「最近拦截」首行=账户冻结
+[PASS] T2-running-afterResume:no-manual: 完整文本不含「等待人工确认」
+[PASS] T2-running-afterResume:last-rejection: LAST_REJECTION=注意/账户冻结，信号计划未自动执行：账户已冻结，未自动执行
+[PASS] T3-off-afterDisable:button: 按钮=开启（T3 OFF）
+[PASS] T3-off-afterDisable:blocked-wording: 诊断含「阻断」/「交易未开启」
+[PASS] T3-off-afterDisable:no-manual-or-freeze: 页面与诊断文本不含人工/冻结文案
+[PASS] confirm-stub-installed: window.confirm 已替换为返回 true 的 stub；totalCalls=0 perCase={}
+[PASS] T1-running-manualWaiting:click-callback: 按钮「关闭」未禁用，点击触发 onToggleTask 回调：dataset.clicked='yes' confirmCalls=0
+[PASS] T2-paused-duringFreeze:click-callback: 按钮「恢复」未禁用，点击触发 onToggleTask 回调：dataset.clicked='yes' confirmCalls=0
+[PASS] T2-paused-afterUnfreeze:click-callback: 按钮「恢复」未禁用，点击触发 onToggleTask 回调：dataset.clicked='yes' confirmCalls=0
+[PASS] T2-paused-afterUnfreeze:resume-click: 重点场景（账户已解冻、交易仍暂停）：按钮=「恢复」，未禁用，点击触发 onToggleTask 回调
+[PASS] T2-running-afterResume:click-callback: 按钮「关闭」未禁用，点击触发 onToggleTask 回调：dataset.clicked='yes' confirmCalls=0
+[PASS] T3-off-afterDisable:click-callback: 按钮「开启」未禁用，点击触发 onToggleTask 回调：dataset.clicked='yes' confirmCalls=0
+[PASS] T1-running-manualWaiting:log-tab-opened: 点击「运行日志」页签后激活面板 data-testid='trade-tab-logs'
+[PASS] T1-running-manualWaiting:log-rows: 渲染日志行数=5 与 JSON final[T1].logs 行数=5 一致
+[PASS] T1-running-manualWaiting:log-anchor: T1 运行日志渲染 final[T1].logs 真实行（含「撤销未成交模拟挂单 0 笔」）
+[PASS] T2-paused-duringFreeze:log-tab-opened: 点击「运行日志」页签后激活面板 data-testid='trade-tab-logs'
+[PASS] T2-paused-duringFreeze:log-rows: 渲染日志行数=6 与 JSON final[T2].logs 行数=6 一致
+[PASS] T2-paused-duringFreeze:log-suspended: 运行日志渲染文字含「账户已冻结，交易暂停（原因 ACCOUNT_FROZEN）」
+[PASS] T2-paused-afterUnfreeze:log-tab-opened: 点击「运行日志」页签后激活面板 data-testid='trade-tab-logs'
+[PASS] T2-paused-afterUnfreeze:log-rows: 渲染日志行数=6 与 JSON final[T2].logs 行数=6 一致
+[PASS] T2-paused-afterUnfreeze:log-suspended: 运行日志渲染文字含「账户已冻结，交易暂停（原因 ACCOUNT_FROZEN）」
+[PASS] T2-running-afterResume:log-tab-opened: 点击「运行日志」页签后激活面板 data-testid='trade-tab-logs'
+[PASS] T2-running-afterResume:log-rows: 渲染日志行数=6 与 JSON final[T2].logs 行数=6 一致
+[PASS] T2-running-afterResume:log-suspended: 运行日志渲染文字含「账户已冻结，交易暂停（原因 ACCOUNT_FROZEN）」
+[PASS] T2-running-afterResume:log-resumed: afterResume 运行日志渲染文字含「恢复交易运行」
+[PASS] T3-off-afterDisable:log-tab-opened: 点击「运行日志」页签后激活面板 data-testid='trade-tab-logs'
+[PASS] T3-off-afterDisable:log-rows: 渲染日志行数=4 与 JSON final[T3].logs 行数=4 一致
+[PASS] T3-off-afterDisable:log-anchor: T3 运行日志渲染 final[T3].logs 真实行（含「撤销未成交模拟挂单 1 笔」）
+[PASS] T1-running-manualWaiting:paper-shadow-tab-hidden: PAPER 账户下 TradeDetail 的「影子订单」页签不可见（liveOnly）
+[PASS] T1-running-manualWaiting:trade-tab-rows: LIVE 强制视图页签表格行数=1
+[PASS] T2-paused-duringFreeze:paper-shadow-tab-hidden: PAPER 账户下 TradeDetail 的「影子订单」页签不可见（liveOnly）
+[PASS] T2-paused-duringFreeze:trade-tab-rows: LIVE 强制视图页签表格行数=1
+[PASS] T2-paused-afterUnfreeze:paper-shadow-tab-hidden: PAPER 账户下 TradeDetail 的「影子订单」页签不可见（liveOnly）
+[PASS] T2-paused-afterUnfreeze:trade-tab-rows: LIVE 强制视图页签表格行数=2
+[PASS] T2-running-afterResume:paper-shadow-tab-hidden: PAPER 账户下 TradeDetail 的「影子订单」页签不可见（liveOnly）
+[PASS] T2-running-afterResume:trade-tab-rows: LIVE 强制视图页签表格行数=2
+[PASS] T3-off-afterDisable:paper-shadow-tab-hidden: PAPER 账户下 TradeDetail 的「影子订单」页签不可见（liveOnly）
+[PASS] T3-off-afterDisable:trade-tab-empty: 空影子列表：页签显示空状态「暂无记录」
+[PASS] T1-running-manualWaiting:panel-rows: ShadowOrdersPanel 行数=1
+[PASS] T1-running-manualWaiting:panel-manual: T1 原因列全部为「等待人工确认」
+[PASS] T1-running-manualWaiting:panel-no-freeze: T1 面板不含「账户冻结」
+[PASS] T2-paused-duringFreeze:panel-rows: ShadowOrdersPanel 行数=1
+[PASS] T2-paused-duringFreeze:panel-frozen: T2 原因列全部为「账户冻结」
+[PASS] T2-paused-duringFreeze:panel-no-manual: T2 面板不含「等待人工确认」
+[PASS] T2-paused-afterUnfreeze:panel-rows: ShadowOrdersPanel 行数=2
+[PASS] T2-paused-afterUnfreeze:panel-frozen: T2 原因列全部为「账户冻结」
+[PASS] T2-paused-afterUnfreeze:panel-no-manual: T2 面板不含「等待人工确认」
+[PASS] T2-running-afterResume:panel-rows: ShadowOrdersPanel 行数=2
+[PASS] T2-running-afterResume:panel-frozen: T2 原因列全部为「账户冻结」
+[PASS] T2-running-afterResume:panel-no-manual: T2 面板不含「等待人工确认」
+[PASS] T3-off-afterDisable:panel-empty: 空影子列表：ShadowOrdersPanel 显示空状态「暂无影子订单」
+71 PASS / 0 FAIL
+RESULT: PASS

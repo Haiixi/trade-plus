@@ -1,0 +1,5 @@
+tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+  <chart_study>:2199: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+804 passed, 20 skipped, 35 warnings in 144.99s (0:02:24)

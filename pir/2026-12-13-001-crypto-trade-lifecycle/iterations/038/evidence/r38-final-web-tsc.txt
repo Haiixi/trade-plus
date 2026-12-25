@@ -1,0 +1,10 @@
+# r38 final clean tree: web tsc -b
+# started 2026-12-25T09:17:36+08:00
+# git rev-parse HEAD: 1a2aba7d3fba6e8255899d289f795911d42a32d5
+# expected source commit S_new: 1a2aba7d3fba6e8255899d289f795911d42a32d5
+# worktree: /tmp/r38-clean
+# git status --porcelain (before): []
+# cmd: cd /tmp/r38-clean/apps/web && ./node_modules/.bin/tsc -b
+# EXIT=0
+# git status --porcelain (after): []
+# finished 2026-12-25T09:17:51+08:00

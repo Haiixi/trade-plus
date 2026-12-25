@@ -1,0 +1,86 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+___________ test_vanishing_listed_bar_is_given_up_after_max_attempts ___________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x755f7153ab40>
+caplog = <_pytest.logging.LogCaptureFixture object at 0x755f7153ac60>
+
+    def test_vanishing_listed_bar_is_given_up_after_max_attempts(monkeypatch, caplog):
+        """A listed bar that is never found is counted, logged, then crossed."""
+        monkeypatch.setenv("SWEEP_MAX_ATTEMPTS", "2")
+        recorder = _Recorder()
+        harness = Harness(
+            monkeypatch,
+            recorder,
+            {INSTRUMENT: bars_for([13, 13, 13, 13, 8, 13])},
+        )
+    
+        def vanishing(instrument_id, interval, open_time):
+            ot = _parse_open_time(open_time)
+            if ot == event(4):
+                harness.sync_calls.append((instrument_id, ot))
+                harness.sync_results.append((instrument_id, ot, None))
+                return None
+            return harness.sync(instrument_id, interval, open_time)
+    
+        monkeypatch.setattr(harness.app, "_handle_candle_sync", vanishing)
+    
+        async def drive() -> None:
+            for day in (1, 2, 3):
+                await harness.notify(day)
+            assert harness.cursor() == event(3)
+    
+            with caplog.at_level("WARNING", logger="strategy_runner"):
+                await harness.app._sweep_once()  # bar 4: attempt 1, still fenced
+                assert harness.attempts() == {event(4): 1}
+                assert harness.cursor() == event(3)
+    
+                await harness.app._sweep_once()  # bar 4: attempt 2 hits the ceiling
+                assert harness.cursor() == event(6)
+    
+                await harness.app._sweep_once()  # given up: no further execution
+                assert harness.calls_for(4) == 2
+    
+            assert "giving up on" in caplog.text
+            assert "not found in window" in caplog.text
+    
+>       asyncio.run(drive())
+
+tests/test_strategy_runner_sweep.py:780: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/usr/lib/python3.12/asyncio/runners.py:194: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/usr/lib/python3.12/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib/python3.12/asyncio/base_events.py:687: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    async def drive() -> None:
+        for day in (1, 2, 3):
+            await harness.notify(day)
+        assert harness.cursor() == event(3)
+    
+        with caplog.at_level("WARNING", logger="strategy_runner"):
+            await harness.app._sweep_once()  # bar 4: attempt 1, still fenced
+            assert harness.attempts() == {event(4): 1}
+            assert harness.cursor() == event(3)
+    
+            await harness.app._sweep_once()  # bar 4: attempt 2 hits the ceiling
+            assert harness.cursor() == event(6)
+    
+            await harness.app._sweep_once()  # given up: no further execution
+            assert harness.calls_for(4) == 2
+    
+>       assert "giving up on" in caplog.text
+E       AssertionError: assert 'giving up on' in ''
+E        +  where '' = <_pytest.logging.LogCaptureFixture object at 0x755f7153ac60>.text
+
+tests/test_strategy_runner_sweep.py:777: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_strategy_runner_sweep.py::test_vanishing_listed_bar_is_given_up_after_max_attempts
+1 failed in 0.39s
+EXIT=1

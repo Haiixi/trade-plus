@@ -1,0 +1,23 @@
+python3 -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/009/evidence/review-resume-membership.py
+exit=1
+R9f account1=FROZEN Xaccount=ACTIVE Xorder=NEW Xtask(enabled=true,pause=null) Xevents=[ENABLED, CREATED] account1TaskPause=ACCOUNT_FROZEN
+R9a enableOk=true freezeHTTP=200 A(enabled=true,pause=ACCOUNT_FROZEN,sub=ACTIVE,mode=AUTO) B(enabled=true,pause=ACCOUNT_FROZEN,sub=ACTIVE,mode=AUTO) bEvents=[SUSPENDED, ENABLED, CREATED] unfrozenB(enabled=true,pause=ACCOUNT_FROZEN,sub=ACTIVE,mode=AUTO) beforeResumeOrders=0 beforeResumeFills=0 beforeResumePositions=0 beforeResumeSub=ACTIVE beforeResumeMode=AUTO cash=10000 resumeHTTP=200 resumeStatus=RUNNING resumedSub=ACTIVE resumedMode=AUTO afterResumeOrders=[NEW]
+R9c freezeHTTP=200 enableHTTP=422 failures=[ACCOUNT_FROZEN] C(enabled=false,pause=null) cEvents=[CREATED]
+REVIEW delete=true disable=200 enabled=false pause=null sub=PAUSED mode=MANUAL
+REVIEW delete=204
+REVIEW delete=true account=ACTIVE
+REVIEW jakarta.servlet.ServletException Request processing failed: org.springframework.transaction.UnexpectedRollbackException: Transaction silently rolled back because it has been marked as rollback-only
+REVIEW org.springframework.transaction.UnexpectedRollbackException Transaction silently rolled back because it has been marked as rollback-only
+R9e freezeHTTP=200 disableHTTP=200 A(enabled=false,pause=null,sub=PAUSED,mode=MANUAL) events=[DISABLED, SUSPENDED, ENABLED, CREATED]
+REVIEW imported=IMPORTED account=FROZEN enabled=true pause=null mode=AUTO
+REVIEW imported without resume status=RUNNING events=[IMPORTED] orders=[NEW]
+R9d disableHTTP=200 freezeHTTP=200 A(enabled=false,pause=null,sub=PAUSED,mode=MANUAL) disabledSub=PAUSED disabledMode=MANUAL events=[DISABLED, ENABLED, CREATED] auditHasSuspendCount=false unfrozenA(enabled=false,pause=null)
+R9b freezeHTTP=200 enableHTTP=422 failures=[ACCOUNT_FROZEN] beforeEnable(sub=PAUSED,mode=MANUAL) afterReject(sub=PAUSED,mode=MANUAL) B(enabled=false,pause=null) bEvents=[CREATED] unfrozenB(enabled=false,pause=null) laterEnableHTTP=200 enabledAfter=true
+R9g firstHTTP=200 secondHTTP=409 secondMessageZh=账户已处于冻结状态，无需重复冻结 account=FROZEN
+REVIEW delete=false disable=200 enabled=false pause=null sub=PAUSED mode=MANUAL
+REVIEW batch=200 resumed=1 enabled=true pause=null sub=ACTIVE mode=AUTO logs=[ENABLED, DISABLED, SUSPENDED, ENABLED, CREATED]
+REVIEW after disable and pending batch resume orders=[NEW]
+[ERROR] com.tradepulse.trade.TradeTaskFreezeMembershipInterleaveApiTest.reviewDeleteAfterFreezeSelection -- Time elapsed: 0.281 s <<< ERROR!
+[ERROR] com.tradepulse.trade.TradeTaskFreezeMembershipInterleaveApiTest.reviewLegacySubscriptionImportedDuringFreeze -- Time elapsed: 1.672 s <<< FAILURE!
+[ERROR] com.tradepulse.trade.TradeTaskFreezeMembershipInterleaveApiTest.reviewDisableAfterResumeSelection -- Time elapsed: 1.578 s <<< FAILURE!
+[ERROR] Tests run: 10, Failures: 2, Errors: 1, Skipped: 0

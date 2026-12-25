@@ -35,7 +35,12 @@ def test_publish_snapshot_replaces_symlink(tmp_path: Path):
     old_snapshot.mkdir()
     new_snapshot.mkdir()
     current = tmp_path / "current"
-    current.symlink_to(old_snapshot)
+    try:
+        current.symlink_to(old_snapshot)
+    except OSError as ex:
+        # Windows 需要 SeCreateSymbolicLinkPrivilege（管理员或开发者模式）；
+        # 与产品代码无关，跳过而不是把环境限制记成失败。
+        pytest.skip(f"symlinks unavailable on this host: {ex}")
 
     MODULE.publish_snapshot(new_snapshot, current)
 

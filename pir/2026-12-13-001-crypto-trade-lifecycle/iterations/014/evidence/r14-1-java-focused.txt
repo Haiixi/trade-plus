@@ -1,0 +1,6 @@
+MVN_EXIT=0 elapsed=53s tests=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest,TradeTaskApiTest copy=/root/.cache/pir-acceptance/r14/copy-impl
+[INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 19.56 s -- in com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest
+[INFO] Tests run: 23, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.580 s -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+[INFO] Tests run: 36, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.061 s -- in com.tradepulse.trade.TradeTaskApiTest
+[INFO] Tests run: 69, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS

@@ -1,0 +1,29 @@
+E3 verification summary (round 2, PIR 2026-11-27-001-indicator-strategy-chart)
+
+Command (from runtime/python, venv interpreter at repo-root .venv):
+  PYTHONUTF8=1 ../../.venv/Scripts/python.exe -m pytest -q tests/test_chart_compute.py tests/test_chart_supertrend_reference.py tests/test_chart_studies_no_trade_side_effects.py tests/test_indicator_compute.py tests/test_indicator_transpile.py tests/test_indicator_transpile_corpus.py tests/test_transpile.py tests/test_chart_supertrend_counterexamples.py
+
+Exit code: 0
+Result line: 181 passed in 89.75s
+
+Per-file passed / failed:
+  tests/test_chart_compute.py                        49 / 0
+  tests/test_chart_supertrend_reference.py           22 / 0
+  tests/test_chart_studies_no_trade_side_effects.py   8 / 0
+  tests/test_indicator_compute.py                    25 / 0
+  tests/test_indicator_transpile.py                  46 / 0
+  tests/test_indicator_transpile_corpus.py           17 / 0
+  tests/test_transpile.py                             5 / 0
+  tests/test_chart_supertrend_counterexamples.py      9 / 0
+
+Failure details: none (0 failed, 0 errors).
+
+node --check apps/web/tests/browser/chart-studies.e2e.mjs   (from repo root)
+Exit code: 0 (no output)
+
+Notes:
+- Only the files named in the E3 prompt were run; the full Python suite is
+  known to have pre-existing failures unrelated to this change and was not run.
+- test_chart_compute.py and test_chart_studies_no_trade_side_effects.py
+  required no assertion updates: they make no numeric band/warmup assertions
+  about the strategy script (host/behaviour and isolation only).

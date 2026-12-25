@@ -1,0 +1,42 @@
+== R9-1 反向检查（主会话终态验收；一次性副本 /tmp/pir-r9-accept-build，仓库与 /tmp/pir-r9-build 未改动） ==
+目的: 证明新测试类 TradeTaskFreezeMembershipInterleaveApiTest 能分辨两处修复各自是否生效，且失败信息清晰。
+
+---- A: 去掉 doEnable 里的账户协调锁 ----
+变异退出码=0
+364c364
+<         accountMembershipLock.lock(task.getAccountId());
+---
+>         // MUTATION CHECK A: coordination lock removed
+cmd: mvn -o -pl tradepulse-bootstrap -Dtest=TradeTaskFreezeMembershipInterleaveApiTest test
+start 2026-12-16T03:12:57Z
+end 2026-12-16T03:13:46Z
+mvn exit=1
+Tests run: 7, Failures: 2, Errors: 0, Skipped: 0, Time elapsed: 28.99 s <<< FAILURE! -- in com.tradepulse.trade.TradeTaskFreezeMembershipInterleaveApiTest
+com.tradepulse.trade.TradeTaskFreezeMembershipInterleaveApiTest.r9c_newTaskCreatedDuringFreezeCannotEnableAfterFreezeCommits -- Time elapsed: 0.369 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskFreezeMembershipInterleaveApiTest.r9b_freezeCommitsBeforeEnableThenEnableWaitsAndGets422 -- Time elapsed: 0.333 s <<< FAILURE!
+  TradeTaskFreezeMembershipInterleaveApiTest.r9b_freezeCommitsBeforeEnableThenEnableWaitsAndGets422:367->assertStillWaiting:941 R9b-enable completed while the coordination/task lock was held
+  TradeTaskFreezeMembershipInterleaveApiTest.r9c_newTaskCreatedDuringFreezeCannotEnableAfterFreezeCommits:483->assertStillWaiting:941 R9c-enable completed while the coordination/task lock was held
+Tests run: 7, Failures: 2, Errors: 0, Skipped: 0
+BUILD FAILURE
+MUTATION_A_DETECTED=yes（见上方失败的用例名）
+
+---- B: 去掉冻结里锁后按 isEnabled 过滤 ----
+变异退出码=0
+376c376
+<                 .filter(com.tradepulse.trade.domain.TradeTask::isEnabled)
+---
+>                 // MUTATION CHECK B: post-lock enabled filter removed
+cmd: mvn -o -pl tradepulse-bootstrap -Dtest=TradeTaskFreezeMembershipInterleaveApiTest test
+start 2026-12-16T03:13:46Z
+end 2026-12-16T03:14:41Z
+mvn exit=1
+Tests run: 7, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 30.67 s <<< FAILURE! -- in com.tradepulse.trade.TradeTaskFreezeMembershipInterleaveApiTest
+com.tradepulse.trade.TradeTaskFreezeMembershipInterleaveApiTest.r9d_disableCommitsBeforeFreezeThenFreezeLeavesClosedTaskUnsuspended -- Time elapsed: 0.326 s <<< FAILURE!
+  TradeTaskFreezeMembershipInterleaveApiTest.r9d_disableCommitsBeforeFreezeThenFreezeLeavesClosedTaskUnsuspended:572 
+  expected: null
+  but was: "ACCOUNT_FROZEN"
+Tests run: 7, Failures: 1, Errors: 0, Skipped: 0
+BUILD FAILURE
+MUTATION_B_DETECTED=yes（见上方失败的用例名）
+
+恢复后副本与工作区 src 差异条数=0

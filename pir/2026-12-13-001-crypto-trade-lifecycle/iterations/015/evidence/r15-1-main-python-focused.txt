@@ -1,0 +1,7 @@
+== 第 15 轮主会话复跑 Python runner 聚焦测试 ==
+生成时间（UTC）: 2026-12-18T08:08:25Z
+命令: cd runtime/python && env -u PG_DSN .venv/bin/python -m pytest tests/test_strategy_runner_{executor,indicator_ctx,event_order,sweep,tick_size,registry,sdk,role_sql,integration,evaluation_fact}.py -q
+PYTEST_EXIT=0
+........................................................................ [ 73%]
+.................ss.......                                               [100%]
+96 passed, 2 skipped in 5.42s

@@ -1,0 +1,25 @@
+== 一次性副本：仅应用方案第 1 部分（冻结事务内导入存量订阅）后的最小冲突验证 ==
+副本: /tmp/pir-r11-conflict-clean
+命令: mvn -o -B -pl tradepulse-bootstrap -Dtest=TradeTaskImportResumeRemovalInterleaveApiTest#r10c_freezeCommitsFirstThenWaitingImportBecomesPaused test
+受保护文件: tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskImportResumeRemovalInterleaveApiTest.java
+1e4ad1bec535828e22bd5d1afae33c17e8d48ec37a1b45e03b3c2513f326f15f  /root/workspace/projects/trade-pulse/tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskImportResumeRemovalInterleaveApiTest.java
+r10c 关键断言（受保护文件 L423-L426）:
+            MvcResult freezeResult = freezeRequest(ctx.token(), accountPublicId);
+            assertThat(freezeResult.getResponse().getStatus()).isEqualTo(200);
+            assertThat(accountByPublicId(accountPublicId).getStatus()).isEqualTo("FROZEN");
+            assertThat(tradeTaskRepository.findByUserId(ctx.userId())).isEmpty();
+---- mvn 输出（节选：失败断言与汇总） ----
+             Body = {"publicId":"aea98f52-c2be-4751-8a09-b5f5c7d2d867","name":"R10c冻结先行","category":"CRYPTO","mode":"PAPER","status":"ACTIVE","assetClass":"CRYPTO","currency":"USDT","cash":"10000","venue":"BINANCE","balanceSource":"SYSTEM","notes":null,"testAccount":false,"frozenAt":null,"frozenReason":null,"authStatus":null,"authVerifiedAt":null,"authError":null,"allocatedAmount":"0","createdAt":"2026-12-16T16:10:12.154387080Z","updatedAt":"2026-12-16T16:10:12.154387080Z","feeRate":null}
+             Body = {"publicId":"e2aeacc4-90b6-4414-b0f2-64974f832511","strategyPublicId":"7a9b1cb2-c59c-4063-852f-add517b1e86c","strategyName":"r10-interleave-0c284b7e-9648-4832-8969-beea5debd801","allocatedAmount":1000.00000000,"usedAmount":0E-8,"availableAmount":1000.00000000,"realizedPnl":0E-8,"unrealizedPnl":0E-8,"fees":0E-8,"equity":1000.00000000,"closedTrades":0,"winCount":0,"winRate":null,"riskPct":null,"maxPositionNotional":null,"status":"ACTIVE","origin":"MANUAL","createdAt":"2026-12-16T16:10:12.210577173Z","updatedAt":"2026-12-16T16:10:12.210577173Z"}
+             Body = {"publicId":"ff40d66b-c64d-4e8b-87aa-0d34e0984044","strategyPublicId":"7a9b1cb2-c59c-4063-852f-add517b1e86c","strategyName":"r10-interleave-0c284b7e-9648-4832-8969-beea5debd801","assetClass":"CRYPTO","instrumentId":"BINANCE:SPOT:R10C8908E5","interval":"5m","status":"ACTIVE","execution":{"mode":"OFF","accountPublicId":null,"qty":null,"connectionPublicId":null,"allocationPublicId":null,"maxNotional":null},"createdAt":"2026-12-16T16:10:12.299303870Z","updatedAt":"2026-12-16T16:10:12.299303870Z"}
+             Body = {"publicId":"ff40d66b-c64d-4e8b-87aa-0d34e0984044","strategyPublicId":"7a9b1cb2-c59c-4063-852f-add517b1e86c","strategyName":"r10-interleave-0c284b7e-9648-4832-8969-beea5debd801","assetClass":"CRYPTO","instrumentId":"BINANCE:SPOT:R10C8908E5","interval":"5m","status":"ACTIVE","execution":{"mode":"PAPER","accountPublicId":"aea98f52-c2be-4751-8a09-b5f5c7d2d867","qty":null,"connectionPublicId":null,"allocationPublicId":null,"maxNotional":null},"createdAt":"2026-12-16T16:10:12.299304Z","updatedAt":"2026-12-16T16:10:12.335263709Z"}
+             Body = {"publicId":"aea98f52-c2be-4751-8a09-b5f5c7d2d867","name":"R10c冻结先行","category":"CRYPTO","mode":"PAPER","status":"FROZEN","assetClass":"CRYPTO","currency":"USDT","cash":"10000","venue":"BINANCE","balanceSource":"SYSTEM","notes":null,"testAccount":false,"frozenAt":"2026-12-16T16:10:12.538971609Z","frozenReason":"r10冻结","authStatus":null,"authVerifiedAt":null,"authError":null,"allocatedAmount":"1000","createdAt":"2026-12-16T16:10:12.154387Z","updatedAt":"2026-12-16T16:10:12.538971609Z","cancelledOrders":0,"liveOpenOrders":0}
+[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 18.93 s <<< FAILURE! -- in com.tradepulse.trade.TradeTaskImportResumeRemovalInterleaveApiTest
+[ERROR] com.tradepulse.trade.TradeTaskImportResumeRemovalInterleaveApiTest.r10c_freezeCommitsFirstThenWaitingImportBecomesPaused -- Time elapsed: 0.805 s <<< FAILURE!
+java.lang.AssertionError: 
+Expecting empty but was: [com.tradepulse.trade.domain.TradeTask@2f7cccf1]
+	at com.tradepulse.trade.TradeTaskImportResumeRemovalInterleaveApiTest.r10c_freezeCommitsFirstThenWaitingImportBecomesPaused(TradeTaskImportResumeRemovalInterleaveApiTest.java:426)
+[ERROR]   TradeTaskImportResumeRemovalInterleaveApiTest.r10c_freezeCommitsFirstThenWaitingImportBecomesPaused:426 
+Expecting empty but was: [com.tradepulse.trade.domain.TradeTask@2f7cccf1]
+[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0
+mvn_exit=1

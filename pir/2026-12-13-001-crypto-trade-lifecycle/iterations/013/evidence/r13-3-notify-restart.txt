@@ -1,0 +1,200 @@
+2026-12-17T15:40:43Z R13-3 B0（对齐边界）= 2026-12-17T15:45:00Z，当前 2026-12-17T15:40:43Z
+2026-12-17T15:40:44Z [PASS] 预热 6 根 K 线（过去；收盘 105..100） 签名摄入返回 200（received=6, changed=6, unchanged=0）: status=200 raw={"received": 6, "changed": 6, "unchanged": 0, "checkpoints": [{"symbol": "PIRCXJY6USDT", "instrumentId": "BINANCE:SPOT:PIRCXJY6USDT", "interval": "5m", "latestOpenTime": "2026-12-17T15:30:00Z", "missingBarsIn72h": 858, "lagSeconds": 344}]}
+2026-12-17T15:40:44Z [PASS] 注册用户 201（pir-r13-notify-restart-20261217154043-****@tradepulse.local）且已装 token: status=201 email=pir-r13-notify-restart-20261217154043-****@***.local
+2026-12-17T15:40:44Z [PASS] R13-3 POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）: status=201 body={"publicId": "fbe61ab7-b159-45b4-b235-1ecea0f63be9", "category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE", "status": "ACTIVE", "cash": "10000"}
+2026-12-17T15:40:44Z [PASS] R13-3 POST /api/v1/custom-indicators 返回 201（ACTIVE/overlay/warmup=3）: status=201 body={"publicId": "4affe6dd-f2c2-4153-b478-90db80f96714", "name": "PIRCXJY6USDT SMA3", "status": "ACTIVE", "overlay": true, "warmup": 3, "lastError": null}
+2026-12-17T15:40:44Z [PASS] R13-3 POST /api/v1/strategies 返回 201（ACTIVE/publicId）: status=201 body={"publicId": "7594a147-2992-4601-b549-6bde4e2ab17b", "status": "ACTIVE", "name": "PIRCXJY6USDT sma-cross"}
+2026-12-17T15:40:44Z [PASS] R13-3 POST /api/v1/trade-tasks 返回 201（默认 OFF/enabled=false/AUTO）: status=201 body={"publicId": "88b81c2b-80f1-42dc-a111-35bfb0ddc6e5", "enabled": false, "status": "OFF", "executionMode": "AUTO", "riskPct": "0.5"}
+2026-12-17T15:40:44Z [PASS] R13-3 POST /enable 返回 200（ok=true、RUNNING、allocationPublicId 非空）: status=200 body={"ok": true, "failures": [], "task": {"status": "RUNNING", "enabled": true, "pauseReason": null, "allocationPublicId": "ce673c46-7f00-4db5-b9cd-1ed55df11bd7"}}
+2026-12-17T15:40:44Z [PASS] 开启时间早于 B0（K1 为开启后第一根收盘 K 线）: enabledAt=2026-12-17T15:40:44.798162854Z B0=2026-12-17T15:45:00Z
+2026-12-17T15:40:44Z [wait] 等待 557s 到 2026-12-17T15:50:02Z（K1 收盘 + 2s）
+2026-12-17T15:50:02Z [PASS] 投递 K1（open B0, close 110） 签名摄入返回 200（received=1, changed=1, unchanged=0）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRCXJY6USDT", "instrumentId": "BINANCE:SPOT:PIRCXJY6USDT", "interval": "5m", "latestOpenTime": "2026-12-17T15:45:00Z", "missingBarsIn72h": 857, "lagSeconds": 2}]}
+2026-12-17T15:50:07Z [PASS] K1 产生 BUY 信号且恰好 1 张 FILLED: signals=1 plans=1 orders=1 fills=1
+2026-12-17T15:50:07Z [STATE] baseline-k1 signals=1 plans=1 orders=1 fills=1 positions=1 cash=9964.2857148 cursor=1797522300 diag=HEALTHY
+2026-12-17T15:50:07Z [wait] 等待 294s 到 2026-12-17T15:55:02Z（K2 收盘 + 2s（复位））
+2026-12-17T15:55:02Z [PASS] 投递 K2（open B0+5m, close 90 复位） 签名摄入返回 200（received=1, changed=1, unchanged=0）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRCXJY6USDT", "instrumentId": "BINANCE:SPOT:PIRCXJY6USDT", "interval": "5m", "latestOpenTime": "2026-12-17T15:50:00Z", "missingBarsIn72h": 856, "lagSeconds": 2}]}
+2026-12-17T15:55:03Z [PASS] K2 已被 runner 处理（进度行 last_id = K2 开盘 epoch 秒）: cursor={'name': 'strategy_runner:BINANCE:SPOT:PIRCXJY6USDT:5m', 'lastId': '1797522600', 'updatedAt': '2026-12-17T15:55:02Z'} expected=1797522600
+  … access token 已刷新
+2026-12-17T15:55:03Z [PASS] K2 复位后无新信号/订单（signals=1 plans=1 orders=1 fills=1）: signals=1 plans=1 orders=1 fills=1
+2026-12-17T15:55:03Z [STATE] reset-k2 signals=1 plans=1 orders=1 fills=1 positions=1 cash=9964.2857148 cursor=1797522600 diag=HEALTHY
+2026-12-17T15:55:03Z [wait] 等待 292s 到 2026-12-17T15:59:56Z（K3 收盘前 4s（执行 REVOKE））
+2026-12-17T15:59:56Z [PASS] 场景a REVOKE 前 has_table_privilege(runtime_sandbox, signals, INSERT) = true: hasPrivilege=True
+2026-12-17T15:59:56Z [PASS] 场景a REVOKE 后 has_table_privilege = false: hasPrivilege=False revokeAt=2026-12-17T15:59:56Z
+2026-12-17T15:59:56Z [wait] 等待 5s 到 2026-12-17T16:00:01Z（K3 收盘 + 1s（投递））
+2026-12-17T16:00:01Z [PASS] 场景a 投递 K3（open B0+10m, close 112） 签名摄入返回 200（received=1, changed=1, unchanged=0）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRCXJY6USDT", "instrumentId": "BINANCE:SPOT:PIRCXJY6USDT", "interval": "5m", "latestOpenTime": "2026-12-17T15:55:00Z", "missingBarsIn72h": 855, "lagSeconds": 1}]}
+2026-12-17T16:00:01Z [wait] 等待 6s 到 2026-12-17T16:00:07Z（K3 收盘 + 7s（诊断））
+2026-12-17T16:00:07Z [PASS] 场景a +7s 诊断 RUNNER WARN 含「尚未被策略处理」: 期望 code=RUNNER level=WARN message含['尚未被策略处理'] message不含[] hint含[]；实际同 code=[{"code": "RUNNER", "level": "WARN", "message": "最新已收盘 K 线 2026-12-17T15:55:00Z 尚未被策略处理（策略运行器中断、启动中或写入失败后待重试）", "hint": "恢复后只处理仍在新鲜窗口内的 K 线；停机期间的旧 K 线不补单", "at": "2026-12-17T15:55:02.106066Z"}]；全部 checks=[{"code": "ENABLED", "level": "OK", "message": "交易已开启"}, {"code": "ACCOUNT", "level": "OK", "message": "账户状态正常"}, {"code": "RISK", "level": "OK", "message": "风控状态正常"}, {"code": "STRATEGY", "level": "OK", "message": "策略运行中"}, {"code": "CANDLE", "level": "OK", "message": "K 线数据正常：最近一根 K 线 2026-12-17T15:55:00Z"}, {"code": "RUNNER", "level": "WARN", "message": "最新已收盘 K 线 2026-12-17T15:55:00Z 尚未被策略处理（策略运行器中断、启动中或写入失败后待重试）"}, {"code": "SIGNAL", "level": "INFO", "message": "最新 K 线尚未处理完成，暂无新信号"}, {"code": "BUCKET", "level": "OK", "message": "整桶型交易，额度上限为资金桶金额"}, {"code": "TODAY_ORDERS", "level": "INFO", "message": "今日订单 1 笔"}]
+2026-12-17T16:00:07Z [PASS] 场景a +7s orders 仍 1、无 K3 信号（写 signals 失败）: signals=1 plans=1 orders=1 k3Signals=0
+2026-12-17T16:00:07Z [STATE] scenarioA-pending signals=1 plans=1 orders=1 fills=1 positions=1 cash=9964.2857148 cursor=1797522600 diag=WARNING
+2026-12-17T16:00:07Z [UI-CAPTURE] uiCapture.runnerPending diagnosis.httpStatus=200 checks=9 detail.httpStatus=200
+2026-12-17T16:00:07Z [wait] 等待 4s 到 2026-12-17T16:00:12Z（K3 收盘 + 12s（GRANT 恢复））
+2026-12-17T16:00:12Z [PASS] 场景a GRANT 恢复后 has_table_privilege = true: hasPrivilege=True
+2026-12-17T16:00:18Z [PASS] 场景a 恢复写权限后 orders 恰好 2 且 FILLED（≤90s）: orders=2 fills=2 signals=2 plans=2
+2026-12-17T16:00:18Z   … 场景a 恢复后等 30s 确认无第 3 张订单
+2026-12-17T16:00:48Z [PASS] 场景a 恢复后等 30s：orders 仍 2、fills 仍 2、无第 3 张: samples=[{"at": "2026-12-17T16:00:18Z", "signals": 2, "plans": 2, "orders": 2, "fills": 2, "positions": 1, "shadowOrders": 0}, {"at": "2026-12-17T16:00:23Z", "signals": 2, "plans": 2, "orders": 2, "fills": 2, "positions": 1, "shadowOrders": 0}, {"at": "2026-12-17T16:00:28Z", "signals": 2, "plans": 2, "orders": 2, "fills": 2, "positions": 1, "shadowOrders": 0}, {"at": "2026-12-17T16:00:33Z", "signals": 2, "plans": 2, "orders": 2, "fills": 2, "positions": 1, "shadowOrders": 0}, {"at": "2026-12-17T16:00:38
+2026-12-17T16:00:48Z [PASS] 场景a runner.log 摘录到 K3 对应失败重试行（handle_candle failed / attempt），且无 giving up: matchedCount=1 gaveUp=[] sample=["2026-12-18 00:00:01,016 INFO strategy_runner candle_updated BINANCE:SPOT:PIRCXJY6USDT 5m 2026-12-17T15:55:00Z"]
+2026-12-17T16:00:48Z [STATE] scenarioA-recovered signals=2 plans=2 orders=2 fills=2 positions=1 cash=9928.5714292 cursor=1797522900 diag=HEALTHY
+2026-12-17T16:00:48Z [PASS] 场景a 恢复后 计数：signals=2 plans=2 orders=2 fills=2 positions=1: signals=2 plans=2 orders=2 fills=2 positions=1
+2026-12-17T16:00:48Z [PASS] 场景a 恢复后 订单归属本交易/账户/标的且 FILLED/AUTO/PAPER/BUY: orders=2 bad=[]
+2026-12-17T16:00:48Z [PASS] 场景a 恢复后 成交归属订单/标的且为一致方向，名义额与费用可读: fills=2 notional=142.85714160 fees=0 bad=[]
+2026-12-17T16:00:48Z [PASS] 场景a 恢复后 计划 EXECUTED 的 orderPublicId 都对应本交易订单: plans=2 bad=[]
+2026-12-17T16:00:48Z [PASS] 场景a 恢复后 持仓归属本交易标的/资金桶且数量=成交数量之和: positions=1 posQty=1.28710574 fillsQty=1.28710574 posNotional=142.8571416000000000000168937 bad=[]
+2026-12-17T16:00:48Z [PASS] 场景a 恢复后 持仓名义额与成交名义额一致（容差 1e-6）: posNotional=142.8571416000000000000168937 fillsNotional=142.85714160
+2026-12-17T16:00:48Z [PASS] 场景a 恢复后 账务核对：fills(price×qty)+fee 按杠杆折算 == 10000 − cash（容差 1e-6）: notional=142.85714160 fees=0 leverage=2 expectedSpent=71.42857080 actualSpent=71.4285708 cash=9928.5714292 (原始未折算差额=71.42857080)
+2026-12-17T16:00:48Z [PASS] 场景a 恢复后 账务恒等式 cash + 持仓 margin == 10000（容差 1e-6）: cash=9928.5714292 margin=71.4285708
+2026-12-17T16:00:48Z [PASS] 场景a 恢复后 持仓 margin == 名义额 / leverage（容差 1e-6）: margin=71.4285708 expected=71.42857080000000000000844685 leverage=2
+2026-12-17T16:00:48Z [PASS] 场景a 恢复后 资金桶统计归属一致（publicId/ordersCount=订单数/usedAmount=持仓名义额）: httpStatus=200 stats={"publicId": "ce673c46-7f00-4db5-b9cd-1ed55df11bd7", "allocatedAmount": 1000.0, "usedAmount": 142.8571416, "ordersCount": 2} posNotional=142.8571416000000000000168937
+2026-12-17T16:00:48Z [PASS] 场景a finally：signals INSERT 权限已对 runtime_sandbox 恢复（true）: hasPrivilege=True revoked=True grant_ok=True
+2026-12-17T16:00:48Z [wait] 等待 253s 到 2026-12-17T16:05:02Z（K4 收盘 + 2s（复位））
+2026-12-17T16:05:02Z [PASS] 投递 K4（open B0+15m, close 80 复位） 签名摄入返回 200（received=1, changed=1, unchanged=0）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRCXJY6USDT", "instrumentId": "BINANCE:SPOT:PIRCXJY6USDT", "interval": "5m", "latestOpenTime": "2026-12-17T16:00:00Z", "missingBarsIn72h": 854, "lagSeconds": 2}]}
+2026-12-17T16:05:02Z [PASS] K4 已被 runner 处理（进度行 last_id = K4 开盘 epoch 秒）: cursor={'name': 'strategy_runner:BINANCE:SPOT:PIRCXJY6USDT:5m', 'lastId': '1797523200', 'updatedAt': '2026-12-17T16:05:02Z'} expected=1797523200
+2026-12-17T16:05:02Z [PASS] K4 复位后无新信号/订单（signals=2 plans=2 orders=2 fills=2）: signals=2 plans=2 orders=2 fills=2
+2026-12-17T16:05:02Z [STATE] reset-k4 signals=2 plans=2 orders=2 fills=2 positions=1 cash=9928.5714292 cursor=1797523200 diag=HEALTHY
+2026-12-17T16:05:02Z [wait] 等待 293s 到 2026-12-17T16:09:55Z（K5 收盘前 5s（helper 停 runner））
+  … access token 已刷新
+2026-12-17T16:09:55Z [PASS] 场景b __stop_runner 停止 runner 成功（STOP_OK=1，旧 pid 已退出）: rc=0 OLD_PID=781901 output=OLD_PID=781901
+runner_pid=781901
+runner_starttime=4681836
+runner_cmd=***_runtime.strategy_runner.main
+OLD_PID=781901
+runner_pid=781901
+runner_starttime=4681836
+runner_cmd=***_runtime.strategy_runner.main
+[e2e-env] 停止 strategy runner（pid 781901，starttime 与命令行归属已核对）
+STOP_OK=1
+
+2026-12-17T16:09:55Z [wait] 等待 6s 到 2026-12-17T16:10:02Z（K5 收盘 + 2s（runner 停机投递））
+2026-12-17T16:10:02Z [PASS] 场景b runner 停机时投递 K5（open B0+20m, close 115） 签名摄入返回 200（received=1, changed=1, unchanged=0）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRCXJY6USDT", "instrumentId": "BINANCE:SPOT:PIRCXJY6USDT", "interval": "5m", "latestOpenTime": "2026-12-17T16:05:00Z", "missingBarsIn72h": 853, "lagSeconds": 2}]}
+2026-12-17T16:10:02Z   … 等待 30s 确认 NOTIFY 无人接收：orders 仍 2、无 K5 信号
+2026-12-17T16:10:32Z [PASS] 场景b runner 停机 30s 内：orders 仍 2、signals 无 K5（总计 2）: samples=[{"at": "2026-12-17T16:10:02Z", "signals": 2, "plans": 2, "orders": 2, "fills": 2, "positions": 1, "shadowOrders": 0}, {"at": "2026-12-17T16:10:07Z", "signals": 2, "plans": 2, "orders": 2, "fills": 2, "positions": 1, "shadowOrders": 0}, {"at": "2026-12-17T16:10:12Z", "signals": 2, "plans": 2, "orders": 2, "fills": 2, "positions": 1, "shadowOrders": 0}, {"at": "2026-12-17T16:10:17Z", "signals": 2, "plans": 2, "orders": 2, "fills": 2, "positions": 1, "shadowOrders": 0}, {"at": "2026-12-17T16:10:22 k5Signals=0
+2026-12-17T16:10:32Z [wait] 已过 2026-12-17T16:10:10Z（K5 收盘 + 10s（停 execution 与 Java），已过 22s）
+2026-12-17T16:10:32Z [PASS] 场景b __stop_execution 停止 execution engine 成功（STOP_OK=1）: rc=0 OLD_PID=781847 output=OLD_PID=781847
+execution_pid=781847
+execution_starttime=4681730
+execution_cmd=***_runtime.execution_engine.main
+OLD_PID=781847
+execution_pid=781847
+execution_starttime=4681730
+execution_cmd=***_runtime.execution_engine.main
+[e2e-env] 停止 execution engine（pid 781847，starttime 与命令行归属已核对）
+STOP_OK=1
+
+2026-12-17T16:10:33Z [PASS] 场景b __stop_java 停止隔离 Java 成功（STOP_OK=1，外部 1551 不受影响）: rc=0 OLD_PID=781301 output=OLD_PID=781301
+java_pid=781301
+java_starttime=4680164
+java_cmd=/root/.cache/pir-acceptance/r13/deploy/***-bootstrap-r13.jar
+OLD_PID=781301
+java_pid=781301
+java_starttime=4680164
+java_cmd=/root/.cache/pir-acceptance/r13/deploy/***-bootstrap-r13.jar
+[e2e-env] 停止 Java（pid 781301，starttime 与命令行归属已核对）
+STOP_OK=1
+
+2026-12-17T16:10:33Z [wait] 等待 307s 到 2026-12-17T16:15:40Z（B0+30m+40s（K5 收盘已 5m40s））
+2026-12-17T16:15:54Z [PASS] 场景b __restart_java 重启隔离 Java 成功（RESTART_JAVA=PASS、新 pid、旧 1551 不受影响）: rc=0 old=781301 NEW_PID=814269 output=4ddeaf35b4d54165d9b1b618e4f5037367045
+[e2e-env] 启动 Java（/root/.cache/pir-acceptance/r13/deploy/***-bootstrap-r13.jar，端口 18080）
+[e2e-env] Java pid 814269，日志 /tmp/***-paper-e2e/java.log
+[e2e-env] 等待 /actuator/health 为 UP（最长 180s）…
+[e2e-env] Java 就绪：http://127.0.0.1:18080/actuator/health
+NEW_PID=814269
+java_pid=814269
+java_starttime=4892497
+java_cmd=/root/.cache/pir-acceptance/r13/deploy/***-bootstrap-r13.jar
+HEALTH_UP=1
+EXT_1551_STARTTIME=3059
+RESTART_JAVA=PASS
+WRAPPER_EXIT=0
+
+2026-12-17T16:15:55Z [PASS] 场景b 启动 execution engine 成功（START_OK=1、CHECK_WORKERS_RC=0）: rc=0 NEW_PID=814449 CHECK_WORKERS_RC=0 output=[e2e-env] 启动 execution engine（runtime_executor，RUNNER_ID=paper-e2e-exec）
+[e2e-env] execution engine pid 814449，日志 /tmp/***-paper-e2e/execution.log
+[INFO] strategy runner 已停止（pid 文件与归属记录均已清除），跳过 check_workers，仅等待 execution engine 就绪
+NEW_PID=814449
+execution_pid=814449
+execution_starttime=4893951
+execution_cmd=***_runtime.execution_engine.main
+CHECK_WORKERS_RC=0
+START_OK=1
+
+2026-12-17T16:15:56Z [PASS] 场景b Java 重启后、runner 仍停机时诊断 RUNNER WARN 含「尚未被策略处理」: 期望 code=RUNNER level=WARN message含['尚未被策略处理'] message不含[] hint含[]；实际同 code=[{"code": "RUNNER", "level": "WARN", "message": "最新已收盘 K 线 2026-12-17T16:05:00Z 尚未被策略处理（策略运行器中断、启动中或写入失败后待重试）", "hint": "恢复后只处理仍在新鲜窗口内的 K 线；停机期间的旧 K 线不补单", "at": "2026-12-17T16:05:02.078571Z"}]；全部 checks=[{"code": "ENABLED", "level": "OK", "message": "交易已开启"}, {"code": "ACCOUNT", "level": "OK", "message": "账户状态正常"}, {"code": "RISK", "level": "OK", "message": "风控状态正常"}, {"code": "STRATEGY", "level": "OK", "message": "策略运行中"}, {"code": "CANDLE", "level": "WARN", "message": "K 线数据陈旧，策略在等待行情：最近一根 K 线 2026-12-17T16:05:00Z，之后已 10 分钟没有新 K 线"}, {"code": "RUNNER", "level": "WARN", "message": "最新已收盘 K 线 2026-12-17T16:05:00Z 尚未被策略处理（策略运行器中断、启动中或写入失败后待重试）"}, {"code": "SIGNAL", "level": "INFO", "message": "最新 K 线尚未处理完成，暂无新信号"}, {"code": "BUCKET", "level": "OK", "message": "整桶型交易，额度上限为资金桶金额"}, {"code": "TODAY_ORDERS", "level": "INFO", "message": "今日订单 2 笔"}]
+2026-12-17T16:15:56Z [PASS] 场景b Java 重启后、runner 仍停机时 orders 仍 2、无 K5 信号: signals=2 plans=2 orders=2
+2026-12-17T16:15:56Z [STATE] scenarioB-java-restarted-runner-down signals=2 plans=2 orders=2 fills=2 positions=1 cash=9928.5714292 cursor=1797523200 diag=WARNING
+2026-12-17T16:15:56Z [PASS] 场景b 重发 K5（原样，runner 仍停机） 签名摄入返回 200（received=1, changed=0, unchanged=1）: status=200 raw={"received": 1, "changed": 0, "unchanged": 1, "checkpoints": [{"symbol": "PIRCXJY6USDT", "instrumentId": "BINANCE:SPOT:PIRCXJY6USDT", "interval": "5m", "latestOpenTime": "2026-12-17T16:05:00Z", "missingBarsIn72h": 853, "lagSeconds": 356}]}
+2026-12-17T16:15:57Z [PASS] 场景b 启动 runner 成功（START_OK=1、新 pid 不同于旧 pid、LISTEN 与进度行就绪）: rc=0 old=781901 NEW_PID=814584 output=[e2e-env] 启动 strategy runner（runtime_sandbox，RUNNER_ID=paper-e2e-runner）
+[e2e-env] strategy runner pid 814584，日志 /tmp/***-paper-e2e/runner.log
+OLD_PID=missing
+NEW_PID=814584
+ALREADY_RUNNING=0
+runner_pid=814584
+runner_starttime=4894126
+runner_cmd=***_runtime.strategy_runner.main
+LISTEN_CANDLE_UPDATED=1
+START_OK=1
+
+2026-12-17T16:15:57Z   … 启动 runner 后等 10s（冷启动跳过陈旧 K5、记录进度）
+2026-12-17T16:16:07Z [PASS] 场景b 启动 runner 后进度行 last_id = K5 开盘 epoch 秒: cursor={'name': 'strategy_runner:BINANCE:SPOT:PIRCXJY6USDT:5m', 'lastId': '1797523500', 'updatedAt': '2026-12-17T16:16:00Z'} expected=1797523500
+2026-12-17T16:16:07Z [PASS] 场景b 启动 runner 后诊断 RUNNER WARN 含「已过新鲜窗口」「已按陈旧」「不补单」: 期望 code=RUNNER level=WARN message含['已过新鲜窗口', '已按陈旧', '不补单'] message不含[] hint含[]；实际同 code=[{"code": "RUNNER", "level": "WARN", "message": "K 线 2026-12-17T16:05:00Z 在处理时已过新鲜窗口（策略运行器停机、行情停更或补发期间收盘），已按陈旧 K 线处理：不补单", "hint": "等待下一根新收盘的 K 线；这根 K 线不会补开订单", "at": "2026-12-17T16:05:00Z"}]；全部 checks=[{"code": "ENABLED", "level": "OK", "message": "交易已开启"}, {"code": "ACCOUNT", "level": "OK", "message": "账户状态正常"}, {"code": "RISK", "level": "OK", "message": "风控状态正常"}, {"code": "STRATEGY", "level": "OK", "message": "策略运行中"}, {"code": "CANDLE", "level": "WARN", "message": "K 线数据陈旧，策略在等待行情：最近一根 K 线 2026-12-17T16:05:00Z，之后已 11 分钟没有新 K 线"}, {"code": "RUNNER", "level": "WARN", "message": "K 线 2026-12-17T16:05:00Z 在处理时已过新鲜窗口（策略运行器停机、行情停更或补发期间收盘），已按陈旧 K 线处理：不补单"}, {"code": "SIGNAL", "level": "INFO", "message": "行情停更，策略在等待新 K 线收盘后评估"}, {"code": "BUCKET", "level": "OK", "message": "整桶型交易，额度上限为资金桶金额"}, {"code": "TODAY_ORDERS", "level": "INFO", "message": "今日订单 2 笔"}]
+2026-12-17T16:16:07Z [PASS] 场景b 启动 runner 后零陈旧订单：signals 无 K5、orders 仍 2、fills 仍 2、plans 仍 2: signals=2 k5Signals=0 plans=2 orders=2 fills=2
+2026-12-17T16:16:07Z [PASS] 场景b runner.log 出现 cold start skip 行（K5 冷启动跳过）: lines=["2026-12-18 00:16:00,821 INFO strategy_runner cold start skip BINANCE:SPOT:PIRCXJY6USDT 5m 2026-12-17 16:05:00+00:00: closed more than 300s ago; not evaluated", "2026-12-18 00:16:04,833 INFO strategy_runner cold start skip BINANCE:SPOT:PIRCXJY6USDT 5m 2026-12-17 16:05:00+00:00: closed more than 300s ago; not evaluated"]
+2026-12-17T16:16:08Z [STATE] scenarioB-after-runner-start signals=2 plans=2 orders=2 fills=2 positions=1 cash=9928.5714292 cursor=1797523500 diag=WARNING
+2026-12-17T16:16:08Z [wait] 已过 2026-12-17T16:15:02Z（K6 收盘 + 2s（回补 K6=70 复位），已过 66s）
+2026-12-17T16:16:08Z [PASS] 场景b 回补 K6（open B0+25m, close 70 复位） 签名摄入返回 200（received=1, changed=1, unchanged=0）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRCXJY6USDT", "instrumentId": "BINANCE:SPOT:PIRCXJY6USDT", "interval": "5m", "latestOpenTime": "2026-12-17T16:10:00Z", "missingBarsIn72h": 852, "lagSeconds": 68}]}
+2026-12-17T16:16:09Z [PASS] 场景b K6 已被 runner 处理（进度行 last_id = K6 开盘 epoch 秒）: cursor={'name': 'strategy_runner:BINANCE:SPOT:PIRCXJY6USDT:5m', 'lastId': '1797523800', 'updatedAt': '2026-12-17T16:16:08Z'} expected=1797523800
+2026-12-17T16:16:09Z [PASS] 场景b K6 复位后无新信号/订单（signals=2 plans=2 orders=2 fills=2，K6 无信号）: signals=2 k6Signals=0 plans=2 orders=2
+2026-12-17T16:16:09Z [STATE] scenarioB-reset-k6 signals=2 plans=2 orders=2 fills=2 positions=1 cash=9928.5714292 cursor=1797523800 diag=HEALTHY
+2026-12-17T16:16:09Z [wait] 等待 232s 到 2026-12-17T16:20:02Z（K7 收盘 + 2s（新鲜触发））
+2026-12-17T16:20:02Z [PASS] 场景b 投递 K7（open B0+30m, close 118 新鲜触发） 签名摄入返回 200（received=1, changed=1, unchanged=0）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRCXJY6USDT", "instrumentId": "BINANCE:SPOT:PIRCXJY6USDT", "interval": "5m", "latestOpenTime": "2026-12-17T16:15:00Z", "missingBarsIn72h": 851, "lagSeconds": 2}]}
+2026-12-17T16:20:04Z [PASS] 场景b K7 新鲜触发后恰好 1 张新 FILLED（orders=3 fills=3 plans=3 signals=3，K7 为 BUY）: signals=3 plans=3 orders=3 fills=3
+2026-12-17T16:20:04Z [STATE] scenarioB-k7-fill signals=3 plans=3 orders=3 fills=3 positions=1 cash=9892.85714387 cursor=1797524100 diag=HEALTHY
+2026-12-17T16:20:04Z [PASS] 场景b 复投 K7（原样） 签名摄入返回 200（received=1, changed=0, unchanged=1）: status=200 raw={"received": 1, "changed": 0, "unchanged": 1, "checkpoints": [{"symbol": "PIRCXJY6USDT", "instrumentId": "BINANCE:SPOT:PIRCXJY6USDT", "interval": "5m", "latestOpenTime": "2026-12-17T16:15:00Z", "missingBarsIn72h": 851, "lagSeconds": 4}]}
+2026-12-17T16:20:04Z   … 复投 K7 完成，等 30s 确认仍 3 张
+2026-12-17T16:20:34Z [PASS] 场景b 复投 K7 等 30s：orders 仍 3、fills 仍 3、plans 仍 3、signals 仍 3: samples=[{"at": "2026-12-17T16:20:04Z", "signals": 3, "plans": 3, "orders": 3, "fills": 3, "positions": 1, "shadowOrders": 0}, {"at": "2026-12-17T16:20:09Z", "signals": 3, "plans": 3, "orders": 3, "fills": 3, "positions": 1, "shadowOrders": 0}, {"at": "2026-12-17T16:20:14Z", "signals": 3, "plans": 3, "orders": 3, "fills": 3, "positions": 1, "shadowOrders": 0}, {"at": "2026-12-17T16:20:19Z", "signals": 3, "plans": 3, "orders": 3, "fills": 3, "positions": 1, "shadowOrders": 0}, {"at": "2026-12-17T16:20:24
+2026-12-17T16:20:34Z [PASS] 场景b 重启前后旧计划（2 张）状态/执行备注/订单关联不变（未补派发）: before=[{"publicId": "19ca7e94-cb69-4447-8c2b-0b66a7c4a4bf", "status": "EXECUTED", "origin": "SIGNAL", "orderPublicId": "332aa308-c61e-4360-adb2-0dc85667723e", "executionNote": null, "createdAt": "2026-12-17T16:00:18.271467Z"}, {"publicId": "cda0d308-baa2-443c-bec8-4496fc96bd7d", "status": "EXECUTED", "origin": "SIGNAL", "orderPublicId": "916fa346-332d-4b20-a5a6-5d7724b6e880", "executionNote": null, "createdAt": "2026-12-17T15:50:06.228870Z"}] after=[{"publicId": "19ca7e94-cb69-4447-8c2b-0b66a7c4a4bf", "status": "EXECUTED", "origin": "SIGNAL", "orderPublicId": "332aa308-c61e-4360-adb2-0dc85667723e", "executionNote": null, "createdAt": "2026-12-17T16:00:18.271467Z"}, {"publicId": "cda0d308-baa2-443c-bec8-4496fc96bd7d", "status": "EXECUTED", "origin": "SIGNAL", "orderPublicId": "916fa346-332d-4b20-a5a6-5d7724b6e880", "executionNote": null, "createdAt": "2026-12-17T15:50:06.228870Z"}]
+2026-12-17T16:20:34Z [STATE] scenarioB-after-repost signals=3 plans=3 orders=3 fills=3 positions=1 cash=9892.85714387 cursor=1797524100 diag=HEALTHY
+2026-12-17T16:20:34Z [PASS] R13-3 结束 计数：signals=3 plans=3 orders=3 fills=3 positions=1: signals=3 plans=3 orders=3 fills=3 positions=1
+2026-12-17T16:20:34Z [PASS] R13-3 结束 订单归属本交易/账户/标的且 FILLED/AUTO/PAPER/BUY: orders=3 bad=[]
+2026-12-17T16:20:34Z [PASS] R13-3 结束 成交归属订单/标的且为一致方向，名义额与费用可读: fills=3 notional=214.28571226 fees=0 bad=[]
+2026-12-17T16:20:34Z [PASS] R13-3 结束 计划 EXECUTED 的 orderPublicId 都对应本交易订单: plans=3 bad=[]
+2026-12-17T16:20:34Z [PASS] R13-3 结束 持仓归属本交易标的/资金桶且数量=成交数量之和: positions=1 posQty=1.89243261 fillsQty=1.89243261 posNotional=214.2857122599999999992599893 bad=[]
+2026-12-17T16:20:34Z [PASS] R13-3 结束 持仓名义额与成交名义额一致（容差 1e-6）: posNotional=214.2857122599999999992599893 fillsNotional=214.28571226
+2026-12-17T16:20:34Z [PASS] R13-3 结束 账务核对：fills(price×qty)+fee 按杠杆折算 == 10000 − cash（容差 1e-6）: notional=214.28571226 fees=0 leverage=2 expectedSpent=107.14285613 actualSpent=107.14285613 cash=9892.85714387 (原始未折算差额=107.14285613)
+2026-12-17T16:20:34Z [PASS] R13-3 结束 账务恒等式 cash + 持仓 margin == 10000（容差 1e-6）: cash=9892.85714387 margin=107.14285613
+2026-12-17T16:20:34Z [PASS] R13-3 结束 持仓 margin == 名义额 / leverage（容差 1e-6）: margin=107.14285613 expected=107.1428561299999999996299946 leverage=2
+2026-12-17T16:20:34Z [PASS] R13-3 结束 资金桶统计归属一致（publicId/ordersCount=订单数/usedAmount=持仓名义额）: httpStatus=200 stats={"publicId": "ce673c46-7f00-4db5-b9cd-1ed55df11bd7", "allocatedAmount": 1000.0, "usedAmount": 214.28571226, "ordersCount": 3} posNotional=214.2857122599999999992599893
+2026-12-17T16:20:35Z [PASS] R13-3 finally：runtime_sandbox 对 signals 的 INSERT 权限为 true: hasPrivilege=True
+2026-12-17T16:20:35Z [PASS] finally __start_runner 确认进程运行中: rc=0 output=[e2e-env] strategy runner 已在运行（pid 814584），跳过启动
+OLD_PID=814584
+NEW_PID=814584
+ALREADY_RUNNING=1
+runner_pid=814584
+runner_starttime=4894126
+runner_cmd=***_runtime.strategy_runner.main
+LISTEN_CANDLE_UPDATED=1
+START_OK=1
+
+2026-12-17T16:20:35Z [PASS] finally __start_java 确认进程运行中: rc=0 output=[INFO] Java 已在运行（pid 814269），跳过启动
+NEW_PID=814269
+java_pid=814269
+java_starttime=4892497
+java_cmd=/root/.cache/pir-acceptance/r13/deploy/***-bootstrap-r13.jar
+HEALTH_UP=1
+START_OK=1
+
+2026-12-17T16:20:35Z [PASS] finally __start_execution 确认进程运行中: rc=0 output=[e2e-env] execution engine 已在运行（pid 814449），跳过启动
+[e2e-env] strategy runner / execution engine 已就绪（LISTEN 已注册）
+NEW_PID=814449
+execution_pid=814449
+execution_starttime=4893951
+execution_cmd=***_runtime.execution_engine.main
+CHECK_WORKERS_RC=0
+START_OK=1
+
+2026-12-17T16:20:35Z [PASS] R13-3 finally 关闭交易后 OFF/enabled=false: status=200 after=OFF/False/None
+2026-12-17T16:20:35Z 结果 JSON：/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-3-notify-restart-20261217T154043Z.json
+2026-12-17T16:20:35Z RESIDUAL_SECRET_SCAN(json)=clean
+
+UTC_END=2026-12-17T16:20:35Z
+checksSummary: total=74 pass=74 fail=0 skipped=0
+74 PASS / 0 FAIL
+RESULT: PASS
+RESIDUAL_SECRET_SCAN: clean
+JSON_SCAN=RESIDUAL_SECRET_SCAN: clean

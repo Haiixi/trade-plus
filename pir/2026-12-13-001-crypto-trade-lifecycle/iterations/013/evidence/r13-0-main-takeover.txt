@@ -1,0 +1,135 @@
+== 第 13 轮接手核验（主会话；只读） ==
+生成时间（本地）: 2026-12-17 19:20:20 CST
+repo: /root/workspace/projects/trade-pulse
+branch: features/261213-trend-smc-full-chain
+HEAD: e0d5e0dca4e0a096ea669d0227f6309c6ee54904
+HEAD~1: 63f74435aa23562f3fba27f32a409db41cfe2db7
+upstream: origin/features/261213-trend-smc-full-chain e0d5e0dca4e0a096ea669d0227f6309c6ee54904
+remote (ls-remote): e0d5e0dca4e0a096ea669d0227f6309c6ee54904
+original baseline: be198625602b82572dfd27949afd4f08a233f338
+round-13 baseline (r12 送审提交): 63f74435aa23562f3fba27f32a409db41cfe2db7
+commits since baseline:
+  e0d5e0dca4e0a096ea669d0227f6309c6ee54904 docs(pir): 第 12 轮评审 ROUND_ACCEPTED,批次进入第 13 轮计划内交付(AC-4 行情停�
+  63f74435aa23562f3fba27f32a409db41cfe2db7 fix(trade): 冻结前生成的无归因信号计划解冻或恢复后不再开仓(PIR 2026-12-13-
+  34a55cdbf97082c12919ee0b3af2a12e3b494939 docs(pir): 第 11 轮评审 CHANGES_REQUESTED,批次进入第 12 轮修复(AC-4 冻结存量计�
+  cb4fb5008387e7ef8d67ae2c85752379fe7531af feat(trade): 计划开仓守卫、账户/任务锁与策略执行器事件顺序修复(PIR 2026-1
+files changed 63f7443..HEAD (name-status):
+  A	pir/2026-12-13-001-crypto-trade-lifecycle/iterations/012/evidence/review-011-legacy-dispatch-rerun.txt
+  A	pir/2026-12-13-001-crypto-trade-lifecycle/iterations/012/evidence/review-new-test-class-rerun.txt
+  A	pir/2026-12-13-001-crypto-trade-lifecycle/iterations/012/review-report.md
+  A	pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/repair-prompt.md
+  M	pir/2026-12-13-001-crypto-trade-lifecycle/state.yaml
+staged: 0
+porcelain:
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/
+
+state: READY_FOR_IMPLEMENTATION PLANNED iteration 13 | pir_version 2.3.0
+artifacts.repair_prompt: iterations/013/repair-prompt.md | implementation_prompt: implementation-prompt.md | implementation_report: None | review_report: None
+artifacts.plan: plan.md
+repair-prompt line 1: Prompt status: READY
+repair-prompt line 2: PIR-Task: 2026-12-13-001-crypto-trade-lifecycle 13
+repair-prompt line 3: PIR-Required: ["R13-1", "R13-2", "R13-3"]
+repair-prompt lines: 89 bytes: 11213 sha256: c3ccf020265ad1e5f888b62f92f4c9604b7f31aba418d9a158bfcc65af9ea622
+workspace.branch: features/261213-trend-smc-full-chain
+workspace.base_revision: be198625602b82572dfd27949afd4f08a233f338
+workspace.current_revision: 63f74435aa23562f3fba27f32a409db41cfe2db7
+workspace.current_dirty_files: []
+allowed_paths: ['apps/web/', 'tradepulse-bootstrap/', 'runtime/python/', 'scripts/e2e/', 'docs/superpowers/specs/', 'docs/superpowers/api/']
+excluded_paths: ['gui-test-screenshots-r11/', 'gui-test-screenshots-r2/', 'gui-test-screenshots/']
+history entries: 12 | last: {'iteration': 12, 'conclusion': 'ROUND_ACCEPTED', 'failed_round_items': [], 'open_findings': [], 'executor_score': 97}
+blocker: None
+constraints[0]: 当前分支内推进。当前第 13 轮计划内交付优先级 P0 的 AC-4 行情停更、指标引用失效、通知中断与进程重启，范围以活动提示词为准。
+constraints[1]: 通过隔离库、正式业务入口与默认计划路由验证。沿用现有风控与资金桶口径，保留此前的用户文件。
+constraints[2]: 账户密钥和测试凭据通过环境注入，证据脱敏。交易所测试网演练限后续实盘阶段。
+constraints[3]: 产品能力切换须兼容已运行的影子任务。实盘目标交易所、市场和适用的订单能力在实盘派工前确定。
+next_action: 实施者 B 接手第 13 轮计划内交付（R13-1 至 R13-3，AC-4 第二组）：读 state.yaml、plan.md、第 12 轮评审报告与 iterations/013/repair-prompt.md，从基线 63f74435aa23562f3fba27f32a409db41cfe2db7 开始，先切 IMPLEMENTING / IMPLEMENTING，按三项通过条件验证停更行情、指标引用失效、通知中断与进程重启的可解释诊断与不补陈旧单；完成后提交并推送本轮改动（记录提交号与 ls-remote 结果）、写 iterations/013/implementation-report.md，切 READY_FOR_REVIEW / IMPLEMENTING 交独立 A。多订阅多桶反向隔离因 D3 授权范围待对齐留专项，不在本轮。
+AC-4: 人工确认、风控拒绝、运行故障、停用和恢复有正确动作、归因和诊断。
+  SAME  tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/TradePlanOpeningGuard.java  9177e03270127ac3
+  SAME  tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java  a9d5f31c13195a54
+  SAME  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskLegacyPlanOpeningApiTest.java  15927314ada6cd45
+  SAME  docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md  a6700c2328115aa6
+  SAME  docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md  4c7cc3dc236919a0
+round-12 report file-table rows: 5 | digest mismatches now: 0
+round-12 implementation-report sha256: ad90f261e1bb9a6a37a7bf0c95dd3fd3f682f2d2a5d2a21db980ddf8d5ac9875
+round-12 review-report sha256: 5a7730673749d1795ac774f76c609059bd76b5b73d34c91fa896856097f9f972 lines 54
+  REVIEWER-SCRIPT iterations/002/evidence/review-ordering.py 92401f29b3a8e217a31a8d30f06c28f40af843979a535d49c19b65ba538d28a9 2159
+  REVIEWER-SCRIPT iterations/003/evidence/review-sweep.py c9d1d94cd3dbbdb1e0698237b0147fba8b7f1165c6fe9e2bbf930cec8ebb1825 3043
+  REVIEWER-SCRIPT iterations/004/evidence/review-first-write.py 54dc199238147b6e31620dd162ab4270dc89edb6611e31b4f86a66e6968e4ced 1811
+  REVIEWER-SCRIPT iterations/006/evidence/review-control.py 4f42921923436a7da8177d83f831be9d405d5a72d4d8173681892ad25483caee 6623
+  REVIEWER-SCRIPT iterations/006/evidence/review-ui.py 16fe31fc59a72cd2ab81392310ec7e095b09e64b71f4fe0bea87cb9cb99387b5 3217
+  REVIEWER-SCRIPT iterations/007/evidence/review-flow.py 6ded2e7fa3ae6bd2b629107638ea23d0f46ed7afd3f68a16d98eabe0e782d1a3 1124
+  REVIEWER-SCRIPT iterations/007/evidence/review-interleave.py fd54679467498c983d58970216a12d77e99d172273d13da982cd041b0e1f7095 4825
+  REVIEWER-SCRIPT iterations/008/evidence/review-freeze-membership.py d990a0e0363bdf4637491294e290a749cf55b5490e05173890932a1ee3d15808 5173
+  REVIEWER-SCRIPT iterations/009/evidence/review-resume-membership.py 94c9ed141b682f7ffbe68afa78c8fce8c431827dd53371b6df4efbc255935726 9385
+  REVIEWER-SCRIPT iterations/010/evidence/review-late-import.py a6e1657e21a38c2bb86679938bf0275407e6339d5e1c2e62b8418d6da25e1eaa 7392
+  REVIEWER-SCRIPT iterations/011/evidence/review-legacy-dispatch.py dde27915e2a45996b5fc50479eab956190e5f706d1301f4d86c4336cfd30fd10 5048
+  REVIEWER-SCRIPT iterations/003/evidence/review-container.sh 8db044a86d22046c62ce76ab515a18cc043cdfe738feb46a1881c0cb7b35b679 1096
+  REVIEWER-EVIDENCE iterations/012/evidence/review-011-legacy-dispatch-rerun.txt f937b9d967bcc1fe8ba5cc1043022b4069709b547b8ae78295cfb04f3e5625ff 3877
+  REVIEWER-EVIDENCE iterations/012/evidence/review-new-test-class-rerun.txt 8c9b62c54bb66f71c6ffc606157c25d30a4b98149ae79247ceb6cff228ed1e51 30288
+  SAME  TradePlanOpeningGuardApiTest.java: b3e6eb2333a85b80 same-as-r12
+  SAME  TradeTaskOpeningInterleaveApiTest.java: 7b8e3e8afe203ecd same-as-r12
+  SAME  TradeTaskFreezeMembershipInterleaveApiTest.java: 8f7dc2082e830826 same-as-r12
+  SAME  TradeTaskImportResumeRemovalInterleaveApiTest.java: 154eb37bc30c6ad5 same-as-r12
+  SAME  TradeTaskFreezeLegacyImportCoverageApiTest.java: 9e35e8e8820e2ff1 same-as-r12
+  SAME  TradeTaskLegacyPlanOpeningApiTest.java: 15927314ada6cd45 same-as-r12
+  SAME  TradePlanOpeningGuard.java: 9177e03270127ac3 same-as-r12
+  SAME  SignalPlanPoller.java: a9d5f31c13195a54 same-as-r12
+  SAME  chart_compute.py: 3625d1854029fc42 same-as-r12
+  SAME  import_binance_swap_data.py: 7764adf84eb29029 same-as-r12
+  SAME  import_cn_stock_data.py: 06d905c5a8c2ce59 same-as-r12
+  SAME  V63__drop_redundant_lookup_indexes.sql: 21ce75b466d027df same-as-r12
+  INFO  pom.xml: c013c16a76e2d0b5 (committed; no reference digest)
+  INFO  .mvn/jvm.config: fec6fe359b1b8586 (committed; no reference digest)
+
+== 堆上限配置（已随 63f7443 提交；本轮不调整） ==
+  .mvn/jvm.config: -Xmx512m
+  pom.xml surefire argLine: 36:                        <argLine>-Xmx1g</argLine>;
+
+== 隔离环境（只读核对） ==
+uptime: up 8 hours, 40 minutes | load: 0.72 0.60 0.58
+mem: total=15989MB used=5278MB avail=10710MB
+run dir /tmp/tradepulse-paper-e2e: exists
+  ownership: pg_container_name=tradepulse-paper-e2e-pg
+  ownership: pg_container_id=1f590221b9fa1fcfe7e94d66f2fbaa6b42b433157d923fa54cf906b7cec0a2c4
+  ownership: pg_created_by_script=0
+  ownership: runtime_pid=93411
+  ownership: runtime_starttime=1284333
+  ownership: runtime_cmd=tradepulse_runtime.main:app
+  ownership: runner_pid=93653
+  ownership: runner_starttime=1284501
+  ownership: runner_cmd=tradepulse_runtime.strategy_runner.main
+  ownership: execution_pid=116246
+  ownership: execution_starttime=1416970
+  ownership: execution_cmd=tradepulse_runtime.execution_engine.main
+  ownership: java_pid=328953
+  ownership: java_starttime=2459253
+  ownership: java_cmd=/root/.cache/pir-acceptance/r12/deploy/tradepulse-bootstrap-r12.jar
+6656bf4445e7	amazing_aryabhata	Exited (255) 9 hours ago	postgres:16-alpine
+18171198e5e7	blissful_lalande	Exited (255) 9 hours ago	postgres:16-alpine
+592cfbf37930	trusting_neumann	Exited (255) 9 hours ago	postgres:16-alpine
+b9a845087e32	magical_shaw	Exited (255) 9 hours ago	postgres:16-alpine
+1f590221b9fa	tradepulse-paper-e2e-pg	Up 7 hours	postgres:16-alpine
+4d807e7dee56	pir-r1-pg-round1	Exited (0) 3 days ago	postgres:16-alpine
+isolated PG container inspect: running exit=0 started=2026-12-17T04:09:57.302828615Z
+ports 18080/18091/55432 listeners:
+  127.0.0.1:18091 users:(("python",pid=93411,fd=6))
+  127.0.0.1:55432 users:(("docker-proxy",pid=61181,fd=7))
+  [::ffff:127.0.0.1]:18080 users:(("java",pid=328953,fd=35))
+repo target jar: 66640603 2026-12-14 17:24
+deploy dir:
+  total 65096
+  -rw-r--r-- 1 root root 66653595 2026-12-17 13:48 tradepulse-bootstrap-r12.jar
+isolated processes (by run dir in cwd or cmdline):
+  pid 328953 cwd=/root/workspace/projects/trade-pulse start=Dec 17 17:30:07  cmd=java -jar /root/.cache/pir-acceptance/r12/deploy/tradepulse-bootstrap-r12.jar --tradepulse.python-runtime.base-url=http://127.0.0.1:18091 
+external services (must stay untouched):
+  pid 1551 Thu Dec 17 10:40:45 2026 java /usr/bin/java -Xms1g -Xmx6g -jar /root/workspace/projects/trade-pulse/tradepulse-bootstrap
+  pid 1552 Thu Dec 17 10:40:45 2026 python /root/workspace/projects/trade-pulse-deploy/runtime/python/.venv/bin/python -m tradepulse_
+  pid 1555 Thu Dec 17 10:40:45 2026 python /root/workspace/projects/trade-pulse-deploy/runtime/python/.venv/bin/python -m tradepulse_
+  pid 1557 Thu Dec 17 10:40:45 2026 python /root/workspace/projects/trade-pulse-deploy/runtime/python/.venv/bin/python -m tradepulse_
+  pid 1558 Thu Dec 17 10:40:45 2026 python /root/workspace/projects/trade-pulse-deploy/runtime/python/.venv/bin/python -m uvicorn tra
+  pid 1560 Thu Dec 17 10:40:45 2026 python /root/workspace/projects/trade-pulse-deploy/runtime/python/.venv/bin/python -m tradepulse_
+port 8080 listener: pid=1551
+
+== PIR 校验器 ==
+  {"valid": false, "legacy": true, "error": "legacy batch: use original manual checks"}
+  exit=1

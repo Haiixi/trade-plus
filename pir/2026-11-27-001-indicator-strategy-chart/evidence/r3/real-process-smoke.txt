@@ -1,0 +1,30 @@
+# 真实进程链路预演（B 自验）：真实运行中的后端 + 真实 HTTP + 真实 WebSocket + 生产 CSV 导入入口
+# 后端启动: source env.sh && SPRING_DATASOURCE_URL=jdbc:postgresql://127.0.0.1:25432/tradepulse_e2e mvn -q -pl tradepulse-bootstrap spring-boot:run
+# 脚本: real-process-smoke.mjs（Node 22 内置 fetch/WebSocket，仓库外运行；每轮使用全新标的）
+# 数据: pir/2026-11-27-001-indicator-strategy-chart/evidence/r1/dataset-1500-5m.json 的前 420 根（index 0..419），随后连续导入 index 420..445
+# 期望事件来源: evidence/r1/reference_run.csv index 445 (2026-01-02T13:05:00Z) = reversalUp;openLong
+
+register 201
+import 420 history bars {"status":200,"body":{"instrumentsUpserted":1,"candlesUpserted":420,"categoriesUpserted":0,"membershipsUpserted":0}} 1436ms
+custom-indicator 201 ACTIVE 9d61bd7f-cf6e-423e-960a-fbb238583929
+compile 201 f4926aef-5ee8-465a-8de6-0f4b66b5a1b7 fillBetween,line,marker,segments
+session 201 403ms revision 1 candles 300 historyStart 2026-01-01T00:00:00Z asOf 2026-01-02T11:00:00Z
+  study trend ready series bull:300 bear:300 hl2:300 fills bull<->hl2 bear<->hl2 events 39 {"reversalDown":7,"openShort":7,"closeShort":7,"reversalUp":6,"openLong":6,"closeLong":6}
+  study ma ready series sma:300 fills  events 0 {}
+after subscribe: chart.subscribed
+next event bar index 445 2026-01-02T13:05:00Z expected events "reversalUp;openLong"
+import bars 420..445 {"status":200,"body":{"instrumentsUpserted":0,"candlesUpserted":26,"categoriesUpserted":0,"membershipsUpserted":0}}
+frames after increment: candle candle candle candle candle candle candle candle candle candle candle candle candle candle candle candle candle candle candle candle candle candle candle candle candle candle chart.patch(1->2)
+patch with events: asOf 2026-01-02T13:10:00Z ops {
+  'candle.delete': 26,
+  'series.point.delete': 104,
+  'event.delete': 3,
+  'candle.upsert': 26,
+  'series.point.upsert': 104,
+  'event.upsert': 2
+} events ["reversalUp@2026-01-02T13:05:00Z#0 obs=2026-01-02T13:10:00Z","openLong@2026-01-02T13:05:00Z#1 obs=2026-01-02T13:10:00Z"]
+snapshot after 200 revision 2 candles 300 events 38
+delete session 204
+frames after delete: chart.patch chart.reset(SESSION_CLOSED/session)
+
+node exit=0

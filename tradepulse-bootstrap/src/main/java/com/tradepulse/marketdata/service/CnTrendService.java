@@ -45,12 +45,14 @@ public class CnTrendService {
                                         new ApiException(
                                                 ErrorCode.NOT_FOUND,
                                                 HttpStatus.NOT_FOUND,
-                                                "Instrument not found"));
+                                                "Instrument not found")
+                                                .withMessageZh("品种不存在"));
         if (instrument.getAssetClass() != AssetClass.CN_STOCK || !VENUE.equals(instrument.getVenue())) {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "instrumentId must be a CN A-share instrument");
+                    "instrumentId must be a CN A-share instrument")
+                    .withMessageZh("instrumentId 必须是 A 股品种");
         }
 
         int days = ndays == null ? 1 : ndays;
@@ -70,7 +72,8 @@ public class CnTrendService {
             throw new ApiException(
                     ErrorCode.UPSTREAM_ERROR,
                     HttpStatus.BAD_GATEWAY,
-                    "CN trend returned no points");
+                    "CN trend returned no points")
+                    .withMessageZh("A股分时数据未返回任何数据点");
         }
 
         List<CnTrendPointResponse> points = new ArrayList<>(trend.points().size());

@@ -1,0 +1,4 @@
+interface:
+  display_name: "任务交接"
+  short_description: "导出任务上下文和文件成果，支持离线携带、换电脑和跨 agent 接续工作"
+  default_prompt: "使用 $handoff 导出当前任务的交接包，检查完整性并提供目标 agent 的接续入口。"

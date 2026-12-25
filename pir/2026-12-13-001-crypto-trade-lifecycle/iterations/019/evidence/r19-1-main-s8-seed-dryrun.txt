@@ -1,0 +1,7 @@
+[2026-12-20T08:13:33Z] == seed（单事务写入种子；在当前运行的第 18 轮构建上由 assert-control 取对照）==
+java_unit=r18-java pid=599733 jar=/root/.cache/pir-acceptance/r18/deploy/tradepulse-bootstrap-r18.jar
+java_jar_sha256=ccac4a2ffdb6d5457b77cf56163a872c549bce61db7b8aaefa0ddf0dfda60ff4 java_started_utc=2026-12-19T22:34:38Z
+-- 回滚试跑（未提交）--
+SEED t2=597 t2_tag=144 t3=598 t2_ordinal=217 strat2=342 alloc2=350 plan=288 plan_pub=b90d2815-dc63-4a7b-a30a-a80e92f8a668 q2=599 q3=600
+PASS  回滚试跑后库内没有留下任何种子: 105|105|285|0|0|0
+S8_SEED_DRY_RUN_PASS=1 S8_SEED_DRY_RUN_FAIL=0

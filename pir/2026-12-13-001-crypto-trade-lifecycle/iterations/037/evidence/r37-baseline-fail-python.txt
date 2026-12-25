@@ -1,0 +1,111 @@
+=== PIR 2026-12-13-001 iteration 037 baseline failure evidence: python ===
+HEAD=0a06be92f4b429e84aea11d935c7e7ba413060d7
+EXPECTED_S_NEW=7d5e84f82a76acb3fe506b9787ce12afba4f12a7
+WORKTREE=/tmp/r37-baseline
+PORCELAIN_BEFORE=?? apps/web/tests/strategyTemplates.test.ts;?? runtime/python/tests/test_macd_cross_template.py;
+COMMAND=.venv/bin/python -m pytest -q -rs -p no:cacheprovider tests/test_macd_cross_template.py
+START=2026-12-25T07:35:34+08:00
+FFFFF                                                                    [100%]
+=================================== FAILURES ===================================
+______ test_template_extracted_from_web_source_passes_runner_static_load _______
+
+    def test_template_extracted_from_web_source_passes_runner_static_load():
+>       template = _macd_template()
+                   ^^^^^^^^^^^^^^^^
+
+tests/test_macd_cross_template.py:365: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def _macd_template() -> str:
+        """从 web 模板真源提取 MACD_CROSS_TEMPLATE，并自检关键标记。"""
+        text = SAMPLE_SOURCE_PATH.read_text(encoding="utf-8")
+        match = re.search(r"export const MACD_CROSS_TEMPLATE = `(.*?)`;", text, re.S)
+>       assert match is not None, f"MACD_CROSS_TEMPLATE not found in {SAMPLE_SOURCE_PATH}"
+E       AssertionError: MACD_CROSS_TEMPLATE not found in /tmp/r37-baseline/apps/web/src/features/strategies/sampleSource.ts
+E       assert None is not None
+
+tests/test_macd_cross_template.py:144: AssertionError
+_____ test_template_emits_golden_and_dead_cross_signals_only_on_event_bars _____
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x77801f9c75f0>
+
+    def test_template_emits_golden_and_dead_cross_signals_only_on_event_bars(monkeypatch):
+>       template = _macd_template()
+                   ^^^^^^^^^^^^^^^^
+
+tests/test_macd_cross_template.py:378: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def _macd_template() -> str:
+        """从 web 模板真源提取 MACD_CROSS_TEMPLATE，并自检关键标记。"""
+        text = SAMPLE_SOURCE_PATH.read_text(encoding="utf-8")
+        match = re.search(r"export const MACD_CROSS_TEMPLATE = `(.*?)`;", text, re.S)
+>       assert match is not None, f"MACD_CROSS_TEMPLATE not found in {SAMPLE_SOURCE_PATH}"
+E       AssertionError: MACD_CROSS_TEMPLATE not found in /tmp/r37-baseline/apps/web/src/features/strategies/sampleSource.ts
+E       assert None is not None
+
+tests/test_macd_cross_template.py:144: AssertionError
+____ test_template_uses_only_data_up_to_event_when_library_has_future_bars _____
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x77801f9eee10>
+
+    def test_template_uses_only_data_up_to_event_when_library_has_future_bars(monkeypatch):
+>       template = _macd_template()
+                   ^^^^^^^^^^^^^^^^
+
+tests/test_macd_cross_template.py:410: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def _macd_template() -> str:
+        """从 web 模板真源提取 MACD_CROSS_TEMPLATE，并自检关键标记。"""
+        text = SAMPLE_SOURCE_PATH.read_text(encoding="utf-8")
+        match = re.search(r"export const MACD_CROSS_TEMPLATE = `(.*?)`;", text, re.S)
+>       assert match is not None, f"MACD_CROSS_TEMPLATE not found in {SAMPLE_SOURCE_PATH}"
+E       AssertionError: MACD_CROSS_TEMPLATE not found in /tmp/r37-baseline/apps/web/src/features/strategies/sampleSource.ts
+E       assert None is not None
+
+tests/test_macd_cross_template.py:144: AssertionError
+_____ test_default_indicator_params_equal_explicit_12_26_9_on_runner_path ______
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x77801f9ef770>
+
+    def test_default_indicator_params_equal_explicit_12_26_9_on_runner_path(monkeypatch):
+>       template = _macd_template()
+                   ^^^^^^^^^^^^^^^^
+
+tests/test_macd_cross_template.py:455: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def _macd_template() -> str:
+        """从 web 模板真源提取 MACD_CROSS_TEMPLATE，并自检关键标记。"""
+        text = SAMPLE_SOURCE_PATH.read_text(encoding="utf-8")
+        match = re.search(r"export const MACD_CROSS_TEMPLATE = `(.*?)`;", text, re.S)
+>       assert match is not None, f"MACD_CROSS_TEMPLATE not found in {SAMPLE_SOURCE_PATH}"
+E       AssertionError: MACD_CROSS_TEMPLATE not found in /tmp/r37-baseline/apps/web/src/features/strategies/sampleSource.ts
+E       assert None is not None
+
+tests/test_macd_cross_template.py:144: AssertionError
+_ test_renamed_or_missing_indicator_fails_clearly_and_isolates_other_strategy __
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x77801f9eff50>
+
+    def test_renamed_or_missing_indicator_fails_clearly_and_isolates_other_strategy(monkeypatch):
+>       template = _macd_template()
+                   ^^^^^^^^^^^^^^^^
+
+tests/test_macd_cross_template.py:512: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def _macd_template() -> str:
+        """从 web 模板真源提取 MACD_CROSS_TEMPLATE，并自检关键标记。"""
+        text = SAMPLE_SOURCE_PATH.read_text(encoding="utf-8")
+        match = re.search(r"export const MACD_CROSS_TEMPLATE = `(.*?)`;", text, re.S)
+>       assert match is not None, f"MACD_CROSS_TEMPLATE not found in {SAMPLE_SOURCE_PATH}"
+E       AssertionError: MACD_CROSS_TEMPLATE not found in /tmp/r37-baseline/apps/web/src/features/strategies/sampleSource.ts
+E       assert None is not None
+
+tests/test_macd_cross_template.py:144: AssertionError
+5 failed in 0.31s
+END=2026-12-25T07:35:35+08:00
+EXIT=1
+PORCELAIN_AFTER=?? apps/web/tests/strategyTemplates.test.ts;?? runtime/python/tests/test_macd_cross_template.py;

@@ -1,0 +1,246 @@
+== 第 14 轮数据库终态（主会话；只读 SQL；经 docker exec 固定容器 ID） ==
+生成时间（本地）: 2026-12-18 12:41:09 CST
+基线口径：本轮第一个对象（修复前现状实测的用户 108）建于 2026-12-18 02:19:21Z；基线取 created_at < 2026-12-18 02:00:00+00 的最大 id。
+归属说明：用户 106、107（00:56:04Z、01:01:06Z）是 A 在第 13 轮评审期间于 /tmp/r13-review 副本独立复跑 R13-2 / R13-1 时新建的，不属本轮；用户 108 起为本轮（B）。
+-- 基线（created_at < 2026-12-18 02:00:00+00 的最大 id）
+   item   | users | accounts | trade_tasks | orders | position_plans | signals | custom_indicators | strategies 
+----------+-------+----------+-------------+--------+----------------+---------+-------------------+------------
+ baseline |   107 |      254 |         298 |    130 |            215 |     508 |               107 |        278
+(1 row)
+
+-- 本轮新建对象数量
+    item     | users | accounts | trade_tasks | orders | position_plans | signals | custom_indicators | strategies 
+-------------+-------+----------+-------------+--------+----------------+---------+-------------------+------------
+ new_objects |     5 |        5 |           5 |      1 |              1 |       1 |                 5 |          5
+(1 row)
+
+-- 2026-12-18 00:50Z 起新建的用户及其交易（归属按时间区分）
+ user_id | created_utc |     owner      | tasks | enabled_tasks | strategies 
+---------+-------------+----------------+-------+---------------+------------
+     106 | 00:56:04    | A 评审独立复跑 |     1 |             0 |          1
+     107 | 01:01:06    | A 评审独立复跑 |     1 |             0 |          1
+     108 | 02:19:21    | 第 14 轮（B）  |     1 |             0 |          1
+     109 | 02:20:00    | 第 14 轮（B）  |     1 |             0 |          1
+     110 | 03:24:14    | 第 14 轮（B）  |     1 |             0 |          1
+     111 | 03:43:32    | 第 14 轮（B）  |     1 |             0 |          1
+     112 | 03:44:04    | 第 14 轮（B）  |     1 |             0 |          1
+(7 rows)
+
+-- 本轮交易（按开启状态）
+ enabled | pause | n 
+---------+-------+---
+ f       |       | 5
+(1 row)
+
+-- 全库仍为开启状态的交易（含此前轮次遗留）
+ id  |                name                |          instrument_id          |  created_utc   |       user_email_masked       
+-----+------------------------------------+---------------------------------+----------------+-------------------------------
+   1 | PIR5G03HUSDT e2e task              | BINANCE:SPOT:PIR5G03HUSDT       | 12-14 09:05:07 | pir-r2-2****@tradepulse.local
+   2 | late A 090514                      | BINANCE:SPOT:PIRLOS5AUSDT       | 12-14 09:05:14 | pir-r2-l****@tradepulse.local
+   3 | late B 090514                      | BINANCE:SPOT:PIRLOS5BUSDT       | 12-14 09:05:14 | pir-r2-l****@tradepulse.local
+   4 | PIRFEKDWUSDT e2e task              | BINANCE:SPOT:PIRFEKDWUSDT       | 12-14 09:33:25 | pir-r2-2****@tradepulse.local
+   5 | r4 ordered A 20261214125718        | BINANCE:SPOT:PIRQGGCORDEREDUSDT | 12-14 12:57:19 | pir-r4-2****@tradepulse.local
+   6 | r4 skipped A 20261214125718        | BINANCE:SPOT:PIRQGGCSKIPPEDUSDT | 12-14 12:57:19 | pir-r4-2****@tradepulse.local
+  32 | PIRU9EDDUSDT e2e task              | BINANCE:SPOT:PIRU9EDDUSDT       | 12-14 13:06:29 | pir-r2-2****@tradepulse.local
+  51 | PIRFC95NUSDT e2e task              | BINANCE:SPOT:PIRFC95NUSDT       | 12-14 15:31:41 | pir-r2-2****@tradepulse.local
+  52 | PIRO0EXQUSDT e2e task              | BINANCE:SPOT:PIRO0EXQUSDT       | 12-15 00:20:08 | pir-r2-2****@tradepulse.local
+  80 | PIR4REIVUSDT e2e task              | BINANCE:SPOT:PIR4REIVUSDT       | 12-15 13:15:48 | pir-r2-2****@tradepulse.local
+ 111 | PIROHPRZUSDT e2e task              | BINANCE:SPOT:PIROHPRZUSDT       | 12-15 19:10:08 | pir-r2-2****@tradepulse.local
+ 144 | PIRP0J6IUSDT e2e task              | BINANCE:SPOT:PIRP0J6IUSDT       | 12-16 04:30:43 | pir-r2-2****@tradepulse.local
+ 180 | PIREZW5QUSDT e2e task              | BINANCE:SPOT:PIREZW5QUSDT       | 12-16 11:57:45 | pir-r2-2****@tradepulse.local
+ 187 | R11 S5CTRL PIRL4FVDPUSDT AUTO 0002 | BINANCE:SPOT:PIRL4FVDPUSDT      | 12-17 00:02:57 | pir-r11-****@tradepulse.local
+ 188 | R11 S6-EXISTING PIRLTUOWJUSDT AUTO | BINANCE:SPOT:PIRLTUOWJUSDT      | 12-17 00:02:57 | pir-r11-****@tradepulse.local
+ 189 | R11 S5 000255 sma3 · BINANCE:SPOT: | BINANCE:SPOT:PIRLSSYUEUSDT      | 12-17 00:02:58 | pir-r11-****@tradepulse.local
+ 190 | R11 S6 000255 sma3 · BINANCE:SPOT: | BINANCE:SPOT:PIRLTJX71USDT      | 12-17 00:03:01 | pir-r11-****@tradepulse.local
+ 191 | R11 S1 000255 sma3 · BINANCE:SPOT: | BINANCE:SPOT:PIRLMPL18USDT      | 12-17 00:03:04 | pir-r11-****@tradepulse.local
+ 192 | R11 S2 000255 sma3 · BINANCE:SPOT: | BINANCE:SPOT:PIRL9II1YUSDT      | 12-17 00:03:06 | pir-r11-****@tradepulse.local
+ 193 | R11 S3 000255 sma3 · BINANCE:SPOT: | BINANCE:SPOT:PIRLH2AKYUSDT      | 12-17 00:03:10 | pir-r11-****@tradepulse.local
+ 194 | R11 S4 000255 sma3 · BINANCE:SPOT: | BINANCE:SPOT:PIRLYIPIQUSDT      | 12-17 00:03:17 | pir-r11-****@tradepulse.local
+ 219 | PIRY1AGHUSDT e2e task              | BINANCE:SPOT:PIRY1AGHUSDT       | 12-17 00:35:02 | pir-r2-2****@tradepulse.local
+ 250 | PIRWHKCSUSDT e2e task              | BINANCE:SPOT:PIRWHKCSUSDT       | 12-17 07:26:25 | pir-r2-2****@tradepulse.local
+ 251 | PIRQXZOYUSDT e2e task              | BINANCE:SPOT:PIRQXZOYUSDT       | 12-17 08:30:24 | pir-r2-2****@tradepulse.local
+ 259 | PIRTSZCWUSDT e2e task              | BINANCE:SPOT:PIRTSZCWUSDT       | 12-17 13:16:03 | pir-r2-2****@tradepulse.local
+ 266 | PIRFOPL3USDT e2e task              | BINANCE:SPOT:PIRFOPL3USDT       | 12-17 14:10:47 | pir-r2-2****@tradepulse.local
+(26 rows)
+
+-- 本轮订单（状态 / 方向 / 自动执行）
+ status | side | auto | n 
+--------+------+------+---
+ FILLED | BUY  | t    | 1
+(1 row)
+
+-- 本轮每笔交易的计划 / 订单 / 成交数
+ task |              name              | enabled | plans | orders | fills 
+------+--------------------------------+---------+-------+--------+-------
+  299 | PIRYVKW1USDT R14 repro         | f       |     0 |      0 |     0
+  300 | PIRKMG3SUSDT R14 repro         | f       |     0 |      0 |     0
+  301 | PIRL1U2DUSDT R14-1 smoke auto- | f       |     0 |      0 |     0
+  302 | PIR8M27WUSDT R14 repro         | f       |     0 |      0 |     0
+  303 | PIR3I26UUSDT R14-1 auto-pause  | f       |     1 |      1 |     1
+(5 rows)
+
+-- 本轮新建账户中非 ACTIVE 的 / 全库冻结账户 / NEW 订单
+ new_non_active_accounts | frozen_accounts_all | new_orders_all 
+-------------------------+---------------------+----------------
+                       0 |                   0 |              0
+(1 row)
+
+-- 本轮新建策略：状态 / 连续报错 / 最近报错
+ id  | status | error_count | last_error_head |  updated_utc   
+-----+--------+-------------+-----------------+----------------
+ 279 | ACTIVE |           0 |                 | 12-18 02:19:23
+ 280 | ACTIVE |           0 |                 | 12-18 02:20:06
+ 281 | ACTIVE |           0 |                 | 12-18 03:35:04
+ 282 | ACTIVE |           0 |                 | 12-18 03:43:35
+ 283 | ACTIVE |           0 |                 | 12-18 04:30:22
+(5 rows)
+
+-- 本轮新建自定义指标：状态
+ status | n 
+--------+---
+ ACTIVE | 5
+(1 row)
+
+-- runner 进度行（execution_task_cursors）
+                      name                       |  last_id   | bar_open_utc |  updated_utc   
+-------------------------------------------------+------------+--------------+----------------
+ signals_plan.last_id                            |        509 | 01-01 00:08  | 12-18 04:35:05
+ strategy_runner:BINANCE:SPOT:PIR120PZGIUSDT:15m | 1797525900 | 12-17 16:45  | 12-17 17:00:20
+ strategy_runner:BINANCE:SPOT:PIR120PZGIUSDT:1h  | 1797523200 | 12-17 16:00  | 12-17 17:00:20
+ strategy_runner:BINANCE:SPOT:PIR120PZGIUSDT:5m  | 1797526500 | 12-17 16:55  | 12-17 17:00:20
+ strategy_runner:BINANCE:SPOT:PIR12TTHF0USDT:15m | 1797525000 | 12-17 16:30  | 12-17 16:46:10
+ strategy_runner:BINANCE:SPOT:PIR12TTHF0USDT:5m  | 1797525900 | 12-17 16:45  | 12-17 16:50:20
+ strategy_runner:BINANCE:SPOT:PIR12XXZUSUSDT:15m | 1797524100 | 12-17 16:15  | 12-17 16:30:20
+ strategy_runner:BINANCE:SPOT:PIR12XXZUSUSDT:5m  | 1797525300 | 12-17 16:35  | 12-17 16:40:20
+ strategy_runner:BINANCE:SPOT:PIR3I26UUSDT:15m   | 1797567300 | 12-18 04:15  | 12-18 04:30:02
+ strategy_runner:BINANCE:SPOT:PIR3I26UUSDT:5m    | 1797568200 | 12-18 04:30  | 12-18 04:35:02
+ strategy_runner:BINANCE:SPOT:PIR4JE53USDT:15m   | 1797515100 | 12-17 13:45  | 12-17 14:06:46
+ strategy_runner:BINANCE:SPOT:PIR4JE53USDT:5m    | 1797515700 | 12-17 13:55  | 12-17 14:06:46
+ strategy_runner:BINANCE:SPOT:PIR814N3USDT:15m   | 1797514200 | 12-17 13:30  | 12-17 13:45:05
+ strategy_runner:BINANCE:SPOT:PIR814N3USDT:5m    | 1797515100 | 12-17 13:45  | 12-17 13:50:02
+ strategy_runner:BINANCE:SPOT:PIR8M27WUSDT:15m   | 1797563700 | 12-18 03:15  | 12-18 03:43:32
+ strategy_runner:BINANCE:SPOT:PIR8M27WUSDT:5m    | 1797564900 | 12-18 03:35  | 12-18 03:43:33
+ strategy_runner:BINANCE:SPOT:PIRANMMVUSDT:15m   | 1797514200 | 12-17 13:30  | 12-17 13:45:02
+ strategy_runner:BINANCE:SPOT:PIRANMMVUSDT:5m    | 1797515100 | 12-17 13:45  | 12-17 13:50:02
+ strategy_runner:BINANCE:SPOT:PIRCXJY6USDT:15m   | 1797523200 | 12-17 16:00  | 12-17 16:16:08
+ strategy_runner:BINANCE:SPOT:PIRCXJY6USDT:5m    | 1797524100 | 12-17 16:15  | 12-17 16:20:02
+ strategy_runner:BINANCE:SPOT:PIRD5DF3USDT:15m   | 1797511500 | 12-17 12:45  | 12-17 13:17:50
+ strategy_runner:BINANCE:SPOT:PIRD5DF3USDT:5m    | 1797512700 | 12-17 13:05  | 12-17 13:17:50
+ strategy_runner:BINANCE:SPOT:PIRFOPL3USDT:15m   | 1797516900 | 12-17 14:15  | 12-17 14:30:20
+ strategy_runner:BINANCE:SPOT:PIRFOPL3USDT:5m    | 1797517500 | 12-17 14:25  | 12-17 14:30:20
+ strategy_runner:BINANCE:SPOT:PIRG4C3VUSDT:15m   | 1797517800 | 12-17 14:30  | 12-17 14:45:02
+ strategy_runner:BINANCE:SPOT:PIRG4C3VUSDT:5m    | 1797518400 | 12-17 14:40  | 12-17 14:45:02
+ strategy_runner:BINANCE:SPOT:PIRG6D52USDT:15m   | 1797510600 | 12-17 12:30  | 12-17 13:03:53
+ strategy_runner:BINANCE:SPOT:PIRG6D52USDT:5m    | 1797513000 | 12-17 13:10  | 12-17 13:15:02
+ strategy_runner:BINANCE:SPOT:PIRKMG3SUSDT:15m   | 1797559200 | 12-18 02:00  | 12-18 02:20:01
+ strategy_runner:BINANCE:SPOT:PIRKMG3SUSDT:5m    | 1797560100 | 12-18 02:15  | 12-18 02:20:04
+ strategy_runner:BINANCE:SPOT:PIRL0Q5GHUSDT:15m  | 1797516000 | 12-17 14:00  | 12-17 14:18:57
+ strategy_runner:BINANCE:SPOT:PIRL0Q5GHUSDT:5m   | 1797516900 | 12-17 14:15  | 12-17 14:20:02
+ strategy_runner:BINANCE:SPOT:PIRL1U2DUSDT:15m   | 1797562800 | 12-18 03:00  | 12-18 03:24:14
+ strategy_runner:BINANCE:SPOT:PIRL1U2DUSDT:5m    | 1797564600 | 12-18 03:30  | 12-18 03:35:02
+ strategy_runner:BINANCE:SPOT:PIRL2EZI5USDT:5m   | 1797516600 | 12-17 14:10  | 12-17 14:18:57
+ strategy_runner:BINANCE:SPOT:PIRL3W26VUSDT:5m   | 1797516600 | 12-17 14:10  | 12-17 14:18:57
+ strategy_runner:BINANCE:SPOT:PIRL7VZNDUSDT:15m  | 1797516000 | 12-17 14:00  | 12-17 14:18:57
+ strategy_runner:BINANCE:SPOT:PIRL7VZNDUSDT:5m   | 1797516600 | 12-17 14:10  | 12-17 14:18:56
+ strategy_runner:BINANCE:SPOT:PIRL8X0URUSDT:5m   | 1797516600 | 12-17 14:10  | 12-17 14:18:57
+ strategy_runner:BINANCE:SPOT:PIRL9O7OFUSDT:15m  | 1797516000 | 12-17 14:00  | 12-17 14:18:57
+ strategy_runner:BINANCE:SPOT:PIRL9O7OFUSDT:5m   | 1797516900 | 12-17 14:15  | 12-17 14:20:02
+ strategy_runner:BINANCE:SPOT:PIRLA5LGSUSDT:5m   | 1797516600 | 12-17 14:10  | 12-17 14:18:56
+ strategy_runner:BINANCE:SPOT:PIRLD14BFUSDT:5m   | 1797516600 | 12-17 14:10  | 12-17 14:18:57
+ strategy_runner:BINANCE:SPOT:PIRLFKUE9USDT:5m   | 1797516600 | 12-17 14:10  | 12-17 14:18:56
+ strategy_runner:BINANCE:SPOT:PIRLG9R6AUSDT:15m  | 1797516000 | 12-17 14:00  | 12-17 14:18:57
+ strategy_runner:BINANCE:SPOT:PIRLG9R6AUSDT:5m   | 1797517200 | 12-17 14:20  | 12-17 14:25:02
+ strategy_runner:BINANCE:SPOT:PIRLJET8XUSDT:15m  | 1797516000 | 12-17 14:00  | 12-17 14:18:57
+ strategy_runner:BINANCE:SPOT:PIRLJET8XUSDT:5m   | 1797516600 | 12-17 14:10  | 12-17 14:18:56
+ strategy_runner:BINANCE:SPOT:PIRLQY5Y6USDT:15m  | 1797516000 | 12-17 14:00  | 12-17 14:18:57
+ strategy_runner:BINANCE:SPOT:PIRLQY5Y6USDT:5m   | 1797516900 | 12-17 14:15  | 12-17 14:20:02
+ strategy_runner:BINANCE:SPOT:PIRLVMZ6WUSDT:5m   | 1797516600 | 12-17 14:10  | 12-17 14:18:56
+ strategy_runner:BINANCE:SPOT:PIRM4JK9USDT:15m   | 1797516900 | 12-17 14:15  | 12-17 14:46:03
+ strategy_runner:BINANCE:SPOT:PIRM4JK9USDT:5m    | 1797520200 | 12-17 15:10  | 12-17 15:20:44
+ strategy_runner:BINANCE:SPOT:PIRPA4Q44USDT:15m  | 1797526800 | 12-17 17:00  | 12-17 17:15:02
+ strategy_runner:BINANCE:SPOT:PIRPA4Q44USDT:5m   | 1797527400 | 12-17 17:10  | 12-17 17:15:02
+ strategy_runner:BINANCE:SPOT:PIRPKA3VPUSDT:15m  | 1797525900 | 12-17 16:45  | 12-17 17:10:15
+ strategy_runner:BINANCE:SPOT:PIRPKA3VPUSDT:5m   | 1797527700 | 12-17 17:15  | 12-17 17:20:02
+ strategy_runner:BINANCE:SPOT:PIRPQNVM2USDT:15m  | 1797526800 | 12-17 17:00  | 12-17 17:15:02
+ strategy_runner:BINANCE:SPOT:PIRPQNVM2USDT:5m   | 1797528000 | 12-17 17:20  | 12-17 17:25:02
+ strategy_runner:BINANCE:SPOT:PIRQILA7USDT:15m   | 1797517800 | 12-17 14:30  | 12-17 14:45:02
+ strategy_runner:BINANCE:SPOT:PIRQILA7USDT:5m    | 1797518400 | 12-17 14:40  | 12-17 14:45:02
+ strategy_runner:BINANCE:SPOT:PIRR1FA80USDT:15m  | 1797525900 | 12-17 16:45  | 12-17 17:01:18
+ strategy_runner:BINANCE:SPOT:PIRR1FA80USDT:5m   | 1797526500 | 12-17 16:55  | 12-17 17:01:15
+ strategy_runner:BINANCE:SPOT:PIRR8ZA1LUSDT:15m  | 1797525900 | 12-17 16:45  | 12-17 17:01:19
+ strategy_runner:BINANCE:SPOT:PIRR8ZA1LUSDT:5m   | 1797526500 | 12-17 16:55  | 12-17 17:01:16
+ strategy_runner:BINANCE:SPOT:PIRRBPTB9USDT:15m  | 1797525900 | 12-17 16:45  | 12-17 17:01:19
+ strategy_runner:BINANCE:SPOT:PIRRBPTB9USDT:5m   | 1797526500 | 12-17 16:55  | 12-17 17:01:15
+ strategy_runner:BINANCE:SPOT:PIRRDB9ZMUSDT:15m  | 1797525900 | 12-17 16:45  | 12-17 17:01:19
+ strategy_runner:BINANCE:SPOT:PIRRDB9ZMUSDT:5m   | 1797527100 | 12-17 17:05  | 12-17 17:10:02
+ strategy_runner:BINANCE:SPOT:PIRRDJU4AUSDT:15m  | 1797525900 | 12-17 16:45  | 12-17 17:01:19
+ strategy_runner:BINANCE:SPOT:PIRRDJU4AUSDT:5m   | 1797526500 | 12-17 16:55  | 12-17 17:01:17
+ strategy_runner:BINANCE:SPOT:PIRRFS66UUSDT:15m  | 1797525900 | 12-17 16:45  | 12-17 17:01:19
+ strategy_runner:BINANCE:SPOT:PIRRFS66UUSDT:5m   | 1797526500 | 12-17 16:55  | 12-17 17:01:16
+ strategy_runner:BINANCE:SPOT:PIRRGXH9GUSDT:15m  | 1797525900 | 12-17 16:45  | 12-17 17:01:19
+ strategy_runner:BINANCE:SPOT:PIRRGXH9GUSDT:5m   | 1797526500 | 12-17 16:55  | 12-17 17:01:17
+ strategy_runner:BINANCE:SPOT:PIRRJR26RUSDT:15m  | 1797525900 | 12-17 16:45  | 12-17 17:01:18
+ strategy_runner:BINANCE:SPOT:PIRRJR26RUSDT:5m   | 1797526500 | 12-17 16:55  | 12-17 17:01:17
+ strategy_runner:BINANCE:SPOT:PIRRPSB58USDT:15m  | 1797525900 | 12-17 16:45  | 12-17 17:01:19
+ strategy_runner:BINANCE:SPOT:PIRRPSB58USDT:5m   | 1797526500 | 12-17 16:55  | 12-17 17:01:18
+ strategy_runner:BINANCE:SPOT:PIRRQ4X1MUSDT:15m  | 1797525900 | 12-17 16:45  | 12-17 17:01:19
+ strategy_runner:BINANCE:SPOT:PIRRQ4X1MUSDT:5m   | 1797527100 | 12-17 17:05  | 12-17 17:10:02
+ strategy_runner:BINANCE:SPOT:PIRRTJV9MUSDT:15m  | 1797525900 | 12-17 16:45  | 12-17 17:01:18
+ strategy_runner:BINANCE:SPOT:PIRRTJV9MUSDT:5m   | 1797527100 | 12-17 17:05  | 12-17 17:10:02
+ strategy_runner:BINANCE:SPOT:PIRRU7AQRUSDT:15m  | 1797525900 | 12-17 16:45  | 12-17 17:01:19
+ strategy_runner:BINANCE:SPOT:PIRRU7AQRUSDT:5m   | 1797527100 | 12-17 17:05  | 12-17 17:10:02
+ strategy_runner:BINANCE:SPOT:PIRRU9WTFUSDT:15m  | 1797525900 | 12-17 16:45  | 12-17 17:01:19
+ strategy_runner:BINANCE:SPOT:PIRRU9WTFUSDT:5m   | 1797527100 | 12-17 17:05  | 12-17 17:10:02
+ strategy_runner:BINANCE:SPOT:PIRRUC8QPUSDT:15m  | 1797525900 | 12-17 16:45  | 12-17 17:01:18
+ strategy_runner:BINANCE:SPOT:PIRRUC8QPUSDT:5m   | 1797526500 | 12-17 16:55  | 12-17 17:01:17
+ strategy_runner:BINANCE:SPOT:PIRRWDK18USDT:15m  | 1797525900 | 12-17 16:45  | 12-17 17:01:19
+ strategy_runner:BINANCE:SPOT:PIRRWDK18USDT:5m   | 1797527100 | 12-17 17:05  | 12-17 17:10:02
+ strategy_runner:BINANCE:SPOT:PIRRWMNW1USDT:15m  | 1797525900 | 12-17 16:45  | 12-17 17:01:19
+ strategy_runner:BINANCE:SPOT:PIRRWMNW1USDT:5m   | 1797526500 | 12-17 16:55  | 12-17 17:01:16
+ strategy_runner:BINANCE:SPOT:PIRTSZCWUSDT:15m   | 1797513300 | 12-17 13:15  | 12-17 13:30:20
+ strategy_runner:BINANCE:SPOT:PIRTSZCWUSDT:5m    | 1797514200 | 12-17 13:30  | 12-17 13:35:20
+ strategy_runner:BINANCE:SPOT:PIRWZSOHUSDT:15m   | 1797556500 | 12-18 01:15  | 12-18 01:30:02
+ strategy_runner:BINANCE:SPOT:PIRWZSOHUSDT:5m    | 1797557100 | 12-18 01:25  | 12-18 01:30:02
+ strategy_runner:BINANCE:SPOT:PIRY6HTFUSDT:15m   | 1797510600 | 12-17 12:30  | 12-17 13:03:52
+ strategy_runner:BINANCE:SPOT:PIRY6HTFUSDT:5m    | 1797513000 | 12-17 13:10  | 12-17 13:15:02
+ strategy_runner:BINANCE:SPOT:PIRYJ1MFUSDT:15m   | 1797556500 | 12-18 01:15  | 12-18 01:30:05
+ strategy_runner:BINANCE:SPOT:PIRYJ1MFUSDT:5m    | 1797557400 | 12-18 01:30  | 12-18 01:35:02
+ strategy_runner:BINANCE:SPOT:PIRYVKW1USDT:15m   | 1797559200 | 12-18 02:00  | 12-18 02:19:22
+ strategy_runner:BINANCE:SPOT:PIRYVKW1USDT:5m    | 1797559800 | 12-18 02:10  | 12-18 02:19:21
+(103 rows)
+
+-- runtime_sandbox 权限（signals INSERT 与游标表三项均应为 true）
+ signals_insert | cursors_select | cursors_insert | cursors_update 
+----------------+----------------+----------------+----------------
+ t              | t              | t              | t
+(1 row)
+
+-- 成交与持仓（本轮账户）/ 会话与锁
+ fills_this_round | open_positions_this_round | other_sessions | idle_in_tx | advisory_locks 
+------------------+---------------------------+----------------+------------+----------------
+                1 |                         1 |             13 |          0 |              0
+(1 row)
+
+exit=0
+-- 隔离栈 --
+== 进程核对（只读） 2026-12-18T04:41:09Z ==
+external java pid 1551: Thu Dec 17 10:40:45 2026 java | jar=-jar /root/workspace/projects/trade-pulse/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar)
+external deploy pid 1552: Thu Dec 17 10:40:45 2026 /root/workspace/projects/trade-pulse-deploy/runtime/python/.venv/bin/python -m tradepulse_runtime.backtest.mai
+external deploy pid 1555: Thu Dec 17 10:40:45 2026 /root/workspace/projects/trade-pulse-deploy/runtime/python/.venv/bin/python -m tradepulse_runtime.execution_en
+external deploy pid 1557: Thu Dec 17 10:40:45 2026 /root/workspace/projects/trade-pulse-deploy/runtime/python/.venv/bin/python -m tradepulse_runtime.fusion_engin
+external deploy pid 1558: Thu Dec 17 10:40:45 2026 /root/workspace/projects/trade-pulse-deploy/runtime/python/.venv/bin/python -m uvicorn tradepulse_runtime.main
+external deploy pid 1560: Thu Dec 17 10:40:45 2026 /root/workspace/projects/trade-pulse-deploy/runtime/python/.venv/bin/python -m tradepulse_runtime.strategy_run
+ownership.env keys: pg_container_name pg_container_id pg_created_by_script runtime_pid runtime_starttime runtime_cmd runner_pid runner_starttime runner_cmd execution_pid execution_starttime execution_cmd java_pid java_starttime java_cmd 
+  runtime_pid=93411
+  runner_pid=814584
+  execution_pid=842105
+  java_pid=1543413
+isolated listeners:
+  127.0.0.1:18091 python
+  127.0.0.1:55432 docker-proxy
+  [::ffff:127.0.0.1]:18080 java
+isolated process cmdlines (no args with secrets):
+  pid 1543413 start=Fri Dec 18 11:42:25 2026 cmd=java -jar /root/.cache/pir-acceptance/r14/deploy/tradepulse-bootstrap-r14.jar --tradepulse.python-runtime.base-url=http://127.0.0.1:18091 
+  pid 93411 start=Thu Dec 17 14:14:18 2026 cmd=/root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -m uvicorn tradepulse_runtime.main:app --host 127.0.0.1 --port 18091 
+containers: tradepulse-paper-e2e-pg:Up 25 hours 
+memory: used=6443MB avail=9545MB load: 0.68 0.62 0.54

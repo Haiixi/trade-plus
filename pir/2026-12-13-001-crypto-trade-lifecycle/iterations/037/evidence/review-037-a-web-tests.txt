@@ -1,0 +1,73 @@
+# A review rerun: web tests (strategyTemplates + full)
+# started 2026-12-25T08:07:43+08:00
+# HEAD: 5394aa09f840e70e0fc5e403977707bb09627516
+# S_new: 7d5e84f82a76acb3fe506b9787ce12afba4f12a7
+# porcelain before:
+ M pir/2026-12-13-001-crypto-trade-lifecycle/state.yaml
+?? docs/issues/2026-12-24-pir-2026-12-13-001-regression-audit.md
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-2-indicator-ref-attempt-4.txt
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/037/evidence/review-037-a-web-tests.txt
+# cmd1: node --experimental-strip-types --test tests/strategyTemplates.test.ts
+TAP version 13
+# Subtest: default create template stays on the existing dual MA sample
+ok 1 - default create template stays on the existing dual MA sample
+  ---
+  duration_ms: 1.03974
+  type: 'test'
+  ...
+# Subtest: MACD template is PYTHON on_bar source with indicator call and golden/dead logic
+ok 2 - MACD template is PYTHON on_bar source with indicator call and golden/dead logic
+  ---
+  duration_ms: 0.578577
+  type: 'test'
+  ...
+# Subtest: switching dialect returns the existing sample sources unchanged
+ok 3 - switching dialect returns the existing sample sources unchanged
+  ---
+  duration_ms: 0.278282
+  type: 'test'
+  ...
+# Subtest: MACD template has no imports and passes simple static source checks
+ok 4 - MACD template has no imports and passes simple static source checks
+  ---
+  duration_ms: 0.464229
+  type: 'test'
+  ...
+# Subtest: i18n exposes bilingual labels for the strategy template selector
+ok 5 - i18n exposes bilingual labels for the strategy template selector
+  ---
+  duration_ms: 1.281237
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 134.907831
+# RC1=0
+# cmd2: node --experimental-strip-types --test tests/*.test.ts
+  duration_ms: 0.218839
+  type: 'test'
+  ...
+1..476
+# tests 476
+# suites 0
+# pass 475
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 2173.650265
+# RC2=0
+# cmd3: ./node_modules/.bin/tsc -b
+# RC3=0
+# finished 2026-12-25T08:07:59+08:00
+# porcelain after:
+ M pir/2026-12-13-001-crypto-trade-lifecycle/state.yaml
+?? docs/issues/2026-12-24-pir-2026-12-13-001-regression-audit.md
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-2-indicator-ref-attempt-4.txt
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/037/evidence/review-037-a-web-tests.txt

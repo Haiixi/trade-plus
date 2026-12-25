@@ -1,0 +1,188 @@
+PIR round 7 BEFORE-FIX reproduction notes
+========================================
+
+Recorded: 2026-12-15 UTC
+Repository: /root/workspace/projects/trade-pulse
+Branch: features/261213-trend-smc-full-chain
+HEAD: be198625602b82572dfd27949afd4f08a233f338
+Product code modified by this task: none (baseline capture only)
+
+Commands and exit codes
+-----------------------
+1. python3 -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/006/evidence/review-control.py
+   UTC start: 2026-12-15T07:57:05Z
+   Exit code: 0 (java maven test run completed successfully; script exits with mvn return code)
+   Output file: r7-0-review-control-before.txt
+
+2. python3 -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/006/evidence/review-ui.py
+   UTC start: 2026-12-15T07:58:07Z
+   Exit code: 0
+   Output file: r7-0-review-ui-before.txt
+
+review-control.py: meaning of each REVIEW line
+-----------------------------------------------
+The script builds a disposable copy of TradeTaskApiTest under a temp directory in
+iterations/006/evidence and runs only TradeTaskApiTest#reviewControls with Maven offline.
+Each scenario prints two lines: the plan state after the poller setup, then the plan/task/order
+state after the scenario action. The scenarios are isolated per run.
+
+Scenario disabled:
+  REVIEW disabled initial=EXECUTED note=null
+  REVIEW disabled enabled=false pause=null before=APPROVED http=200 after=EXECUTED orders=[CANCELLED]
+  Reading: the AUTO fixture plan executed at poll time and its order was later cancelled by the
+  default trade disable. reconcileOrders reverted the EXECUTED plan to APPROVED. Executing the
+  reverted old plan after disable returns HTTP 200 and marks the plan EXECUTED while the only
+  linked order remains CANCELLED (zero new orders). This is the F-08 false-success defect
+  (`orders=[CANCELLED]`), not a newly created order.
+
+Scenario reopened:
+  REVIEW reopened initial=EXECUTED note=null
+  REVIEW reopened enabled=true pause=null before=APPROVED http=200 after=EXECUTED orders=[CANCELLED]
+  Reading: same cancelled-order rollback path as disabled, but the trade is reopened before the old
+  plan is executed. Still HTTP 200 / EXECUTED / zero new orders, only the original CANCELLED order
+  (F-08). Note that an old pre-close plan is accepted for execution after reopen, while no new
+  order appears because the same clientOrderId hits the cancelled order.
+
+Scenario freeze-paused:
+  REVIEW freeze-paused initial=DRAFT note=账户已冻结，未自动执行
+  REVIEW freeze-paused enabled=true pause=ACCOUNT_FROZEN before=APPROVED http=200 after=EXECUTED orders=[NEW]
+  Reading: the account was frozen before poll, so the plan stayed DRAFT with the freeze note. After
+  unfreeze the task is still paused (suspendedReason ACCOUNT_FROZEN), the plan is approved, and
+  manual execute returns HTTP 200, marks the old plan EXECUTED and creates a NEW opening order on
+  the paused task (F-07).
+
+Scenario freeze-resumed:
+  REVIEW freeze-resumed initial=DRAFT note=账户已冻结，未自动执行
+  REVIEW freeze-resumed enabled=true pause=null before=APPROVED http=200 after=EXECUTED orders=[NEW]
+  Reading: the task is explicitly resumed (enabled, pause cleared) after unfreeze, then the old
+  freeze-period plan is approved and executed. HTTP 200, plan EXECUTED, NEW order created (F-07:
+  stale pre-pause plan accepted after resume).
+
+Scenario freeze-auto:
+  REVIEW freeze-auto initial=DRAFT note=账户已冻结，未自动执行
+  REVIEW freeze-auto enabled=true pause=ACCOUNT_FROZEN before=DRAFT http=200 after=EXECUTED orders=[NEW]
+  Reading: after unfreeze but WITHOUT explicit resume, auto-execute is called directly on the
+  DRAFT plan while the task is still paused. HTTP 200, plan EXECUTED, NEW order created (F-07).
+
+Scenario manual-off:
+  REVIEW manual-off initial=DRAFT note=null
+  REVIEW manual-off enabled=false pause=null before=APPROVED http=200 after=EXECUTED orders=[NEW]
+  Reading: the fixture task is PATCHed to MANUAL before the poller runs, so the plan waits as DRAFT.
+  It is approved, the trade is disabled, then the old approved plan is executed. HTTP 200, plan
+  EXECUTED, NEW order created on the disabled trade (F-07).
+
+Scenario manual-reopened:
+  REVIEW manual-reopened initial=DRAFT note=null
+  REVIEW manual-reopened enabled=true pause=null before=APPROVED http=200 after=EXECUTED orders=[NEW]
+  Reading: same MANUAL fixture plan approved, trade disabled and then re-enabled, then the old
+  approved plan is executed. HTTP 200, plan EXECUTED, NEW order created (F-07).
+
+Summary of control baseline: 5 of the 7 scenarios create a NEW order after the trade was closed,
+paused or reopened (F-07); the disabled and reopened scenarios exercise the rollback/false-success
+path and show HTTP 200 + EXECUTED while the only order is the original CANCELLED one (F-08).
+This matches the round 6 review report's detailed description; note that the task prompt's
+short "each scenario creates a NEW order" summary is not literally true for the two CANCELLED
+scenarios, which are the F-08 pair rather than zero-order or NEW-order outcomes.
+
+review-ui.py: rendered TradeDetail results
+------------------------------------------
+The script rendered the real TradeDetail component in headless Chrome from saved round 6
+diagnosis snapshots (r6-1-trade-control-20261215T042754Z.json). For each snapshot it read the
+switch button text, clicked it (recorded as dataset.clicked=yes), and captured the diagnosis text.
+
+T1 (status RUNNING, manualWaiting):
+  Button: 关闭; click callback fired: yes; diagnosis header: 运行诊断正常
+  Checks/text:
+    正常 交易已开启
+    正常 账户状态正常
+    正常 风控状态正常
+    正常 策略运行中
+    正常 K 线数据已就绪
+    说明 最近一次信号已产生 2026/12/15 12:45:20
+    说明 执行方式为人工确认，信号生成计划后等待人工执行 2026/12/15 12:45:20
+    正常 整桶型交易，额度上限为资金桶金额
+    说明 今日订单 0 笔
+  Recent flow: 最近一次执行链路 / 信号 #223 · 买入 2026/12/15 12:40:00 / 计划 草稿
+  2026/12/15 12:45:20 / 最近拦截 等待人工确认 2026/12/15 12:45:20
+  Reading: legitimate manual-waiting state; the manual-confirmation wording is correct here.
+
+T2 (status PAUSED after unfreeze, pauseReason ACCOUNT_FROZEN):
+  Button: 恢复; click callback fired: yes; diagnosis header: 运行诊断不会下单
+  Checks/text:
+    正常 交易已开启
+    阻断 交易已暂停：账户已冻结 / 处理暂停原因后恢复交易
+    正常 账户状态正常
+    正常 风控状态正常
+    正常 策略运行中
+    正常 K 线数据已就绪
+    说明 最近一次信号已产生 2026/12/15 12:50:20
+    说明 执行方式为人工确认，信号生成计划后等待人工执行 2026/12/15 12:50:21
+    正常 整桶型交易，额度上限为资金桶金额
+    说明 今日订单 0 笔
+  Reading: F-09 reproduced. The page shows the resume button ("恢复") alongside the frozen-pause
+  block, but the LAST_REJECTION/diagnostic line still says the plan is waiting for manual
+  confirmation ("执行方式为人工确认，信号生成计划后等待人工执行") instead of explaining that the
+  trade is suspended due to freeze and needs explicit resume.
+
+T3 (status OFF after disable):
+  Button: 开启; click callback fired: yes; diagnosis header: 运行诊断不会下单
+  Checks/text:
+    阻断 交易未开启 / 打开交易开关后才会自动下单
+    正常 账户状态正常
+    正常 风控状态正常
+    正常 策略运行中
+    正常 K 线数据已就绪
+    说明 最近一次信号已产生 2026/12/15 12:50:20
+    正常 整桶型交易，额度上限为资金桶金额
+    说明 今日订单 2 笔
+  Reading: disabled trade state; no manual-confirmation wording and no recent-flow section in this
+  snapshot. F-09 wording is not present here.
+
+Environment and temporary files
+-------------------------------
+- python3 3.12.3, Maven 3.8.7 (offline -o), Java 25.0.3, Node v22.23.2, esbuild found under
+  apps/web/node_modules/.bin/esbuild, Chrome wrapper /opt/chrome-testing/chrome-wrapper.sh
+  found, Docker reachable (docker ps exit 0).
+- review-control.py used Testcontainers from the temp copy; no build was run inside the
+  repository's tradepulse-bootstrap/ directory.
+- review-ui.py created a temporary directory `tmpmmcwh1ku` inside
+  iterations/006/evidence/ (because its TemporaryDirectory(dir=evidence) is the script's
+  evidence directory), containing app.js, app.css, index.html and the Chrome profile. The
+  directory was automatically removed by the Python TemporaryDirectory context before the script
+  exited; verified absent afterwards. No files were left in apps/web or anywhere else in the repo.
+- No repository files other than the new iterations/007/evidence/ files were created/modified.
+  No manual cleanup was needed.
+- No environment problems; nothing marked ENV_BLOCKED.
+- No emails, tokens or passwords appeared in the captured output.
+
+Git status verification
+-----------------------
+`git status --short` output before run 1 and after run 2 are identical (line-for-line).
+SHA-256 of the after-run `git status --short` output is
+7450a0e67d431104897987fd1e02c74735483a42b79bd44079c27581ec5fffdb
+(`pir/2026-12-13-001-crypto-trade-lifecycle/` was already untracked before this task, and the
+new evidence files live inside it). `git diff --stat` unchanged: 11 files, 1053 insertions,
+72 deletions. HEAD remains be198625602b82572dfd27949afd4f08a233f338.
+
+Git status --short before/after:
+ M runtime/python/tests/test_strategy_runner_indicator_ctx.py
+ M runtime/python/tradepulse_runtime/chart_compute.py
+ M runtime/python/tradepulse_runtime/strategy_runner/app.py
+ M runtime/python/tradepulse_runtime/strategy_runner/db.py
+ M runtime/python/tradepulse_runtime/strategy_runner/engine.py
+ M runtime/python/tradepulse_runtime/strategy_runner/executor.py
+ M tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql
+ M tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java
+ M tradepulse-bootstrap/src/main/java/com/tradepulse/trade/repo/TradeTaskLogRepository.java
+ M tradepulse-bootstrap/src/main/resources/application.yml
+ M tradepulse-bootstrap/src/test/java/com/tradepulse/position/service/SignalPlanPollerTest.java
+?? gui-test-screenshots-r11/
+?? gui-test-screenshots-r2/
+?? gui-test-screenshots/
+?? pir/2026-12-13-001-crypto-trade-lifecycle/
+?? runtime/python/tests/test_strategy_runner_event_order.py
+?? runtime/python/tests/test_strategy_runner_role_sql.py
+?? runtime/python/tests/test_strategy_runner_sweep.py
+?? scripts/e2e/paper_lifecycle_check.py
+?? scripts/e2e/paper_lifecycle_env.sh
+?? tradepulse-bootstrap/src/test/java/com/tradepulse/position/service/SignalPlanPollerTradeBoundaryTest.java

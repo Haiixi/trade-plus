@@ -1,0 +1,470 @@
+2026-12-16 12:22:59,353 INFO tradepulse.execution execution worker starting runner_id=paper-e2e-exec live_reconcile_sec=60.0 listen=signal_created
+2026-12-16 12:22:59,353 INFO tradepulse.execution signal execution route=plan: 信号下单由后端计划链路处理，本引擎只负责订单撮合与直接下单
+2026-12-16 12:22:59,353 INFO tradepulse_runtime.execution_engine.user_stream binance user stream disabled
+2026-12-16 12:22:59,353 INFO tradepulse_runtime.execution_engine.okx_user_stream okx private ws disabled
+2026-12-16 12:22:59,367 INFO tradepulse.execution LISTEN signal_created armed
+2026-12-16 12:22:59,380 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:23:01,477 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:23:01,482 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:23:03,530 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:23:03,535 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:23:05,623 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:23:05,628 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:23:07,673 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:23:07,678 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:23:09,723 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:23:09,728 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:23:11,804 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:23:11,808 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:23:13,862 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:23:13,868 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:23:15,950 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:23:15,956 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:23:18,002 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:23:18,008 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:23:20,059 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:23:20,063 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:23:22,143 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:23:22,148 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:23:24,193 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:23:24,197 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:23:26,275 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:23:26,281 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:23:28,330 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:23:28,335 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:23:30,383 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:23:30,388 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:23:32,468 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:23:32,473 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:23:34,521 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:23:34,526 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:23:36,610 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:23:36,614 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:23:38,663 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:23:38,668 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:23:40,719 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:23:40,724 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:23:42,800 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:23:42,805 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:23:44,850 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:23:44,855 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:23:46,952 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:23:46,956 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:23:49,003 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:23:49,007 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:23:51,058 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:23:51,064 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:23:53,146 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:23:53,151 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:23:55,196 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:23:55,201 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:23:57,283 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:23:57,288 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:23:59,335 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:23:59,339 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:24:00,353 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:24:01,385 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:24:01,390 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:24:03,463 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:24:03,468 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:24:05,514 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:24:05,519 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:24:07,602 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:24:07,607 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:24:09,651 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:24:09,656 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:24:11,705 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:24:11,710 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:24:13,803 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:24:13,808 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:24:15,859 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:24:15,865 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:24:17,946 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:24:17,951 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:24:20,006 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:24:20,012 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:24:22,070 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:24:22,076 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:24:24,166 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:24:24,172 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:24:26,217 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:24:26,222 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:24:28,304 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:24:28,309 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:24:30,356 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:24:30,360 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:24:32,408 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:24:32,413 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:24:34,488 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:24:34,493 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:24:36,541 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:24:36,546 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:24:38,634 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:24:38,640 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:24:40,683 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:24:40,688 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:24:42,739 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:24:42,744 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:24:44,828 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:24:44,835 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:24:46,880 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:24:46,885 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:24:48,963 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:24:48,968 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:24:51,015 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:24:51,019 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:24:53,065 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:24:53,069 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:24:55,146 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:24:55,151 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:24:57,196 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:24:57,201 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:24:59,288 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:24:59,292 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:25:01,327 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:25:01,341 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:25:01,346 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:25:03,401 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:25:03,406 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:25:05,481 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:25:05,486 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:25:07,531 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:25:07,536 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:25:09,615 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:25:09,620 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:25:11,668 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:25:11,673 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:25:13,718 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:25:13,722 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:25:15,811 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:25:15,816 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:25:17,862 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:25:17,867 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:25:19,951 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:25:19,957 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:25:22,004 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:25:22,010 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:25:24,054 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:25:24,059 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:25:26,133 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:25:26,138 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:25:28,185 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:25:28,190 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:25:30,275 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:25:30,279 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:25:32,323 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:25:32,328 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:25:34,378 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:25:34,383 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:25:36,457 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:25:36,462 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:25:38,506 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:25:38,511 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:25:40,590 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:25:40,595 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:25:42,640 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:25:42,645 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:25:44,689 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:25:44,694 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:25:46,772 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:25:46,776 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:25:48,820 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:25:48,825 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:25:50,904 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:25:50,909 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:25:52,953 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:25:52,957 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:25:55,002 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:25:55,007 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:25:57,092 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:25:57,097 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:25:59,155 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:25:59,160 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:26:01,237 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:26:01,242 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:26:02,255 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:26:03,297 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:26:03,302 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:26:05,353 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:26:05,358 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:26:07,442 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:26:07,447 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:26:09,493 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:26:09,498 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:26:11,594 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:26:11,601 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:26:13,648 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:26:13,654 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:26:15,703 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:26:15,708 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:26:17,783 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:26:17,788 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:26:19,835 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:26:19,839 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:26:21,920 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:26:21,925 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:26:23,976 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:26:23,981 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:26:26,030 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:26:26,035 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:26:28,120 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:26:28,126 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:26:30,177 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:26:30,182 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:26:32,265 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:26:32,270 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:26:34,315 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:26:34,320 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:26:36,364 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:26:36,369 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:26:38,448 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:26:38,453 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:26:40,501 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:26:40,506 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:26:42,593 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:26:42,597 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:26:44,646 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:26:44,651 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:26:46,695 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:26:46,700 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:26:48,789 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:26:48,794 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:26:50,843 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:26:50,848 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:26:52,936 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:26:52,940 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:26:54,987 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:26:54,992 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:26:57,044 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:26:57,048 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:26:59,122 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:26:59,127 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:27:01,176 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:27:01,181 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:27:03,250 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:27:03,262 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:27:03,267 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:27:05,313 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:27:05,319 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:27:07,365 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:27:07,370 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:27:09,450 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:27:09,456 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:27:11,506 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:27:11,511 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:27:13,590 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:27:13,594 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:27:15,638 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:27:15,643 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:27:17,691 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:27:17,697 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:27:19,772 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:27:19,776 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:27:21,820 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:27:21,825 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:27:23,908 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:27:23,913 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:27:25,957 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:27:25,962 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:27:28,013 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:27:28,019 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:27:30,098 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:27:30,103 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:27:32,151 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:27:32,155 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:27:34,244 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:27:34,250 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:27:36,299 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:27:36,304 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:27:38,348 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:27:38,353 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:27:40,427 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:27:40,432 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:27:42,484 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:27:42,490 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:27:44,582 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:27:44,588 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:27:46,633 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:27:46,638 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:27:48,685 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:27:48,690 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:27:50,776 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:27:50,780 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:27:52,835 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:27:52,840 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:27:54,919 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:27:54,924 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:27:56,967 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:27:56,972 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:27:59,017 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:27:59,022 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:28:01,099 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:28:01,104 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:28:03,149 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:28:03,155 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:28:04,172 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:28:05,246 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:28:05,252 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:28:07,298 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:28:07,303 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:28:09,347 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:28:09,352 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:28:11,430 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:28:11,434 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:28:13,478 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:28:13,483 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:28:15,561 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:28:15,566 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:28:17,617 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:28:17,623 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:28:19,677 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:28:19,682 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:28:21,761 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:28:21,767 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:28:23,813 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:28:23,819 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:28:25,903 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:28:25,908 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:28:27,956 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:28:27,961 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:28:30,012 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:28:30,017 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:28:32,091 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:28:32,096 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:28:34,141 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:28:34,146 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:28:36,232 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:28:36,237 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:28:38,286 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:28:38,290 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:28:40,336 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:28:40,341 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:28:42,414 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:28:42,418 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:28:44,468 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:28:44,473 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:28:46,560 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:28:46,565 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:28:48,611 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:28:48,615 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:28:50,662 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:28:50,667 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:28:52,745 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:28:52,749 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:28:54,795 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:28:54,799 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:28:56,878 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:28:56,883 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:28:58,933 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:28:58,938 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:29:00,981 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:29:00,986 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:29:03,067 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:29:03,072 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:29:05,108 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:29:05,120 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:29:05,125 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:29:07,205 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:29:07,210 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:29:09,261 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:29:09,266 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:29:11,310 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:29:11,315 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:29:13,394 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:29:13,398 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:29:15,462 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:29:15,470 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:29:17,548 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:29:17,553 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:29:19,597 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:29:19,602 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:29:21,650 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:29:21,655 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:29:23,732 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:29:23,737 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:29:25,789 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:29:25,794 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:29:27,873 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:29:27,878 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:29:29,928 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:29:29,934 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:29:31,987 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:29:31,992 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:29:34,068 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:29:34,072 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:29:36,121 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:29:36,127 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:29:38,212 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:29:38,217 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:29:40,266 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:29:40,272 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:29:42,317 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:29:42,323 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:29:44,405 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:29:44,411 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:29:46,456 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:29:46,461 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:29:48,549 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:29:48,553 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:29:50,601 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:29:50,606 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:29:52,652 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:29:52,657 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:29:54,731 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:29:54,736 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:29:56,781 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:29:56,785 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:29:58,875 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:29:58,879 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:30:00,928 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:30:00,933 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:30:02,977 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:30:02,982 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:30:05,056 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:30:05,061 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:30:06,079 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:30:07,115 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:30:07,121 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:30:07,124 INFO tradepulse.execution claimed order id=38 public_id=a7a41fe5-66bb-4c3e-a090-481e628d76e2 side=BUY
+2026-12-16 12:30:07,144 INFO tradepulse_runtime.execution_engine.engine margin schema ready: switching PAPER matching to margin path
+2026-12-16 12:30:07,154 INFO tradepulse_runtime.execution_engine.engine order 38 FILLED OPEN LONG 1.242236020000000000 @ 115.000000000000000000 leverage=2 margin=71.428571150000000000 cash=9928.571428850000000000
+2026-12-16 12:30:07,156 INFO tradepulse.execution claimed order id=39 public_id=b90b3d5a-66df-401a-ae5e-0dbc6ee50582 side=BUY
+2026-12-16 12:30:07,161 INFO tradepulse_runtime.execution_engine.engine order 39 FILLED OPEN LONG 1.242236020000000000 @ 115.000000000000000000 leverage=2 margin=71.428571150000000000 cash=9928.571428850000000000
+2026-12-16 12:30:09,241 INFO tradepulse.execution claimed order id=37 public_id=bf88399f-053e-408c-af6c-ae4db1ac6b76 side=BUY
+2026-12-16 12:30:09,245 INFO tradepulse_runtime.execution_engine.engine order 37 LIMIT not triggered close=100.000000000000000000 limit=90.000000000000000000
+2026-12-16 12:31:06,863 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:32:07,572 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:33:08,244 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:34:08,967 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:35:09,712 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:36:10,382 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:37:11,075 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:38:11,755 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:39:12,454 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:40:13,116 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:41:13,787 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:42:14,461 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:43:15,116 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:44:15,866 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:45:16,589 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:46:17,316 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:47:18,059 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:48:18,696 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:49:19,376 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:50:20,060 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:50:25,206 INFO tradepulse.execution claimed order id=40 public_id=9923bec1-fadb-48cd-9314-0c3ab74dc585 side=BUY
+2026-12-16 12:50:25,215 INFO tradepulse_runtime.execution_engine.engine order 40 FILLED OPEN LONG 1.275510200000000000 @ 112.000000000000000000 leverage=2 margin=71.428571200000000000 cash=9928.571428800000000000
+2026-12-16 12:51:20,725 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:52:21,428 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:53:22,086 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:54:22,812 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:55:23,511 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:56:24,263 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:57:24,980 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:58:25,613 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 12:59:26,360 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 13:00:27,390 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 13:01:28,214 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 13:02:28,935 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 13:03:29,658 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-16 13:04:30,410 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED

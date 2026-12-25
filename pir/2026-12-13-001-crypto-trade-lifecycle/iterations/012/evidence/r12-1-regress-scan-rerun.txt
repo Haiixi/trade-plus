@@ -1,0 +1,24 @@
+== R12-1 回归包 Step 9 单独复跑（第 12 轮；截取自 r12-1-regress.sh，逻辑不变） ==
+repo: /root/workspace/projects/trade-pulse
+HEAD: 34a55cdbf97082c12919ee0b3af2a12e3b494939
+start (UTC): 2026-12-17T09:40:11Z
+
+== Step 9: 敏感值扫描（本轮 r12-1-* 取证文件；只报命中数，不输出值） ==
+scope: r12-1-* 本轮取证/使用文件（不含 r12-1-regress.txt 与主会话/实施者文件）; 文件数: 52
+raw value comparison (from env.sh / process env, values never printed):
+- ingest-secret: 0 files
+- internal-token: 0 files
+- pg-dsn: 0 files
+- isolated db password (same value as product/name token; literal collisions audited as non-credential): 47 files
+contextual patterns:
+- bearer-token: 0 files
+- jwt: 0 files
+- order-token: 0 files
+- db-uri-with-password: 0 files
+- password-plaintext: 6 files (all script-source regex/test-password construction, not literals)
+- json-password: 0 files
+- unmasked-email:  0 files
+RESULT: CLEAN (0 credential/raw-email findings)
+scan_rc=0
+
+failed_steps=0

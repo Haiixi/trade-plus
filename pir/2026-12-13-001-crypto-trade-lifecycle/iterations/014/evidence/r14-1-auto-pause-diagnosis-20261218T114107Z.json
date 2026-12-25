@@ -1,0 +1,3963 @@
+{
+  "script": "r14-1-auto-pause-diagnosis",
+  "ok": true,
+  "fatalError": null,
+  "startedAt": "2026-12-18T11:41:07Z",
+  "finishedAt": "2026-12-18T12:30:35Z",
+  "durationSec": 2967.5,
+  "checks": [
+    {
+      "name": "R14-1 预热 6 根 K 线（过去；收盘 105..100） 签名摄入返回 200（received=6, changed=6, unchanged=0）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 6, \"changed\": 6, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRVXW0TUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRVXW0TUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-18T11:30:00Z\", \"missingBarsIn72h\": 858, \"lagSeconds\": 367}]}"
+    },
+    {
+      "name": "注册用户 201（pir-r13-auto-pause-20261218114107-****@***.local）且已装 token",
+      "ok": true,
+      "detail": "status=201 email=pir-r13-auto-pause-20261218114107-****@***.local"
+    },
+    {
+      "name": "R14-1 POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"f17a0bb1-a83e-4af7-95ed-a35ec528c38c\", \"category\": \"CRYPTO\", \"mode\": \"PAPER\", \"venue\": \"BINANCE\", \"status\": \"ACTIVE\", \"cash\": \"10000\"}"
+    },
+    {
+      "name": "R14-1 POST /api/v1/custom-indicators 返回 201（ACTIVE/overlay/warmup=3）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"0c6852f3-30f0-4d3d-b089-0930bb6d0999\", \"name\": \"PIRVXW0TUSDT SMA3\", \"status\": \"ACTIVE\", \"overlay\": true, \"warmup\": 3, \"lastError\": null}"
+    },
+    {
+      "name": "R14-1 POST /api/v1/strategies 返回 201（ACTIVE/publicId）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"3fd4b74b-fbcc-4148-86aa-a61195f00082\", \"status\": \"ACTIVE\", \"name\": \"PIRVXW0TUSDT sma-cross\"}"
+    },
+    {
+      "name": "R14-1 POST /api/v1/trade-tasks 返回 201（默认 OFF/enabled=false/AUTO）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"b86619fe-6b7a-4aee-a8ec-502be48cc163\", \"enabled\": false, \"status\": \"OFF\", \"executionMode\": \"AUTO\", \"riskPct\": \"0.5\"}"
+    },
+    {
+      "name": "R14-1 POST /enable 返回 200（ok=true、RUNNING、allocationPublicId 非空）",
+      "ok": true,
+      "detail": "status=200 body={\"ok\": true, \"failures\": [], \"task\": {\"status\": \"RUNNING\", \"enabled\": true, \"pauseReason\": null, \"allocationPublicId\": \"369c9503-ce7d-4ec3-a49b-54a1264396d8\"}}"
+    },
+    {
+      "name": "开启时间早于 B0（K1 为开启后第一根收盘 K 线）",
+      "ok": true,
+      "detail": "enabledAt=2026-12-18T11:41:08.575050805Z B0=2026-12-18T11:45:00Z"
+    },
+    {
+      "name": "R14-1 投递 K1（open B0, close 70，不触发） 签名摄入返回 200（received=1, changed=1, unchanged=0）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRVXW0TUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRVXW0TUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-18T11:45:00Z\", \"missingBarsIn72h\": 857, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "K1 runner 进度行 last_id = 开盘 epoch 秒（1797594300）",
+      "ok": true,
+      "detail": "cursor={\"name\": \"strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m\", \"lastId\": \"1797594300\", \"updatedAt\": \"2026-12-18T11:50:02Z\"}"
+    },
+    {
+      "name": "K1 无新增信号/计划/订单/成交/持仓，现金仍 10000",
+      "ok": true,
+      "detail": "counts={'signals': 0, 'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0} cash=10000"
+    },
+    {
+      "name": "K1(ACTIVE 正常态) 诊断 SIGNAL INFO 含「已评估」「无触发」",
+      "ok": true,
+      "detail": "期望 code=SIGNAL level=INFO message含['已评估', '无触发'] message不含[] hint含[]；实际同 code=[{\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"行情正常：最新 K 线 2026-12-18T11:45:00Z 已评估，未触发信号（无触发）\", \"hint\": null, \"at\": \"2026-12-18T11:45:00Z\"}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T11:45:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"行情正常：最新 K 线 2026-12-18T11:45:00Z 已评估，未触发信号（无触发）\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS\", \"level\": \"INFO\", \"message\": \"今日订单 0 笔\"}]"
+    },
+    {
+      "name": "K1(ACTIVE 正常态) 诊断 STRATEGY OK 含「策略运行中」",
+      "ok": true,
+      "detail": "期望 code=STRATEGY level=OK message含['策略运行中'] message不含[] hint含[]；实际同 code=[{\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\", \"hint\": null, \"at\": null}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T11:45:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"行情正常：最新 K 线 2026-12-18T11:45:00Z 已评估，未触发信号（无触发）\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS\", \"level\": \"INFO\", \"message\": \"今日订单 0 笔\"}]"
+    },
+    {
+      "name": "K1(ACTIVE 正常态) 诊断整体 status=HEALTHY",
+      "ok": true,
+      "detail": "status=HEALTHY"
+    },
+    {
+      "name": "K1(ACTIVE 正常态) 诊断任何 message 不含「策略未在运行」",
+      "ok": true,
+      "detail": "命中=无；全部=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T11:45:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"行情正常：最新 K 线 2026-12-18T11:45:00Z 已评估，未触发信号（无触发）\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS\", \"level\": \"INFO\", \"message\": \"今日订单 0 笔\"}]"
+    },
+    {
+      "name": "R14-1 正式 API 暂停策略返回 200 且 status=PAUSED",
+      "ok": true,
+      "detail": "status=200 body={\"publicId\": \"3fd4b74b-fbcc-4148-86aa-a61195f00082\", \"status\": \"PAUSED\", \"errorCount\": 0, \"lastError\": null}"
+    },
+    {
+      "name": "paused-k1 只读 SQL 策略 status=PAUSED",
+      "ok": true,
+      "detail": "strategy={\"status\": \"PAUSED\", \"errorCount\": \"0\", \"lastError\": \"\"}"
+    },
+    {
+      "name": "paused-k1 无新增信号/计划/订单/成交/持仓，现金仍 10000",
+      "ok": true,
+      "detail": "counts={'signals': 0, 'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0} cash=10000"
+    },
+    {
+      "name": "paused-k1 诊断整体 status=BLOCKED",
+      "ok": true,
+      "detail": "status=BLOCKED"
+    },
+    {
+      "name": "paused-k1 全部 checks 的 message 不含「已评估」「无触发」",
+      "ok": true,
+      "detail": "命中=无；全部=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"BLOCK\", \"message\": \"策略状态为 PAUSED，不会产生新信号\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T11:45:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"WARN\", \"message\": \"策略未在运行（状态 PAUSED），不会评估新的 K 线；最新 K 线 2026-12-18T11:45:00Z 未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS\", \"level\": \"INFO\", \"message\": \"今日订单 0 笔\"}]"
+    },
+    {
+      "name": "paused-k1 只读 SQL runner 进度行 last_id 可解析",
+      "ok": true,
+      "detail": "cursor={\"name\": \"strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m\", \"lastId\": \"1797594300\", \"updatedAt\": \"2026-12-18T11:50:02Z\"}"
+    },
+    {
+      "name": "paused-k1 诊断 STRATEGY BLOCK 含「策略状态为 PAUSED」",
+      "ok": true,
+      "detail": "期望 code=STRATEGY level=BLOCK message含['策略状态为 PAUSED'] message不含[] hint含[]；实际同 code=[{\"code\": \"STRATEGY\", \"level\": \"BLOCK\", \"message\": \"策略状态为 PAUSED，不会产生新信号\", \"hint\": \"到策略页处理报错或重新启用策略\", \"at\": null}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"BLOCK\", \"message\": \"策略状态为 PAUSED，不会产生新信号\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T11:45:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"WARN\", \"message\": \"策略未在运行（状态 PAUSED），不会评估新的 K 线；最新 K 线 2026-12-18T11:45:00Z 未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS\", \"level\": \"INFO\", \"message\": \"今日订单 0 笔\"}]"
+    },
+    {
+      "name": "paused-k1 诊断 SIGNAL WARN 含「策略未在运行」「状态 PAUSED」与「未产生信号」且不含「已评估」「无触发」",
+      "ok": true,
+      "detail": "期望 code=SIGNAL level=WARN message含['策略未在运行', '状态 PAUSED', '未产生信号'] message不含['已评估', '无触发'] hint含[]；实际同 code=[{\"code\": \"SIGNAL\", \"level\": \"WARN\", \"message\": \"策略未在运行（状态 PAUSED），不会评估新的 K 线；最新 K 线 2026-12-18T11:45:00Z 未产生信号\", \"hint\": \"处理原因并重新启用策略后，才会评估新收盘的 K 线\", \"at\": \"2026-12-18T11:45:00Z\"}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"BLOCK\", \"message\": \"策略状态为 PAUSED，不会产生新信号\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T11:45:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"WARN\", \"message\": \"策略未在运行（状态 PAUSED），不会评估新的 K 线；最新 K 线 2026-12-18T11:45:00Z 未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS\", \"level\": \"INFO\", \"message\": \"今日订单 0 笔\"}]"
+    },
+    {
+      "name": "paused-k1 进度已追平：无 RUNNER 条目含「策略运行器中断」",
+      "ok": true,
+      "detail": "命中=无；全部RUNNER=[]"
+    },
+    {
+      "name": "R14-1 投递 K2（open B0+5m, close 115，本应触发） 签名摄入返回 200（received=1, changed=1, unchanged=0）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRVXW0TUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRVXW0TUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-18T11:50:00Z\", \"missingBarsIn72h\": 856, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "k2-paused 只读 SQL 策略 status=PAUSED",
+      "ok": true,
+      "detail": "strategy={\"status\": \"PAUSED\", \"errorCount\": \"0\", \"lastError\": \"\"}"
+    },
+    {
+      "name": "k2-paused 无新增信号/计划/订单/成交/持仓，现金仍 10000",
+      "ok": true,
+      "detail": "counts={'signals': 0, 'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0} cash=10000"
+    },
+    {
+      "name": "k2-paused 诊断整体 status=BLOCKED",
+      "ok": true,
+      "detail": "status=BLOCKED"
+    },
+    {
+      "name": "k2-paused 全部 checks 的 message 不含「已评估」「无触发」",
+      "ok": true,
+      "detail": "命中=无；全部=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"BLOCK\", \"message\": \"策略状态为 PAUSED，不会产生新信号\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T11:50:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"WARN\", \"message\": \"策略未在运行（状态 PAUSED），不会评估新的 K 线；最新 K 线 2026-12-18T11:50:00Z 未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS\", \"level\": \"INFO\", \"message\": \"今日订单 0 笔\"}]"
+    },
+    {
+      "name": "k2-paused 只读 SQL runner 进度行 last_id 可解析",
+      "ok": true,
+      "detail": "cursor={\"name\": \"strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m\", \"lastId\": \"1797594600\", \"updatedAt\": \"2026-12-18T11:55:02Z\"}"
+    },
+    {
+      "name": "k2-paused 诊断 STRATEGY BLOCK 含「策略状态为 PAUSED」",
+      "ok": true,
+      "detail": "期望 code=STRATEGY level=BLOCK message含['策略状态为 PAUSED'] message不含[] hint含[]；实际同 code=[{\"code\": \"STRATEGY\", \"level\": \"BLOCK\", \"message\": \"策略状态为 PAUSED，不会产生新信号\", \"hint\": \"到策略页处理报错或重新启用策略\", \"at\": null}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"BLOCK\", \"message\": \"策略状态为 PAUSED，不会产生新信号\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T11:50:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"WARN\", \"message\": \"策略未在运行（状态 PAUSED），不会评估新的 K 线；最新 K 线 2026-12-18T11:50:00Z 未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS\", \"level\": \"INFO\", \"message\": \"今日订单 0 笔\"}]"
+    },
+    {
+      "name": "k2-paused 诊断 SIGNAL WARN 含「策略未在运行」「状态 PAUSED」与「未产生信号」且不含「已评估」「无触发」",
+      "ok": true,
+      "detail": "期望 code=SIGNAL level=WARN message含['策略未在运行', '状态 PAUSED', '未产生信号'] message不含['已评估', '无触发'] hint含[]；实际同 code=[{\"code\": \"SIGNAL\", \"level\": \"WARN\", \"message\": \"策略未在运行（状态 PAUSED），不会评估新的 K 线；最新 K 线 2026-12-18T11:50:00Z 未产生信号\", \"hint\": \"处理原因并重新启用策略后，才会评估新收盘的 K 线\", \"at\": \"2026-12-18T11:50:00Z\"}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"BLOCK\", \"message\": \"策略状态为 PAUSED，不会产生新信号\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T11:50:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"WARN\", \"message\": \"策略未在运行（状态 PAUSED），不会评估新的 K 线；最新 K 线 2026-12-18T11:50:00Z 未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS\", \"level\": \"INFO\", \"message\": \"今日订单 0 笔\"}]"
+    },
+    {
+      "name": "k2-paused 进度已追平：无 RUNNER 条目含「策略运行器中断」",
+      "ok": true,
+      "detail": "命中=无；全部RUNNER=[]"
+    },
+    {
+      "name": "R14-1 正式 API 恢复策略返回 200 且 status=ACTIVE",
+      "ok": true,
+      "detail": "status=200 body={\"publicId\": \"3fd4b74b-fbcc-4148-86aa-a61195f00082\", \"status\": \"ACTIVE\", \"errorCount\": 0, \"lastError\": null}"
+    },
+    {
+      "name": "恢复策略（PAUSED→ACTIVE）后只读 SQL status=ACTIVE",
+      "ok": true,
+      "detail": "strategy={\"status\": \"ACTIVE\", \"errorCount\": \"0\", \"lastError\": \"\"}"
+    },
+    {
+      "name": "PUT /api/v1/custom-indicators/{id} 改名返回 200（name 更新、status 仍 ACTIVE）",
+      "ok": true,
+      "detail": "status=200 body={\"publicId\": \"0c6852f3-30f0-4d3d-b089-0930bb6d0999\", \"name\": \"PIRVXW0TUSDT SMA3 renamed\", \"status\": \"ACTIVE\"}"
+    },
+    {
+      "name": "R14-1 投递 K3（open B0+10m, close 112） 签名摄入返回 200（received=1, changed=1, unchanged=0）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRVXW0TUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRVXW0TUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-18T11:55:00Z\", \"missingBarsIn72h\": 855, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "K3 runner 进度行 last_id = 开盘 epoch 秒（1797594900）",
+      "ok": true,
+      "detail": "cursor={\"name\": \"strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m\", \"lastId\": \"1797594900\", \"updatedAt\": \"2026-12-18T12:00:02Z\"}"
+    },
+    {
+      "name": "k3-error-1 只读 SQL 进度行已到该 K 线（last_id=1797594900）",
+      "ok": true,
+      "detail": "cursor={\"name\": \"strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m\", \"lastId\": \"1797594900\", \"updatedAt\": \"2026-12-18T12:00:02Z\"} expected=1797594900"
+    },
+    {
+      "name": "k3-error-1 只读 SQL 策略 error_count=1",
+      "ok": true,
+      "detail": "strategy={\"status\": \"ACTIVE\", \"errorCount\": \"1\", \"lastError\": \"策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:55:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\"}"
+    },
+    {
+      "name": "k3-error-1 只读 SQL 策略仍 ACTIVE、error_count=1",
+      "ok": true,
+      "detail": "strategy={\"status\": \"ACTIVE\", \"errorCount\": \"1\", \"lastError\": \"策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:55:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\"}"
+    },
+    {
+      "name": "k3-error-1 只读 SQL last_error 含指标原名「PIRVXW0TUSDT SMA3」与「收盘事件」",
+      "ok": true,
+      "detail": "lastError=策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:55:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）"
+    },
+    {
+      "name": "k3-error-1 无新增信号/计划/订单/成交/持仓，现金仍 10000",
+      "ok": true,
+      "detail": "counts={'signals': 0, 'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0} cash=10000"
+    },
+    {
+      "name": "k3-error-1 诊断 STRATEGY_ERROR WARN 含「报错」与指标原名「PIRVXW0TUSDT SMA3」",
+      "ok": true,
+      "detail": "期望 code=STRATEGY_ERROR level=WARN message含['报错', 'PIRVXW0TUSDT SMA3'] message不含[] hint含[]；实际同 code=[{\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:55:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\", \"hint\": \"按报错内容处理策略或它引用的指标；连续 5 次报错后策略会自动暂停\", \"at\": \"2026-12-18T12:00:02.346883Z\"}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:55:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T11:55:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T11:55:00Z 已处理：策略报错，未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS"
+    },
+    {
+      "name": "k3-error-1 诊断 SIGNAL INFO 含「策略报错」「未产生信号」且不含「无触发」",
+      "ok": true,
+      "detail": "期望 code=SIGNAL level=INFO message含['策略报错', '未产生信号'] message不含['无触发'] hint含[]；实际同 code=[{\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T11:55:00Z 已处理：策略报错，未产生信号\", \"hint\": null, \"at\": \"2026-12-18T11:55:00Z\"}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:55:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T11:55:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T11:55:00Z 已处理：策略报错，未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS"
+    },
+    {
+      "name": "k3-error-1 诊断 SIGNAL 不含「无触发」",
+      "ok": true,
+      "detail": "不应出现 code=SIGNAL level=None message含='无触发'；实际=未出现"
+    },
+    {
+      "name": "k3-error-1 诊断 STRATEGY OK 含「策略运行中」",
+      "ok": true,
+      "detail": "期望 code=STRATEGY level=OK message含['策略运行中'] message不含[] hint含[]；实际同 code=[{\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\", \"hint\": null, \"at\": null}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:55:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T11:55:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T11:55:00Z 已处理：策略报错，未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS"
+    },
+    {
+      "name": "R14-1 投递 K4（open B0+15m, close 112） 签名摄入返回 200（received=1, changed=1, unchanged=0）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRVXW0TUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRVXW0TUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-18T12:00:00Z\", \"missingBarsIn72h\": 854, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "K4 runner 进度行 last_id = 开盘 epoch 秒（1797595200）",
+      "ok": true,
+      "detail": "cursor={\"name\": \"strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m\", \"lastId\": \"1797595200\", \"updatedAt\": \"2026-12-18T12:05:02Z\"}"
+    },
+    {
+      "name": "k4-error-2 只读 SQL 进度行已到该 K 线（last_id=1797595200）",
+      "ok": true,
+      "detail": "cursor={\"name\": \"strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m\", \"lastId\": \"1797595200\", \"updatedAt\": \"2026-12-18T12:05:02Z\"} expected=1797595200"
+    },
+    {
+      "name": "k4-error-2 只读 SQL 策略 error_count=2",
+      "ok": true,
+      "detail": "strategy={\"status\": \"ACTIVE\", \"errorCount\": \"2\", \"lastError\": \"策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:00:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\"}"
+    },
+    {
+      "name": "k4-error-2 只读 SQL 策略仍 ACTIVE、error_count=2",
+      "ok": true,
+      "detail": "strategy={\"status\": \"ACTIVE\", \"errorCount\": \"2\", \"lastError\": \"策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:00:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\"}"
+    },
+    {
+      "name": "k4-error-2 只读 SQL last_error 含指标原名「PIRVXW0TUSDT SMA3」与「收盘事件」",
+      "ok": true,
+      "detail": "lastError=策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:00:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）"
+    },
+    {
+      "name": "k4-error-2 无新增信号/计划/订单/成交/持仓，现金仍 10000",
+      "ok": true,
+      "detail": "counts={'signals': 0, 'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0} cash=10000"
+    },
+    {
+      "name": "k4-error-2 诊断 STRATEGY_ERROR WARN 含「报错」与指标原名「PIRVXW0TUSDT SMA3」",
+      "ok": true,
+      "detail": "期望 code=STRATEGY_ERROR level=WARN message含['报错', 'PIRVXW0TUSDT SMA3'] message不含[] hint含[]；实际同 code=[{\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 2 次）：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:00:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\", \"hint\": \"按报错内容处理策略或它引用的指标；连续 5 次报错后策略会自动暂停\", \"at\": \"2026-12-18T12:05:02.250194Z\"}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 2 次）：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:00:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:00:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T12:00:00Z 已处理：策略报错，未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS"
+    },
+    {
+      "name": "k4-error-2 诊断 SIGNAL INFO 含「策略报错」「未产生信号」且不含「无触发」",
+      "ok": true,
+      "detail": "期望 code=SIGNAL level=INFO message含['策略报错', '未产生信号'] message不含['无触发'] hint含[]；实际同 code=[{\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T12:00:00Z 已处理：策略报错，未产生信号\", \"hint\": null, \"at\": \"2026-12-18T12:00:00Z\"}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 2 次）：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:00:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:00:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T12:00:00Z 已处理：策略报错，未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS"
+    },
+    {
+      "name": "k4-error-2 诊断 SIGNAL 不含「无触发」",
+      "ok": true,
+      "detail": "不应出现 code=SIGNAL level=None message含='无触发'；实际=未出现"
+    },
+    {
+      "name": "k4-error-2 诊断 STRATEGY OK 含「策略运行中」",
+      "ok": true,
+      "detail": "期望 code=STRATEGY level=OK message含['策略运行中'] message不含[] hint含[]；实际同 code=[{\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\", \"hint\": null, \"at\": null}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 2 次）：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:00:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:00:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T12:00:00Z 已处理：策略报错，未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS"
+    },
+    {
+      "name": "R14-1 投递 K5（open B0+20m, close 112） 签名摄入返回 200（received=1, changed=1, unchanged=0）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRVXW0TUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRVXW0TUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-18T12:05:00Z\", \"missingBarsIn72h\": 853, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "K5 runner 进度行 last_id = 开盘 epoch 秒（1797595500）",
+      "ok": true,
+      "detail": "cursor={\"name\": \"strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m\", \"lastId\": \"1797595500\", \"updatedAt\": \"2026-12-18T12:10:02Z\"}"
+    },
+    {
+      "name": "k5-error-3 只读 SQL 进度行已到该 K 线（last_id=1797595500）",
+      "ok": true,
+      "detail": "cursor={\"name\": \"strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m\", \"lastId\": \"1797595500\", \"updatedAt\": \"2026-12-18T12:10:02Z\"} expected=1797595500"
+    },
+    {
+      "name": "k5-error-3 只读 SQL 策略 error_count=3",
+      "ok": true,
+      "detail": "strategy={\"status\": \"ACTIVE\", \"errorCount\": \"3\", \"lastError\": \"策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:05:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\"}"
+    },
+    {
+      "name": "k5-error-3 只读 SQL 策略仍 ACTIVE、error_count=3",
+      "ok": true,
+      "detail": "strategy={\"status\": \"ACTIVE\", \"errorCount\": \"3\", \"lastError\": \"策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:05:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\"}"
+    },
+    {
+      "name": "k5-error-3 只读 SQL last_error 含指标原名「PIRVXW0TUSDT SMA3」与「收盘事件」",
+      "ok": true,
+      "detail": "lastError=策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:05:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）"
+    },
+    {
+      "name": "k5-error-3 无新增信号/计划/订单/成交/持仓，现金仍 10000",
+      "ok": true,
+      "detail": "counts={'signals': 0, 'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0} cash=10000"
+    },
+    {
+      "name": "k5-error-3 诊断 STRATEGY_ERROR WARN 含「报错」与指标原名「PIRVXW0TUSDT SMA3」",
+      "ok": true,
+      "detail": "期望 code=STRATEGY_ERROR level=WARN message含['报错', 'PIRVXW0TUSDT SMA3'] message不含[] hint含[]；实际同 code=[{\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 3 次）：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:05:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\", \"hint\": \"按报错内容处理策略或它引用的指标；连续 5 次报错后策略会自动暂停\", \"at\": \"2026-12-18T12:10:02.194358Z\"}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 3 次）：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:05:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:05:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T12:05:00Z 已处理：策略报错，未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS"
+    },
+    {
+      "name": "k5-error-3 诊断 SIGNAL INFO 含「策略报错」「未产生信号」且不含「无触发」",
+      "ok": true,
+      "detail": "期望 code=SIGNAL level=INFO message含['策略报错', '未产生信号'] message不含['无触发'] hint含[]；实际同 code=[{\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T12:05:00Z 已处理：策略报错，未产生信号\", \"hint\": null, \"at\": \"2026-12-18T12:05:00Z\"}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 3 次）：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:05:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:05:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T12:05:00Z 已处理：策略报错，未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS"
+    },
+    {
+      "name": "k5-error-3 诊断 SIGNAL 不含「无触发」",
+      "ok": true,
+      "detail": "不应出现 code=SIGNAL level=None message含='无触发'；实际=未出现"
+    },
+    {
+      "name": "k5-error-3 诊断 STRATEGY OK 含「策略运行中」",
+      "ok": true,
+      "detail": "期望 code=STRATEGY level=OK message含['策略运行中'] message不含[] hint含[]；实际同 code=[{\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\", \"hint\": null, \"at\": null}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 3 次）：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:05:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:05:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T12:05:00Z 已处理：策略报错，未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS"
+    },
+    {
+      "name": "R14-1 投递 K6（open B0+25m, close 112） 签名摄入返回 200（received=1, changed=1, unchanged=0）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRVXW0TUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRVXW0TUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-18T12:10:00Z\", \"missingBarsIn72h\": 852, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "K6 runner 进度行 last_id = 开盘 epoch 秒（1797595800）",
+      "ok": true,
+      "detail": "cursor={\"name\": \"strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m\", \"lastId\": \"1797595800\", \"updatedAt\": \"2026-12-18T12:15:02Z\"}"
+    },
+    {
+      "name": "k6-error-4 只读 SQL 进度行已到该 K 线（last_id=1797595800）",
+      "ok": true,
+      "detail": "cursor={\"name\": \"strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m\", \"lastId\": \"1797595800\", \"updatedAt\": \"2026-12-18T12:15:02Z\"} expected=1797595800"
+    },
+    {
+      "name": "k6-error-4 只读 SQL 策略 error_count=4",
+      "ok": true,
+      "detail": "strategy={\"status\": \"ACTIVE\", \"errorCount\": \"4\", \"lastError\": \"策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:10:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\"}"
+    },
+    {
+      "name": "k6-error-4 只读 SQL 策略仍 ACTIVE、error_count=4",
+      "ok": true,
+      "detail": "strategy={\"status\": \"ACTIVE\", \"errorCount\": \"4\", \"lastError\": \"策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:10:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\"}"
+    },
+    {
+      "name": "k6-error-4 只读 SQL last_error 含指标原名「PIRVXW0TUSDT SMA3」与「收盘事件」",
+      "ok": true,
+      "detail": "lastError=策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:10:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）"
+    },
+    {
+      "name": "k6-error-4 无新增信号/计划/订单/成交/持仓，现金仍 10000",
+      "ok": true,
+      "detail": "counts={'signals': 0, 'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0} cash=10000"
+    },
+    {
+      "name": "k6-error-4 诊断 STRATEGY_ERROR WARN 含「报错」与指标原名「PIRVXW0TUSDT SMA3」",
+      "ok": true,
+      "detail": "期望 code=STRATEGY_ERROR level=WARN message含['报错', 'PIRVXW0TUSDT SMA3'] message不含[] hint含[]；实际同 code=[{\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 4 次）：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:10:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\", \"hint\": \"按报错内容处理策略或它引用的指标；连续 5 次报错后策略会自动暂停\", \"at\": \"2026-12-18T12:15:02.099686Z\"}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 4 次）：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:10:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:10:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T12:10:00Z 已处理：策略报错，未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS"
+    },
+    {
+      "name": "k6-error-4 诊断 SIGNAL INFO 含「策略报错」「未产生信号」且不含「无触发」",
+      "ok": true,
+      "detail": "期望 code=SIGNAL level=INFO message含['策略报错', '未产生信号'] message不含['无触发'] hint含[]；实际同 code=[{\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T12:10:00Z 已处理：策略报错，未产生信号\", \"hint\": null, \"at\": \"2026-12-18T12:10:00Z\"}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 4 次）：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:10:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:10:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T12:10:00Z 已处理：策略报错，未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS"
+    },
+    {
+      "name": "k6-error-4 诊断 SIGNAL 不含「无触发」",
+      "ok": true,
+      "detail": "不应出现 code=SIGNAL level=None message含='无触发'；实际=未出现"
+    },
+    {
+      "name": "k6-error-4 诊断 STRATEGY OK 含「策略运行中」",
+      "ok": true,
+      "detail": "期望 code=STRATEGY level=OK message含['策略运行中'] message不含[] hint含[]；实际同 code=[{\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\", \"hint\": null, \"at\": null}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 4 次）：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:10:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:10:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T12:10:00Z 已处理：策略报错，未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS"
+    },
+    {
+      "name": "R14-1 投递 K7（open B0+30m, close 112） 签名摄入返回 200（received=1, changed=1, unchanged=0）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRVXW0TUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRVXW0TUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-18T12:15:00Z\", \"missingBarsIn72h\": 851, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "K7 runner 进度行 last_id = 开盘 epoch 秒（1797596100）",
+      "ok": true,
+      "detail": "cursor={\"name\": \"strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m\", \"lastId\": \"1797596100\", \"updatedAt\": \"2026-12-18T12:20:02Z\"}"
+    },
+    {
+      "name": "K7 只读 SQL 策略 error_count=5",
+      "ok": true,
+      "detail": "strategy={\"status\": \"ERROR\", \"errorCount\": \"5\", \"lastError\": \"策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\"}"
+    },
+    {
+      "name": "K7 自动暂停：只读 SQL status=ERROR、error_count=5",
+      "ok": true,
+      "detail": "strategy={\"status\": \"ERROR\", \"errorCount\": \"5\", \"lastError\": \"策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\"}"
+    },
+    {
+      "name": "K7 只读 SQL last_error 含指标原名「PIRVXW0TUSDT SMA3」与「收盘事件」",
+      "ok": true,
+      "detail": "lastError=策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）"
+    },
+    {
+      "name": "k7-error-5 只读 SQL 策略 status=ERROR",
+      "ok": true,
+      "detail": "strategy={\"status\": \"ERROR\", \"errorCount\": \"5\", \"lastError\": \"策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\"}"
+    },
+    {
+      "name": "k7-error-5 无新增信号/计划/订单/成交/持仓，现金仍 10000",
+      "ok": true,
+      "detail": "counts={'signals': 0, 'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0} cash=10000"
+    },
+    {
+      "name": "k7-error-5 诊断整体 status=BLOCKED",
+      "ok": true,
+      "detail": "status=BLOCKED"
+    },
+    {
+      "name": "k7-error-5 全部 checks 的 message 不含「已评估」「无触发」",
+      "ok": true,
+      "detail": "命中=无；全部=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"BLOCK\", \"message\": \"策略状态为 ERROR，不会产生新信号：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:15:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"WARN\", \"message\": \"策略未在运行（状态 ERROR），不会评估新的 K 线；最新 K 线 2026-12-18T12:15:00Z 未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS\", \"level\": \"INFO\", \"message\": \"今日订单 0 笔\"}]"
+    },
+    {
+      "name": "k7-error-5 只读 SQL runner 进度行 last_id 可解析",
+      "ok": true,
+      "detail": "cursor={\"name\": \"strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m\", \"lastId\": \"1797596100\", \"updatedAt\": \"2026-12-18T12:20:02Z\"}"
+    },
+    {
+      "name": "k7-error-5 诊断 STRATEGY BLOCK 含「策略状态为 ERROR」与指标原名「PIRVXW0TUSDT SMA3」",
+      "ok": true,
+      "detail": "期望 code=STRATEGY level=BLOCK message含['策略状态为 ERROR', 'PIRVXW0TUSDT SMA3'] message不含[] hint含[]；实际同 code=[{\"code\": \"STRATEGY\", \"level\": \"BLOCK\", \"message\": \"策略状态为 ERROR，不会产生新信号：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\", \"hint\": \"到策略页处理报错或重新启用策略\", \"at\": null}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"BLOCK\", \"message\": \"策略状态为 ERROR，不会产生新信号：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:15:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"WARN\", \"message\": \"策略未在运行（状态 ERROR），不会评估新的 K 线；最新 K 线 2026-12-18T12:15:00Z 未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS\", \"level\": \"INFO\", \"message\": \"今日订单 0 笔\"}]"
+    },
+    {
+      "name": "k7-error-5 诊断 SIGNAL WARN 含「策略未在运行」「状态 ERROR」与「未产生信号」且不含「已评估」「无触发」",
+      "ok": true,
+      "detail": "期望 code=SIGNAL level=WARN message含['策略未在运行', '状态 ERROR', '未产生信号'] message不含['已评估', '无触发'] hint含[]；实际同 code=[{\"code\": \"SIGNAL\", \"level\": \"WARN\", \"message\": \"策略未在运行（状态 ERROR），不会评估新的 K 线；最新 K 线 2026-12-18T12:15:00Z 未产生信号\", \"hint\": \"处理原因并重新启用策略后，才会评估新收盘的 K 线\", \"at\": \"2026-12-18T12:15:00Z\"}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"BLOCK\", \"message\": \"策略状态为 ERROR，不会产生新信号：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:15:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"WARN\", \"message\": \"策略未在运行（状态 ERROR），不会评估新的 K 线；最新 K 线 2026-12-18T12:15:00Z 未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS\", \"level\": \"INFO\", \"message\": \"今日订单 0 笔\"}]"
+    },
+    {
+      "name": "k7-error-5 进度已追平：无 RUNNER 条目含「策略运行器中断」",
+      "ok": true,
+      "detail": "命中=无；全部RUNNER=[]"
+    },
+    {
+      "name": "R14-1 投递 K8（open B0+35m, close 112；策略 ERROR 不评估） 签名摄入返回 200（received=1, changed=1, unchanged=0）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRVXW0TUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRVXW0TUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-18T12:20:00Z\", \"missingBarsIn72h\": 850, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "k8-error 只读 SQL 策略 status=ERROR",
+      "ok": true,
+      "detail": "strategy={\"status\": \"ERROR\", \"errorCount\": \"5\", \"lastError\": \"策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\"}"
+    },
+    {
+      "name": "k8-error 无新增信号/计划/订单/成交/持仓，现金仍 10000",
+      "ok": true,
+      "detail": "counts={'signals': 0, 'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0} cash=10000"
+    },
+    {
+      "name": "k8-error 诊断整体 status=BLOCKED",
+      "ok": true,
+      "detail": "status=BLOCKED"
+    },
+    {
+      "name": "k8-error 全部 checks 的 message 不含「已评估」「无触发」",
+      "ok": true,
+      "detail": "命中=无；全部=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"BLOCK\", \"message\": \"策略状态为 ERROR，不会产生新信号：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:20:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"WARN\", \"message\": \"策略未在运行（状态 ERROR），不会评估新的 K 线；最新 K 线 2026-12-18T12:20:00Z 未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS\", \"level\": \"INFO\", \"message\": \"今日订单 0 笔\"}]"
+    },
+    {
+      "name": "k8-error 只读 SQL runner 进度行 last_id 可解析",
+      "ok": true,
+      "detail": "cursor={\"name\": \"strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m\", \"lastId\": \"1797596400\", \"updatedAt\": \"2026-12-18T12:25:02Z\"}"
+    },
+    {
+      "name": "k8-error 诊断 STRATEGY BLOCK 含「策略状态为 ERROR」与指标原名「PIRVXW0TUSDT SMA3」",
+      "ok": true,
+      "detail": "期望 code=STRATEGY level=BLOCK message含['策略状态为 ERROR', 'PIRVXW0TUSDT SMA3'] message不含[] hint含[]；实际同 code=[{\"code\": \"STRATEGY\", \"level\": \"BLOCK\", \"message\": \"策略状态为 ERROR，不会产生新信号：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\", \"hint\": \"到策略页处理报错或重新启用策略\", \"at\": null}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"BLOCK\", \"message\": \"策略状态为 ERROR，不会产生新信号：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:20:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"WARN\", \"message\": \"策略未在运行（状态 ERROR），不会评估新的 K 线；最新 K 线 2026-12-18T12:20:00Z 未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS\", \"level\": \"INFO\", \"message\": \"今日订单 0 笔\"}]"
+    },
+    {
+      "name": "k8-error 诊断 SIGNAL WARN 含「策略未在运行」「状态 ERROR」与「未产生信号」且不含「已评估」「无触发」",
+      "ok": true,
+      "detail": "期望 code=SIGNAL level=WARN message含['策略未在运行', '状态 ERROR', '未产生信号'] message不含['已评估', '无触发'] hint含[]；实际同 code=[{\"code\": \"SIGNAL\", \"level\": \"WARN\", \"message\": \"策略未在运行（状态 ERROR），不会评估新的 K 线；最新 K 线 2026-12-18T12:20:00Z 未产生信号\", \"hint\": \"处理原因并重新启用策略后，才会评估新收盘的 K 线\", \"at\": \"2026-12-18T12:20:00Z\"}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"BLOCK\", \"message\": \"策略状态为 ERROR，不会产生新信号：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:20:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"WARN\", \"message\": \"策略未在运行（状态 ERROR），不会评估新的 K 线；最新 K 线 2026-12-18T12:20:00Z 未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS\", \"level\": \"INFO\", \"message\": \"今日订单 0 笔\"}]"
+    },
+    {
+      "name": "k8-error 进度已追平：无 RUNNER 条目含「策略运行器中断」",
+      "ok": true,
+      "detail": "命中=无；全部RUNNER=[]"
+    },
+    {
+      "name": "PUT 指标恢复原名返回 200（name=原名、status=ACTIVE）",
+      "ok": true,
+      "detail": "status=200 body={\"publicId\": \"0c6852f3-30f0-4d3d-b089-0930bb6d0999\", \"name\": \"PIRVXW0TUSDT SMA3\", \"status\": \"ACTIVE\"}"
+    },
+    {
+      "name": "R14-1 正式 API 恢复策略（ERROR→ACTIVE）返回 200 且 status=ACTIVE",
+      "ok": true,
+      "detail": "status=200 body={\"publicId\": \"3fd4b74b-fbcc-4148-86aa-a61195f00082\", \"status\": \"ACTIVE\", \"errorCount\": 0, \"lastError\": null}"
+    },
+    {
+      "name": "恢复策略（ERROR→ACTIVE）后只读 SQL status=ACTIVE、error_count=0、last_error 清空",
+      "ok": true,
+      "detail": "strategy={\"status\": \"ACTIVE\", \"errorCount\": \"0\", \"lastError\": \"\"}"
+    },
+    {
+      "name": "恢复过渡期诊断任何 message 不含「策略未在运行」",
+      "ok": true,
+      "detail": "命中=无；全部=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:20:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T12:20:00Z 尚未被本策略评估；策略运行中，等待下一根 K 线收盘后才会评估，这根 K 线不会补单\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS\", \"level\": \"INFO\", \"message\": \"今日订单 0 笔\"}]"
+    },
+    {
+      "name": "恢复过渡期订单数不变（orders=0）",
+      "ok": true,
+      "detail": "counts={'signals': 0, 'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0}"
+    },
+    {
+      "name": "R14-1 投递 K9（open B0+40m, close 120，新鲜触发） 签名摄入返回 200（received=1, changed=1, unchanged=0）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRVXW0TUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRVXW0TUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-18T12:25:00Z\", \"missingBarsIn72h\": 849, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "K9 产生 BUY 信号且恰好 1 张 FILLED（signals=1 plans=1 orders=1 fills=1）",
+      "ok": true,
+      "detail": "k9Signals=[{\"id\": 520, \"instrumentId\": \"BINANCE:SPOT:PIRVXW0TUSDT\", \"interval\": \"5m\", \"side\": \"BUY\", \"strength\": \"0.6\", \"barTime\": \"2026-12-18T12:25:00Z\", \"stop\": \"111.6\", \"target\": \"145.2\", \"reason\": null, \"createdAt\": \"2026-12-18T12:30:02.249615Z\"}] counts={'signals': 1, 'plans': 1, 'orders': 1, 'fills': 1, 'positions': 1}"
+    },
+    {
+      "name": "K9 runner 进度行 last_id = 开盘 epoch 秒（1797596700）",
+      "ok": true,
+      "detail": "cursor={\"name\": \"strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m\", \"lastId\": \"1797596700\", \"updatedAt\": \"2026-12-18T12:30:02Z\"}"
+    },
+    {
+      "name": "K9 成功后只读 SQL status=ACTIVE、error_count=0、last_error 清空",
+      "ok": true,
+      "detail": "strategy={\"status\": \"ACTIVE\", \"errorCount\": \"0\", \"lastError\": \"\"}"
+    },
+    {
+      "name": "K9 诊断 SIGNAL INFO 含「已触发信号」",
+      "ok": true,
+      "detail": "期望 code=SIGNAL level=INFO message含['已触发信号'] message不含[] hint含[]；实际同 code=[{\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T12:25:00Z 已触发信号（BUY）\", \"hint\": null, \"at\": \"2026-12-18T12:30:02.249615Z\"}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:25:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T12:25:00Z 已触发信号（BUY）\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS\", \"level\": \"INFO\", \"message\": \"今日订单 1 笔\"}]"
+    },
+    {
+      "name": "K9 诊断 STRATEGY OK 含「策略运行中」",
+      "ok": true,
+      "detail": "期望 code=STRATEGY level=OK message含['策略运行中'] message不含[] hint含[]；实际同 code=[{\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\", \"hint\": null, \"at\": null}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:25:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T12:25:00Z 已触发信号（BUY）\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS\", \"level\": \"INFO\", \"message\": \"今日订单 1 笔\"}]"
+    },
+    {
+      "name": "K9 诊断任何 message 不含「策略未在运行」",
+      "ok": true,
+      "detail": "命中=无；全部=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:25:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T12:25:00Z 已触发信号（BUY）\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS\", \"level\": \"INFO\", \"message\": \"今日订单 1 笔\"}]"
+    },
+    {
+      "name": "K9 诊断整体 status=HEALTHY",
+      "ok": true,
+      "detail": "status=HEALTHY"
+    },
+    {
+      "name": "K9 诊断不再出现 STRATEGY_ERROR",
+      "ok": true,
+      "detail": "不应出现 code=STRATEGY_ERROR level=None message含=None；实际=未出现"
+    },
+    {
+      "name": "再等 30 秒订单仍为 1（signals=1 plans=1 orders=1 fills=1）",
+      "ok": true,
+      "detail": "counts={'signals': 1, 'plans': 1, 'orders': 1, 'fills': 1, 'positions': 1}"
+    },
+    {
+      "name": "K9 恢复后 计数：signals=1 plans=1 orders=1 fills=1 positions=1",
+      "ok": true,
+      "detail": "signals=1 plans=1 orders=1 fills=1 positions=1"
+    },
+    {
+      "name": "K9 恢复后 订单归属本交易/账户/标的且 FILLED/AUTO/PAPER/BUY",
+      "ok": true,
+      "detail": "orders=1 bad=[]"
+    },
+    {
+      "name": "K9 恢复后 成交归属订单/标的且为一致方向，名义额与费用可读",
+      "ok": true,
+      "detail": "fills=1 notional=71.42857080 fees=0 bad=[]"
+    },
+    {
+      "name": "K9 恢复后 计划 EXECUTED 的 orderPublicId 都对应本交易订单",
+      "ok": true,
+      "detail": "plans=1 bad=[]"
+    },
+    {
+      "name": "K9 恢复后 持仓归属本交易标的/资金桶且数量=成交数量之和",
+      "ok": true,
+      "detail": "positions=1 posQty=0.59523809 fillsQty=0.59523809 posNotional=71.42857080 bad=[]"
+    },
+    {
+      "name": "K9 恢复后 持仓名义额与成交名义额一致（容差 1e-6）",
+      "ok": true,
+      "detail": "posNotional=71.42857080 fillsNotional=71.42857080"
+    },
+    {
+      "name": "K9 恢复后 账务核对：fills(price×qty)+fee 按杠杆折算 == 10000 − cash（容差 1e-6）",
+      "ok": true,
+      "detail": "notional=71.42857080 fees=0 leverage=2 expectedSpent=35.71428540 actualSpent=35.7142854 cash=9964.2857146 (原始未折算差额=35.71428540)"
+    },
+    {
+      "name": "K9 恢复后 账务恒等式 cash + 持仓 margin == 10000（容差 1e-6）",
+      "ok": true,
+      "detail": "cash=9964.2857146 margin=35.7142854"
+    },
+    {
+      "name": "K9 恢复后 持仓 margin == 名义额 / leverage（容差 1e-6）",
+      "ok": true,
+      "detail": "margin=35.7142854 expected=35.71428540 leverage=2"
+    },
+    {
+      "name": "K9 恢复后 资金桶统计归属一致（publicId/ordersCount=订单数/usedAmount=持仓名义额）",
+      "ok": true,
+      "detail": "httpStatus=200 stats={\"publicId\": \"369c9503-ce7d-4ec3-a49b-54a1264396d8\", \"allocatedAmount\": 1000.0, \"usedAmount\": 71.4285708, \"ordersCount\": 1} posNotional=71.42857080"
+    },
+    {
+      "name": "R14-1 finally 关闭交易后 OFF/enabled=false",
+      "ok": true,
+      "detail": "status=200 after=OFF/False/None"
+    }
+  ],
+  "checksSummary": {
+    "total": 128,
+    "pass": 128,
+    "fail": 0,
+    "skipped": 0
+  },
+  "skips": [],
+  "notes": [],
+  "stages": [
+    {
+      "label": "k1-active-normal",
+      "at": "2026-12-18T11:50:03Z",
+      "diagnosis": {
+        "httpStatus": 200,
+        "status": "HEALTHY",
+        "checks": [
+          {
+            "code": "ENABLED",
+            "level": "OK",
+            "message": "交易已开启",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "ACCOUNT",
+            "level": "OK",
+            "message": "账户状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "RISK",
+            "level": "OK",
+            "message": "风控状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY",
+            "level": "OK",
+            "message": "策略运行中",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "CANDLE",
+            "level": "OK",
+            "message": "K 线数据正常：最近一根 K 线 2026-12-18T11:45:00Z",
+            "hint": null,
+            "at": "2026-12-18T11:45:00Z"
+          },
+          {
+            "code": "SIGNAL",
+            "level": "INFO",
+            "message": "行情正常：最新 K 线 2026-12-18T11:45:00Z 已评估，未触发信号（无触发）",
+            "hint": null,
+            "at": "2026-12-18T11:45:00Z"
+          },
+          {
+            "code": "BUCKET",
+            "level": "OK",
+            "message": "整桶型交易，额度上限为资金桶金额",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "TODAY_ORDERS",
+            "level": "INFO",
+            "message": "今日订单 0 笔",
+            "hint": null,
+            "at": null
+          }
+        ],
+        "recentFlow": null
+      },
+      "snapshot": {
+        "signals": {
+          "total": 0,
+          "items": []
+        },
+        "plans": {
+          "total": 0,
+          "items": []
+        },
+        "orders": {
+          "total": 0,
+          "items": []
+        },
+        "fills": {
+          "total": 0,
+          "items": []
+        },
+        "positions": {
+          "total": 0,
+          "items": []
+        },
+        "shadow-orders": {
+          "total": 0,
+          "items": []
+        }
+      },
+      "logs": {
+        "total": 2,
+        "items": [
+          {
+            "id": 1055,
+            "event": "ENABLED",
+            "level": "INFO",
+            "message": "开启交易：订阅已启用并绑定资金桶",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.575066Z"
+          },
+          {
+            "id": 1053,
+            "event": "CREATED",
+            "level": "INFO",
+            "message": "创建交易：PIRVXW0TUSDT R14-1 auto-pause（金额 1000）",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.396964Z"
+          }
+        ]
+      },
+      "cash": "10000",
+      "sql": {
+        "strategy": {
+          "status": "ACTIVE",
+          "errorCount": "0",
+          "lastError": ""
+        },
+        "cursor": {
+          "name": "strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m",
+          "lastId": "1797594300",
+          "updatedAt": "2026-12-18T11:50:02Z"
+        },
+        "maxOpenTime": "2026-12-18T11:45:00Z"
+      }
+    },
+    {
+      "label": "paused-k1",
+      "at": "2026-12-18T11:50:04Z",
+      "diagnosis": {
+        "httpStatus": 200,
+        "status": "BLOCKED",
+        "checks": [
+          {
+            "code": "ENABLED",
+            "level": "OK",
+            "message": "交易已开启",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "ACCOUNT",
+            "level": "OK",
+            "message": "账户状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "RISK",
+            "level": "OK",
+            "message": "风控状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY",
+            "level": "BLOCK",
+            "message": "策略状态为 PAUSED，不会产生新信号",
+            "hint": "到策略页处理报错或重新启用策略",
+            "at": null
+          },
+          {
+            "code": "CANDLE",
+            "level": "OK",
+            "message": "K 线数据正常：最近一根 K 线 2026-12-18T11:45:00Z",
+            "hint": null,
+            "at": "2026-12-18T11:45:00Z"
+          },
+          {
+            "code": "SIGNAL",
+            "level": "WARN",
+            "message": "策略未在运行（状态 PAUSED），不会评估新的 K 线；最新 K 线 2026-12-18T11:45:00Z 未产生信号",
+            "hint": "处理原因并重新启用策略后，才会评估新收盘的 K 线",
+            "at": "2026-12-18T11:45:00Z"
+          },
+          {
+            "code": "BUCKET",
+            "level": "OK",
+            "message": "整桶型交易，额度上限为资金桶金额",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "TODAY_ORDERS",
+            "level": "INFO",
+            "message": "今日订单 0 笔",
+            "hint": null,
+            "at": null
+          }
+        ],
+        "recentFlow": null
+      },
+      "snapshot": {
+        "signals": {
+          "total": 0,
+          "items": []
+        },
+        "plans": {
+          "total": 0,
+          "items": []
+        },
+        "orders": {
+          "total": 0,
+          "items": []
+        },
+        "fills": {
+          "total": 0,
+          "items": []
+        },
+        "positions": {
+          "total": 0,
+          "items": []
+        },
+        "shadow-orders": {
+          "total": 0,
+          "items": []
+        }
+      },
+      "logs": {
+        "total": 2,
+        "items": [
+          {
+            "id": 1055,
+            "event": "ENABLED",
+            "level": "INFO",
+            "message": "开启交易：订阅已启用并绑定资金桶",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.575066Z"
+          },
+          {
+            "id": 1053,
+            "event": "CREATED",
+            "level": "INFO",
+            "message": "创建交易：PIRVXW0TUSDT R14-1 auto-pause（金额 1000）",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.396964Z"
+          }
+        ]
+      },
+      "cash": "10000",
+      "sql": {
+        "strategy": {
+          "status": "PAUSED",
+          "errorCount": "0",
+          "lastError": ""
+        },
+        "cursor": {
+          "name": "strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m",
+          "lastId": "1797594300",
+          "updatedAt": "2026-12-18T11:50:02Z"
+        },
+        "maxOpenTime": "2026-12-18T11:45:00Z"
+      },
+      "cursorRelation": "in-sync"
+    },
+    {
+      "label": "k2-paused",
+      "at": "2026-12-18T11:55:22Z",
+      "diagnosis": {
+        "httpStatus": 200,
+        "status": "BLOCKED",
+        "checks": [
+          {
+            "code": "ENABLED",
+            "level": "OK",
+            "message": "交易已开启",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "ACCOUNT",
+            "level": "OK",
+            "message": "账户状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "RISK",
+            "level": "OK",
+            "message": "风控状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY",
+            "level": "BLOCK",
+            "message": "策略状态为 PAUSED，不会产生新信号",
+            "hint": "到策略页处理报错或重新启用策略",
+            "at": null
+          },
+          {
+            "code": "CANDLE",
+            "level": "OK",
+            "message": "K 线数据正常：最近一根 K 线 2026-12-18T11:50:00Z",
+            "hint": null,
+            "at": "2026-12-18T11:50:00Z"
+          },
+          {
+            "code": "SIGNAL",
+            "level": "WARN",
+            "message": "策略未在运行（状态 PAUSED），不会评估新的 K 线；最新 K 线 2026-12-18T11:50:00Z 未产生信号",
+            "hint": "处理原因并重新启用策略后，才会评估新收盘的 K 线",
+            "at": "2026-12-18T11:50:00Z"
+          },
+          {
+            "code": "BUCKET",
+            "level": "OK",
+            "message": "整桶型交易，额度上限为资金桶金额",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "TODAY_ORDERS",
+            "level": "INFO",
+            "message": "今日订单 0 笔",
+            "hint": null,
+            "at": null
+          }
+        ],
+        "recentFlow": null
+      },
+      "snapshot": {
+        "signals": {
+          "total": 0,
+          "items": []
+        },
+        "plans": {
+          "total": 0,
+          "items": []
+        },
+        "orders": {
+          "total": 0,
+          "items": []
+        },
+        "fills": {
+          "total": 0,
+          "items": []
+        },
+        "positions": {
+          "total": 0,
+          "items": []
+        },
+        "shadow-orders": {
+          "total": 0,
+          "items": []
+        }
+      },
+      "logs": {
+        "total": 2,
+        "items": [
+          {
+            "id": 1055,
+            "event": "ENABLED",
+            "level": "INFO",
+            "message": "开启交易：订阅已启用并绑定资金桶",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.575066Z"
+          },
+          {
+            "id": 1053,
+            "event": "CREATED",
+            "level": "INFO",
+            "message": "创建交易：PIRVXW0TUSDT R14-1 auto-pause（金额 1000）",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.396964Z"
+          }
+        ]
+      },
+      "cash": "10000",
+      "sql": {
+        "strategy": {
+          "status": "PAUSED",
+          "errorCount": "0",
+          "lastError": ""
+        },
+        "cursor": {
+          "name": "strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m",
+          "lastId": "1797594600",
+          "updatedAt": "2026-12-18T11:55:02Z"
+        },
+        "maxOpenTime": "2026-12-18T11:50:00Z"
+      },
+      "cursorRelation": "in-sync"
+    },
+    {
+      "label": "k3-error-1",
+      "at": "2026-12-18T12:00:03Z",
+      "diagnosis": {
+        "httpStatus": 200,
+        "status": "WARNING",
+        "checks": [
+          {
+            "code": "ENABLED",
+            "level": "OK",
+            "message": "交易已开启",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "ACCOUNT",
+            "level": "OK",
+            "message": "账户状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "RISK",
+            "level": "OK",
+            "message": "风控状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY",
+            "level": "OK",
+            "message": "策略运行中",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY_ERROR",
+            "level": "WARN",
+            "message": "策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:55:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）",
+            "hint": "按报错内容处理策略或它引用的指标；连续 5 次报错后策略会自动暂停",
+            "at": "2026-12-18T12:00:02.346883Z"
+          },
+          {
+            "code": "CANDLE",
+            "level": "OK",
+            "message": "K 线数据正常：最近一根 K 线 2026-12-18T11:55:00Z",
+            "hint": null,
+            "at": "2026-12-18T11:55:00Z"
+          },
+          {
+            "code": "SIGNAL",
+            "level": "INFO",
+            "message": "最新 K 线 2026-12-18T11:55:00Z 已处理：策略报错，未产生信号",
+            "hint": null,
+            "at": "2026-12-18T11:55:00Z"
+          },
+          {
+            "code": "BUCKET",
+            "level": "OK",
+            "message": "整桶型交易，额度上限为资金桶金额",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "TODAY_ORDERS",
+            "level": "INFO",
+            "message": "今日订单 0 笔",
+            "hint": null,
+            "at": null
+          }
+        ],
+        "recentFlow": null
+      },
+      "snapshot": {
+        "signals": {
+          "total": 0,
+          "items": []
+        },
+        "plans": {
+          "total": 0,
+          "items": []
+        },
+        "orders": {
+          "total": 0,
+          "items": []
+        },
+        "fills": {
+          "total": 0,
+          "items": []
+        },
+        "positions": {
+          "total": 0,
+          "items": []
+        },
+        "shadow-orders": {
+          "total": 0,
+          "items": []
+        }
+      },
+      "logs": {
+        "total": 2,
+        "items": [
+          {
+            "id": 1055,
+            "event": "ENABLED",
+            "level": "INFO",
+            "message": "开启交易：订阅已启用并绑定资金桶",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.575066Z"
+          },
+          {
+            "id": 1053,
+            "event": "CREATED",
+            "level": "INFO",
+            "message": "创建交易：PIRVXW0TUSDT R14-1 auto-pause（金额 1000）",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.396964Z"
+          }
+        ]
+      },
+      "cash": "10000",
+      "sql": {
+        "strategy": {
+          "status": "ACTIVE",
+          "errorCount": "1",
+          "lastError": "策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:55:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）"
+        },
+        "cursor": {
+          "name": "strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m",
+          "lastId": "1797594900",
+          "updatedAt": "2026-12-18T12:00:02Z"
+        },
+        "maxOpenTime": "2026-12-18T11:55:00Z"
+      }
+    },
+    {
+      "label": "k7-error-5",
+      "at": "2026-12-18T12:20:03Z",
+      "diagnosis": {
+        "httpStatus": 200,
+        "status": "BLOCKED",
+        "checks": [
+          {
+            "code": "ENABLED",
+            "level": "OK",
+            "message": "交易已开启",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "ACCOUNT",
+            "level": "OK",
+            "message": "账户状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "RISK",
+            "level": "OK",
+            "message": "风控状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY",
+            "level": "BLOCK",
+            "message": "策略状态为 ERROR，不会产生新信号：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）",
+            "hint": "到策略页处理报错或重新启用策略",
+            "at": null
+          },
+          {
+            "code": "CANDLE",
+            "level": "OK",
+            "message": "K 线数据正常：最近一根 K 线 2026-12-18T12:15:00Z",
+            "hint": null,
+            "at": "2026-12-18T12:15:00Z"
+          },
+          {
+            "code": "SIGNAL",
+            "level": "WARN",
+            "message": "策略未在运行（状态 ERROR），不会评估新的 K 线；最新 K 线 2026-12-18T12:15:00Z 未产生信号",
+            "hint": "处理原因并重新启用策略后，才会评估新收盘的 K 线",
+            "at": "2026-12-18T12:15:00Z"
+          },
+          {
+            "code": "BUCKET",
+            "level": "OK",
+            "message": "整桶型交易，额度上限为资金桶金额",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "TODAY_ORDERS",
+            "level": "INFO",
+            "message": "今日订单 0 笔",
+            "hint": null,
+            "at": null
+          }
+        ],
+        "recentFlow": null
+      },
+      "snapshot": {
+        "signals": {
+          "total": 0,
+          "items": []
+        },
+        "plans": {
+          "total": 0,
+          "items": []
+        },
+        "orders": {
+          "total": 0,
+          "items": []
+        },
+        "fills": {
+          "total": 0,
+          "items": []
+        },
+        "positions": {
+          "total": 0,
+          "items": []
+        },
+        "shadow-orders": {
+          "total": 0,
+          "items": []
+        }
+      },
+      "logs": {
+        "total": 2,
+        "items": [
+          {
+            "id": 1055,
+            "event": "ENABLED",
+            "level": "INFO",
+            "message": "开启交易：订阅已启用并绑定资金桶",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.575066Z"
+          },
+          {
+            "id": 1053,
+            "event": "CREATED",
+            "level": "INFO",
+            "message": "创建交易：PIRVXW0TUSDT R14-1 auto-pause（金额 1000）",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.396964Z"
+          }
+        ]
+      },
+      "cash": "10000",
+      "sql": {
+        "strategy": {
+          "status": "ERROR",
+          "errorCount": "5",
+          "lastError": "策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）"
+        },
+        "cursor": {
+          "name": "strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m",
+          "lastId": "1797596100",
+          "updatedAt": "2026-12-18T12:20:02Z"
+        },
+        "maxOpenTime": "2026-12-18T12:15:00Z"
+      },
+      "cursorRelation": "in-sync"
+    },
+    {
+      "label": "k8-error",
+      "at": "2026-12-18T12:25:22Z",
+      "diagnosis": {
+        "httpStatus": 200,
+        "status": "BLOCKED",
+        "checks": [
+          {
+            "code": "ENABLED",
+            "level": "OK",
+            "message": "交易已开启",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "ACCOUNT",
+            "level": "OK",
+            "message": "账户状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "RISK",
+            "level": "OK",
+            "message": "风控状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY",
+            "level": "BLOCK",
+            "message": "策略状态为 ERROR，不会产生新信号：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）",
+            "hint": "到策略页处理报错或重新启用策略",
+            "at": null
+          },
+          {
+            "code": "CANDLE",
+            "level": "OK",
+            "message": "K 线数据正常：最近一根 K 线 2026-12-18T12:20:00Z",
+            "hint": null,
+            "at": "2026-12-18T12:20:00Z"
+          },
+          {
+            "code": "SIGNAL",
+            "level": "WARN",
+            "message": "策略未在运行（状态 ERROR），不会评估新的 K 线；最新 K 线 2026-12-18T12:20:00Z 未产生信号",
+            "hint": "处理原因并重新启用策略后，才会评估新收盘的 K 线",
+            "at": "2026-12-18T12:20:00Z"
+          },
+          {
+            "code": "BUCKET",
+            "level": "OK",
+            "message": "整桶型交易，额度上限为资金桶金额",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "TODAY_ORDERS",
+            "level": "INFO",
+            "message": "今日订单 0 笔",
+            "hint": null,
+            "at": null
+          }
+        ],
+        "recentFlow": null
+      },
+      "snapshot": {
+        "signals": {
+          "total": 0,
+          "items": []
+        },
+        "plans": {
+          "total": 0,
+          "items": []
+        },
+        "orders": {
+          "total": 0,
+          "items": []
+        },
+        "fills": {
+          "total": 0,
+          "items": []
+        },
+        "positions": {
+          "total": 0,
+          "items": []
+        },
+        "shadow-orders": {
+          "total": 0,
+          "items": []
+        }
+      },
+      "logs": {
+        "total": 2,
+        "items": [
+          {
+            "id": 1055,
+            "event": "ENABLED",
+            "level": "INFO",
+            "message": "开启交易：订阅已启用并绑定资金桶",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.575066Z"
+          },
+          {
+            "id": 1053,
+            "event": "CREATED",
+            "level": "INFO",
+            "message": "创建交易：PIRVXW0TUSDT R14-1 auto-pause（金额 1000）",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.396964Z"
+          }
+        ]
+      },
+      "cash": "10000",
+      "sql": {
+        "strategy": {
+          "status": "ERROR",
+          "errorCount": "5",
+          "lastError": "策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）"
+        },
+        "cursor": {
+          "name": "strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m",
+          "lastId": "1797596400",
+          "updatedAt": "2026-12-18T12:25:02Z"
+        },
+        "maxOpenTime": "2026-12-18T12:20:00Z"
+      },
+      "cursorRelation": "in-sync"
+    },
+    {
+      "label": "k9-recovered",
+      "at": "2026-12-18T12:30:34Z",
+      "diagnosis": {
+        "httpStatus": 200,
+        "status": "HEALTHY",
+        "checks": [
+          {
+            "code": "ENABLED",
+            "level": "OK",
+            "message": "交易已开启",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "ACCOUNT",
+            "level": "OK",
+            "message": "账户状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "RISK",
+            "level": "OK",
+            "message": "风控状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY",
+            "level": "OK",
+            "message": "策略运行中",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "CANDLE",
+            "level": "OK",
+            "message": "K 线数据正常：最近一根 K 线 2026-12-18T12:25:00Z",
+            "hint": null,
+            "at": "2026-12-18T12:25:00Z"
+          },
+          {
+            "code": "SIGNAL",
+            "level": "INFO",
+            "message": "最新 K 线 2026-12-18T12:25:00Z 已触发信号（BUY）",
+            "hint": null,
+            "at": "2026-12-18T12:30:02.249615Z"
+          },
+          {
+            "code": "BUCKET",
+            "level": "OK",
+            "message": "整桶型交易，额度上限为资金桶金额",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "TODAY_ORDERS",
+            "level": "INFO",
+            "message": "今日订单 1 笔",
+            "hint": null,
+            "at": null
+          }
+        ],
+        "recentFlow": {
+          "signal": {
+            "id": 520,
+            "side": "BUY",
+            "barTime": "2026-12-18T12:25:00Z",
+            "createdAt": "2026-12-18T12:30:02.249615Z"
+          },
+          "plan": {
+            "publicId": "54a389de-dbc9-4d23-85e2-aacb02fd7bec",
+            "status": "EXECUTED",
+            "origin": "SIGNAL",
+            "executionNote": null,
+            "orderPublicId": "9568e8a7-a902-41b5-96e8-03fbf5509b7b",
+            "createdAt": "2026-12-18T12:30:03.290261Z"
+          },
+          "order": {
+            "publicId": "9568e8a7-a902-41b5-96e8-03fbf5509b7b",
+            "status": "FILLED",
+            "side": "BUY",
+            "quantity": "0.59523809",
+            "price": "120",
+            "rejectReason": null,
+            "createdAt": "2026-12-18T12:30:03.338440Z"
+          },
+          "lastShadow": null
+        }
+      },
+      "snapshot": {
+        "signals": {
+          "total": 1,
+          "items": [
+            {
+              "id": 520,
+              "instrumentId": "BINANCE:SPOT:PIRVXW0TUSDT",
+              "interval": "5m",
+              "side": "BUY",
+              "strength": "0.6",
+              "barTime": "2026-12-18T12:25:00Z",
+              "stop": "111.6",
+              "target": "145.2",
+              "reason": null,
+              "createdAt": "2026-12-18T12:30:02.249615Z"
+            }
+          ]
+        },
+        "plans": {
+          "total": 1,
+          "items": [
+            {
+              "publicId": "54a389de-dbc9-4d23-85e2-aacb02fd7bec",
+              "instrumentId": "BINANCE:SPOT:PIRVXW0TUSDT",
+              "side": "LONG",
+              "status": "EXECUTED",
+              "origin": "SIGNAL",
+              "executionMode": "PAPER",
+              "entry": "120",
+              "stop": "111.6",
+              "target": "145.2",
+              "qty": "0.59523809",
+              "executionNote": null,
+              "orderPublicId": "9568e8a7-a902-41b5-96e8-03fbf5509b7b",
+              "createdAt": "2026-12-18T12:30:03.290261Z"
+            }
+          ]
+        },
+        "orders": {
+          "total": 1,
+          "items": [
+            {
+              "publicId": "9568e8a7-a902-41b5-96e8-03fbf5509b7b",
+              "accountPublicId": "f17a0bb1-a83e-4af7-95ed-a35ec528c38c",
+              "instrumentId": "BINANCE:SPOT:PIRVXW0TUSDT",
+              "side": "BUY",
+              "quantity": "0.59523809",
+              "price": "120",
+              "orderType": "MARKET",
+              "limitPrice": null,
+              "status": "FILLED",
+              "mode": "PAPER",
+              "autoExecuted": true,
+              "clientOrderId": "plan-54a389de-dbc9-4d23-85e2-aacb02fd7bec",
+              "rejectReason": null,
+              "strategyPublicId": "3fd4b74b-fbcc-4148-86aa-a61195f00082",
+              "createdAt": "2026-12-18T12:30:03.338440Z",
+              "updatedAt": "2026-12-18T12:30:04.033361Z",
+              "venueOrderId": null,
+              "connectionPublicId": null,
+              "signal": {
+                "id": 520,
+                "side": "BUY",
+                "strength": "0.6",
+                "barTime": "2026-12-18T12:25:00Z",
+                "createdAt": "2026-12-18T12:30:02.249615Z"
+              },
+              "direction": "LONG",
+              "positionEffect": "OPEN",
+              "leverage": 2,
+              "margin": "35.7142854",
+              "orderSource": "PLAN"
+            }
+          ]
+        },
+        "fills": {
+          "total": 1,
+          "items": [
+            {
+              "id": 118,
+              "orderPublicId": "9568e8a7-a902-41b5-96e8-03fbf5509b7b",
+              "instrumentId": "BINANCE:SPOT:PIRVXW0TUSDT",
+              "side": "BUY",
+              "quantity": "0.59523809",
+              "price": "120",
+              "fee": "0",
+              "createdAt": "2026-12-18T12:30:04.033361Z"
+            }
+          ]
+        },
+        "positions": {
+          "total": 1,
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:PIRVXW0TUSDT",
+              "quantity": "0.59523809",
+              "avgPrice": "120",
+              "instrumentName": "PIRVXW0TUSDT",
+              "side": "LONG",
+              "markPrice": "120",
+              "markPriceSource": "CANDLE",
+              "marketValue": "71.4285708",
+              "unrealizedPnl": "0",
+              "unrealizedPnlPct": "0",
+              "currency": "USDT",
+              "stopPrice": "111.6",
+              "targetPrice": "145.2",
+              "sourceFillCount": 1,
+              "firstFillAt": "2026-12-18T12:30:04.033361Z",
+              "lastFillAt": "2026-12-18T12:30:04.033361Z",
+              "source": "FILLS",
+              "leverage": 2,
+              "margin": "35.7142854",
+              "liquidationPrice": "60.6",
+              "marginReturnPct": "0",
+              "allocationPublicId": "369c9503-ce7d-4ec3-a49b-54a1264396d8"
+            }
+          ]
+        },
+        "shadow-orders": {
+          "total": 0,
+          "items": []
+        }
+      },
+      "logs": {
+        "total": 2,
+        "items": [
+          {
+            "id": 1055,
+            "event": "ENABLED",
+            "level": "INFO",
+            "message": "开启交易：订阅已启用并绑定资金桶",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.575066Z"
+          },
+          {
+            "id": 1053,
+            "event": "CREATED",
+            "level": "INFO",
+            "message": "创建交易：PIRVXW0TUSDT R14-1 auto-pause（金额 1000）",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.396964Z"
+          }
+        ]
+      },
+      "cash": "9964.2857146",
+      "sql": {
+        "strategy": {
+          "status": "ACTIVE",
+          "errorCount": "0",
+          "lastError": ""
+        },
+        "cursor": {
+          "name": "strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m",
+          "lastId": "1797596700",
+          "updatedAt": "2026-12-18T12:30:02Z"
+        },
+        "maxOpenTime": "2026-12-18T12:25:00Z"
+      }
+    }
+  ],
+  "uiCapture": {
+    "paused": {
+      "listResponse": {
+        "httpStatus": 200,
+        "body": {
+          "items": [
+            {
+              "publicId": "b86619fe-6b7a-4aee-a8ec-502be48cc163",
+              "name": "PIRVXW0TUSDT R14-1 auto-pause",
+              "origin": "MANUAL",
+              "archived": false,
+              "accountPublicId": "f17a0bb1-a83e-4af7-95ed-a35ec528c38c",
+              "accountName": "R14-1 PIRVXW0TUSDT 114107",
+              "accountCategory": "CRYPTO",
+              "accountMode": "PAPER",
+              "accountStatus": "ACTIVE",
+              "strategyPublicId": "3fd4b74b-fbcc-4148-86aa-a61195f00082",
+              "strategyName": "PIRVXW0TUSDT sma-cross",
+              "strategyStatus": "PAUSED",
+              "instrumentId": "BINANCE:SPOT:PIRVXW0TUSDT",
+              "interval": "5m",
+              "executionMode": "AUTO",
+              "amount": "1000",
+              "usedAmount": "0",
+              "allocatedAmount": "1000",
+              "sharedBucket": true,
+              "allocationPublicId": "369c9503-ce7d-4ec3-a49b-54a1264396d8",
+              "riskPct": "0.5",
+              "maxNotionalPerOrder": null,
+              "maxAutoOrdersPerDay": null,
+              "enabled": true,
+              "status": "PAUSED",
+              "pauseReason": "STRATEGY_PAUSED",
+              "authStatus": null,
+              "lastSignalAt": null,
+              "lastOrderAt": null,
+              "ordersCount": 0,
+              "realizedPnl": "0",
+              "unrealizedPnl": "0",
+              "todayRealizedPnl": "0",
+              "fees": "0",
+              "closedTrades": 0,
+              "winCount": 0,
+              "maxDrawdown": "0",
+              "blockedCount": 0,
+              "profitFactor": null,
+              "expectancy": null,
+              "notes": null,
+              "scheduledStartAt": null,
+              "expiresAt": null,
+              "autoStartAttemptedAt": null,
+              "createdAt": "2026-12-18T11:41:08.380105Z",
+              "updatedAt": "2026-12-18T11:41:08.575051Z"
+            }
+          ],
+          "page": 0,
+          "size": 20,
+          "total": 1,
+          "summary": {
+            "total": 1,
+            "running": 0,
+            "paused": 1,
+            "shadow": 0,
+            "off": 0,
+            "todayOrders": 0,
+            "realizedPnl": "0",
+            "unrealizedPnl": "0",
+            "totalPnl": "0",
+            "todayPnl": "0",
+            "fees": "0",
+            "closedTrades": 0,
+            "winCount": 0,
+            "winRate": null
+          }
+        }
+      },
+      "detail": {
+        "httpStatus": 200,
+        "body": {
+          "publicId": "b86619fe-6b7a-4aee-a8ec-502be48cc163",
+          "name": "PIRVXW0TUSDT R14-1 auto-pause",
+          "origin": "MANUAL",
+          "archived": false,
+          "accountPublicId": "f17a0bb1-a83e-4af7-95ed-a35ec528c38c",
+          "accountName": "R14-1 PIRVXW0TUSDT 114107",
+          "accountCategory": "CRYPTO",
+          "accountMode": "PAPER",
+          "accountStatus": "ACTIVE",
+          "strategyPublicId": "3fd4b74b-fbcc-4148-86aa-a61195f00082",
+          "strategyName": "PIRVXW0TUSDT sma-cross",
+          "strategyStatus": "PAUSED",
+          "instrumentId": "BINANCE:SPOT:PIRVXW0TUSDT",
+          "interval": "5m",
+          "executionMode": "AUTO",
+          "amount": "1000",
+          "usedAmount": "0",
+          "allocatedAmount": "1000",
+          "sharedBucket": true,
+          "allocationPublicId": "369c9503-ce7d-4ec3-a49b-54a1264396d8",
+          "riskPct": "0.5",
+          "maxNotionalPerOrder": null,
+          "maxAutoOrdersPerDay": null,
+          "enabled": true,
+          "status": "PAUSED",
+          "pauseReason": "STRATEGY_PAUSED",
+          "authStatus": null,
+          "lastSignalAt": null,
+          "lastOrderAt": null,
+          "ordersCount": 0,
+          "realizedPnl": "0",
+          "unrealizedPnl": "0",
+          "todayRealizedPnl": "0",
+          "fees": "0",
+          "closedTrades": 0,
+          "winCount": 0,
+          "maxDrawdown": "0",
+          "blockedCount": 0,
+          "profitFactor": null,
+          "expectancy": null,
+          "notes": null,
+          "scheduledStartAt": null,
+          "expiresAt": null,
+          "autoStartAttemptedAt": null,
+          "createdAt": "2026-12-18T11:41:08.380105Z",
+          "updatedAt": "2026-12-18T11:41:08.575051Z"
+        }
+      },
+      "diagnosis": {
+        "httpStatus": 200,
+        "body": {
+          "status": "BLOCKED",
+          "checkedAt": "2026-12-18T11:55:22.538916312Z",
+          "checks": [
+            {
+              "code": "ENABLED",
+              "level": "OK",
+              "message": "交易已开启",
+              "hint": null,
+              "at": null
+            },
+            {
+              "code": "ACCOUNT",
+              "level": "OK",
+              "message": "账户状态正常",
+              "hint": null,
+              "at": null
+            },
+            {
+              "code": "RISK",
+              "level": "OK",
+              "message": "风控状态正常",
+              "hint": null,
+              "at": null
+            },
+            {
+              "code": "STRATEGY",
+              "level": "BLOCK",
+              "message": "策略状态为 PAUSED，不会产生新信号",
+              "hint": "到策略页处理报错或重新启用策略",
+              "at": null
+            },
+            {
+              "code": "CANDLE",
+              "level": "OK",
+              "message": "K 线数据正常：最近一根 K 线 2026-12-18T11:50:00Z",
+              "hint": null,
+              "at": "2026-12-18T11:50:00Z"
+            },
+            {
+              "code": "SIGNAL",
+              "level": "WARN",
+              "message": "策略未在运行（状态 PAUSED），不会评估新的 K 线；最新 K 线 2026-12-18T11:50:00Z 未产生信号",
+              "hint": "处理原因并重新启用策略后，才会评估新收盘的 K 线",
+              "at": "2026-12-18T11:50:00Z"
+            },
+            {
+              "code": "BUCKET",
+              "level": "OK",
+              "message": "整桶型交易，额度上限为资金桶金额",
+              "hint": null,
+              "at": null
+            },
+            {
+              "code": "TODAY_ORDERS",
+              "level": "INFO",
+              "message": "今日订单 0 笔",
+              "hint": null,
+              "at": null
+            }
+          ],
+          "recentFlow": null
+        }
+      },
+      "signals": {
+        "httpStatus": 200,
+        "body": {
+          "items": [],
+          "page": 0,
+          "size": 20,
+          "total": 0
+        }
+      },
+      "plans": {
+        "httpStatus": 200,
+        "body": {
+          "items": [],
+          "page": 0,
+          "size": 20,
+          "total": 0
+        }
+      },
+      "orders": {
+        "httpStatus": 200,
+        "body": {
+          "items": [],
+          "page": 0,
+          "size": 20,
+          "total": 0
+        }
+      },
+      "fills": {
+        "httpStatus": 200,
+        "body": {
+          "items": [],
+          "page": 0,
+          "size": 20,
+          "total": 0
+        }
+      },
+      "positions": {
+        "httpStatus": 200,
+        "body": {
+          "items": [],
+          "page": 0,
+          "size": 20,
+          "total": 0
+        }
+      },
+      "shadow-orders": {
+        "httpStatus": 200,
+        "body": {
+          "items": [],
+          "page": 0,
+          "size": 20,
+          "total": 0
+        }
+      },
+      "logs": {
+        "httpStatus": 200,
+        "body": {
+          "items": [
+            {
+              "id": 1055,
+              "event": "ENABLED",
+              "level": "INFO",
+              "message": "开启交易：订阅已启用并绑定资金桶",
+              "refType": null,
+              "refPublicId": null,
+              "createdAt": "2026-12-18T11:41:08.575066Z"
+            },
+            {
+              "id": 1053,
+              "event": "CREATED",
+              "level": "INFO",
+              "message": "创建交易：PIRVXW0TUSDT R14-1 auto-pause（金额 1000）",
+              "refType": null,
+              "refPublicId": null,
+              "createdAt": "2026-12-18T11:41:08.396964Z"
+            }
+          ],
+          "page": 0,
+          "size": 20,
+          "total": 2
+        }
+      },
+      "options": {
+        "httpStatus": 200,
+        "body": {
+          "intervals": [
+            "1m",
+            "5m",
+            "15m",
+            "1h",
+            "4h",
+            "1d",
+            "1w",
+            "1M",
+            "1y"
+          ],
+          "defaultMaxAutoOrdersPerDay": 3,
+          "liveTradingReady": false
+        }
+      },
+      "accounts": {
+        "httpStatus": 200,
+        "body": {
+          "items": [
+            {
+              "publicId": "f17a0bb1-a83e-4af7-95ed-a35ec528c38c",
+              "name": "R14-1 PIRVXW0TUSDT 114107",
+              "mode": "PAPER",
+              "assetClass": "CRYPTO",
+              "currency": "USDT",
+              "cash": "10000",
+              "testAccount": false,
+              "createdAt": "2026-12-18T11:41:07.991787Z",
+              "category": "CRYPTO",
+              "status": "ACTIVE",
+              "venue": "BINANCE",
+              "balanceSource": "SYSTEM",
+              "notes": null,
+              "frozenAt": null,
+              "frozenReason": null,
+              "authStatus": null,
+              "authVerifiedAt": null,
+              "authError": null,
+              "updatedAt": "2026-12-18T11:41:07.991787Z",
+              "equity": "10000",
+              "available": "9000",
+              "feeRate": null
+            }
+          ]
+        }
+      },
+      "strategies": {
+        "httpStatus": 200,
+        "body": {
+          "items": [
+            {
+              "publicId": "3fd4b74b-fbcc-4148-86aa-a61195f00082",
+              "name": "PIRVXW0TUSDT sma-cross",
+              "assetClass": "CRYPTO",
+              "instrumentId": null,
+              "interval": null,
+              "status": "PAUSED",
+              "errorCount": 0,
+              "lastError": null,
+              "latestVersion": {
+                "versionNo": 1,
+                "dialect": "PYTHON",
+                "transpileStatus": "OK",
+                "transpileError": null,
+                "createdAt": "2026-12-18T11:41:08.316018Z"
+              },
+              "createdAt": "2026-12-18T11:41:08.316018Z",
+              "updatedAt": "2026-12-18T11:50:03.913668Z",
+              "isPlatform": false,
+              "builtinKey": null,
+              "ladderLevel": "L0",
+              "strategyRole": null,
+              "strategyGroup": null,
+              "timeframeRole": null
+            },
+            {
+              "publicId": "2442c5c2-00a5-4087-bf0e-c7c7b94597ac",
+              "name": "趋势 + SMC 联动策略（HTF）",
+              "assetClass": "CRYPTO",
+              "instrumentId": null,
+              "interval": "4h",
+              "status": "ACTIVE",
+              "errorCount": 0,
+              "lastError": null,
+              "latestVersion": {
+                "versionNo": 1,
+                "dialect": "PYTHON",
+                "transpileStatus": "OK",
+                "transpileError": null,
+                "createdAt": "2026-12-14T09:04:43.463809Z"
+              },
+              "createdAt": "2026-12-14T09:04:43.463809Z",
+              "updatedAt": "2026-12-18T11:40:49.250617Z",
+              "isPlatform": true,
+              "builtinKey": "TREND_SMC_HTF",
+              "ladderLevel": "L0",
+              "strategyRole": "TREND_STRUCTURE",
+              "strategyGroup": "TREND_SMC",
+              "timeframeRole": "HTF"
+            },
+            {
+              "publicId": "abb7b212-d219-4139-9143-52785549b5ad",
+              "name": "趋势 + SMC 联动策略（MTF）",
+              "assetClass": "CRYPTO",
+              "instrumentId": null,
+              "interval": "1h",
+              "status": "ACTIVE",
+              "errorCount": 0,
+              "lastError": null,
+              "latestVersion": {
+                "versionNo": 1,
+                "dialect": "PYTHON",
+                "transpileStatus": "OK",
+                "transpileError": null,
+                "createdAt": "2026-12-14T09:04:43.453127Z"
+              },
+              "createdAt": "2026-12-14T09:04:43.453127Z",
+              "updatedAt": "2026-12-18T11:40:49.240773Z",
+              "isPlatform": true,
+              "builtinKey": "TREND_SMC_MTF",
+              "ladderLevel": "L0",
+              "strategyRole": "TREND_STRUCTURE",
+              "strategyGroup": "TREND_SMC",
+              "timeframeRole": "MTF"
+            },
+            {
+              "publicId": "f5ae910a-62e2-465b-b473-1b373d67c59e",
+              "name": "纯 SMC 对照基线（结构 + 区域）",
+              "assetClass": "CRYPTO",
+              "instrumentId": null,
+              "interval": null,
+              "status": "ACTIVE",
+              "errorCount": 0,
+              "lastError": null,
+              "latestVersion": {
+                "versionNo": 1,
+                "dialect": "PYTHON",
+                "transpileStatus": "OK",
+                "transpileError": null,
+                "createdAt": "2026-12-14T09:04:43.444110Z"
+              },
+              "createdAt": "2026-12-14T09:04:43.444110Z",
+              "updatedAt": "2026-12-18T11:40:49.231906Z",
+              "isPlatform": true,
+              "builtinKey": "PURE_SMC_BASELINE",
+              "ladderLevel": "L0",
+              "strategyRole": "STRUCTURE",
+              "strategyGroup": null,
+              "timeframeRole": "EXECUTION"
+            },
+            {
+              "publicId": "a7520384-ef3b-49ed-ab4c-21327bd94762",
+              "name": "纯趋势对照基线（Supertrend）",
+              "assetClass": "CRYPTO",
+              "instrumentId": null,
+              "interval": null,
+              "status": "ACTIVE",
+              "errorCount": 0,
+              "lastError": null,
+              "latestVersion": {
+                "versionNo": 1,
+                "dialect": "PYTHON",
+                "transpileStatus": "OK",
+                "transpileError": null,
+                "createdAt": "2026-12-14T09:04:43.436015Z"
+              },
+              "createdAt": "2026-12-14T09:04:43.436015Z",
+              "updatedAt": "2026-12-18T11:40:49.223744Z",
+              "isPlatform": true,
+              "builtinKey": "PURE_TREND_BASELINE",
+              "ladderLevel": "L0",
+              "strategyRole": "TREND",
+              "strategyGroup": null,
+              "timeframeRole": "EXECUTION"
+            },
+            {
+              "publicId": "144b325d-dade-46ec-b327-019f05098151",
+              "name": "趋势 + SMC 联动策略",
+              "assetClass": "CRYPTO",
+              "instrumentId": null,
+              "interval": "15m",
+              "status": "ACTIVE",
+              "errorCount": 0,
+              "lastError": null,
+              "latestVersion": {
+                "versionNo": 1,
+                "dialect": "PYTHON",
+                "transpileStatus": "OK",
+                "transpileError": null,
+                "createdAt": "2026-12-14T09:04:43.426706Z"
+              },
+              "createdAt": "2026-12-14T09:04:43.426706Z",
+              "updatedAt": "2026-12-18T11:40:49.213514Z",
+              "isPlatform": true,
+              "builtinKey": "TREND_SMC_COMBO",
+              "ladderLevel": "L0",
+              "strategyRole": "TREND_STRUCTURE",
+              "strategyGroup": "TREND_SMC",
+              "timeframeRole": "EXECUTION"
+            },
+            {
+              "publicId": "4b88efbe-e57a-413d-a062-734d2545bc61",
+              "name": "超级趋势特殊形态策略",
+              "assetClass": "CRYPTO",
+              "instrumentId": null,
+              "interval": null,
+              "status": "ACTIVE",
+              "errorCount": 0,
+              "lastError": null,
+              "latestVersion": {
+                "versionNo": 1,
+                "dialect": "PYTHON",
+                "transpileStatus": "OK",
+                "transpileError": null,
+                "createdAt": "2026-12-14T09:04:43.406542Z"
+              },
+              "createdAt": "2026-12-14T09:04:43.406542Z",
+              "updatedAt": "2026-12-18T11:40:49.162267Z",
+              "isPlatform": true,
+              "builtinKey": "SUPERTREND_SPECIAL_PATTERNS",
+              "ladderLevel": "L0",
+              "strategyRole": null,
+              "strategyGroup": null,
+              "timeframeRole": null
+            }
+          ]
+        }
+      }
+    },
+    "errorPaused": {
+      "listResponse": {
+        "httpStatus": 200,
+        "body": {
+          "items": [
+            {
+              "publicId": "b86619fe-6b7a-4aee-a8ec-502be48cc163",
+              "name": "PIRVXW0TUSDT R14-1 auto-pause",
+              "origin": "MANUAL",
+              "archived": false,
+              "accountPublicId": "f17a0bb1-a83e-4af7-95ed-a35ec528c38c",
+              "accountName": "R14-1 PIRVXW0TUSDT 114107",
+              "accountCategory": "CRYPTO",
+              "accountMode": "PAPER",
+              "accountStatus": "ACTIVE",
+              "strategyPublicId": "3fd4b74b-fbcc-4148-86aa-a61195f00082",
+              "strategyName": "PIRVXW0TUSDT sma-cross",
+              "strategyStatus": "ERROR",
+              "instrumentId": "BINANCE:SPOT:PIRVXW0TUSDT",
+              "interval": "5m",
+              "executionMode": "AUTO",
+              "amount": "1000",
+              "usedAmount": "0",
+              "allocatedAmount": "1000",
+              "sharedBucket": true,
+              "allocationPublicId": "369c9503-ce7d-4ec3-a49b-54a1264396d8",
+              "riskPct": "0.5",
+              "maxNotionalPerOrder": null,
+              "maxAutoOrdersPerDay": null,
+              "enabled": true,
+              "status": "PAUSED",
+              "pauseReason": "STRATEGY_ERROR",
+              "authStatus": null,
+              "lastSignalAt": null,
+              "lastOrderAt": null,
+              "ordersCount": 0,
+              "realizedPnl": "0",
+              "unrealizedPnl": "0",
+              "todayRealizedPnl": "0",
+              "fees": "0",
+              "closedTrades": 0,
+              "winCount": 0,
+              "maxDrawdown": "0",
+              "blockedCount": 0,
+              "profitFactor": null,
+              "expectancy": null,
+              "notes": null,
+              "scheduledStartAt": null,
+              "expiresAt": null,
+              "autoStartAttemptedAt": null,
+              "createdAt": "2026-12-18T11:41:08.380105Z",
+              "updatedAt": "2026-12-18T11:41:08.575051Z"
+            }
+          ],
+          "page": 0,
+          "size": 20,
+          "total": 1,
+          "summary": {
+            "total": 1,
+            "running": 0,
+            "paused": 1,
+            "shadow": 0,
+            "off": 0,
+            "todayOrders": 0,
+            "realizedPnl": "0",
+            "unrealizedPnl": "0",
+            "totalPnl": "0",
+            "todayPnl": "0",
+            "fees": "0",
+            "closedTrades": 0,
+            "winCount": 0,
+            "winRate": null
+          }
+        }
+      },
+      "detail": {
+        "httpStatus": 200,
+        "body": {
+          "publicId": "b86619fe-6b7a-4aee-a8ec-502be48cc163",
+          "name": "PIRVXW0TUSDT R14-1 auto-pause",
+          "origin": "MANUAL",
+          "archived": false,
+          "accountPublicId": "f17a0bb1-a83e-4af7-95ed-a35ec528c38c",
+          "accountName": "R14-1 PIRVXW0TUSDT 114107",
+          "accountCategory": "CRYPTO",
+          "accountMode": "PAPER",
+          "accountStatus": "ACTIVE",
+          "strategyPublicId": "3fd4b74b-fbcc-4148-86aa-a61195f00082",
+          "strategyName": "PIRVXW0TUSDT sma-cross",
+          "strategyStatus": "ERROR",
+          "instrumentId": "BINANCE:SPOT:PIRVXW0TUSDT",
+          "interval": "5m",
+          "executionMode": "AUTO",
+          "amount": "1000",
+          "usedAmount": "0",
+          "allocatedAmount": "1000",
+          "sharedBucket": true,
+          "allocationPublicId": "369c9503-ce7d-4ec3-a49b-54a1264396d8",
+          "riskPct": "0.5",
+          "maxNotionalPerOrder": null,
+          "maxAutoOrdersPerDay": null,
+          "enabled": true,
+          "status": "PAUSED",
+          "pauseReason": "STRATEGY_ERROR",
+          "authStatus": null,
+          "lastSignalAt": null,
+          "lastOrderAt": null,
+          "ordersCount": 0,
+          "realizedPnl": "0",
+          "unrealizedPnl": "0",
+          "todayRealizedPnl": "0",
+          "fees": "0",
+          "closedTrades": 0,
+          "winCount": 0,
+          "maxDrawdown": "0",
+          "blockedCount": 0,
+          "profitFactor": null,
+          "expectancy": null,
+          "notes": null,
+          "scheduledStartAt": null,
+          "expiresAt": null,
+          "autoStartAttemptedAt": null,
+          "createdAt": "2026-12-18T11:41:08.380105Z",
+          "updatedAt": "2026-12-18T11:41:08.575051Z"
+        }
+      },
+      "diagnosis": {
+        "httpStatus": 200,
+        "body": {
+          "status": "BLOCKED",
+          "checkedAt": "2026-12-18T12:25:22.506823745Z",
+          "checks": [
+            {
+              "code": "ENABLED",
+              "level": "OK",
+              "message": "交易已开启",
+              "hint": null,
+              "at": null
+            },
+            {
+              "code": "ACCOUNT",
+              "level": "OK",
+              "message": "账户状态正常",
+              "hint": null,
+              "at": null
+            },
+            {
+              "code": "RISK",
+              "level": "OK",
+              "message": "风控状态正常",
+              "hint": null,
+              "at": null
+            },
+            {
+              "code": "STRATEGY",
+              "level": "BLOCK",
+              "message": "策略状态为 ERROR，不会产生新信号：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）",
+              "hint": "到策略页处理报错或重新启用策略",
+              "at": null
+            },
+            {
+              "code": "CANDLE",
+              "level": "OK",
+              "message": "K 线数据正常：最近一根 K 线 2026-12-18T12:20:00Z",
+              "hint": null,
+              "at": "2026-12-18T12:20:00Z"
+            },
+            {
+              "code": "SIGNAL",
+              "level": "WARN",
+              "message": "策略未在运行（状态 ERROR），不会评估新的 K 线；最新 K 线 2026-12-18T12:20:00Z 未产生信号",
+              "hint": "处理原因并重新启用策略后，才会评估新收盘的 K 线",
+              "at": "2026-12-18T12:20:00Z"
+            },
+            {
+              "code": "BUCKET",
+              "level": "OK",
+              "message": "整桶型交易，额度上限为资金桶金额",
+              "hint": null,
+              "at": null
+            },
+            {
+              "code": "TODAY_ORDERS",
+              "level": "INFO",
+              "message": "今日订单 0 笔",
+              "hint": null,
+              "at": null
+            }
+          ],
+          "recentFlow": null
+        }
+      },
+      "signals": {
+        "httpStatus": 200,
+        "body": {
+          "items": [],
+          "page": 0,
+          "size": 20,
+          "total": 0
+        }
+      },
+      "plans": {
+        "httpStatus": 200,
+        "body": {
+          "items": [],
+          "page": 0,
+          "size": 20,
+          "total": 0
+        }
+      },
+      "orders": {
+        "httpStatus": 200,
+        "body": {
+          "items": [],
+          "page": 0,
+          "size": 20,
+          "total": 0
+        }
+      },
+      "fills": {
+        "httpStatus": 200,
+        "body": {
+          "items": [],
+          "page": 0,
+          "size": 20,
+          "total": 0
+        }
+      },
+      "positions": {
+        "httpStatus": 200,
+        "body": {
+          "items": [],
+          "page": 0,
+          "size": 20,
+          "total": 0
+        }
+      },
+      "shadow-orders": {
+        "httpStatus": 200,
+        "body": {
+          "items": [],
+          "page": 0,
+          "size": 20,
+          "total": 0
+        }
+      },
+      "logs": {
+        "httpStatus": 200,
+        "body": {
+          "items": [
+            {
+              "id": 1055,
+              "event": "ENABLED",
+              "level": "INFO",
+              "message": "开启交易：订阅已启用并绑定资金桶",
+              "refType": null,
+              "refPublicId": null,
+              "createdAt": "2026-12-18T11:41:08.575066Z"
+            },
+            {
+              "id": 1053,
+              "event": "CREATED",
+              "level": "INFO",
+              "message": "创建交易：PIRVXW0TUSDT R14-1 auto-pause（金额 1000）",
+              "refType": null,
+              "refPublicId": null,
+              "createdAt": "2026-12-18T11:41:08.396964Z"
+            }
+          ],
+          "page": 0,
+          "size": 20,
+          "total": 2
+        }
+      },
+      "options": {
+        "httpStatus": 200,
+        "body": {
+          "intervals": [
+            "1m",
+            "5m",
+            "15m",
+            "1h",
+            "4h",
+            "1d",
+            "1w",
+            "1M",
+            "1y"
+          ],
+          "defaultMaxAutoOrdersPerDay": 3,
+          "liveTradingReady": false
+        }
+      },
+      "accounts": {
+        "httpStatus": 200,
+        "body": {
+          "items": [
+            {
+              "publicId": "f17a0bb1-a83e-4af7-95ed-a35ec528c38c",
+              "name": "R14-1 PIRVXW0TUSDT 114107",
+              "mode": "PAPER",
+              "assetClass": "CRYPTO",
+              "currency": "USDT",
+              "cash": "10000",
+              "testAccount": false,
+              "createdAt": "2026-12-18T11:41:07.991787Z",
+              "category": "CRYPTO",
+              "status": "ACTIVE",
+              "venue": "BINANCE",
+              "balanceSource": "SYSTEM",
+              "notes": null,
+              "frozenAt": null,
+              "frozenReason": null,
+              "authStatus": null,
+              "authVerifiedAt": null,
+              "authError": null,
+              "updatedAt": "2026-12-18T11:41:07.991787Z",
+              "equity": "10000",
+              "available": "9000",
+              "feeRate": null
+            }
+          ]
+        }
+      },
+      "strategies": {
+        "httpStatus": 200,
+        "body": {
+          "items": [
+            {
+              "publicId": "3fd4b74b-fbcc-4148-86aa-a61195f00082",
+              "name": "PIRVXW0TUSDT sma-cross",
+              "assetClass": "CRYPTO",
+              "instrumentId": null,
+              "interval": null,
+              "status": "ERROR",
+              "errorCount": 5,
+              "lastError": "策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）",
+              "latestVersion": {
+                "versionNo": 1,
+                "dialect": "PYTHON",
+                "transpileStatus": "OK",
+                "transpileError": null,
+                "createdAt": "2026-12-18T11:41:08.316018Z"
+              },
+              "createdAt": "2026-12-18T11:41:08.316018Z",
+              "updatedAt": "2026-12-18T12:20:02.072702Z",
+              "isPlatform": false,
+              "builtinKey": null,
+              "ladderLevel": "L0",
+              "strategyRole": null,
+              "strategyGroup": null,
+              "timeframeRole": null
+            },
+            {
+              "publicId": "2442c5c2-00a5-4087-bf0e-c7c7b94597ac",
+              "name": "趋势 + SMC 联动策略（HTF）",
+              "assetClass": "CRYPTO",
+              "instrumentId": null,
+              "interval": "4h",
+              "status": "ACTIVE",
+              "errorCount": 0,
+              "lastError": null,
+              "latestVersion": {
+                "versionNo": 1,
+                "dialect": "PYTHON",
+                "transpileStatus": "OK",
+                "transpileError": null,
+                "createdAt": "2026-12-14T09:04:43.463809Z"
+              },
+              "createdAt": "2026-12-14T09:04:43.463809Z",
+              "updatedAt": "2026-12-18T11:40:49.250617Z",
+              "isPlatform": true,
+              "builtinKey": "TREND_SMC_HTF",
+              "ladderLevel": "L0",
+              "strategyRole": "TREND_STRUCTURE",
+              "strategyGroup": "TREND_SMC",
+              "timeframeRole": "HTF"
+            },
+            {
+              "publicId": "abb7b212-d219-4139-9143-52785549b5ad",
+              "name": "趋势 + SMC 联动策略（MTF）",
+              "assetClass": "CRYPTO",
+              "instrumentId": null,
+              "interval": "1h",
+              "status": "ACTIVE",
+              "errorCount": 0,
+              "lastError": null,
+              "latestVersion": {
+                "versionNo": 1,
+                "dialect": "PYTHON",
+                "transpileStatus": "OK",
+                "transpileError": null,
+                "createdAt": "2026-12-14T09:04:43.453127Z"
+              },
+              "createdAt": "2026-12-14T09:04:43.453127Z",
+              "updatedAt": "2026-12-18T11:40:49.240773Z",
+              "isPlatform": true,
+              "builtinKey": "TREND_SMC_MTF",
+              "ladderLevel": "L0",
+              "strategyRole": "TREND_STRUCTURE",
+              "strategyGroup": "TREND_SMC",
+              "timeframeRole": "MTF"
+            },
+            {
+              "publicId": "f5ae910a-62e2-465b-b473-1b373d67c59e",
+              "name": "纯 SMC 对照基线（结构 + 区域）",
+              "assetClass": "CRYPTO",
+              "instrumentId": null,
+              "interval": null,
+              "status": "ACTIVE",
+              "errorCount": 0,
+              "lastError": null,
+              "latestVersion": {
+                "versionNo": 1,
+                "dialect": "PYTHON",
+                "transpileStatus": "OK",
+                "transpileError": null,
+                "createdAt": "2026-12-14T09:04:43.444110Z"
+              },
+              "createdAt": "2026-12-14T09:04:43.444110Z",
+              "updatedAt": "2026-12-18T11:40:49.231906Z",
+              "isPlatform": true,
+              "builtinKey": "PURE_SMC_BASELINE",
+              "ladderLevel": "L0",
+              "strategyRole": "STRUCTURE",
+              "strategyGroup": null,
+              "timeframeRole": "EXECUTION"
+            },
+            {
+              "publicId": "a7520384-ef3b-49ed-ab4c-21327bd94762",
+              "name": "纯趋势对照基线（Supertrend）",
+              "assetClass": "CRYPTO",
+              "instrumentId": null,
+              "interval": null,
+              "status": "ACTIVE",
+              "errorCount": 0,
+              "lastError": null,
+              "latestVersion": {
+                "versionNo": 1,
+                "dialect": "PYTHON",
+                "transpileStatus": "OK",
+                "transpileError": null,
+                "createdAt": "2026-12-14T09:04:43.436015Z"
+              },
+              "createdAt": "2026-12-14T09:04:43.436015Z",
+              "updatedAt": "2026-12-18T11:40:49.223744Z",
+              "isPlatform": true,
+              "builtinKey": "PURE_TREND_BASELINE",
+              "ladderLevel": "L0",
+              "strategyRole": "TREND",
+              "strategyGroup": null,
+              "timeframeRole": "EXECUTION"
+            },
+            {
+              "publicId": "144b325d-dade-46ec-b327-019f05098151",
+              "name": "趋势 + SMC 联动策略",
+              "assetClass": "CRYPTO",
+              "instrumentId": null,
+              "interval": "15m",
+              "status": "ACTIVE",
+              "errorCount": 0,
+              "lastError": null,
+              "latestVersion": {
+                "versionNo": 1,
+                "dialect": "PYTHON",
+                "transpileStatus": "OK",
+                "transpileError": null,
+                "createdAt": "2026-12-14T09:04:43.426706Z"
+              },
+              "createdAt": "2026-12-14T09:04:43.426706Z",
+              "updatedAt": "2026-12-18T11:40:49.213514Z",
+              "isPlatform": true,
+              "builtinKey": "TREND_SMC_COMBO",
+              "ladderLevel": "L0",
+              "strategyRole": "TREND_STRUCTURE",
+              "strategyGroup": "TREND_SMC",
+              "timeframeRole": "EXECUTION"
+            },
+            {
+              "publicId": "4b88efbe-e57a-413d-a062-734d2545bc61",
+              "name": "超级趋势特殊形态策略",
+              "assetClass": "CRYPTO",
+              "instrumentId": null,
+              "interval": null,
+              "status": "ACTIVE",
+              "errorCount": 0,
+              "lastError": null,
+              "latestVersion": {
+                "versionNo": 1,
+                "dialect": "PYTHON",
+                "transpileStatus": "OK",
+                "transpileError": null,
+                "createdAt": "2026-12-14T09:04:43.406542Z"
+              },
+              "createdAt": "2026-12-14T09:04:43.406542Z",
+              "updatedAt": "2026-12-18T11:40:49.162267Z",
+              "isPlatform": true,
+              "builtinKey": "SUPERTREND_SPECIAL_PATTERNS",
+              "ladderLevel": "L0",
+              "strategyRole": null,
+              "strategyGroup": null,
+              "timeframeRole": null
+            }
+          ]
+        }
+      }
+    }
+  },
+  "B0": "2026-12-18T11:45:00Z",
+  "config": {
+    "apiBase": "http://127.0.0.1:18080",
+    "scenario": "R14-1",
+    "mode": "run",
+    "b0": "2026-12-18T11:45:00Z"
+  },
+  "symbol": "PIRVXW0TUSDT",
+  "instrumentId": "BINANCE:SPOT:PIRVXW0TUSDT",
+  "warmupStarts": [
+    "2026-12-18T11:05:00Z",
+    "2026-12-18T11:10:00Z",
+    "2026-12-18T11:15:00Z",
+    "2026-12-18T11:20:00Z",
+    "2026-12-18T11:25:00Z",
+    "2026-12-18T11:30:00Z"
+  ],
+  "user": {
+    "emailMasked": "pir-r13-auto-pause-20261218114107-****@***.local",
+    "registerStatus": 201,
+    "registered": true
+  },
+  "accountPublicId": "f17a0bb1-a83e-4af7-95ed-a35ec528c38c",
+  "indicatorName": "PIRVXW0TUSDT SMA3",
+  "indicatorPublicId": "0c6852f3-30f0-4d3d-b089-0930bb6d0999",
+  "strategyPublicId": "3fd4b74b-fbcc-4148-86aa-a61195f00082",
+  "tradeTaskPublicId": "b86619fe-6b7a-4aee-a8ec-502be48cc163",
+  "allocationPublicId": "369c9503-ce7d-4ec3-a49b-54a1264396d8",
+  "enabledAt": "2026-12-18T11:41:08.575050805Z",
+  "timeline": {
+    "K1": {
+      "open": "2026-12-18T11:45:00Z",
+      "close": "2026-12-18T11:50:00Z",
+      "delivery": "2026-12-18T11:50:02Z"
+    },
+    "K2": {
+      "open": "2026-12-18T11:50:00Z",
+      "close": "2026-12-18T11:55:00Z",
+      "delivery": "2026-12-18T11:55:02Z"
+    },
+    "K3": {
+      "open": "2026-12-18T11:55:00Z",
+      "close": "2026-12-18T12:00:00Z",
+      "delivery": "2026-12-18T12:00:02Z"
+    },
+    "K4": {
+      "open": "2026-12-18T12:00:00Z",
+      "close": "2026-12-18T12:05:00Z",
+      "delivery": "2026-12-18T12:05:02Z"
+    },
+    "K5": {
+      "open": "2026-12-18T12:05:00Z",
+      "close": "2026-12-18T12:10:00Z",
+      "delivery": "2026-12-18T12:10:02Z"
+    },
+    "K6": {
+      "open": "2026-12-18T12:10:00Z",
+      "close": "2026-12-18T12:15:00Z",
+      "delivery": "2026-12-18T12:15:02Z"
+    },
+    "K7": {
+      "open": "2026-12-18T12:15:00Z",
+      "close": "2026-12-18T12:20:00Z",
+      "delivery": "2026-12-18T12:20:02Z"
+    },
+    "K8": {
+      "open": "2026-12-18T12:20:00Z",
+      "close": "2026-12-18T12:25:00Z",
+      "delivery": "2026-12-18T12:25:02Z"
+    },
+    "K9": {
+      "open": "2026-12-18T12:25:00Z",
+      "close": "2026-12-18T12:30:00Z",
+      "delivery": "2026-12-18T12:30:02Z"
+    }
+  },
+  "observations": {
+    "k1-active-normal": {
+      "label": "k1-active-normal",
+      "at": "2026-12-18T11:50:03Z",
+      "diagnosisStatus": "HEALTHY",
+      "cursor": {
+        "name": "strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m",
+        "lastId": "1797594300",
+        "updatedAt": "2026-12-18T11:50:02Z"
+      },
+      "strategySql": {
+        "status": "ACTIVE",
+        "errorCount": "0",
+        "lastError": ""
+      },
+      "snapshotCounts": {
+        "signals": 0,
+        "plans": 0,
+        "orders": 0,
+        "fills": 0,
+        "positions": 0
+      },
+      "cash": "10000",
+      "checks": [
+        {
+          "code": "ENABLED",
+          "level": "OK",
+          "message": "交易已开启",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "ACCOUNT",
+          "level": "OK",
+          "message": "账户状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "RISK",
+          "level": "OK",
+          "message": "风控状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "STRATEGY",
+          "level": "OK",
+          "message": "策略运行中",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "CANDLE",
+          "level": "OK",
+          "message": "K 线数据正常：最近一根 K 线 2026-12-18T11:45:00Z",
+          "hint": null,
+          "at": "2026-12-18T11:45:00Z"
+        },
+        {
+          "code": "SIGNAL",
+          "level": "INFO",
+          "message": "行情正常：最新 K 线 2026-12-18T11:45:00Z 已评估，未触发信号（无触发）",
+          "hint": null,
+          "at": "2026-12-18T11:45:00Z"
+        },
+        {
+          "code": "BUCKET",
+          "level": "OK",
+          "message": "整桶型交易，额度上限为资金桶金额",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "TODAY_ORDERS",
+          "level": "INFO",
+          "message": "今日订单 0 笔",
+          "hint": null,
+          "at": null
+        }
+      ]
+    },
+    "paused-k1": {
+      "label": "paused-k1",
+      "at": "2026-12-18T11:50:04Z",
+      "expectedStrategyStatus": "PAUSED",
+      "diagnosisStatus": "BLOCKED",
+      "cursor": {
+        "name": "strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m",
+        "lastId": "1797594300",
+        "updatedAt": "2026-12-18T11:50:02Z"
+      },
+      "cursorRelation": "in-sync",
+      "strategySql": {
+        "status": "PAUSED",
+        "errorCount": "0",
+        "lastError": ""
+      },
+      "snapshotCounts": {
+        "signals": 0,
+        "plans": 0,
+        "orders": 0,
+        "fills": 0,
+        "positions": 0
+      },
+      "cash": "10000",
+      "checks": [
+        {
+          "code": "ENABLED",
+          "level": "OK",
+          "message": "交易已开启",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "ACCOUNT",
+          "level": "OK",
+          "message": "账户状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "RISK",
+          "level": "OK",
+          "message": "风控状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "STRATEGY",
+          "level": "BLOCK",
+          "message": "策略状态为 PAUSED，不会产生新信号",
+          "hint": "到策略页处理报错或重新启用策略",
+          "at": null
+        },
+        {
+          "code": "CANDLE",
+          "level": "OK",
+          "message": "K 线数据正常：最近一根 K 线 2026-12-18T11:45:00Z",
+          "hint": null,
+          "at": "2026-12-18T11:45:00Z"
+        },
+        {
+          "code": "SIGNAL",
+          "level": "WARN",
+          "message": "策略未在运行（状态 PAUSED），不会评估新的 K 线；最新 K 线 2026-12-18T11:45:00Z 未产生信号",
+          "hint": "处理原因并重新启用策略后，才会评估新收盘的 K 线",
+          "at": "2026-12-18T11:45:00Z"
+        },
+        {
+          "code": "BUCKET",
+          "level": "OK",
+          "message": "整桶型交易，额度上限为资金桶金额",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "TODAY_ORDERS",
+          "level": "INFO",
+          "message": "今日订单 0 笔",
+          "hint": null,
+          "at": null
+        }
+      ]
+    },
+    "k2-paused": {
+      "label": "k2-paused",
+      "at": "2026-12-18T11:55:22Z",
+      "expectedStrategyStatus": "PAUSED",
+      "diagnosisStatus": "BLOCKED",
+      "cursor": {
+        "name": "strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m",
+        "lastId": "1797594600",
+        "updatedAt": "2026-12-18T11:55:02Z"
+      },
+      "cursorRelation": "in-sync",
+      "strategySql": {
+        "status": "PAUSED",
+        "errorCount": "0",
+        "lastError": ""
+      },
+      "snapshotCounts": {
+        "signals": 0,
+        "plans": 0,
+        "orders": 0,
+        "fills": 0,
+        "positions": 0
+      },
+      "cash": "10000",
+      "checks": [
+        {
+          "code": "ENABLED",
+          "level": "OK",
+          "message": "交易已开启",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "ACCOUNT",
+          "level": "OK",
+          "message": "账户状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "RISK",
+          "level": "OK",
+          "message": "风控状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "STRATEGY",
+          "level": "BLOCK",
+          "message": "策略状态为 PAUSED，不会产生新信号",
+          "hint": "到策略页处理报错或重新启用策略",
+          "at": null
+        },
+        {
+          "code": "CANDLE",
+          "level": "OK",
+          "message": "K 线数据正常：最近一根 K 线 2026-12-18T11:50:00Z",
+          "hint": null,
+          "at": "2026-12-18T11:50:00Z"
+        },
+        {
+          "code": "SIGNAL",
+          "level": "WARN",
+          "message": "策略未在运行（状态 PAUSED），不会评估新的 K 线；最新 K 线 2026-12-18T11:50:00Z 未产生信号",
+          "hint": "处理原因并重新启用策略后，才会评估新收盘的 K 线",
+          "at": "2026-12-18T11:50:00Z"
+        },
+        {
+          "code": "BUCKET",
+          "level": "OK",
+          "message": "整桶型交易，额度上限为资金桶金额",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "TODAY_ORDERS",
+          "level": "INFO",
+          "message": "今日订单 0 笔",
+          "hint": null,
+          "at": null
+        }
+      ],
+      "countSamples": [
+        {
+          "at": "2026-12-18T11:55:02Z",
+          "signals": 0,
+          "plans": 0,
+          "orders": 0,
+          "fills": 0,
+          "positions": 0,
+          "shadowOrders": 0
+        },
+        {
+          "at": "2026-12-18T11:55:07Z",
+          "signals": 0,
+          "plans": 0,
+          "orders": 0,
+          "fills": 0,
+          "positions": 0,
+          "shadowOrders": 0
+        },
+        {
+          "at": "2026-12-18T11:55:12Z",
+          "signals": 0,
+          "plans": 0,
+          "orders": 0,
+          "fills": 0,
+          "positions": 0,
+          "shadowOrders": 0
+        },
+        {
+          "at": "2026-12-18T11:55:17Z",
+          "signals": 0,
+          "plans": 0,
+          "orders": 0,
+          "fills": 0,
+          "positions": 0,
+          "shadowOrders": 0
+        },
+        {
+          "at": "2026-12-18T11:55:22Z",
+          "signals": 0,
+          "plans": 0,
+          "orders": 0,
+          "fills": 0,
+          "positions": 0,
+          "shadowOrders": 0
+        }
+      ]
+    },
+    "k3-error-1": {
+      "label": "k3-error-1",
+      "at": "2026-12-18T12:00:03Z",
+      "expectedStrategyStatus": "ACTIVE",
+      "expectedErrorCount": 1,
+      "diagnosisStatus": "WARNING",
+      "cursor": {
+        "name": "strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m",
+        "lastId": "1797594900",
+        "updatedAt": "2026-12-18T12:00:02Z"
+      },
+      "strategySql": {
+        "status": "ACTIVE",
+        "errorCount": "1",
+        "lastError": "策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:55:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）"
+      },
+      "snapshotCounts": {
+        "signals": 0,
+        "plans": 0,
+        "orders": 0,
+        "fills": 0,
+        "positions": 0
+      },
+      "cash": "10000",
+      "checks": [
+        {
+          "code": "ENABLED",
+          "level": "OK",
+          "message": "交易已开启",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "ACCOUNT",
+          "level": "OK",
+          "message": "账户状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "RISK",
+          "level": "OK",
+          "message": "风控状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "STRATEGY",
+          "level": "OK",
+          "message": "策略运行中",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "STRATEGY_ERROR",
+          "level": "WARN",
+          "message": "策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:55:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）",
+          "hint": "按报错内容处理策略或它引用的指标；连续 5 次报错后策略会自动暂停",
+          "at": "2026-12-18T12:00:02.346883Z"
+        },
+        {
+          "code": "CANDLE",
+          "level": "OK",
+          "message": "K 线数据正常：最近一根 K 线 2026-12-18T11:55:00Z",
+          "hint": null,
+          "at": "2026-12-18T11:55:00Z"
+        },
+        {
+          "code": "SIGNAL",
+          "level": "INFO",
+          "message": "最新 K 线 2026-12-18T11:55:00Z 已处理：策略报错，未产生信号",
+          "hint": null,
+          "at": "2026-12-18T11:55:00Z"
+        },
+        {
+          "code": "BUCKET",
+          "level": "OK",
+          "message": "整桶型交易，额度上限为资金桶金额",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "TODAY_ORDERS",
+          "level": "INFO",
+          "message": "今日订单 0 笔",
+          "hint": null,
+          "at": null
+        }
+      ]
+    },
+    "k4-error-2": {
+      "label": "k4-error-2",
+      "at": "2026-12-18T12:05:03Z",
+      "expectedStrategyStatus": "ACTIVE",
+      "expectedErrorCount": 2,
+      "diagnosisStatus": "WARNING",
+      "cursor": {
+        "name": "strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m",
+        "lastId": "1797595200",
+        "updatedAt": "2026-12-18T12:05:02Z"
+      },
+      "strategySql": {
+        "status": "ACTIVE",
+        "errorCount": "2",
+        "lastError": "策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:00:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）"
+      },
+      "snapshotCounts": {
+        "signals": 0,
+        "plans": 0,
+        "orders": 0,
+        "fills": 0,
+        "positions": 0
+      },
+      "cash": "10000",
+      "checks": [
+        {
+          "code": "ENABLED",
+          "level": "OK",
+          "message": "交易已开启",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "ACCOUNT",
+          "level": "OK",
+          "message": "账户状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "RISK",
+          "level": "OK",
+          "message": "风控状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "STRATEGY",
+          "level": "OK",
+          "message": "策略运行中",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "STRATEGY_ERROR",
+          "level": "WARN",
+          "message": "策略在最近一次 K 线收盘处理时报错（连续 2 次）：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:00:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）",
+          "hint": "按报错内容处理策略或它引用的指标；连续 5 次报错后策略会自动暂停",
+          "at": "2026-12-18T12:05:02.250194Z"
+        },
+        {
+          "code": "CANDLE",
+          "level": "OK",
+          "message": "K 线数据正常：最近一根 K 线 2026-12-18T12:00:00Z",
+          "hint": null,
+          "at": "2026-12-18T12:00:00Z"
+        },
+        {
+          "code": "SIGNAL",
+          "level": "INFO",
+          "message": "最新 K 线 2026-12-18T12:00:00Z 已处理：策略报错，未产生信号",
+          "hint": null,
+          "at": "2026-12-18T12:00:00Z"
+        },
+        {
+          "code": "BUCKET",
+          "level": "OK",
+          "message": "整桶型交易，额度上限为资金桶金额",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "TODAY_ORDERS",
+          "level": "INFO",
+          "message": "今日订单 0 笔",
+          "hint": null,
+          "at": null
+        }
+      ]
+    },
+    "k5-error-3": {
+      "label": "k5-error-3",
+      "at": "2026-12-18T12:10:03Z",
+      "expectedStrategyStatus": "ACTIVE",
+      "expectedErrorCount": 3,
+      "diagnosisStatus": "WARNING",
+      "cursor": {
+        "name": "strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m",
+        "lastId": "1797595500",
+        "updatedAt": "2026-12-18T12:10:02Z"
+      },
+      "strategySql": {
+        "status": "ACTIVE",
+        "errorCount": "3",
+        "lastError": "策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:05:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）"
+      },
+      "snapshotCounts": {
+        "signals": 0,
+        "plans": 0,
+        "orders": 0,
+        "fills": 0,
+        "positions": 0
+      },
+      "cash": "10000",
+      "checks": [
+        {
+          "code": "ENABLED",
+          "level": "OK",
+          "message": "交易已开启",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "ACCOUNT",
+          "level": "OK",
+          "message": "账户状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "RISK",
+          "level": "OK",
+          "message": "风控状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "STRATEGY",
+          "level": "OK",
+          "message": "策略运行中",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "STRATEGY_ERROR",
+          "level": "WARN",
+          "message": "策略在最近一次 K 线收盘处理时报错（连续 3 次）：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:05:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）",
+          "hint": "按报错内容处理策略或它引用的指标；连续 5 次报错后策略会自动暂停",
+          "at": "2026-12-18T12:10:02.194358Z"
+        },
+        {
+          "code": "CANDLE",
+          "level": "OK",
+          "message": "K 线数据正常：最近一根 K 线 2026-12-18T12:05:00Z",
+          "hint": null,
+          "at": "2026-12-18T12:05:00Z"
+        },
+        {
+          "code": "SIGNAL",
+          "level": "INFO",
+          "message": "最新 K 线 2026-12-18T12:05:00Z 已处理：策略报错，未产生信号",
+          "hint": null,
+          "at": "2026-12-18T12:05:00Z"
+        },
+        {
+          "code": "BUCKET",
+          "level": "OK",
+          "message": "整桶型交易，额度上限为资金桶金额",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "TODAY_ORDERS",
+          "level": "INFO",
+          "message": "今日订单 0 笔",
+          "hint": null,
+          "at": null
+        }
+      ]
+    },
+    "k6-error-4": {
+      "label": "k6-error-4",
+      "at": "2026-12-18T12:15:03Z",
+      "expectedStrategyStatus": "ACTIVE",
+      "expectedErrorCount": 4,
+      "diagnosisStatus": "WARNING",
+      "cursor": {
+        "name": "strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m",
+        "lastId": "1797595800",
+        "updatedAt": "2026-12-18T12:15:02Z"
+      },
+      "strategySql": {
+        "status": "ACTIVE",
+        "errorCount": "4",
+        "lastError": "策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:10:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）"
+      },
+      "snapshotCounts": {
+        "signals": 0,
+        "plans": 0,
+        "orders": 0,
+        "fills": 0,
+        "positions": 0
+      },
+      "cash": "10000",
+      "checks": [
+        {
+          "code": "ENABLED",
+          "level": "OK",
+          "message": "交易已开启",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "ACCOUNT",
+          "level": "OK",
+          "message": "账户状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "RISK",
+          "level": "OK",
+          "message": "风控状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "STRATEGY",
+          "level": "OK",
+          "message": "策略运行中",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "STRATEGY_ERROR",
+          "level": "WARN",
+          "message": "策略在最近一次 K 线收盘处理时报错（连续 4 次）：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:10:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）",
+          "hint": "按报错内容处理策略或它引用的指标；连续 5 次报错后策略会自动暂停",
+          "at": "2026-12-18T12:15:02.099686Z"
+        },
+        {
+          "code": "CANDLE",
+          "level": "OK",
+          "message": "K 线数据正常：最近一根 K 线 2026-12-18T12:10:00Z",
+          "hint": null,
+          "at": "2026-12-18T12:10:00Z"
+        },
+        {
+          "code": "SIGNAL",
+          "level": "INFO",
+          "message": "最新 K 线 2026-12-18T12:10:00Z 已处理：策略报错，未产生信号",
+          "hint": null,
+          "at": "2026-12-18T12:10:00Z"
+        },
+        {
+          "code": "BUCKET",
+          "level": "OK",
+          "message": "整桶型交易，额度上限为资金桶金额",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "TODAY_ORDERS",
+          "level": "INFO",
+          "message": "今日订单 0 笔",
+          "hint": null,
+          "at": null
+        }
+      ]
+    },
+    "k7-error-5": {
+      "label": "k7-error-5",
+      "at": "2026-12-18T12:20:03Z",
+      "expectedStrategyStatus": "ERROR",
+      "diagnosisStatus": "BLOCKED",
+      "cursor": {
+        "name": "strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m",
+        "lastId": "1797596100",
+        "updatedAt": "2026-12-18T12:20:02Z"
+      },
+      "cursorRelation": "in-sync",
+      "strategySql": {
+        "status": "ERROR",
+        "errorCount": "5",
+        "lastError": "策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）"
+      },
+      "snapshotCounts": {
+        "signals": 0,
+        "plans": 0,
+        "orders": 0,
+        "fills": 0,
+        "positions": 0
+      },
+      "cash": "10000",
+      "checks": [
+        {
+          "code": "ENABLED",
+          "level": "OK",
+          "message": "交易已开启",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "ACCOUNT",
+          "level": "OK",
+          "message": "账户状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "RISK",
+          "level": "OK",
+          "message": "风控状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "STRATEGY",
+          "level": "BLOCK",
+          "message": "策略状态为 ERROR，不会产生新信号：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）",
+          "hint": "到策略页处理报错或重新启用策略",
+          "at": null
+        },
+        {
+          "code": "CANDLE",
+          "level": "OK",
+          "message": "K 线数据正常：最近一根 K 线 2026-12-18T12:15:00Z",
+          "hint": null,
+          "at": "2026-12-18T12:15:00Z"
+        },
+        {
+          "code": "SIGNAL",
+          "level": "WARN",
+          "message": "策略未在运行（状态 ERROR），不会评估新的 K 线；最新 K 线 2026-12-18T12:15:00Z 未产生信号",
+          "hint": "处理原因并重新启用策略后，才会评估新收盘的 K 线",
+          "at": "2026-12-18T12:15:00Z"
+        },
+        {
+          "code": "BUCKET",
+          "level": "OK",
+          "message": "整桶型交易，额度上限为资金桶金额",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "TODAY_ORDERS",
+          "level": "INFO",
+          "message": "今日订单 0 笔",
+          "hint": null,
+          "at": null
+        }
+      ]
+    },
+    "k8-error": {
+      "label": "k8-error",
+      "at": "2026-12-18T12:25:22Z",
+      "expectedStrategyStatus": "ERROR",
+      "diagnosisStatus": "BLOCKED",
+      "cursor": {
+        "name": "strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m",
+        "lastId": "1797596400",
+        "updatedAt": "2026-12-18T12:25:02Z"
+      },
+      "cursorRelation": "in-sync",
+      "strategySql": {
+        "status": "ERROR",
+        "errorCount": "5",
+        "lastError": "策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）"
+      },
+      "snapshotCounts": {
+        "signals": 0,
+        "plans": 0,
+        "orders": 0,
+        "fills": 0,
+        "positions": 0
+      },
+      "cash": "10000",
+      "checks": [
+        {
+          "code": "ENABLED",
+          "level": "OK",
+          "message": "交易已开启",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "ACCOUNT",
+          "level": "OK",
+          "message": "账户状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "RISK",
+          "level": "OK",
+          "message": "风控状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "STRATEGY",
+          "level": "BLOCK",
+          "message": "策略状态为 ERROR，不会产生新信号：策略引用的指标「PIRVXW0TUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRVXW0TUSDT）",
+          "hint": "到策略页处理报错或重新启用策略",
+          "at": null
+        },
+        {
+          "code": "CANDLE",
+          "level": "OK",
+          "message": "K 线数据正常：最近一根 K 线 2026-12-18T12:20:00Z",
+          "hint": null,
+          "at": "2026-12-18T12:20:00Z"
+        },
+        {
+          "code": "SIGNAL",
+          "level": "WARN",
+          "message": "策略未在运行（状态 ERROR），不会评估新的 K 线；最新 K 线 2026-12-18T12:20:00Z 未产生信号",
+          "hint": "处理原因并重新启用策略后，才会评估新收盘的 K 线",
+          "at": "2026-12-18T12:20:00Z"
+        },
+        {
+          "code": "BUCKET",
+          "level": "OK",
+          "message": "整桶型交易，额度上限为资金桶金额",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "TODAY_ORDERS",
+          "level": "INFO",
+          "message": "今日订单 0 笔",
+          "hint": null,
+          "at": null
+        }
+      ],
+      "countSamples": [
+        {
+          "at": "2026-12-18T12:25:02Z",
+          "signals": 0,
+          "plans": 0,
+          "orders": 0,
+          "fills": 0,
+          "positions": 0,
+          "shadowOrders": 0
+        },
+        {
+          "at": "2026-12-18T12:25:07Z",
+          "signals": 0,
+          "plans": 0,
+          "orders": 0,
+          "fills": 0,
+          "positions": 0,
+          "shadowOrders": 0
+        },
+        {
+          "at": "2026-12-18T12:25:12Z",
+          "signals": 0,
+          "plans": 0,
+          "orders": 0,
+          "fills": 0,
+          "positions": 0,
+          "shadowOrders": 0
+        },
+        {
+          "at": "2026-12-18T12:25:17Z",
+          "signals": 0,
+          "plans": 0,
+          "orders": 0,
+          "fills": 0,
+          "positions": 0,
+          "shadowOrders": 0
+        },
+        {
+          "at": "2026-12-18T12:25:22Z",
+          "signals": 0,
+          "plans": 0,
+          "orders": 0,
+          "fills": 0,
+          "positions": 0,
+          "shadowOrders": 0
+        }
+      ]
+    },
+    "k9-recovered": {
+      "label": "k9-recovered",
+      "at": "2026-12-18T12:30:34Z",
+      "diagnosisStatus": "HEALTHY",
+      "cursor": {
+        "name": "strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m",
+        "lastId": "1797596700",
+        "updatedAt": "2026-12-18T12:30:02Z"
+      },
+      "strategySql": {
+        "status": "ACTIVE",
+        "errorCount": "0",
+        "lastError": ""
+      },
+      "snapshotCounts": {
+        "signals": 1,
+        "plans": 1,
+        "orders": 1,
+        "fills": 1,
+        "positions": 1
+      },
+      "cash": "9964.2857146",
+      "checks": [
+        {
+          "code": "ENABLED",
+          "level": "OK",
+          "message": "交易已开启",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "ACCOUNT",
+          "level": "OK",
+          "message": "账户状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "RISK",
+          "level": "OK",
+          "message": "风控状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "STRATEGY",
+          "level": "OK",
+          "message": "策略运行中",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "CANDLE",
+          "level": "OK",
+          "message": "K 线数据正常：最近一根 K 线 2026-12-18T12:25:00Z",
+          "hint": null,
+          "at": "2026-12-18T12:25:00Z"
+        },
+        {
+          "code": "SIGNAL",
+          "level": "INFO",
+          "message": "最新 K 线 2026-12-18T12:25:00Z 已触发信号（BUY）",
+          "hint": null,
+          "at": "2026-12-18T12:30:02.249615Z"
+        },
+        {
+          "code": "BUCKET",
+          "level": "OK",
+          "message": "整桶型交易，额度上限为资金桶金额",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "TODAY_ORDERS",
+          "level": "INFO",
+          "message": "今日订单 1 笔",
+          "hint": null,
+          "at": null
+        }
+      ],
+      "countSamples": [
+        {
+          "at": "2026-12-18T12:30:04Z",
+          "signals": 1,
+          "plans": 1,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadowOrders": 0
+        },
+        {
+          "at": "2026-12-18T12:30:09Z",
+          "signals": 1,
+          "plans": 1,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadowOrders": 0
+        },
+        {
+          "at": "2026-12-18T12:30:14Z",
+          "signals": 1,
+          "plans": 1,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadowOrders": 0
+        },
+        {
+          "at": "2026-12-18T12:30:19Z",
+          "signals": 1,
+          "plans": 1,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadowOrders": 0
+        },
+        {
+          "at": "2026-12-18T12:30:24Z",
+          "signals": 1,
+          "plans": 1,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadowOrders": 0
+        },
+        {
+          "at": "2026-12-18T12:30:29Z",
+          "signals": 1,
+          "plans": 1,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadowOrders": 0
+        },
+        {
+          "at": "2026-12-18T12:30:34Z",
+          "signals": 1,
+          "plans": 1,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadowOrders": 0
+        }
+      ]
+    }
+  },
+  "pauseResponse": {
+    "httpStatus": 200,
+    "status": "PAUSED",
+    "errorCount": 0,
+    "lastError": null
+  },
+  "resumeResponse": {
+    "httpStatus": 200,
+    "status": "ACTIVE",
+    "errorCount": 0,
+    "lastError": null
+  },
+  "renamedTo": "PIRVXW0TUSDT SMA3 renamed",
+  "resumeResponseAfterError": {
+    "httpStatus": 200,
+    "status": "ACTIVE",
+    "errorCount": 0,
+    "lastError": null
+  },
+  "transitionAfterResume": {
+    "status": "HEALTHY",
+    "checkedAt": "2026-12-18T12:25:22.639839899Z",
+    "checks": [
+      {
+        "code": "ENABLED",
+        "level": "OK",
+        "message": "交易已开启",
+        "hint": null,
+        "at": null
+      },
+      {
+        "code": "ACCOUNT",
+        "level": "OK",
+        "message": "账户状态正常",
+        "hint": null,
+        "at": null
+      },
+      {
+        "code": "RISK",
+        "level": "OK",
+        "message": "风控状态正常",
+        "hint": null,
+        "at": null
+      },
+      {
+        "code": "STRATEGY",
+        "level": "OK",
+        "message": "策略运行中",
+        "hint": null,
+        "at": null
+      },
+      {
+        "code": "CANDLE",
+        "level": "OK",
+        "message": "K 线数据正常：最近一根 K 线 2026-12-18T12:20:00Z",
+        "hint": null,
+        "at": "2026-12-18T12:20:00Z"
+      },
+      {
+        "code": "SIGNAL",
+        "level": "INFO",
+        "message": "最新 K 线 2026-12-18T12:20:00Z 尚未被本策略评估；策略运行中，等待下一根 K 线收盘后才会评估，这根 K 线不会补单",
+        "hint": "等待下一根 K 线收盘后自动评估；无需重复恢复策略，旧 K 线不会补开订单",
+        "at": "2026-12-18T12:20:00Z"
+      },
+      {
+        "code": "BUCKET",
+        "level": "OK",
+        "message": "整桶型交易，额度上限为资金桶金额",
+        "hint": null,
+        "at": null
+      },
+      {
+        "code": "TODAY_ORDERS",
+        "level": "INFO",
+        "message": "今日订单 0 笔",
+        "hint": null,
+        "at": null
+      }
+    ],
+    "recentFlow": null
+  },
+  "transitionAfterResumeMeta": {
+    "at": "2026-12-18T12:25:22Z",
+    "diagnosisStatus": "HEALTHY",
+    "cursor": {
+      "name": "strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m",
+      "lastId": "1797596400",
+      "updatedAt": "2026-12-18T12:25:02Z"
+    },
+    "strategySql": {
+      "status": "ACTIVE",
+      "errorCount": "0",
+      "lastError": ""
+    },
+    "snapshotCounts": {
+      "signals": 0,
+      "plans": 0,
+      "orders": 0,
+      "fills": 0,
+      "positions": 0
+    }
+  },
+  "accounting": {
+    "cash": "9964.2857146",
+    "notionalSum": "71.42857080",
+    "feeSum": "0",
+    "qtySum": "0.59523809",
+    "leverage": 2,
+    "positionQty": "0.59523809",
+    "positionNotional": "71.42857080",
+    "positionMargin": "35.7142854",
+    "bucketStats": {
+      "publicId": "369c9503-ce7d-4ec3-a49b-54a1264396d8",
+      "allocatedAmount": 1000.0,
+      "usedAmount": 71.4285708,
+      "availableAmount": 928.5714292,
+      "equity": 1000.0,
+      "realizedPnl": -0.03571429,
+      "unrealizedPnl": 0.0,
+      "fees": 0.03571429,
+      "closedTrades": 0,
+      "winCount": 0,
+      "winRate": null,
+      "maxDrawdown": 0,
+      "ordersCount": 1
+    }
+  },
+  "cleanup": {
+    "strategyBeforeCleanup": {
+      "status": "ACTIVE",
+      "errorCount": "0",
+      "lastError": ""
+    },
+    "strategyResume": {
+      "skipped": true,
+      "reason": "status=ACTIVE"
+    },
+    "task": {
+      "status": "OFF",
+      "enabled": false,
+      "pauseReason": null
+    },
+    "strategyFinal": {
+      "status": "ACTIVE",
+      "errorCount": "0",
+      "lastError": ""
+    },
+    "cursorFinal": {
+      "name": "strategy_runner:BINANCE:SPOT:PIRVXW0TUSDT:5m",
+      "lastId": "1797596700",
+      "updatedAt": "2026-12-18T12:30:02Z"
+    }
+  }
+}

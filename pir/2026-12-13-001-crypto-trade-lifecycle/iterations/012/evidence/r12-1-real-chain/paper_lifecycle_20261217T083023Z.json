@@ -1,0 +1,1012 @@
+{
+  "ok": true,
+  "error": null,
+  "startedAt": "2026-12-17T08:30:23Z",
+  "finishedAt": "2026-12-17T08:50:36Z",
+  "durationSec": 1212.5,
+  "config": {
+    "apiBase": "http://127.0.0.1:18080",
+    "waitTimeoutSec": 120.0,
+    "javaLogPath": "/tmp/tradepulse-paper-e2e/java.log",
+    "skipBoundaryWait": false
+  },
+  "freshnessGuaranteed": true,
+  "B": "2026-12-17T08:35:00Z",
+  "objects": {
+    "symbol": "PIRQXZOYUSDT",
+    "instrumentId": "BINANCE:SPOT:PIRQXZOYUSDT",
+    "email": "pir-r2-20261217083023-****@tradepulse.local",
+    "accountPublicId": "a0678683-8f67-4895-8e10-cdac444cb988",
+    "indicatorPublicId": "5d2cd3a3-c355-47b4-8f46-a1e2cf612698",
+    "strategyPublicId": "90181afb-5eaf-4487-b22e-f797dcfa8e7c",
+    "strategyVersionNo": 1,
+    "strategySourceSha256": "8565925085c373eaf1e98de7b65dddc183092b9dab9dade570c473220151d952",
+    "tradeTaskPublicId": "5021749d-a249-4098-b593-253a89e732c5",
+    "subscriptionPublicId": "5d9ef400-3fa8-4418-85c2-e17fcb4b636d",
+    "allocationPublicId": "a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6",
+    "enabledAt": "2026-12-17T08:35:02Z",
+    "pOpen": "2026-12-17T08:30:00Z",
+    "sOpen": "2026-12-17T08:35:00Z",
+    "rOpen": "2026-12-17T08:40:00Z",
+    "rClose": "2026-12-17T08:45:00Z",
+    "fOpen": "2026-12-17T08:45:00Z",
+    "fSignalId": 442,
+    "orderPublicId": "81a01a83-11b0-4cd5-bbc0-da9b31fdc75b",
+    "orderBucketProof": "indirect-allocation-stats"
+  },
+  "subscription": {
+    "beforeEnable": {
+      "publicId": "5d9ef400-3fa8-4418-85c2-e17fcb4b636d",
+      "strategyPublicId": "90181afb-5eaf-4487-b22e-f797dcfa8e7c",
+      "instrumentId": "BINANCE:SPOT:PIRQXZOYUSDT",
+      "interval": "5m",
+      "status": "PAUSED",
+      "execution": {
+        "mode": "OFF",
+        "accountPublicId": null,
+        "qty": null,
+        "connectionPublicId": null,
+        "allocationPublicId": null,
+        "maxNotional": null
+      },
+      "updatedAt": "2026-12-17T08:30:24.274280Z"
+    },
+    "afterEnable": {
+      "publicId": "5d9ef400-3fa8-4418-85c2-e17fcb4b636d",
+      "strategyPublicId": "90181afb-5eaf-4487-b22e-f797dcfa8e7c",
+      "instrumentId": "BINANCE:SPOT:PIRQXZOYUSDT",
+      "interval": "5m",
+      "status": "ACTIVE",
+      "execution": {
+        "mode": "PAPER",
+        "accountPublicId": "a0678683-8f67-4895-8e10-cdac444cb988",
+        "qty": null,
+        "connectionPublicId": null,
+        "allocationPublicId": "a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6",
+        "maxNotional": null
+      },
+      "updatedAt": "2026-12-17T08:35:02.027050Z"
+    }
+  },
+  "repost": {
+    "response": {
+      "received": 1,
+      "changed": 0,
+      "unchanged": 1,
+      "checkpoints": [
+        {
+          "symbol": "PIRQXZOYUSDT",
+          "instrumentId": "BINANCE:SPOT:PIRQXZOYUSDT",
+          "interval": "5m",
+          "latestOpenTime": "2026-12-17T08:45:00Z",
+          "missingBarsIn72h": 854,
+          "lagSeconds": 24
+        }
+      ]
+    },
+    "beforeRepost": {
+      "signalsTotal": 3,
+      "plansTotal": 1,
+      "ordersTotal": 1,
+      "fillsTotal": 1,
+      "positionsTotal": 1,
+      "shadowOrdersTotal": 0,
+      "fillsQuantitySum": "1.2755102",
+      "fillsNotional": "142.8571424",
+      "fillOrderPublicIds": [
+        "81a01a83-11b0-4cd5-bbc0-da9b31fdc75b"
+      ],
+      "orderPublicIds": [
+        "81a01a83-11b0-4cd5-bbc0-da9b31fdc75b"
+      ],
+      "planQty": "1.2755102",
+      "planOrderPublicId": "81a01a83-11b0-4cd5-bbc0-da9b31fdc75b",
+      "positionQuantity": "1.2755102",
+      "positionAllocationPublicId": "a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6",
+      "taskAllocationPublicId": "a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6",
+      "bucketPublicId": "a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6",
+      "bucketOrdersCount": 1,
+      "bucketUsedAmount": "142.8571424",
+      "cash": "9928.5714288"
+    },
+    "afterRepost": {
+      "signalsTotal": 3,
+      "plansTotal": 1,
+      "ordersTotal": 1,
+      "fillsTotal": 1,
+      "positionsTotal": 1,
+      "shadowOrdersTotal": 0,
+      "fillsQuantitySum": "1.2755102",
+      "fillsNotional": "142.8571424",
+      "fillOrderPublicIds": [
+        "81a01a83-11b0-4cd5-bbc0-da9b31fdc75b"
+      ],
+      "orderPublicIds": [
+        "81a01a83-11b0-4cd5-bbc0-da9b31fdc75b"
+      ],
+      "planQty": "1.2755102",
+      "planOrderPublicId": "81a01a83-11b0-4cd5-bbc0-da9b31fdc75b",
+      "positionQuantity": "1.2755102",
+      "positionAllocationPublicId": "a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6",
+      "taskAllocationPublicId": "a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6",
+      "bucketPublicId": "a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6",
+      "bucketOrdersCount": 1,
+      "bucketUsedAmount": "142.8571424",
+      "cash": "9928.5714288"
+    }
+  },
+  "signalPayloads": {
+    "P": {
+      "sma": 103.66666666666667,
+      "stop": 102.3,
+      "target": 133.1
+    },
+    "S": {
+      "sma": 107.0,
+      "stop": 103.23,
+      "target": 134.31
+    },
+    "R": null,
+    "F": {
+      "sma": 104.33333333333333,
+      "stop": 104.16,
+      "target": 135.52
+    }
+  },
+  "barSignalsAtReset": {
+    "P": [
+      {
+        "id": 440,
+        "side": "BUY",
+        "barTime": "2026-12-17T08:30:00Z",
+        "payload": {
+          "sma": 103.66666666666667,
+          "stop": 102.3,
+          "target": 133.1
+        }
+      }
+    ],
+    "S": [
+      {
+        "id": 441,
+        "side": "BUY",
+        "barTime": "2026-12-17T08:35:00Z",
+        "payload": {
+          "sma": 107.0,
+          "stop": 103.23,
+          "target": 134.31
+        }
+      }
+    ],
+    "R": [],
+    "F": []
+  },
+  "signatureCheck": {
+    "status": 200,
+    "items": [
+      {
+        "symbol": "BTCUSDT",
+        "instrumentId": "BINANCE:SPOT:BTCUSDT",
+        "interval": "5m",
+        "latestOpenTime": null,
+        "missingBarsIn72h": 864,
+        "lagSeconds": -1
+      }
+    ]
+  },
+  "repostResponse": {
+    "received": 1,
+    "changed": 0,
+    "unchanged": 1,
+    "checkpoints": [
+      {
+        "symbol": "PIRQXZOYUSDT",
+        "instrumentId": "BINANCE:SPOT:PIRQXZOYUSDT",
+        "interval": "5m",
+        "latestOpenTime": "2026-12-17T08:45:00Z",
+        "missingBarsIn72h": 854,
+        "lagSeconds": 24
+      }
+    ]
+  },
+  "amounts": {
+    "planEntry": "112",
+    "planQty": "1.2755102",
+    "planStop": "104.16",
+    "planTarget": "135.52",
+    "orderQuantity": "1.2755102",
+    "orderPrice": "112",
+    "fillFee": "0",
+    "positionQuantity": "1.2755102",
+    "positionAvgPrice": "112",
+    "leverage": 2,
+    "margin": "71.4285712",
+    "cashBefore": "10000",
+    "cashAfter": "9928.5714288"
+  },
+  "stages": [
+    {
+      "stage": "setup (OFF)",
+      "signals": 0,
+      "plans": 0,
+      "orders": 0,
+      "fills": 0,
+      "positions": 0,
+      "shadows": 0,
+      "cash": "10000"
+    },
+    {
+      "stage": "zero-order (P)",
+      "signals": 1,
+      "plans": 0,
+      "orders": 0,
+      "fills": 0,
+      "positions": 0,
+      "shadows": 0,
+      "cash": "10000"
+    },
+    {
+      "stage": "stale (S)",
+      "signals": 2,
+      "plans": 0,
+      "orders": 0,
+      "fills": 0,
+      "positions": 0,
+      "shadows": 0,
+      "cash": "10000"
+    },
+    {
+      "stage": "reset (R)",
+      "signals": 2,
+      "plans": 0,
+      "orders": 0,
+      "fills": 0,
+      "positions": 0,
+      "shadows": 0,
+      "cash": "10000"
+    },
+    {
+      "stage": "one-order (F)",
+      "signals": 3,
+      "plans": 1,
+      "orders": 1,
+      "fills": 1,
+      "positions": 1,
+      "shadows": 0,
+      "cash": "9928.5714288"
+    },
+    {
+      "stage": "repost (F again)",
+      "signals": 3,
+      "plans": 1,
+      "orders": 1,
+      "fills": 1,
+      "positions": 1,
+      "shadows": 0,
+      "cash": "9928.5714288"
+    }
+  ],
+  "checks": [
+    {
+      "name": "签名接口 checkpoints 返回 200",
+      "ok": true,
+      "detail": "status=200 body={'items': [{'symbol': 'BTCUSDT', 'instrumentId': 'BINANCE:SPOT:BTCUSDT', 'interval': '5m', 'latestOpenTime': None, 'missingBarsIn72h': 864, 'lagSeconds': -1}]}"
+    },
+    {
+      "name": "checkpoints 回显 BTCUSDT",
+      "ok": true,
+      "detail": "[{\"symbol\": \"BTCUSDT\", \"instrumentId\": \"BINANCE:SPOT:BTCUSDT\", \"interval\": \"5m\", \"latestOpenTime\": null, \"missingBarsIn72h\": 864, \"lagSeconds\": -1}]"
+    },
+    {
+      "name": "预热 K 线投递返回 200",
+      "ok": true,
+      "detail": "status=200 body={\"received\": 6, \"changed\": 6, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRQXZOYUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRQXZOYUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-17T08:25:00Z\", \"missingBarsIn72h\": 858, \"lagSeconds\": 23}]}"
+    },
+    {
+      "name": "预热 6 根 K 线全部写入（创建新标的）",
+      "ok": true,
+      "detail": "{\"received\": 6, \"changed\": 6, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRQXZOYUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRQXZOYUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-17T08:25:00Z\", \"missingBarsIn72h\": 858, \"lagSeconds\": 23}]}"
+    },
+    {
+      "name": "POST /api/v1/accounts 返回 201",
+      "ok": true,
+      "detail": "status=201"
+    },
+    {
+      "name": "账户 publicId 非空",
+      "ok": true,
+      "detail": "{\"publicId\": \"a0678683-8f67-4895-8e10-cdac444cb988\", \"name\": \"PIRQXZOYUSDT PAPER 083023\", \"category\": \"CRYPTO\", \"mode\": \"PAPER\", \"status\": \"ACTIVE\", \"assetClass\": \"CRYPTO\", \"currency\": \"USDT\", \"cash\": \"10000\", \"venue\": \"BINANCE\", \"balanceSource\": \"SYSTEM\", \"notes\": null, \"testAccount\": false, \"froze"
+    },
+    {
+      "name": "账户为 CRYPTO/PAPER/BINANCE、现金 10000",
+      "ok": true,
+      "detail": "{\"category\": \"CRYPTO\", \"mode\": \"PAPER\", \"venue\": \"BINANCE\", \"cash\": \"10000\"}"
+    },
+    {
+      "name": "GET 账户详情现金为 10000",
+      "ok": true,
+      "detail": "cash=10000"
+    },
+    {
+      "name": "POST /api/v1/custom-indicators 返回 201",
+      "ok": true,
+      "detail": "status=201"
+    },
+    {
+      "name": "指标为 ACTIVE、overlay=True、warmup=3",
+      "ok": true,
+      "detail": "{\"status\": \"ACTIVE\", \"overlay\": true, \"warmup\": 3, \"lastError\": null}"
+    },
+    {
+      "name": "指标 publicId 非空",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "POST /api/v1/strategies 返回 201",
+      "ok": true,
+      "detail": "status=201"
+    },
+    {
+      "name": "策略为 ACTIVE",
+      "ok": true,
+      "detail": "status=ACTIVE"
+    },
+    {
+      "name": "策略最新版本源码 sha256 与提交一致",
+      "ok": true,
+      "detail": "versionNo=1"
+    },
+    {
+      "name": "策略 publicId 非空",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "POST /api/v1/trade-tasks 返回 201",
+      "ok": true,
+      "detail": "status=201"
+    },
+    {
+      "name": "交易 publicId 非空",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "新交易默认关闭：enabled=false / status=OFF / ordersCount=0",
+      "ok": true,
+      "detail": "{\"enabled\": false, \"status\": \"OFF\", \"ordersCount\": 0, \"allocationPublicId\": null}"
+    },
+    {
+      "name": "GET /api/v1/strategy-subscriptions 找到本标的/周期订阅",
+      "ok": true,
+      "detail": "matches=1 strategy=90181afb-5eaf-4487-b22e-f797dcfa8e7c instrument=BINANCE:SPOT:PIRQXZOYUSDT"
+    },
+    {
+      "name": "订阅 publicId 非空",
+      "ok": true,
+      "detail": "{\"publicId\": \"5d9ef400-3fa8-4418-85c2-e17fcb4b636d\", \"strategyPublicId\": \"90181afb-5eaf-4487-b22e-f797dcfa8e7c\", \"strategyName\": \"PIRQXZOYUSDT sma-cross\", \"assetClass\": \"CRYPTO\", \"instrumentId\": \"BINANCE:SPOT:PIRQXZOYUSDT\", \"interval\": \"5m\", \"status\": \"PAUSED\", \"execution\": {\"mode\": \"OFF\", \"accountP"
+    },
+    {
+      "name": "开启前订阅为 PAUSED、执行模式 OFF",
+      "ok": true,
+      "detail": "{\"publicId\": \"5d9ef400-3fa8-4418-85c2-e17fcb4b636d\", \"strategyPublicId\": \"90181afb-5eaf-4487-b22e-f797dcfa8e7c\", \"instrumentId\": \"BINANCE:SPOT:PIRQXZOYUSDT\", \"interval\": \"5m\", \"status\": \"PAUSED\", \"execution\": {\"mode\": \"OFF\", \"accountPublicId\": null, \"qty\": null, \"connectionPublicId\": null, \"allocationPublicId\": null, \"maxNotional\": null}, \"updatedAt\": \"2026-12-17T08:30:24.274280Z\"}"
+    },
+    {
+      "name": "启用时刻不早于 P 的收盘时间 B",
+      "ok": true,
+      "detail": "now=2026-12-17T08:35:02Z B=2026-12-17T08:35:00Z"
+    },
+    {
+      "name": "POST /enable 返回 200",
+      "ok": true,
+      "detail": "status=200 body={'ok': True, 'task': {'publicId': '5021749d-a249-4098-b593-253a89e732c5', 'name': 'PIRQXZOYUSDT e2e task', 'origin': 'MANUAL', 'archived': False, 'accountPublicId': 'a0678683-8f67-4895-8e10-cdac444cb988', 'accountName': 'PIRQXZOYUSDT PAPER 083023', 'accountCategory': 'CRYPTO', 'accountMode': 'PAPER', 'accountStatus': 'ACTIVE', 'strategyPublicId': '90181afb-5eaf-4487-b22e-f797dcfa8e7c', 'strategyName': 'PIRQXZOYUSDT sma-cross', 'strategyStatus': 'ACTIVE', 'instrumentId': 'BINANCE:SPOT:PIRQXZOYUSDT', 'interval': '5m', 'executionMode': 'AUTO', 'amount': '1000', 'usedAmount': '0', 'allocatedAmount': '1000', 'sharedBucket': True, 'allocationPublicId': 'a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6', 'riskPct': None, 'maxNotionalPerOrder': None, 'maxAutoOrdersPerDay': None, 'enabled': True, 'status': 'RUNNING', 'pauseReason': None, 'authStatus': None, 'lastSignalAt': None, 'lastOrderAt': None, 'ordersCount': 0, 'realizedPnl': '0', 'unrealizedPnl': '0', 'todayRealizedPnl': '0', 'fees': '0', 'closedTrades': 0, 'winCount': 0, 'maxDrawdown': '0', 'blockedCount': 0, 'profitFactor': None, 'expectancy': None, 'notes': None, 'scheduledStartAt': None, 'expiresAt': None, 'autoStartAttemptedAt': None, 'createdAt': '2026-12-17T08:30:24.275984Z', 'updatedAt': '2026-12-17T08:35:02.041332266Z'}, 'noticeZh': None, 'failures': []}"
+    },
+    {
+      "name": "开启响应 ok=true",
+      "ok": true,
+      "detail": "{\"ok\": true, \"task\": {\"publicId\": \"5021749d-a249-4098-b593-253a89e732c5\", \"name\": \"PIRQXZOYUSDT e2e task\", \"origin\": \"MANUAL\", \"archived\": false, \"accountPublicId\": \"a0678683-8f67-4895-8e10-cdac444cb988\", \"accountName\": \"PIRQXZOYUSDT PAPER 083023\", \"accountCategory\": \"CRYPTO\", \"accountMode\": \"PAPER\", \"accountStatus\": \"ACTIVE\", \"strategyPublicId\": \"90181afb-5eaf-4487-b22e-f797dcfa8e7c\", \"strategyNa"
+    },
+    {
+      "name": "开启后 status=RUNNING、enabled=true、资金桶非空",
+      "ok": true,
+      "detail": "{\"enabled\": true, \"status\": \"RUNNING\", \"allocationPublicId\": \"a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6\"}"
+    },
+    {
+      "name": "服务端启用时间晚于 P 的收盘时间 B",
+      "ok": true,
+      "detail": "enabledAt=2026-12-17T08:35:02Z B=2026-12-17T08:35:00Z"
+    },
+    {
+      "name": "GET 交易详情：RUNNING、资金桶一致、未产生订单",
+      "ok": true,
+      "detail": "{\"status\": \"RUNNING\", \"allocationPublicId\": \"a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6\", \"ordersCount\": 0}"
+    },
+    {
+      "name": "开启后仍能找到唯一本标的/周期订阅",
+      "ok": true,
+      "detail": "matches=1 before=5d9ef400-3fa8-4418-85c2-e17fcb4b636d"
+    },
+    {
+      "name": "开启后订阅为 ACTIVE、执行模式 PAPER、账户与资金桶指向本次对象",
+      "ok": true,
+      "detail": "{\"publicId\": \"5d9ef400-3fa8-4418-85c2-e17fcb4b636d\", \"strategyPublicId\": \"90181afb-5eaf-4487-b22e-f797dcfa8e7c\", \"instrumentId\": \"BINANCE:SPOT:PIRQXZOYUSDT\", \"interval\": \"5m\", \"status\": \"ACTIVE\", \"execution\": {\"mode\": \"PAPER\", \"accountPublicId\": \"a0678683-8f67-4895-8e10-cdac444cb988\", \"qty\": null, \"connectionPublicId\": null, \"allocationPublicId\": \"a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6\", \"maxNotional\": null}, \"updatedAt\": \"2026-12-17T08:35:02.027050Z\"}"
+    },
+    {
+      "name": "投递 P（开启前已收盘）返回 200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "P 为新增 K 线（received=1 changed=1 unchanged=0）",
+      "ok": true,
+      "detail": "{\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRQXZOYUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRQXZOYUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-17T08:30:00Z\", \"missingBarsIn72h\": 857, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "P 信号已补算且仅 1 条（开启后补算写出信号）",
+      "ok": true,
+      "detail": "signals=1"
+    },
+    {
+      "name": "零单：plans / orders / shadow-orders 均为 0",
+      "ok": true,
+      "detail": "plans=0 orders=0 shadows=0"
+    },
+    {
+      "name": "零单后账户现金不变",
+      "ok": true,
+      "detail": "cash=10000"
+    },
+    {
+      "name": "Java 日志出现 SIGNAL_BEFORE_TASK_ENABLED",
+      "ok": true,
+      "detail": "2026-12-17T16:35:05.211+08:00  INFO 93224 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #440 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-17T08:35:00Z 早于交易 251 生效时间 2026-12-17T08:35:02.041336Z"
+    },
+    {
+      "name": "S 距收盘已超过 300 秒",
+      "ok": true,
+      "detail": "age=320s"
+    },
+    {
+      "name": "R 已收盘且仍在新鲜窗口内（0 < age < 240s）",
+      "ok": true,
+      "detail": "age=20s"
+    },
+    {
+      "name": "投递 S+R（S 陈旧、R 阈值复位）返回 200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "S+R 均为新增 K 线（received=2 changed=2 unchanged=0）",
+      "ok": true,
+      "detail": "{\"received\": 2, \"changed\": 2, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRQXZOYUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRQXZOYUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-17T08:40:00Z\", \"missingBarsIn72h\": 855, \"lagSeconds\": 20}]}"
+    },
+    {
+      "name": "S 信号已写入（signals=2）",
+      "ok": true,
+      "detail": "signals=2"
+    },
+    {
+      "name": "陈旧行情仍零单：plans / orders / shadow-orders 均为 0",
+      "ok": true,
+      "detail": "plans=0 orders=0 shadows=0"
+    },
+    {
+      "name": "陈旧行情后账户现金不变",
+      "ok": true,
+      "detail": "cash=10000"
+    },
+    {
+      "name": "Java 日志出现 SIGNAL_STALE",
+      "ok": true,
+      "detail": "2026-12-17T16:45:23.671+08:00  INFO 93224 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #441 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-17T08:40:00Z 距今 323 秒 > 300"
+    },
+    {
+      "name": "R 阈值复位段：无信号、零单（signals 仍为 2，plans/orders/shadows 为 0）",
+      "ok": true,
+      "detail": "signals=2 barSignals={'P': 1, 'S': 1, 'R': 0, 'F': 0} plans=0 orders=0 shadows=0"
+    },
+    {
+      "name": "R 已入库（行情检查点 latestOpenTime == R open）",
+      "ok": true,
+      "detail": "status=200 latestOpenTime=2026-12-17T08:40:00Z expected=2026-12-17T08:40:00Z"
+    },
+    {
+      "name": "阈值复位段前 P/S 旧反例仍在证据中（P、S 各 1 条 BUY 信号）",
+      "ok": true,
+      "detail": "{\"P\": [{\"id\": 440, \"side\": \"BUY\", \"barTime\": \"2026-12-17T08:30:00Z\"}], \"S\": [{\"id\": 441, \"side\": \"BUY\", \"barTime\": \"2026-12-17T08:35:00Z\"}]}"
+    },
+    {
+      "name": "阈值复位后账户现金不变",
+      "ok": true,
+      "detail": "cash=10000"
+    },
+    {
+      "name": "F 已收盘且仍在新鲜窗口内（0 < age < 240s）",
+      "ok": true,
+      "detail": "age=20s"
+    },
+    {
+      "name": "投递 F（复位后新鲜上穿）返回 200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "F 为新增 K 线（received=1 changed=1 unchanged=0）",
+      "ok": true,
+      "detail": "{\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRQXZOYUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRQXZOYUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-17T08:45:00Z\", \"missingBarsIn72h\": 854, \"lagSeconds\": 20}]}"
+    },
+    {
+      "name": "一单：signals=3 plans=1 orders=1 fills=1 positions=1 shadow-orders=0",
+      "ok": true,
+      "detail": "signals=3 plans=1 orders=1 fills=1 positions=1 shadows=0"
+    },
+    {
+      "name": "唯一订单状态 FILLED",
+      "ok": true,
+      "detail": "status=FILLED"
+    },
+    {
+      "name": "唯一计划关联的信号指向 F（order.signal.barTime == F open）",
+      "ok": true,
+      "detail": "order.signal={\"id\": 442, \"side\": \"BUY\", \"strength\": \"0.6\", \"barTime\": \"2026-12-17T08:45:00Z\", \"createdAt\": \"2026-12-17T08:50:20.067046Z\"}"
+    },
+    {
+      "name": "F 信号存在于信号页签",
+      "ok": true,
+      "detail": "signals=3"
+    },
+    {
+      "name": "订单关联信号 id 等于 F 信号 id",
+      "ok": true,
+      "detail": "order.signal.id=442 f_signal.id=442"
+    },
+    {
+      "name": "信号入口按 barTime 恰有 P/S/F 三条 BUY、R 为零（复位证据）",
+      "ok": true,
+      "detail": "{\"P\": [{\"id\": 440, \"side\": \"BUY\", \"payload\": {\"sma\": 103.66666666666667, \"stop\": 102.3, \"target\": 133.1}}], \"S\": [{\"id\": 441, \"side\": \"BUY\", \"payload\": {\"sma\": 107.0, \"stop\": 103.23, \"target\": 134.31}}], \"R\": [], \"F\": [{\"id\": 442, \"side\": \"BUY\", \"payload\": {\"sma\": 104.33333333333333, \"stop\": 104.16, \"target\": 135.52}}]}"
+    },
+    {
+      "name": "F 信号 payload 含 sma 字段（策略写入，证明窗口包含 R）",
+      "ok": true,
+      "detail": "payload={\"sma\": 104.33333333333333, \"stop\": 104.16, \"target\": 135.52}"
+    },
+    {
+      "name": "F 信号 sma ≈ (111+90+112)/3 = 104.3333（包含 R、阈值复位后上穿）",
+      "ok": true,
+      "detail": "sma=104.33333333333333 expected≈104.3333333333333333333333333"
+    },
+    {
+      "name": "F 成交后账户现金减少",
+      "ok": true,
+      "detail": "10000 -> 9928.5714288"
+    },
+    {
+      "name": "任务详情统计与成交一致（ordersCount=1、allocatedAmount=1000）",
+      "ok": true,
+      "detail": "{\"ordersCount\": 1, \"allocatedAmount\": \"1000\", \"fees\": \"0\"}"
+    },
+    {
+      "name": "复投前快照：成交非空（fills 至少 1 条）",
+      "ok": true,
+      "detail": "fills=1"
+    },
+    {
+      "name": "复投前快照：fills[0] 含 quantity/price/orderPublicId",
+      "ok": true,
+      "detail": "{\"id\": 68, \"orderPublicId\": \"81a01a83-11b0-4cd5-bbc0-da9b31fdc75b\", \"instrumentId\": \"BINANCE:SPOT:PIRQXZOYUSDT\", \"side\": \"BUY\", \"quantity\": \"1.2755102\", \"price\": \"112\", \"fee\": \"0\", \"createdAt\": \"2026-12-17T08:50:23.819797Z\"}"
+    },
+    {
+      "name": "复投前快照：订单非空（orders 至少 1 条）",
+      "ok": true,
+      "detail": "orders=1"
+    },
+    {
+      "name": "复投前快照：orders[0].publicId 非空",
+      "ok": true,
+      "detail": "{\"publicId\": \"81a01a83-11b0-4cd5-bbc0-da9b31fdc75b\", \"accountPublicId\": \"a0678683-8f67-4895-8e10-cdac444cb988\", \"instrumentId\": \"BINANCE:SPOT:PIRQXZOYUSDT\", \"side\": \"BUY\", \"quantity\": \"1.2755102\", \"price\": \"112\", \"orderType\": \"MARKET\", \"limitPrice\": null, \"status\": \"FILLED\", \"mode\": \"PAPER\", \"autoEx"
+    },
+    {
+      "name": "复投前快照：计划非空（plans 至少 1 条）",
+      "ok": true,
+      "detail": "plans=1"
+    },
+    {
+      "name": "复投前快照：plans[0] 含 qty/orderPublicId",
+      "ok": true,
+      "detail": "{\"publicId\": \"ed2fa379-e140-4309-9bfa-139b71d942e7\", \"instrumentId\": \"BINANCE:SPOT:PIRQXZOYUSDT\", \"side\": \"LONG\", \"status\": \"EXECUTED\", \"origin\": \"SIGNAL\", \"executionMode\": \"PAPER\", \"entry\": \"112\", \"stop\": \"104.16\", \"target\": \"135.52\", \"qty\": \"1.2755102\", \"executionNote\": null, \"orderPublicId\": \"81a"
+    },
+    {
+      "name": "复投前快照：计划 qty > 0",
+      "ok": true,
+      "detail": "qty=1.2755102"
+    },
+    {
+      "name": "复投前快照：持仓非空（positions 至少 1 条）",
+      "ok": true,
+      "detail": "positions=1"
+    },
+    {
+      "name": "复投前快照：持仓数量 > 0",
+      "ok": true,
+      "detail": "quantity=1.2755102"
+    },
+    {
+      "name": "复投前快照：持仓 allocationPublicId == 交易资金桶",
+      "ok": true,
+      "detail": "position=a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6 task=a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6"
+    },
+    {
+      "name": "复投前快照：交易 allocationPublicId == 资金桶",
+      "ok": true,
+      "detail": "task=a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6 expected=a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6"
+    },
+    {
+      "name": "复投前快照：资金桶统计为对象且 publicId 匹配",
+      "ok": true,
+      "detail": "{\"publicId\": \"a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6\", \"allocatedAmount\": 1000.0, \"usedAmount\": 142.8571424, \"availableAmount\": 857.1428576, \"equity\": 1000.0, \"realizedPnl\": -0.07142857, \"unrealizedPnl\": 0.0, \"fees\": 0.07142857, \"closedTrades\": 0, \"winCount\": 0, \"winRate\": null, \"maxDrawdown\": 0, \"ord"
+    },
+    {
+      "name": "复投前快照：资金桶 ordersCount 字段存在",
+      "ok": true,
+      "detail": "ordersCount=1"
+    },
+    {
+      "name": "复投前快照：资金桶 usedAmount 字段存在",
+      "ok": true,
+      "detail": "usedAmount=142.8571424"
+    },
+    {
+      "name": "复投前快照：账户 cash 字段存在",
+      "ok": true,
+      "detail": "cash='9928.5714288'"
+    },
+    {
+      "name": "复投前快照：成交总量 > 0 且桶归属一致",
+      "ok": true,
+      "detail": "{\"signalsTotal\": 3, \"plansTotal\": 1, \"ordersTotal\": 1, \"fillsTotal\": 1, \"positionsTotal\": 1, \"shadowOrdersTotal\": 0, \"fillsQuantitySum\": \"1.2755102\", \"fillsNotional\": \"142.8571424\", \"fillOrderPublicIds\": [\"81a01a83-11b0-4cd5-bbc0-da9b31fdc75b\"], \"orderPublicIds\": [\"81a01a83-11b0-4cd5-bbc0-da9b31fdc75b\"], \"planQty\": \"1.2755102\", \"planOrderPublicId\": \"81a01a83-11b0-4cd5-bbc0-da9b31fdc75b\", \"positionQuantity\": \"1.2755102\", \"positionAllocationPublicId\": \"a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6\", \"taskAllocationPublicId\": \"a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6\", \"bucketPublicId\": \"a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6\", \"bucketOrdersCount\": 1, \"bucketUsedAmount\": \"142.8571424\", \"cash\": \"9928.5714288\"}"
+    },
+    {
+      "name": "复投前快照的唯一订单即 F 成交订单",
+      "ok": true,
+      "detail": "orders=['81a01a83-11b0-4cd5-bbc0-da9b31fdc75b'] fillOrders=['81a01a83-11b0-4cd5-bbc0-da9b31fdc75b'] planOrder=81a01a83-11b0-4cd5-bbc0-da9b31fdc75b order=81a01a83-11b0-4cd5-bbc0-da9b31fdc75b"
+    },
+    {
+      "name": "复投 F 返回 200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "复投 F 响应 changed=0 且 unchanged=1",
+      "ok": true,
+      "detail": "{\"received\": 1, \"changed\": 0, \"unchanged\": 1, \"checkpoints\": [{\"symbol\": \"PIRQXZOYUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRQXZOYUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-17T08:45:00Z\", \"missingBarsIn72h\": 854, \"lagSeconds\": 24}]}"
+    },
+    {
+      "name": "复投后快照：成交非空（fills 至少 1 条）",
+      "ok": true,
+      "detail": "fills=1"
+    },
+    {
+      "name": "复投后快照：fills[0] 含 quantity/price/orderPublicId",
+      "ok": true,
+      "detail": "{\"id\": 68, \"orderPublicId\": \"81a01a83-11b0-4cd5-bbc0-da9b31fdc75b\", \"instrumentId\": \"BINANCE:SPOT:PIRQXZOYUSDT\", \"side\": \"BUY\", \"quantity\": \"1.2755102\", \"price\": \"112\", \"fee\": \"0\", \"createdAt\": \"2026-12-17T08:50:23.819797Z\"}"
+    },
+    {
+      "name": "复投后快照：订单非空（orders 至少 1 条）",
+      "ok": true,
+      "detail": "orders=1"
+    },
+    {
+      "name": "复投后快照：orders[0].publicId 非空",
+      "ok": true,
+      "detail": "{\"publicId\": \"81a01a83-11b0-4cd5-bbc0-da9b31fdc75b\", \"accountPublicId\": \"a0678683-8f67-4895-8e10-cdac444cb988\", \"instrumentId\": \"BINANCE:SPOT:PIRQXZOYUSDT\", \"side\": \"BUY\", \"quantity\": \"1.2755102\", \"price\": \"112\", \"orderType\": \"MARKET\", \"limitPrice\": null, \"status\": \"FILLED\", \"mode\": \"PAPER\", \"autoEx"
+    },
+    {
+      "name": "复投后快照：计划非空（plans 至少 1 条）",
+      "ok": true,
+      "detail": "plans=1"
+    },
+    {
+      "name": "复投后快照：plans[0] 含 qty/orderPublicId",
+      "ok": true,
+      "detail": "{\"publicId\": \"ed2fa379-e140-4309-9bfa-139b71d942e7\", \"instrumentId\": \"BINANCE:SPOT:PIRQXZOYUSDT\", \"side\": \"LONG\", \"status\": \"EXECUTED\", \"origin\": \"SIGNAL\", \"executionMode\": \"PAPER\", \"entry\": \"112\", \"stop\": \"104.16\", \"target\": \"135.52\", \"qty\": \"1.2755102\", \"executionNote\": null, \"orderPublicId\": \"81a"
+    },
+    {
+      "name": "复投后快照：计划 qty > 0",
+      "ok": true,
+      "detail": "qty=1.2755102"
+    },
+    {
+      "name": "复投后快照：持仓非空（positions 至少 1 条）",
+      "ok": true,
+      "detail": "positions=1"
+    },
+    {
+      "name": "复投后快照：持仓数量 > 0",
+      "ok": true,
+      "detail": "quantity=1.2755102"
+    },
+    {
+      "name": "复投后快照：持仓 allocationPublicId == 交易资金桶",
+      "ok": true,
+      "detail": "position=a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6 task=a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6"
+    },
+    {
+      "name": "复投后快照：交易 allocationPublicId == 资金桶",
+      "ok": true,
+      "detail": "task=a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6 expected=a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6"
+    },
+    {
+      "name": "复投后快照：资金桶统计为对象且 publicId 匹配",
+      "ok": true,
+      "detail": "{\"publicId\": \"a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6\", \"allocatedAmount\": 1000.0, \"usedAmount\": 142.8571424, \"availableAmount\": 857.1428576, \"equity\": 1000.0, \"realizedPnl\": -0.07142857, \"unrealizedPnl\": 0.0, \"fees\": 0.07142857, \"closedTrades\": 0, \"winCount\": 0, \"winRate\": null, \"maxDrawdown\": 0, \"ord"
+    },
+    {
+      "name": "复投后快照：资金桶 ordersCount 字段存在",
+      "ok": true,
+      "detail": "ordersCount=1"
+    },
+    {
+      "name": "复投后快照：资金桶 usedAmount 字段存在",
+      "ok": true,
+      "detail": "usedAmount=142.8571424"
+    },
+    {
+      "name": "复投后快照：账户 cash 字段存在",
+      "ok": true,
+      "detail": "cash='9928.5714288'"
+    },
+    {
+      "name": "复投后快照：成交总量 > 0 且桶归属一致",
+      "ok": true,
+      "detail": "{\"signalsTotal\": 3, \"plansTotal\": 1, \"ordersTotal\": 1, \"fillsTotal\": 1, \"positionsTotal\": 1, \"shadowOrdersTotal\": 0, \"fillsQuantitySum\": \"1.2755102\", \"fillsNotional\": \"142.8571424\", \"fillOrderPublicIds\": [\"81a01a83-11b0-4cd5-bbc0-da9b31fdc75b\"], \"orderPublicIds\": [\"81a01a83-11b0-4cd5-bbc0-da9b31fdc75b\"], \"planQty\": \"1.2755102\", \"planOrderPublicId\": \"81a01a83-11b0-4cd5-bbc0-da9b31fdc75b\", \"positionQuantity\": \"1.2755102\", \"positionAllocationPublicId\": \"a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6\", \"taskAllocationPublicId\": \"a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6\", \"bucketPublicId\": \"a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6\", \"bucketOrdersCount\": 1, \"bucketUsedAmount\": \"142.8571424\", \"cash\": \"9928.5714288\"}"
+    },
+    {
+      "name": "复投前后成交总量（fills.quantity 求和）一致",
+      "ok": true,
+      "detail": "before='1.2755102' after='1.2755102'"
+    },
+    {
+      "name": "复投前后成交名义额（fills.quantity×price 求和）一致",
+      "ok": true,
+      "detail": "before='142.8571424' after='142.8571424'"
+    },
+    {
+      "name": "复投前后成交归属订单 publicId一致",
+      "ok": true,
+      "detail": "before=['81a01a83-11b0-4cd5-bbc0-da9b31fdc75b'] after=['81a01a83-11b0-4cd5-bbc0-da9b31fdc75b']"
+    },
+    {
+      "name": "复投前后signals 计数一致",
+      "ok": true,
+      "detail": "before=3 after=3"
+    },
+    {
+      "name": "复投前后plans 计数一致",
+      "ok": true,
+      "detail": "before=1 after=1"
+    },
+    {
+      "name": "复投前后orders 计数一致",
+      "ok": true,
+      "detail": "before=1 after=1"
+    },
+    {
+      "name": "复投前后fills 计数一致",
+      "ok": true,
+      "detail": "before=1 after=1"
+    },
+    {
+      "name": "复投前后positions 计数一致",
+      "ok": true,
+      "detail": "before=1 after=1"
+    },
+    {
+      "name": "复投前后shadow-orders 计数一致",
+      "ok": true,
+      "detail": "before=0 after=0"
+    },
+    {
+      "name": "复投前后订单 publicId一致",
+      "ok": true,
+      "detail": "before=['81a01a83-11b0-4cd5-bbc0-da9b31fdc75b'] after=['81a01a83-11b0-4cd5-bbc0-da9b31fdc75b']"
+    },
+    {
+      "name": "复投前后计划 qty一致",
+      "ok": true,
+      "detail": "before='1.2755102' after='1.2755102'"
+    },
+    {
+      "name": "复投前后计划 orderPublicId一致",
+      "ok": true,
+      "detail": "before='81a01a83-11b0-4cd5-bbc0-da9b31fdc75b' after='81a01a83-11b0-4cd5-bbc0-da9b31fdc75b'"
+    },
+    {
+      "name": "复投前后持仓数量一致",
+      "ok": true,
+      "detail": "before='1.2755102' after='1.2755102'"
+    },
+    {
+      "name": "复投前后持仓资金桶归属一致",
+      "ok": true,
+      "detail": "before='a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6' after='a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6'"
+    },
+    {
+      "name": "复投前后交易资金桶归属一致",
+      "ok": true,
+      "detail": "before='a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6' after='a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6'"
+    },
+    {
+      "name": "复投前后资金桶 publicId一致",
+      "ok": true,
+      "detail": "before='a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6' after='a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6'"
+    },
+    {
+      "name": "复投前后资金桶 ordersCount一致",
+      "ok": true,
+      "detail": "before=1 after=1"
+    },
+    {
+      "name": "复投前后资金桶 usedAmount一致",
+      "ok": true,
+      "detail": "before='142.8571424' after='142.8571424'"
+    },
+    {
+      "name": "复投前后账户现金一致",
+      "ok": true,
+      "detail": "before='9928.5714288' after='9928.5714288'"
+    },
+    {
+      "name": "金额核对：计划 1 条",
+      "ok": true,
+      "detail": "plans=1"
+    },
+    {
+      "name": "金额核对：订单 1 条",
+      "ok": true,
+      "detail": "orders=1"
+    },
+    {
+      "name": "金额核对：成交 1 条",
+      "ok": true,
+      "detail": "fills=1"
+    },
+    {
+      "name": "金额核对：持仓 1 条",
+      "ok": true,
+      "detail": "positions=1"
+    },
+    {
+      "name": "唯一计划的 orderPublicId 等于唯一订单 publicId",
+      "ok": true,
+      "detail": "plan=81a01a83-11b0-4cd5-bbc0-da9b31fdc75b order=81a01a83-11b0-4cd5-bbc0-da9b31fdc75b"
+    },
+    {
+      "name": "计划 entry == 112",
+      "ok": true,
+      "detail": "entry=112"
+    },
+    {
+      "name": "计划 qty > 0",
+      "ok": true,
+      "detail": "qty=1.2755102"
+    },
+    {
+      "name": "计划 stop 与策略公式一致（112×0.93=104.16）",
+      "ok": true,
+      "detail": "stop=104.16"
+    },
+    {
+      "name": "计划 target 与策略公式一致（112×1.21=135.52）",
+      "ok": true,
+      "detail": "target=135.52"
+    },
+    {
+      "name": "订单 side == BUY",
+      "ok": true,
+      "detail": "side=BUY"
+    },
+    {
+      "name": "订单 status == FILLED",
+      "ok": true,
+      "detail": "status=FILLED"
+    },
+    {
+      "name": "订单 autoExecuted == true",
+      "ok": true,
+      "detail": "autoExecuted=True"
+    },
+    {
+      "name": "订单 quantity 等于计划 qty",
+      "ok": true,
+      "detail": "order=1.2755102 plan=1.2755102"
+    },
+    {
+      "name": "订单 price == 112",
+      "ok": true,
+      "detail": "price=112"
+    },
+    {
+      "name": "订单关联信号 id 等于 F 信号 id（金额核对复核）",
+      "ok": true,
+      "detail": "order.signal.id=442 f_signal.id=442"
+    },
+    {
+      "name": "成交 quantity 等于订单 quantity",
+      "ok": true,
+      "detail": "fill=1.2755102 order=1.2755102"
+    },
+    {
+      "name": "成交 price 等于订单 price",
+      "ok": true,
+      "detail": "fill=112 order=112"
+    },
+    {
+      "name": "成交 fee 非空且为 0（PAPER 撮合按设计记 0）",
+      "ok": true,
+      "detail": "fee=0"
+    },
+    {
+      "name": "持仓标的一致",
+      "ok": true,
+      "detail": "position=BINANCE:SPOT:PIRQXZOYUSDT expected=BINANCE:SPOT:PIRQXZOYUSDT"
+    },
+    {
+      "name": "持仓方向为多",
+      "ok": true,
+      "detail": "side=LONG"
+    },
+    {
+      "name": "持仓 quantity 等于成交数量之和",
+      "ok": true,
+      "detail": "position=1.2755102 fills=1.2755102"
+    },
+    {
+      "name": "持仓 avgPrice 等于成交价",
+      "ok": true,
+      "detail": "avg=112 fill=112"
+    },
+    {
+      "name": "持仓杠杆在 1..10",
+      "ok": true,
+      "detail": "leverage=2"
+    },
+    {
+      "name": "持仓 margin 等于名义额 / 杠杆",
+      "ok": true,
+      "detail": "margin=71.4285712 expected=71.4285712 leverage=2"
+    },
+    {
+      "name": "持仓资金桶等于交易 allocationPublicId",
+      "ok": true,
+      "detail": "position=a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6 task=a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6"
+    },
+    {
+      "name": "订单资金桶归属（间接：交易资金桶订单数 = 1）",
+      "ok": true,
+      "detail": "订单响应无 allocationPublicId 字段；allocation a68a6ea1-5f1c-41ab-8d13-79cdbc5877b6 ordersCount=1"
+    },
+    {
+      "name": "资金桶 usedAmount 等于持仓名义额（绑定成交与桶）",
+      "ok": true,
+      "detail": "used=142.8571424 positionNotional=142.8571424"
+    },
+    {
+      "name": "资金桶额度为交易金额 1000",
+      "ok": true,
+      "detail": "allocated=1000.0"
+    },
+    {
+      "name": "订单 margin 等于持仓 margin",
+      "ok": true,
+      "detail": "order=71.4285712 position=71.4285712"
+    },
+    {
+      "name": "账户 cash_after == cash_before − margin",
+      "ok": true,
+      "detail": "cash_after=9928.5714288 cash_before=10000 margin=71.4285712"
+    }
+  ],
+  "notes": []
+}

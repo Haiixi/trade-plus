@@ -1,0 +1,22 @@
+R17 takeover 2026-12-18T15:40:58Z
+pwd=/root/workspace/projects/trade-pulse
+branch=features/261213-trend-smc-full-chain
+upstream=origin/features/261213-trend-smc-full-chain
+remote=git@gitee.com:tp_6/trade-pulse.git
+head_before_pull=876cd77ab353ee8df9ce3d894893fd7e5ce8ffe0
+status_before_pull: ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-2-indicator-ref-attempt-4.txt (pre-existing, preserved, not part of this round)
+pull: git fetch origin features/261213-trend-smc-full-chain && git merge --ff-only FETCH_HEAD => fast-forward, exit 0
+head_after_pull=4a2ada42dcbd0846b4b40a178440263f0acd17bb
+remote_ref=4a2ada42dcbd0846b4b40a178440263f0acd17bb
+new_commits:
+  4a2ada42dcbd0846b4b40a178440263f0acd17bb eriic 2026-12-18 23:33:36 +0800 docs(pir): 第 17 轮派工 D3 裁决仅本交易,AC-4 持仓归属与反向边界(PIR 2026-12-13-001 r17)
+  5f6e920419d817ba53ce97b682f446712a7267c4 eriic 2026-12-18 23:17:48 +0800 docs(pir): 第 16 轮评审 ROUND_ACCEPTED,R16-1/R16-2 全过 F-15 关闭,AC-4 D3 待产品对齐(PIR 2026-12-13-001 r16)
+new_commit_paths: 0 non-pir files changed (0 = batch docs only)
+review_baseline=5f6e920419d817ba53ce97b682f446712a7267c4 ancestor_of_HEAD=yes
+source_base=b8dedbf1f92b709780b2c3159d10f4484a6e656a ancestor_of_HEAD=yes
+source_drift_b8dedbf_to_HEAD_outside_pir=0 files
+git status --short --untracked-files=all after pull:
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-2-indicator-ref-attempt-4.txt
+pir_check: legacy batch (pir_version 2.3.0) -> manual checks
+prompt=pir/2026-12-13-001-crypto-trade-lifecycle/iterations/017/repair-prompt.md status=READY task=2026-12-13-001-crypto-trade-lifecycle iteration=17 required=["R17-1"]
+highest_migration=V65__strategy_evaluation_result.sql -> next V66

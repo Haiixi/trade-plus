@@ -1,0 +1,178 @@
+{
+  "command": "python3 -X utf8 -m tradepulse_runtime.chart_compute  (stdin: one JSON request; stdout: one JSON line)",
+  "python3": "Python 3.12.0",
+  "workerEnvKeys": [
+    "COMSPEC",
+    "HOME",
+    "LANG",
+    "PATH",
+    "PATHEXT",
+    "PYTHONDONTWRITEBYTECODE",
+    "PYTHONIOENCODING",
+    "PYTHONPATH",
+    "PYTHONUTF8",
+    "SYSTEMROOT",
+    "TEMP",
+    "TMP",
+    "WINDIR"
+  ],
+  "validate": {
+    "exit": 0,
+    "ms": 249,
+    "status": "OK",
+    "requiredCapabilities": [
+      "fillBetween",
+      "line",
+      "marker",
+      "segments"
+    ],
+    "series": [
+      "bull",
+      "bear",
+      "hl2"
+    ],
+    "fills": [
+      "bullFill",
+      "bearFill"
+    ],
+    "events": [
+      "reversalUp",
+      "reversalDown",
+      "openLong",
+      "openShort",
+      "closeLong",
+      "closeShort"
+    ],
+    "warmup": 120
+  },
+  "computeFull1500": {
+    "exit": 0,
+    "ms": 442,
+    "consumedCount": 1500,
+    "lastOpenTime": "2026-01-06T04:55:00Z",
+    "pointsPerSeries": {
+      "bull": 1500,
+      "bear": 1500,
+      "hl2": 1500
+    },
+    "nulls": {
+      "bull": 765,
+      "bear": 735,
+      "hl2": 0
+    },
+    "zeroBandQuirk_bear_bars0to8": [
+      "0.0",
+      "0.0",
+      "0.0",
+      "0.0",
+      "0.0",
+      "0.0",
+      "0.0",
+      "0.0",
+      "0.0"
+    ],
+    "bull": {
+      "head": [
+        {
+          "t": "2026-01-01T00:00:00Z",
+          "v": null,
+          "segmentId": null
+        },
+        {
+          "t": "2026-01-01T00:05:00Z",
+          "v": null,
+          "segmentId": null
+        },
+        {
+          "t": "2026-01-01T00:10:00Z",
+          "v": null,
+          "segmentId": null
+        }
+      ],
+      "tail": [
+        {
+          "t": "2026-01-06T04:45:00Z",
+          "v": null,
+          "segmentId": null
+        },
+        {
+          "t": "2026-01-06T04:50:00Z",
+          "v": null,
+          "segmentId": null
+        },
+        {
+          "t": "2026-01-06T04:55:00Z",
+          "v": null,
+          "segmentId": null
+        }
+      ]
+    },
+    "events": 183,
+    "eventCounts": {
+      "closeLong": 30,
+      "closeShort": 31,
+      "openLong": 30,
+      "openShort": 31,
+      "reversalDown": 31,
+      "reversalUp": 30
+    },
+    "sampleEvents": [
+      {
+        "id": "reversalDown@2026-01-01T01:50:00Z",
+        "kind": "reversalDown",
+        "order": 0,
+        "anchorTime": "2026-01-01T01:50:00Z",
+        "observedAt": "2026-01-01T01:55:00Z",
+        "confirmedAt": "2026-01-01T01:55:00Z",
+        "state": "confirmed"
+      },
+      {
+        "id": "openShort@2026-01-01T01:50:00Z",
+        "kind": "openShort",
+        "order": 1,
+        "anchorTime": "2026-01-01T01:50:00Z",
+        "observedAt": "2026-01-01T01:55:00Z",
+        "confirmedAt": "2026-01-01T01:55:00Z",
+        "state": "confirmed"
+      },
+      {
+        "id": "closeShort@2026-01-01T02:10:00Z",
+        "kind": "closeShort",
+        "order": 0,
+        "anchorTime": "2026-01-01T02:10:00Z",
+        "observedAt": "2026-01-01T02:15:00Z",
+        "confirmedAt": "2026-01-01T02:15:00Z",
+        "state": "confirmed"
+      }
+    ]
+  },
+  "computeIncrementalOneBar": {
+    "exit": 0,
+    "ms": 118,
+    "consumedCount": 1501,
+    "points": {
+      "bull": [
+        {
+          "t": "2026-01-06T08:05:00Z",
+          "v": null,
+          "segmentId": null
+        }
+      ],
+      "bear": [
+        {
+          "t": "2026-01-06T08:05:00Z",
+          "v": "112.08018504916258",
+          "segmentId": "bear-31"
+        }
+      ],
+      "hl2": [
+        {
+          "t": "2026-01-06T08:05:00Z",
+          "v": "100.53286441122344",
+          "segmentId": "hl2-1"
+        }
+      ]
+    },
+    "events": []
+  }
+}

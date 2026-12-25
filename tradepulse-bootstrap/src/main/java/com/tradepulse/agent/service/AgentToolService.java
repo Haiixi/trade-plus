@@ -210,7 +210,8 @@ public class AgentToolService {
                                     requireString(body, "mode"),
                                     optString(body, "accountPublicId"),
                                     optString(body, "qty"),
-                                    optString(body, "connectionPublicId")));
+                                    optString(body, "connectionPublicId"),
+                                    null));
 
             case LIST_BACKTESTS -> limitBacktests(backtestService.list(principal, optString(body, "status")));
             case GET_BACKTEST -> backtestService.get(principal, requireString(body, "publicId"));
@@ -382,7 +383,8 @@ public class AgentToolService {
 
             default ->
                     throw new ApiException(
-                            ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Unknown tool: " + name);
+                            ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Unknown tool: " + name)
+                            .withMessageZh("未知工具：" + name);
         };
     }
 
@@ -806,7 +808,8 @@ public class AgentToolService {
         String value = optString(body, key);
         if (value == null || value.isBlank()) {
             throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, key + " is required");
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, key + " is required")
+                    .withMessageZh(key + " 不能为空");
         }
         return value;
     }
@@ -819,7 +822,8 @@ public class AgentToolService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    key + " must be a UUID: " + value);
+                    key + " must be a UUID: " + value)
+                    .withMessageZh(key + " 必须是 UUID：" + value);
         }
     }
 
@@ -844,7 +848,8 @@ public class AgentToolService {
             return Integer.parseInt(raw.toString().trim());
         } catch (NumberFormatException ex) {
             throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, key + " must be an integer");
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, key + " must be an integer")
+                    .withMessageZh(key + " 必须是整数");
         }
     }
 
@@ -864,14 +869,16 @@ public class AgentToolService {
             return false;
         }
         throw new ApiException(
-                ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, key + " must be a boolean");
+                ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, key + " must be a boolean")
+                .withMessageZh(key + " 必须是布尔值（true / false）");
     }
 
     private static Instant requireInstant(Map<String, Object> body, String key) {
         Instant value = optInstant(body, key);
         if (value == null) {
             throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, key + " is required");
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, key + " is required")
+                    .withMessageZh(key + " 不能为空");
         }
         return value;
     }
@@ -887,7 +894,8 @@ public class AgentToolService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    key + " must be ISO-8601 instant");
+                    key + " must be ISO-8601 instant")
+                    .withMessageZh(key + " 必须是 ISO-8601 时间格式");
         }
     }
 
@@ -895,7 +903,8 @@ public class AgentToolService {
         AssetClass value = parseAssetClass(requireString(body, key));
         if (value == null) {
             throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, key + " is invalid");
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, key + " is invalid")
+                    .withMessageZh(key + " 取值非法");
         }
         return value;
     }
@@ -908,7 +917,8 @@ public class AgentToolService {
             return AssetClass.valueOf(raw.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException ex) {
             throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "assetClass is invalid");
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "assetClass is invalid")
+                    .withMessageZh("assetClass 取值非法");
         }
     }
 
@@ -1018,7 +1028,8 @@ public class AgentToolService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "instrumentIds must not be empty");
+                    "instrumentIds must not be empty")
+                    .withMessageZh("instrumentIds 不能为空");
         }
 
         List<Map<String, Object>> items = new ArrayList<>();
@@ -1067,7 +1078,8 @@ public class AgentToolService {
     private static List<BookMemberRequest> requireMembers(Object raw) {
         if (!(raw instanceof List<?> list)) {
             throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "members must be an array");
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "members must be an array")
+                    .withMessageZh("members 必须是数组");
         }
         List<BookMemberRequest> members = new ArrayList<>();
         for (Object item : list) {
@@ -1075,14 +1087,16 @@ public class AgentToolService {
                 throw new ApiException(
                         ErrorCode.VALIDATION_ERROR,
                         HttpStatus.BAD_REQUEST,
-                        "members items must be objects");
+                        "members items must be objects")
+                        .withMessageZh("members 的每一项都必须是对象");
             }
             Object strategyPublicId = map.get("strategyPublicId");
             if (strategyPublicId == null || strategyPublicId.toString().isBlank()) {
                 throw new ApiException(
                         ErrorCode.VALIDATION_ERROR,
                         HttpStatus.BAD_REQUEST,
-                        "members.strategyPublicId is required");
+                        "members.strategyPublicId is required")
+                        .withMessageZh("members.strategyPublicId 不能为空");
             }
             Integer sortOrder = null;
             Object sortRaw = map.get("sortOrder");

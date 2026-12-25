@@ -1,0 +1,486 @@
+== R17 第二阶段验收：B 主会话复跑 Web 单测、类型检查与构建 ==
+started_utc=2026-12-18T20:41:00Z
+命令: node --experimental-strip-types --test tests/tradeFilters.test.ts tests/tradeFormat.test.ts tests/accountFilters.test.ts tests/positionMath.test.ts tests/positionOwnership.test.ts tests/i18n.test.ts
+TAP version 13
+# Subtest: URL round trip: filters and pagination map back to the same values
+ok 1 - URL round trip: filters and pagination map back to the same values
+  ---
+  duration_ms: 2.485009
+  type: 'test'
+  ...
+# Subtest: defaults are not written into the URL
+ok 2 - defaults are not written into the URL
+  ---
+  duration_ms: 0.356766
+  type: 'test'
+  ...
+# Subtest: URL values outside the whitelist fall back to defaults
+ok 3 - URL values outside the whitelist fall back to defaults
+  ---
+  duration_ms: 0.299079
+  type: 'test'
+  ...
+# Subtest: filters combine: keyword + category + mode + status
+ok 4 - filters combine: keyword + category + mode + status
+  ---
+  duration_ms: 0.540443
+  type: 'test'
+  ...
+# Subtest: legacy rows default to OWN / ACTIVE / PAPER in filters
+ok 5 - legacy rows default to OWN / ACTIVE / PAPER in filters
+  ---
+  duration_ms: 0.295775
+  type: 'test'
+  ...
+# Subtest: pagination clamps out-of-range pages and handles boundaries
+ok 6 - pagination clamps out-of-range pages and handles boundaries
+  ---
+  duration_ms: 0.3191
+  type: 'test'
+  ...
+# Subtest: sorting is createdAt desc by default, bad timestamps sink to the end
+ok 7 - sorting is createdAt desc by default, bad timestamps sink to the end
+  ---
+  duration_ms: 0.52068
+  type: 'test'
+  ...
+# Subtest: sorting by equity supports both directions and sinks missing values
+ok 8 - sorting by equity supports both directions and sinks missing values
+  ---
+  duration_ms: 0.254442
+  type: 'test'
+  ...
+# Subtest: hasActiveAccountFilters ignores pagination and whitespace-only keywords
+ok 9 - hasActiveAccountFilters ignores pagination and whitespace-only keywords
+  ---
+  duration_ms: 0.394544
+  type: 'test'
+  ...
+# Subtest: page sizes whitelist keeps 20 as the default
+ok 10 - page sizes whitelist keeps 20 as the default
+  ---
+  duration_ms: 0.524091
+  type: 'test'
+  ...
+# Subtest: reusableConnections filters by venue, case-insensitive (Q-8)
+ok 11 - reusableConnections filters by venue, case-insensitive (Q-8)
+  ---
+  duration_ms: 0.471907
+  type: 'test'
+  ...
+# Subtest: setUiLanguage persists the tradepulse.lang key honoured by uiLanguage
+ok 12 - setUiLanguage persists the tradepulse.lang key honoured by uiLanguage
+  ---
+  duration_ms: 1.198457
+  type: 'test'
+  ...
+# Subtest: i18n.tsx dictionary entries are all bilingual and non-empty
+ok 13 - i18n.tsx dictionary entries are all bilingual and non-empty
+  ---
+  duration_ms: 5.396141
+  type: 'test'
+  ...
+# Subtest: i18n.tsx exports LanguageProvider, useI18n and the lang storage contract
+ok 14 - i18n.tsx exports LanguageProvider, useI18n and the lang storage contract
+  ---
+  duration_ms: 1.209968
+  type: 'test'
+  ...
+# Subtest: toNumber parses decimals and rejects junk
+ok 15 - toNumber parses decimals and rejects junk
+  ---
+  duration_ms: 1.557345
+  type: 'test'
+  ...
+# Subtest: unrealizedPnl covers positive, negative, zero, -0 and missing inputs
+ok 16 - unrealizedPnl covers positive, negative, zero, -0 and missing inputs
+  ---
+  duration_ms: 0.340037
+  type: 'test'
+  ...
+# Subtest: unrealizedPnlPct is in percent units and guards divide-by-zero
+ok 17 - unrealizedPnlPct is in percent units and guards divide-by-zero
+  ---
+  duration_ms: 0.213303
+  type: 'test'
+  ...
+# Subtest: marketValue multiplies mark price by quantity
+ok 18 - marketValue multiplies mark price by quantity
+  ---
+  duration_ms: 0.148633
+  type: 'test'
+  ...
+# Subtest: sumPresent skips missing entries and returns null when everything is missing
+ok 19 - sumPresent skips missing entries and returns null when everything is missing
+  ---
+  duration_ms: 0.391217
+  type: 'test'
+  ...
+# Subtest: formatNumberHuman trims trailing zeros and adds thousands separators
+ok 20 - formatNumberHuman trims trailing zeros and adds thousands separators
+  ---
+  duration_ms: 0.420887
+  type: 'test'
+  ...
+# Subtest: formatQty strips the long decimal tail from backend decimals
+ok 21 - formatQty strips the long decimal tail from backend decimals
+  ---
+  duration_ms: 0.298893
+  type: 'test'
+  ...
+# Subtest: formatPrice keeps precision without noise
+ok 22 - formatPrice keeps precision without noise
+  ---
+  duration_ms: 0.209677
+  type: 'test'
+  ...
+# Subtest: formatAmount uses thousands separators and at most 2 decimals
+ok 23 - formatAmount uses thousands separators and at most 2 decimals
+  ---
+  duration_ms: 0.37159
+  type: 'test'
+  ...
+# Subtest: formatPnl signs amounts and never prints -0
+ok 24 - formatPnl signs amounts and never prints -0
+  ---
+  duration_ms: 0.526838
+  type: 'test'
+  ...
+# Subtest: formatPnlPct renders percent values with sign
+ok 25 - formatPnlPct renders percent values with sign
+  ---
+  duration_ms: 0.236154
+  type: 'test'
+  ...
+# Subtest: formatIsoDate renders yyyy-MM-dd and degrades on bad input
+ok 26 - formatIsoDate renders yyyy-MM-dd and degrades on bad input
+  ---
+  duration_ms: 0.344286
+  type: 'test'
+  ...
+# Subtest: derivePositionView recomputes locally from the live WebSocket price
+ok 27 - derivePositionView recomputes locally from the live WebSocket price
+  ---
+  duration_ms: 0.271018
+  type: 'test'
+  ...
+# Subtest: derivePositionView passes through backend snapshot fields without a live price
+ok 28 - derivePositionView passes through backend snapshot fields without a live price
+  ---
+  duration_ms: 0.223365
+  type: 'test'
+  ...
+# Subtest: instrument market helpers follow the CN:/BINANCE|OKX: conventions
+ok 29 - instrument market helpers follow the CN:/BINANCE|OKX: conventions
+  ---
+  duration_ms: 0.206103
+  type: 'test'
+  ...
+# Subtest: reject reasons map known values and fall back to the raw code
+ok 30 - reject reasons map known values and fall back to the raw code
+  ---
+  duration_ms: 0.348031
+  type: 'test'
+  ...
+# Subtest: instrumentDisplayParts: missing or identical name shows the code once
+ok 31 - instrumentDisplayParts: missing or identical name shows the code once
+  ---
+  duration_ms: 0.866412
+  type: 'test'
+  ...
+# Subtest: instrumentDisplayParts: a real name shows name + code
+ok 32 - instrumentDisplayParts: a real name shows name + code
+  ---
+  duration_ms: 0.204544
+  type: 'test'
+  ...
+# Subtest: rejectReasonText: strips the check code from legacy risk reasons in zh
+ok 33 - rejectReasonText: strips the check code from legacy risk reasons in zh
+  ---
+  duration_ms: 0.162656
+  type: 'test'
+  ...
+# Subtest: rejectReasonText: en keeps legacy reasons verbatim; other formats untouched
+ok 34 - rejectReasonText: en keeps legacy reasons verbatim; other formats untouched
+  ---
+  duration_ms: 0.161181
+  type: 'test'
+  ...
+# Subtest: pickAccountPublicId: URL account wins whenever it exists in the list
+ok 35 - pickAccountPublicId: URL account wins whenever it exists in the list
+  ---
+  duration_ms: 0.133928
+  type: 'test'
+  ...
+# Subtest: pickAccountPublicId: falls back to current selection, then to the first account
+ok 36 - pickAccountPublicId: falls back to current selection, then to the first account
+  ---
+  duration_ms: 0.103465
+  type: 'test'
+  ...
+# Subtest: nextAuditsPage: derives the next page from loaded count and page size
+ok 37 - nextAuditsPage: derives the next page from loaded count and page size
+  ---
+  duration_ms: 0.102374
+  type: 'test'
+  ...
+# Subtest: auditsHasMore: compares loaded count with total; missing total means no more
+ok 38 - auditsHasMore: compares loaded count with total; missing total means no more
+  ---
+  duration_ms: 0.092856
+  type: 'test'
+  ...
+# Subtest: mergeAuditItems: appends new pages and dedupes by id to absorb page overlap
+ok 39 - mergeAuditItems: appends new pages and dedupes by id to absorb page overlap
+  ---
+  duration_ms: 0.213427
+  type: 'test'
+  ...
+# Subtest: sideFactor: SHORT flips the sign, LONG / missing stays long
+ok 40 - sideFactor: SHORT flips the sign, LONG / missing stays long
+  ---
+  duration_ms: 1.281628
+  type: 'test'
+  ...
+# Subtest: unrealizedPnl honours the position direction (short profits when price falls)
+ok 41 - unrealizedPnl honours the position direction (short profits when price falls)
+  ---
+  duration_ms: 1.245153
+  type: 'test'
+  ...
+# Subtest: unrealizedPnlPct honours the position direction and guards divide-by-zero
+ok 42 - unrealizedPnlPct honours the position direction and guards divide-by-zero
+  ---
+  duration_ms: 0.114117
+  type: 'test'
+  ...
+# Subtest: derivePositionView recomputes a short position with the live price
+ok 43 - derivePositionView recomputes a short position with the live price
+  ---
+  duration_ms: 0.209192
+  type: 'test'
+  ...
+# Subtest: orderFieldsForAction maps actions to side/direction/effect and rejects bad leverage
+ok 44 - orderFieldsForAction maps actions to side/direction/effect and rejects bad leverage
+  ---
+  duration_ms: 0.261897
+  type: 'test'
+  ...
+# Subtest: estimateMargin divides notional by leverage and degrades on incomplete input
+ok 45 - estimateMargin divides notional by leverage and degrades on incomplete input
+  ---
+  duration_ms: 0.192935
+  type: 'test'
+  ...
+# Subtest: positionDirection / positionRowKey distinguish long and short rows of one instrument
+ok 46 - positionDirection / positionRowKey distinguish long and short rows of one instrument
+  ---
+  duration_ms: 0.211155
+  type: 'test'
+  ...
+# Subtest: positionRowKey appends the allocation only when present
+ok 47 - positionRowKey appends the allocation only when present
+  ---
+  duration_ms: 0.14299
+  type: 'test'
+  ...
+# Subtest: reject reasons cover the 5 margin-trading codes
+ok 48 - reject reasons cover the 5 margin-trading codes
+  ---
+  duration_ms: 0.103405
+  type: 'test'
+  ...
+# Subtest: positionRowKey uses positionId when present and falls back to legacy key
+ok 49 - positionRowKey uses positionId when present and falls back to legacy key
+  ---
+  duration_ms: 2.194077
+  type: 'test'
+  ...
+# Subtest: positionOwnerLabel resolves name > publicId > unowned; legacy backend returns null
+ok 50 - positionOwnerLabel resolves name > publicId > unowned; legacy backend returns null
+  ---
+  duration_ms: 2.024389
+  type: 'test'
+  ...
+# Subtest: positionIdOf accepts only positive integer ids
+ok 51 - positionIdOf accepts only positive integer ids
+  ---
+  duration_ms: 0.319441
+  type: 'test'
+  ...
+# Subtest: closePositionBodyFor carries direction/allocation/positionId only when present
+ok 52 - closePositionBodyFor carries direction/allocation/positionId only when present
+  ---
+  duration_ms: 1.040446
+  type: 'test'
+  ...
+# Subtest: forceDeletePositionQuery appends positionId when present
+ok 53 - forceDeletePositionQuery appends positionId when present
+  ---
+  duration_ms: 0.824199
+  type: 'test'
+  ...
+# Subtest: URL round trip: filters and pagination map back to the same values
+ok 54 - URL round trip: filters and pagination map back to the same values
+  ---
+  duration_ms: 2.40794
+  type: 'test'
+  ...
+# Subtest: defaults are not written into the URL
+ok 55 - defaults are not written into the URL
+  ---
+  duration_ms: 0.319334
+  type: 'test'
+  ...
+# Subtest: URL values outside the whitelist fall back to defaults
+ok 56 - URL values outside the whitelist fall back to defaults
+  ---
+  duration_ms: 0.312339
+  type: 'test'
+  ...
+# Subtest: date range accepts real yyyy-MM-dd values only
+ok 57 - date range accepts real yyyy-MM-dd values only
+  ---
+  duration_ms: 0.268655
+  type: 'test'
+  ...
+# Subtest: pagination: page beyond 0 is kept; size accepts 20/50/100 only
+ok 58 - pagination: page beyond 0 is kept; size accepts 20/50/100 only
+  ---
+  duration_ms: 0.325298
+  type: 'test'
+  ...
+# Subtest: buildTradeQuery omits empty values and default archived
+ok 59 - buildTradeQuery omits empty values and default archived
+  ---
+  duration_ms: 0.320335
+  type: 'test'
+  ...
+# Subtest: buildTradeQuery trims the instrument filter
+ok 60 - buildTradeQuery trims the instrument filter
+  ---
+  duration_ms: 0.281025
+  type: 'test'
+  ...
+# Subtest: buildTradeQuery forwards date range and sort direction
+ok 61 - buildTradeQuery forwards date range and sort direction
+  ---
+  duration_ms: 0.191318
+  type: 'test'
+  ...
+# Subtest: hasActiveTradeFilters ignores pagination and counts archived=non-default
+ok 62 - hasActiveTradeFilters ignores pagination and counts archived=non-default
+  ---
+  duration_ms: 0.52651
+  type: 'test'
+  ...
+# Subtest: periodTierOf maps the nine intervals to the four tiers
+ok 63 - periodTierOf maps the nine intervals to the four tiers
+  ---
+  duration_ms: 1.302958
+  type: 'test'
+  ...
+# Subtest: intervalWithTier appends the localized tier label
+ok 64 - intervalWithTier appends the localized tier label
+  ---
+  duration_ms: 0.226358
+  type: 'test'
+  ...
+# Subtest: defaultTradeName joins strategy, instrument and interval
+ok 65 - defaultTradeName joins strategy, instrument and interval
+  ---
+  duration_ms: 0.199453
+  type: 'test'
+  ...
+# Subtest: grossPnlText sums realized and unrealized from decimal strings
+ok 66 - grossPnlText sums realized and unrealized from decimal strings
+  ---
+  duration_ms: 0.47956
+  type: 'test'
+  ...
+# Subtest: netPnlText subtracts fees
+ok 67 - netPnlText subtracts fees
+  ---
+  duration_ms: 0.297251
+  type: 'test'
+  ...
+# Subtest: profitFactorText handles ratios, infinity and missing values
+ok 68 - profitFactorText handles ratios, infinity and missing values
+  ---
+  duration_ms: 0.180452
+  type: 'test'
+  ...
+# Subtest: pnlText / pnlToneClass format and color summary values
+ok 69 - pnlText / pnlToneClass format and color summary values
+  ---
+  duration_ms: 0.317953
+  type: 'test'
+  ...
+# Subtest: tradeWinRateText divides winCount by closedTrades
+ok 70 - tradeWinRateText divides winCount by closedTrades
+  ---
+  duration_ms: 0.199038
+  type: 'test'
+  ...
+# Subtest: tradeStatusTone maps each status to a badge tone
+ok 71 - tradeStatusTone maps each status to a badge tone
+  ---
+  duration_ms: 0.366853
+  type: 'test'
+  ...
+# Subtest: tradeStatusBadgeClass renders badge modifiers and full tone map is stable
+ok 72 - tradeStatusBadgeClass renders badge modifiers and full tone map is stable
+  ---
+  duration_ms: 1.147883
+  type: 'test'
+  ...
+# Subtest: parseArchivedFilter accepts only false / true / all
+ok 73 - parseArchivedFilter accepts only false / true / all
+  ---
+  duration_ms: 0.234762
+  type: 'test'
+  ...
+# Subtest: tradeAmountDisplay separates sub-quota and whole-bucket views
+ok 74 - tradeAmountDisplay separates sub-quota and whole-bucket views
+  ---
+  duration_ms: 0.13955
+  type: 'test'
+  ...
+# Subtest: fillTemplate replaces named placeholders and keeps unknown ones
+ok 75 - fillTemplate replaces named placeholders and keeps unknown ones
+  ---
+  duration_ms: 0.276166
+  type: 'test'
+  ...
+1..75
+# tests 75
+# suites 0
+# pass 75
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 465.948787
+NODE_TEST_EXIT=0
+--- 命令: npx tsc -b ---
+TSC_EXIT=0
+--- 命令: npm run build ---
+
+> web@0.0.0 build
+> tsc -b && vite build
+
+vite v6.4.3 building for production...
+transforming...
+✓ 204 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                     0.55 kB │ gzip:   0.34 kB
+dist/assets/index-U8Vbrdev.css     99.10 kB │ gzip:  17.55 kB
+dist/assets/index-23dYRHnW.js   1,646.28 kB │ gzip: 506.23 kB
+
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 4.89s
+BUILD_EXIT=0

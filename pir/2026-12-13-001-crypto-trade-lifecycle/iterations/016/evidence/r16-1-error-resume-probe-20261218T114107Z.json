@@ -1,0 +1,2047 @@
+{
+  "script": "r16-1-error-resume-probe",
+  "ok": true,
+  "fatalError": null,
+  "startedAt": "2026-12-18T11:41:07Z",
+  "finishedAt": "2026-12-18T12:15:34Z",
+  "durationSec": 2066.8,
+  "checks": [
+    {
+      "name": "R16-1 预热 6 根 K 线（过去；收盘 105..100） 签名摄入返回 200（received=6, changed=6, unchanged=0）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 6, \"changed\": 6, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRIMEQIUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRIMEQIUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-18T11:30:00Z\", \"missingBarsIn72h\": 858, \"lagSeconds\": 367}]}"
+    },
+    {
+      "name": "注册用户 201（pir-r13-error-resume-20261218114107-****@***.local）且已装 token",
+      "ok": true,
+      "detail": "status=201 email=pir-r13-error-resume-20261218114107-****@***.local"
+    },
+    {
+      "name": "R16-1 POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"3959db8b-c201-4b54-8812-ab9bc7bf0bbc\", \"category\": \"CRYPTO\", \"mode\": \"PAPER\", \"venue\": \"BINANCE\", \"status\": \"ACTIVE\", \"cash\": \"10000\"}"
+    },
+    {
+      "name": "R16-1 POST /api/v1/custom-indicators 返回 201（ACTIVE/overlay/warmup=3）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"a4e9314d-8e88-4ed6-865e-47841732ba26\", \"name\": \"PIRIMEQIUSDT SMA3\", \"status\": \"ACTIVE\", \"overlay\": true, \"warmup\": 3, \"lastError\": null}"
+    },
+    {
+      "name": "R16-1 POST /api/v1/strategies 返回 201（ACTIVE/publicId）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"93043f7f-0441-4a47-aea3-f0dbcd633ece\", \"status\": \"ACTIVE\", \"name\": \"PIRIMEQIUSDT sma-cross\"}"
+    },
+    {
+      "name": "R16-1 POST /api/v1/trade-tasks 返回 201（默认 OFF/enabled=false/AUTO）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"04cccf20-1c64-455c-8a49-e9a5331384ae\", \"enabled\": false, \"status\": \"OFF\", \"executionMode\": \"AUTO\", \"riskPct\": \"0.5\"}"
+    },
+    {
+      "name": "准备（B0 前）PUT /api/v1/custom-indicators/{id} 改名返回 200（name=<原名> renamed、status 仍 ACTIVE）",
+      "ok": true,
+      "detail": "status=200 body={\"publicId\": \"a4e9314d-8e88-4ed6-865e-47841732ba26\", \"name\": \"PIRIMEQIUSDT SMA3 renamed\", \"status\": \"ACTIVE\"}"
+    },
+    {
+      "name": "R16-1 POST /enable 返回 200（ok=true、RUNNING、allocationPublicId 非空）",
+      "ok": true,
+      "detail": "status=200 body={\"ok\": true, \"failures\": [], \"task\": {\"status\": \"RUNNING\", \"enabled\": true, \"pauseReason\": null, \"allocationPublicId\": \"e06e7e2c-d528-4ca9-bcf8-2e9342817b5e\"}}"
+    },
+    {
+      "name": "开启时间早于 B0（K1 为开启后第一根收盘 K 线）",
+      "ok": true,
+      "detail": "enabledAt=2026-12-18T11:41:08.589167919Z B0=2026-12-18T11:45:00Z"
+    },
+    {
+      "name": "R16-1 投递 K1（open B0+0m, close 112） 签名摄入返回 200（received=1, changed=1, unchanged=0）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRIMEQIUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRIMEQIUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-18T11:45:00Z\", \"missingBarsIn72h\": 857, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "K1 runner 进度行 last_id = 开盘 epoch 秒（1797594300）",
+      "ok": true,
+      "detail": "cursor={\"name\": \"strategy_runner:BINANCE:SPOT:PIRIMEQIUSDT:5m\", \"lastId\": \"1797594300\", \"updatedAt\": \"2026-12-18T11:50:02Z\"}"
+    },
+    {
+      "name": "K1 只读 SQL 策略 error_count=1",
+      "ok": true,
+      "detail": "strategy={\"status\": \"ACTIVE\", \"errorCount\": \"1\", \"lastError\": \"策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:45:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）\"}"
+    },
+    {
+      "name": "K1 无新增信号/计划/订单/成交/持仓，现金仍 10000",
+      "ok": true,
+      "detail": "counts={'signals': 0, 'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0} cash=10000"
+    },
+    {
+      "name": "K1 只读 SQL strategy_evaluations lastBarOpenTime == 2026-12-18T11:45:00Z 且 lastResult == ERROR",
+      "ok": true,
+      "detail": "row={\"strategyId\": \"299\", \"instrumentId\": \"BINANCE:SPOT:PIRIMEQIUSDT\", \"interval\": \"5m\", \"lastBarOpenTime\": \"2026-12-18T11:45:00Z\", \"lastEvaluatedAt\": \"2026-12-18T11:50:02Z\", \"lastResult\": \"ERROR\"}"
+    },
+    {
+      "name": "K1 只读 SQL 策略 status=ACTIVE、error_count=1",
+      "ok": true,
+      "detail": "strategy={\"status\": \"ACTIVE\", \"errorCount\": \"1\", \"lastError\": \"策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:45:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）\"}"
+    },
+    {
+      "name": "K1 STRATEGY OK 含「策略运行中」",
+      "ok": true,
+      "detail": "期望 code=STRATEGY level=OK message含['策略运行中'] message不含[] hint含[]；实际同 code=[{\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\", \"hint\": null, \"at\": null}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:45:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T11:45:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T11:45:00Z 已处理：策略报错，未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS"
+    },
+    {
+      "name": "K1 STRATEGY_ERROR WARN 含「报错」",
+      "ok": true,
+      "detail": "期望 code=STRATEGY_ERROR level=WARN message含['报错'] message不含[] hint含[]；实际同 code=[{\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:45:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）\", \"hint\": \"按报错内容处理策略或它引用的指标；连续 5 次报错后策略会自动暂停\", \"at\": \"2026-12-18T11:50:02.304013Z\"}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:45:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T11:45:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T11:45:00Z 已处理：策略报错，未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS"
+    },
+    {
+      "name": "K1 SIGNAL INFO 含「已处理：策略报错」「未产生信号」且不含「无触发」",
+      "ok": true,
+      "detail": "期望 code=SIGNAL level=INFO message含['已处理：策略报错', '未产生信号'] message不含['无触发'] hint含[]；实际同 code=[{\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T11:45:00Z 已处理：策略报错，未产生信号\", \"hint\": null, \"at\": \"2026-12-18T11:45:00Z\"}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:45:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T11:45:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T11:45:00Z 已处理：策略报错，未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS"
+    },
+    {
+      "name": "K1 SIGNAL 不含「无触发」",
+      "ok": true,
+      "detail": "不应出现 code=SIGNAL level=None message含='无触发'；实际=未出现"
+    },
+    {
+      "name": "K1 记录诊断整体 status（不断言）",
+      "ok": true,
+      "detail": "status=WARNING"
+    },
+    {
+      "name": "R16-1 投递 K2（open B0+5m, close 112） 签名摄入返回 200（received=1, changed=1, unchanged=0）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRIMEQIUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRIMEQIUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-18T11:50:00Z\", \"missingBarsIn72h\": 856, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "K2 runner 进度行 last_id = 开盘 epoch 秒（1797594600）",
+      "ok": true,
+      "detail": "cursor={\"name\": \"strategy_runner:BINANCE:SPOT:PIRIMEQIUSDT:5m\", \"lastId\": \"1797594600\", \"updatedAt\": \"2026-12-18T11:55:02Z\"}"
+    },
+    {
+      "name": "K2 只读 SQL 策略 error_count=2",
+      "ok": true,
+      "detail": "strategy={\"status\": \"ACTIVE\", \"errorCount\": \"2\", \"lastError\": \"策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:50:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）\"}"
+    },
+    {
+      "name": "K2 无新增信号/计划/订单/成交/持仓，现金仍 10000",
+      "ok": true,
+      "detail": "counts={'signals': 0, 'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0} cash=10000"
+    },
+    {
+      "name": "K2 只读 SQL strategy_evaluations lastBarOpenTime == 2026-12-18T11:50:00Z 且 lastResult == ERROR",
+      "ok": true,
+      "detail": "row={\"strategyId\": \"299\", \"instrumentId\": \"BINANCE:SPOT:PIRIMEQIUSDT\", \"interval\": \"5m\", \"lastBarOpenTime\": \"2026-12-18T11:50:00Z\", \"lastEvaluatedAt\": \"2026-12-18T11:55:02Z\", \"lastResult\": \"ERROR\"}"
+    },
+    {
+      "name": "K2 只读 SQL 策略 status=ACTIVE、error_count=2",
+      "ok": true,
+      "detail": "strategy={\"status\": \"ACTIVE\", \"errorCount\": \"2\", \"lastError\": \"策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:50:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）\"}"
+    },
+    {
+      "name": "K2 STRATEGY OK 含「策略运行中」",
+      "ok": true,
+      "detail": "期望 code=STRATEGY level=OK message含['策略运行中'] message不含[] hint含[]；实际同 code=[{\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\", \"hint\": null, \"at\": null}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 2 次）：策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:50:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T11:50:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T11:50:00Z 已处理：策略报错，未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS"
+    },
+    {
+      "name": "K2 STRATEGY_ERROR WARN 含「报错」",
+      "ok": true,
+      "detail": "期望 code=STRATEGY_ERROR level=WARN message含['报错'] message不含[] hint含[]；实际同 code=[{\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 2 次）：策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:50:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）\", \"hint\": \"按报错内容处理策略或它引用的指标；连续 5 次报错后策略会自动暂停\", \"at\": \"2026-12-18T11:55:02.309980Z\"}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 2 次）：策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:50:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T11:50:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T11:50:00Z 已处理：策略报错，未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS"
+    },
+    {
+      "name": "K2 SIGNAL INFO 含「已处理：策略报错」「未产生信号」且不含「无触发」",
+      "ok": true,
+      "detail": "期望 code=SIGNAL level=INFO message含['已处理：策略报错', '未产生信号'] message不含['无触发'] hint含[]；实际同 code=[{\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T11:50:00Z 已处理：策略报错，未产生信号\", \"hint\": null, \"at\": \"2026-12-18T11:50:00Z\"}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 2 次）：策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:50:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T11:50:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T11:50:00Z 已处理：策略报错，未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS"
+    },
+    {
+      "name": "K2 SIGNAL 不含「无触发」",
+      "ok": true,
+      "detail": "不应出现 code=SIGNAL level=None message含='无触发'；实际=未出现"
+    },
+    {
+      "name": "K2 记录诊断整体 status（不断言）",
+      "ok": true,
+      "detail": "status=WARNING"
+    },
+    {
+      "name": "R16-1 投递 K3（open B0+10m, close 112） 签名摄入返回 200（received=1, changed=1, unchanged=0）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRIMEQIUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRIMEQIUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-18T11:55:00Z\", \"missingBarsIn72h\": 855, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "K3 runner 进度行 last_id = 开盘 epoch 秒（1797594900）",
+      "ok": true,
+      "detail": "cursor={\"name\": \"strategy_runner:BINANCE:SPOT:PIRIMEQIUSDT:5m\", \"lastId\": \"1797594900\", \"updatedAt\": \"2026-12-18T12:00:02Z\"}"
+    },
+    {
+      "name": "K3 只读 SQL 策略 error_count=3",
+      "ok": true,
+      "detail": "strategy={\"status\": \"ACTIVE\", \"errorCount\": \"3\", \"lastError\": \"策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:55:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）\"}"
+    },
+    {
+      "name": "K3 无新增信号/计划/订单/成交/持仓，现金仍 10000",
+      "ok": true,
+      "detail": "counts={'signals': 0, 'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0} cash=10000"
+    },
+    {
+      "name": "K3 只读 SQL strategy_evaluations lastBarOpenTime == 2026-12-18T11:55:00Z 且 lastResult == ERROR",
+      "ok": true,
+      "detail": "row={\"strategyId\": \"299\", \"instrumentId\": \"BINANCE:SPOT:PIRIMEQIUSDT\", \"interval\": \"5m\", \"lastBarOpenTime\": \"2026-12-18T11:55:00Z\", \"lastEvaluatedAt\": \"2026-12-18T12:00:02Z\", \"lastResult\": \"ERROR\"}"
+    },
+    {
+      "name": "K3 只读 SQL 策略 status=ACTIVE、error_count=3",
+      "ok": true,
+      "detail": "strategy={\"status\": \"ACTIVE\", \"errorCount\": \"3\", \"lastError\": \"策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:55:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）\"}"
+    },
+    {
+      "name": "K3 STRATEGY OK 含「策略运行中」",
+      "ok": true,
+      "detail": "期望 code=STRATEGY level=OK message含['策略运行中'] message不含[] hint含[]；实际同 code=[{\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\", \"hint\": null, \"at\": null}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 3 次）：策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:55:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T11:55:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T11:55:00Z 已处理：策略报错，未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS"
+    },
+    {
+      "name": "K3 STRATEGY_ERROR WARN 含「报错」",
+      "ok": true,
+      "detail": "期望 code=STRATEGY_ERROR level=WARN message含['报错'] message不含[] hint含[]；实际同 code=[{\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 3 次）：策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:55:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）\", \"hint\": \"按报错内容处理策略或它引用的指标；连续 5 次报错后策略会自动暂停\", \"at\": \"2026-12-18T12:00:02.120592Z\"}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 3 次）：策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:55:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T11:55:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T11:55:00Z 已处理：策略报错，未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS"
+    },
+    {
+      "name": "K3 SIGNAL INFO 含「已处理：策略报错」「未产生信号」且不含「无触发」",
+      "ok": true,
+      "detail": "期望 code=SIGNAL level=INFO message含['已处理：策略报错', '未产生信号'] message不含['无触发'] hint含[]；实际同 code=[{\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T11:55:00Z 已处理：策略报错，未产生信号\", \"hint\": null, \"at\": \"2026-12-18T11:55:00Z\"}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 3 次）：策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:55:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T11:55:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T11:55:00Z 已处理：策略报错，未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS"
+    },
+    {
+      "name": "K3 SIGNAL 不含「无触发」",
+      "ok": true,
+      "detail": "不应出现 code=SIGNAL level=None message含='无触发'；实际=未出现"
+    },
+    {
+      "name": "K3 记录诊断整体 status（不断言）",
+      "ok": true,
+      "detail": "status=WARNING"
+    },
+    {
+      "name": "R16-1 投递 K4（open B0+15m, close 112） 签名摄入返回 200（received=1, changed=1, unchanged=0）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRIMEQIUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRIMEQIUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-18T12:00:00Z\", \"missingBarsIn72h\": 854, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "K4 runner 进度行 last_id = 开盘 epoch 秒（1797595200）",
+      "ok": true,
+      "detail": "cursor={\"name\": \"strategy_runner:BINANCE:SPOT:PIRIMEQIUSDT:5m\", \"lastId\": \"1797595200\", \"updatedAt\": \"2026-12-18T12:05:02Z\"}"
+    },
+    {
+      "name": "K4 只读 SQL 策略 error_count=4",
+      "ok": true,
+      "detail": "strategy={\"status\": \"ACTIVE\", \"errorCount\": \"4\", \"lastError\": \"策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:00:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）\"}"
+    },
+    {
+      "name": "K4 无新增信号/计划/订单/成交/持仓，现金仍 10000",
+      "ok": true,
+      "detail": "counts={'signals': 0, 'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0} cash=10000"
+    },
+    {
+      "name": "K4 只读 SQL strategy_evaluations lastBarOpenTime == 2026-12-18T12:00:00Z 且 lastResult == ERROR",
+      "ok": true,
+      "detail": "row={\"strategyId\": \"299\", \"instrumentId\": \"BINANCE:SPOT:PIRIMEQIUSDT\", \"interval\": \"5m\", \"lastBarOpenTime\": \"2026-12-18T12:00:00Z\", \"lastEvaluatedAt\": \"2026-12-18T12:05:02Z\", \"lastResult\": \"ERROR\"}"
+    },
+    {
+      "name": "K4 只读 SQL 策略 status=ACTIVE、error_count=4",
+      "ok": true,
+      "detail": "strategy={\"status\": \"ACTIVE\", \"errorCount\": \"4\", \"lastError\": \"策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:00:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）\"}"
+    },
+    {
+      "name": "K4 STRATEGY OK 含「策略运行中」",
+      "ok": true,
+      "detail": "期望 code=STRATEGY level=OK message含['策略运行中'] message不含[] hint含[]；实际同 code=[{\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\", \"hint\": null, \"at\": null}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 4 次）：策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:00:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:00:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T12:00:00Z 已处理：策略报错，未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS"
+    },
+    {
+      "name": "K4 STRATEGY_ERROR WARN 含「报错」",
+      "ok": true,
+      "detail": "期望 code=STRATEGY_ERROR level=WARN message含['报错'] message不含[] hint含[]；实际同 code=[{\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 4 次）：策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:00:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）\", \"hint\": \"按报错内容处理策略或它引用的指标；连续 5 次报错后策略会自动暂停\", \"at\": \"2026-12-18T12:05:02.588872Z\"}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 4 次）：策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:00:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:00:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T12:00:00Z 已处理：策略报错，未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS"
+    },
+    {
+      "name": "K4 SIGNAL INFO 含「已处理：策略报错」「未产生信号」且不含「无触发」",
+      "ok": true,
+      "detail": "期望 code=SIGNAL level=INFO message含['已处理：策略报错', '未产生信号'] message不含['无触发'] hint含[]；实际同 code=[{\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T12:00:00Z 已处理：策略报错，未产生信号\", \"hint\": null, \"at\": \"2026-12-18T12:00:00Z\"}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"STRATEGY_ERROR\", \"level\": \"WARN\", \"message\": \"策略在最近一次 K 线收盘处理时报错（连续 4 次）：策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:00:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:00:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T12:00:00Z 已处理：策略报错，未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS"
+    },
+    {
+      "name": "K4 SIGNAL 不含「无触发」",
+      "ok": true,
+      "detail": "不应出现 code=SIGNAL level=None message含='无触发'；实际=未出现"
+    },
+    {
+      "name": "K4 记录诊断整体 status（不断言）",
+      "ok": true,
+      "detail": "status=WARNING"
+    },
+    {
+      "name": "R16-1 投递 K5（open B0+20m, close 112） 签名摄入返回 200（received=1, changed=1, unchanged=0）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRIMEQIUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRIMEQIUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-18T12:05:00Z\", \"missingBarsIn72h\": 853, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "K5 runner 进度行 last_id = 开盘 epoch 秒（1797595500）",
+      "ok": true,
+      "detail": "cursor={\"name\": \"strategy_runner:BINANCE:SPOT:PIRIMEQIUSDT:5m\", \"lastId\": \"1797595500\", \"updatedAt\": \"2026-12-18T12:10:02Z\"}"
+    },
+    {
+      "name": "K5 只读 SQL 策略 error_count=5",
+      "ok": true,
+      "detail": "strategy={\"status\": \"ERROR\", \"errorCount\": \"5\", \"lastError\": \"策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:05:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）\"}"
+    },
+    {
+      "name": "K5 无新增信号/计划/订单/成交/持仓，现金仍 10000",
+      "ok": true,
+      "detail": "counts={'signals': 0, 'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0} cash=10000"
+    },
+    {
+      "name": "K5 只读 SQL strategy_evaluations lastBarOpenTime == 2026-12-18T12:05:00Z 且 lastResult == ERROR",
+      "ok": true,
+      "detail": "row={\"strategyId\": \"299\", \"instrumentId\": \"BINANCE:SPOT:PIRIMEQIUSDT\", \"interval\": \"5m\", \"lastBarOpenTime\": \"2026-12-18T12:05:00Z\", \"lastEvaluatedAt\": \"2026-12-18T12:10:02Z\", \"lastResult\": \"ERROR\"}"
+    },
+    {
+      "name": "K5 报错当根 只读 SQL strategy_evaluations lastBarOpenTime == 2026-12-18T12:05:00Z",
+      "ok": true,
+      "detail": "row={\"strategyId\": \"299\", \"instrumentId\": \"BINANCE:SPOT:PIRIMEQIUSDT\", \"interval\": \"5m\", \"lastBarOpenTime\": \"2026-12-18T12:05:00Z\", \"lastEvaluatedAt\": \"2026-12-18T12:10:02Z\", \"lastResult\": \"ERROR\"}"
+    },
+    {
+      "name": "K5 自动暂停：只读 SQL status=ERROR、error_count=5、lastError 非空",
+      "ok": true,
+      "detail": "strategy={\"status\": \"ERROR\", \"errorCount\": \"5\", \"lastError\": \"策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:05:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）\"}"
+    },
+    {
+      "name": "K5 诊断整体 status=BLOCKED",
+      "ok": true,
+      "detail": "status=BLOCKED"
+    },
+    {
+      "name": "K5 STRATEGY BLOCK 含「策略状态为 ERROR」",
+      "ok": true,
+      "detail": "期望 code=STRATEGY level=BLOCK message含['策略状态为 ERROR'] message不含[] hint含[]；实际同 code=[{\"code\": \"STRATEGY\", \"level\": \"BLOCK\", \"message\": \"策略状态为 ERROR，不会产生新信号：策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:05:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）\", \"hint\": \"到策略页处理报错或重新启用策略\", \"at\": null}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"BLOCK\", \"message\": \"策略状态为 ERROR，不会产生新信号：策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:05:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:05:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"WARN\", \"message\": \"策略未在运行（状态 ERROR），不会评估新的 K 线；最新 K 线 2026-12-18T12:05:00Z 未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS\", \"level\": \"INFO\", \"message\": \"今日订单 0 笔\"}]"
+    },
+    {
+      "name": "K5 SIGNAL WARN 含「策略未在运行」「状态 ERROR」且不含「已评估」「无触发」",
+      "ok": true,
+      "detail": "期望 code=SIGNAL level=WARN message含['策略未在运行', '状态 ERROR'] message不含['已评估', '无触发'] hint含[]；实际同 code=[{\"code\": \"SIGNAL\", \"level\": \"WARN\", \"message\": \"策略未在运行（状态 ERROR），不会评估新的 K 线；最新 K 线 2026-12-18T12:05:00Z 未产生信号\", \"hint\": \"处理原因并重新启用策略后，才会评估新收盘的 K 线\", \"at\": \"2026-12-18T12:05:00Z\"}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"BLOCK\", \"message\": \"策略状态为 ERROR，不会产生新信号：策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:05:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:05:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"WARN\", \"message\": \"策略未在运行（状态 ERROR），不会评估新的 K 线；最新 K 线 2026-12-18T12:05:00Z 未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS\", \"level\": \"INFO\", \"message\": \"今日订单 0 笔\"}]"
+    },
+    {
+      "name": "K5 全部 checks message 不含「已评估」「无触发」",
+      "ok": true,
+      "detail": "命中=无；全部=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"BLOCK\", \"message\": \"策略状态为 ERROR，不会产生新信号：策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:05:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:05:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"WARN\", \"message\": \"策略未在运行（状态 ERROR），不会评估新的 K 线；最新 K 线 2026-12-18T12:05:00Z 未产生信号\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS\", \"level\": \"INFO\", \"message\": \"今日订单 0 笔\"}]"
+    },
+    {
+      "name": "恢复时刻 K6 尚未收盘（now < K6 close，与 K5 同周期）",
+      "ok": true,
+      "detail": "now=2026-12-18T12:10:03Z K5_close=2026-12-18T12:10:00Z K6_close=2026-12-18T12:15:00Z now-K5_close=3.8s K6_close-now=296.2s"
+    },
+    {
+      "name": "同一周期恢复：PUT /api/v1/custom-indicators/{id} 改回原名返回 200（name=原名、status=ACTIVE）",
+      "ok": true,
+      "detail": "status=200 body={\"publicId\": \"a4e9314d-8e88-4ed6-865e-47841732ba26\", \"name\": \"PIRIMEQIUSDT SMA3\", \"status\": \"ACTIVE\"}"
+    },
+    {
+      "name": "R16-1 正式 API 恢复策略（ERROR→ACTIVE）返回 200 且 status=ACTIVE",
+      "ok": true,
+      "detail": "status=200 body={\"publicId\": \"93043f7f-0441-4a47-aea3-f0dbcd633ece\", \"status\": \"ACTIVE\", \"errorCount\": 0, \"lastError\": null}"
+    },
+    {
+      "name": "resume 后 只读 SQL 策略 status=ACTIVE、error_count=0、last_error 清空",
+      "ok": true,
+      "detail": "strategy={\"status\": \"ACTIVE\", \"errorCount\": \"0\", \"lastError\": \"\"}"
+    },
+    {
+      "name": "resume 后立即只读 SQL cursor last_id == K5 epoch（1797595500）",
+      "ok": true,
+      "detail": "cursor={\"name\": \"strategy_runner:BINANCE:SPOT:PIRIMEQIUSDT:5m\", \"lastId\": \"1797595500\", \"updatedAt\": \"2026-12-18T12:10:02Z\"}"
+    },
+    {
+      "name": "resume 后立即评估事实仍为 K5（lastBarOpenTime=2026-12-18T12:05:00Z、lastResult=ERROR）",
+      "ok": true,
+      "detail": "row={\"strategyId\": \"299\", \"instrumentId\": \"BINANCE:SPOT:PIRIMEQIUSDT\", \"interval\": \"5m\", \"lastBarOpenTime\": \"2026-12-18T12:05:00Z\", \"lastEvaluatedAt\": \"2026-12-18T12:10:02Z\", \"lastResult\": \"ERROR\"}"
+    },
+    {
+      "name": "恢复同周期诊断整体 status=HEALTHY",
+      "ok": true,
+      "detail": "status=HEALTHY"
+    },
+    {
+      "name": "恢复同周期 STRATEGY OK 且 message=策略运行中",
+      "ok": true,
+      "detail": "期望 code=STRATEGY level=OK message含['策略运行中'] message不含[] hint含[]；实际同 code=[{\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\", \"hint\": null, \"at\": null}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:05:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T12:05:00Z 在策略报错时处理，未产生信号；策略已恢复运行，等待下一根 K 线收盘后才会重新评估，这根 K 线不会补单\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS\", \"level\": \"INFO\", \"message\": \"今日订单 0 笔\"}]"
+    },
+    {
+      "name": "恢复同周期无 STRATEGY_ERROR 检查",
+      "ok": true,
+      "detail": "exists=False"
+    },
+    {
+      "name": "恢复同周期 SIGNAL level=INFO",
+      "ok": true,
+      "detail": "level=INFO"
+    },
+    {
+      "name": "恢复同周期 SIGNAL message 精确等于实现文案",
+      "ok": true,
+      "detail": "expected='最新 K 线 2026-12-18T12:05:00Z 在策略报错时处理，未产生信号；策略已恢复运行，等待下一根 K 线收盘后才会重新评估，这根 K 线不会补单' actual='最新 K 线 2026-12-18T12:05:00Z 在策略报错时处理，未产生信号；策略已恢复运行，等待下一根 K 线收盘后才会重新评估，这根 K 线不会补单'"
+    },
+    {
+      "name": "恢复同周期 SIGNAL hint 精确等于实现文案",
+      "ok": true,
+      "detail": "expected='无需重复恢复策略；旧 K 线不会补开订单' actual='无需重复恢复策略；旧 K 线不会补开订单'"
+    },
+    {
+      "name": "恢复同周期 SIGNAL at 为 K5 open（2026-12-18T12:05:00Z）",
+      "ok": true,
+      "detail": "at=2026-12-18T12:05:00Z"
+    },
+    {
+      "name": "恢复同周期全部 checks message 不含「行情正常」「已评估」「无触发」「策略未在运行」",
+      "ok": true,
+      "detail": "checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\", \"hint\": null, \"at\": null}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\", \"hint\": null, \"at\": null}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\", \"hint\": null, \"at\": null}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\", \"hint\": null, \"at\": null}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:05:00Z\", \"hint\": null, \"at\": \"2026-12-18T12:05:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T12:05:00Z 在策略报错时处理，未产生信号；策略已恢复运行，等待下一根 K 线收盘后才会重新评估，这根 K 线不会补单\", \"hint\": \"无需重复恢复策略；旧 K 线不会补开订单\", \"at\": \"2026-12-18T12:05:00Z\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\", \"hint\": null, \"at\": null}, {\"code\": \"TODAY_ORDERS\", \"level\": \"INFO\", \"message\": \"今日订单 0 笔\", \"hint\": null, \"at\": null}]"
+    },
+    {
+      "name": "恢复同周期订单数仍为 0",
+      "ok": true,
+      "detail": "counts={'signals': 0, 'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0}"
+    },
+    {
+      "name": "恢复同周期 无新增信号/计划/订单/成交/持仓，现金仍 10000",
+      "ok": true,
+      "detail": "counts={'signals': 0, 'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0} cash=10000"
+    },
+    {
+      "name": "R16-1 投递 K6（open B0+25m, close 120，修复后新鲜触发） 签名摄入返回 200（received=1, changed=1, unchanged=0）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRIMEQIUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRIMEQIUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-18T12:10:00Z\", \"missingBarsIn72h\": 852, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "K6 产生恰好 1 个 BUY 信号（barTime=K6）且 K1..K5 零信号（signals=plans=orders=fills=1）",
+      "ok": true,
+      "detail": "k6Signals=[{\"id\": 517, \"instrumentId\": \"BINANCE:SPOT:PIRIMEQIUSDT\", \"interval\": \"5m\", \"side\": \"BUY\", \"strength\": \"0.6\", \"barTime\": \"2026-12-18T12:10:00Z\", \"stop\": \"111.6\", \"target\": \"145.2\", \"reason\": null, \"createdAt\": \"2026-12-18T12:15:02.266304Z\"}] oldSignals=[] counts={'signals': 1, 'plans': 1, 'orders': 1, 'fills': 1, 'positions': 1}"
+    },
+    {
+      "name": "K6 runner 进度行 last_id = 开盘 epoch 秒（1797595800）",
+      "ok": true,
+      "detail": "cursor={\"name\": \"strategy_runner:BINANCE:SPOT:PIRIMEQIUSDT:5m\", \"lastId\": \"1797595800\", \"updatedAt\": \"2026-12-18T12:15:02Z\"}"
+    },
+    {
+      "name": "K6 只读 SQL strategy_evaluations lastBarOpenTime == 2026-12-18T12:10:00Z 且 lastResult == SUCCESS",
+      "ok": true,
+      "detail": "row={\"strategyId\": \"299\", \"instrumentId\": \"BINANCE:SPOT:PIRIMEQIUSDT\", \"interval\": \"5m\", \"lastBarOpenTime\": \"2026-12-18T12:10:00Z\", \"lastEvaluatedAt\": \"2026-12-18T12:15:02Z\", \"lastResult\": \"SUCCESS\"}"
+    },
+    {
+      "name": "K6 成功后 只读 SQL 策略 status=ACTIVE、error_count=0、last_error 清空",
+      "ok": true,
+      "detail": "strategy={\"status\": \"ACTIVE\", \"errorCount\": \"0\", \"lastError\": \"\"}"
+    },
+    {
+      "name": "K6 整体 status=HEALTHY",
+      "ok": true,
+      "detail": "status=HEALTHY"
+    },
+    {
+      "name": "K6 STRATEGY OK 含「策略运行中」",
+      "ok": true,
+      "detail": "期望 code=STRATEGY level=OK message含['策略运行中'] message不含[] hint含[]；实际同 code=[{\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\", \"hint\": null, \"at\": null}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:10:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T12:10:00Z 已触发信号（BUY）\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS\", \"level\": \"INFO\", \"message\": \"今日订单 1 笔\"}]"
+    },
+    {
+      "name": "K6 SIGNAL INFO 含['最新 K 线 2026-12-18T12:10:00Z', '已触发信号（BUY）']",
+      "ok": true,
+      "detail": "期望 code=SIGNAL level=INFO message含['最新 K 线 2026-12-18T12:10:00Z', '已触发信号（BUY）'] message不含[] hint含[]；实际同 code=[{\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T12:10:00Z 已触发信号（BUY）\", \"hint\": null, \"at\": \"2026-12-18T12:15:02.266304Z\"}]；全部 checks=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:10:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T12:10:00Z 已触发信号（BUY）\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS\", \"level\": \"INFO\", \"message\": \"今日订单 1 笔\"}]"
+    },
+    {
+      "name": "K6 诊断不再出现 STRATEGY_ERROR",
+      "ok": true,
+      "detail": "不应出现 code=STRATEGY_ERROR level=None message含=None；实际=未出现"
+    },
+    {
+      "name": "K6 诊断全部 checks message 不含「策略未在运行」",
+      "ok": true,
+      "detail": "命中=无；全部=[{\"code\": \"ENABLED\", \"level\": \"OK\", \"message\": \"交易已开启\"}, {\"code\": \"ACCOUNT\", \"level\": \"OK\", \"message\": \"账户状态正常\"}, {\"code\": \"RISK\", \"level\": \"OK\", \"message\": \"风控状态正常\"}, {\"code\": \"STRATEGY\", \"level\": \"OK\", \"message\": \"策略运行中\"}, {\"code\": \"CANDLE\", \"level\": \"OK\", \"message\": \"K 线数据正常：最近一根 K 线 2026-12-18T12:10:00Z\"}, {\"code\": \"SIGNAL\", \"level\": \"INFO\", \"message\": \"最新 K 线 2026-12-18T12:10:00Z 已触发信号（BUY）\"}, {\"code\": \"BUCKET\", \"level\": \"OK\", \"message\": \"整桶型交易，额度上限为资金桶金额\"}, {\"code\": \"TODAY_ORDERS\", \"level\": \"INFO\", \"message\": \"今日订单 1 笔\"}]"
+    },
+    {
+      "name": "再等 30 秒订单仍为 1（signals=1 plans=1 orders=1 fills=1）",
+      "ok": true,
+      "detail": "counts={'signals': 1, 'plans': 1, 'orders': 1, 'fills': 1, 'positions': 1}"
+    },
+    {
+      "name": "K6 计数：signals=1 plans=1 orders=1 fills=1 positions=1",
+      "ok": true,
+      "detail": "signals=1 plans=1 orders=1 fills=1 positions=1"
+    },
+    {
+      "name": "K6 订单归属本交易/账户/标的且 FILLED/AUTO/PAPER/BUY",
+      "ok": true,
+      "detail": "orders=1 bad=[]"
+    },
+    {
+      "name": "K6 成交归属订单/标的且为一致方向，名义额与费用可读",
+      "ok": true,
+      "detail": "fills=1 notional=71.42857080 fees=0 bad=[]"
+    },
+    {
+      "name": "K6 计划 EXECUTED 的 orderPublicId 都对应本交易订单",
+      "ok": true,
+      "detail": "plans=1 bad=[]"
+    },
+    {
+      "name": "K6 持仓归属本交易标的/资金桶且数量=成交数量之和",
+      "ok": true,
+      "detail": "positions=1 posQty=0.59523809 fillsQty=0.59523809 posNotional=71.42857080 bad=[]"
+    },
+    {
+      "name": "K6 持仓名义额与成交名义额一致（容差 1e-6）",
+      "ok": true,
+      "detail": "posNotional=71.42857080 fillsNotional=71.42857080"
+    },
+    {
+      "name": "K6 账务核对：fills(price×qty)+fee 按杠杆折算 == 10000 − cash（容差 1e-6）",
+      "ok": true,
+      "detail": "notional=71.42857080 fees=0 leverage=2 expectedSpent=35.71428540 actualSpent=35.7142854 cash=9964.2857146 (原始未折算差额=35.71428540)"
+    },
+    {
+      "name": "K6 账务恒等式 cash + 持仓 margin == 10000（容差 1e-6）",
+      "ok": true,
+      "detail": "cash=9964.2857146 margin=35.7142854"
+    },
+    {
+      "name": "K6 持仓 margin == 名义额 / leverage（容差 1e-6）",
+      "ok": true,
+      "detail": "margin=35.7142854 expected=35.71428540 leverage=2"
+    },
+    {
+      "name": "K6 资金桶统计归属一致（publicId/ordersCount=订单数/usedAmount=持仓名义额）",
+      "ok": true,
+      "detail": "httpStatus=200 stats={\"publicId\": \"e06e7e2c-d528-4ca9-bcf8-2e9342817b5e\", \"allocatedAmount\": 1000.0, \"usedAmount\": 71.4285708, \"ordersCount\": 1} posNotional=71.42857080"
+    },
+    {
+      "name": "R16-1 finally 关闭交易后 OFF/enabled=false",
+      "ok": true,
+      "detail": "status=200 after=OFF/False/None"
+    }
+  ],
+  "checksSummary": {
+    "total": 102,
+    "pass": 102,
+    "fail": 0,
+    "skipped": 0
+  },
+  "skips": [],
+  "notes": [],
+  "stages": [
+    {
+      "label": "k1-error-1",
+      "at": "2026-12-18T11:50:03Z",
+      "diagnosis": {
+        "httpStatus": 200,
+        "status": "WARNING",
+        "checks": [
+          {
+            "code": "ENABLED",
+            "level": "OK",
+            "message": "交易已开启",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "ACCOUNT",
+            "level": "OK",
+            "message": "账户状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "RISK",
+            "level": "OK",
+            "message": "风控状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY",
+            "level": "OK",
+            "message": "策略运行中",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY_ERROR",
+            "level": "WARN",
+            "message": "策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:45:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）",
+            "hint": "按报错内容处理策略或它引用的指标；连续 5 次报错后策略会自动暂停",
+            "at": "2026-12-18T11:50:02.304013Z"
+          },
+          {
+            "code": "CANDLE",
+            "level": "OK",
+            "message": "K 线数据正常：最近一根 K 线 2026-12-18T11:45:00Z",
+            "hint": null,
+            "at": "2026-12-18T11:45:00Z"
+          },
+          {
+            "code": "SIGNAL",
+            "level": "INFO",
+            "message": "最新 K 线 2026-12-18T11:45:00Z 已处理：策略报错，未产生信号",
+            "hint": null,
+            "at": "2026-12-18T11:45:00Z"
+          },
+          {
+            "code": "BUCKET",
+            "level": "OK",
+            "message": "整桶型交易，额度上限为资金桶金额",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "TODAY_ORDERS",
+            "level": "INFO",
+            "message": "今日订单 0 笔",
+            "hint": null,
+            "at": null
+          }
+        ],
+        "recentFlow": null
+      },
+      "snapshot": {
+        "signals": {
+          "total": 0,
+          "items": []
+        },
+        "plans": {
+          "total": 0,
+          "items": []
+        },
+        "orders": {
+          "total": 0,
+          "items": []
+        },
+        "fills": {
+          "total": 0,
+          "items": []
+        },
+        "positions": {
+          "total": 0,
+          "items": []
+        },
+        "shadow-orders": {
+          "total": 0,
+          "items": []
+        }
+      },
+      "logs": {
+        "total": 2,
+        "items": [
+          {
+            "id": 1058,
+            "event": "ENABLED",
+            "level": "INFO",
+            "message": "开启交易：订阅已启用并绑定资金桶",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.589171Z"
+          },
+          {
+            "id": 1051,
+            "event": "CREATED",
+            "level": "INFO",
+            "message": "创建交易：PIRIMEQIUSDT R16-1 auto-pause（金额 1000）",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.393607Z"
+          }
+        ]
+      },
+      "cash": "10000",
+      "sql": {
+        "strategy": {
+          "status": "ACTIVE",
+          "errorCount": "1",
+          "lastError": "策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:45:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）"
+        },
+        "cursor": {
+          "name": "strategy_runner:BINANCE:SPOT:PIRIMEQIUSDT:5m",
+          "lastId": "1797594300",
+          "updatedAt": "2026-12-18T11:50:02Z"
+        },
+        "maxOpenTime": "2026-12-18T11:45:00Z"
+      }
+    },
+    {
+      "label": "k5-error-5",
+      "at": "2026-12-18T12:10:03Z",
+      "diagnosis": {
+        "httpStatus": 200,
+        "status": "BLOCKED",
+        "checks": [
+          {
+            "code": "ENABLED",
+            "level": "OK",
+            "message": "交易已开启",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "ACCOUNT",
+            "level": "OK",
+            "message": "账户状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "RISK",
+            "level": "OK",
+            "message": "风控状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY",
+            "level": "BLOCK",
+            "message": "策略状态为 ERROR，不会产生新信号：策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:05:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）",
+            "hint": "到策略页处理报错或重新启用策略",
+            "at": null
+          },
+          {
+            "code": "CANDLE",
+            "level": "OK",
+            "message": "K 线数据正常：最近一根 K 线 2026-12-18T12:05:00Z",
+            "hint": null,
+            "at": "2026-12-18T12:05:00Z"
+          },
+          {
+            "code": "SIGNAL",
+            "level": "WARN",
+            "message": "策略未在运行（状态 ERROR），不会评估新的 K 线；最新 K 线 2026-12-18T12:05:00Z 未产生信号",
+            "hint": "处理原因并重新启用策略后，才会评估新收盘的 K 线",
+            "at": "2026-12-18T12:05:00Z"
+          },
+          {
+            "code": "BUCKET",
+            "level": "OK",
+            "message": "整桶型交易，额度上限为资金桶金额",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "TODAY_ORDERS",
+            "level": "INFO",
+            "message": "今日订单 0 笔",
+            "hint": null,
+            "at": null
+          }
+        ],
+        "recentFlow": null
+      },
+      "snapshot": {
+        "signals": {
+          "total": 0,
+          "items": []
+        },
+        "plans": {
+          "total": 0,
+          "items": []
+        },
+        "orders": {
+          "total": 0,
+          "items": []
+        },
+        "fills": {
+          "total": 0,
+          "items": []
+        },
+        "positions": {
+          "total": 0,
+          "items": []
+        },
+        "shadow-orders": {
+          "total": 0,
+          "items": []
+        }
+      },
+      "logs": {
+        "total": 2,
+        "items": [
+          {
+            "id": 1058,
+            "event": "ENABLED",
+            "level": "INFO",
+            "message": "开启交易：订阅已启用并绑定资金桶",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.589171Z"
+          },
+          {
+            "id": 1051,
+            "event": "CREATED",
+            "level": "INFO",
+            "message": "创建交易：PIRIMEQIUSDT R16-1 auto-pause（金额 1000）",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.393607Z"
+          }
+        ]
+      },
+      "cash": "10000",
+      "sql": {
+        "strategy": {
+          "status": "ERROR",
+          "errorCount": "5",
+          "lastError": "策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:05:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）"
+        },
+        "cursor": {
+          "name": "strategy_runner:BINANCE:SPOT:PIRIMEQIUSDT:5m",
+          "lastId": "1797595500",
+          "updatedAt": "2026-12-18T12:10:02Z"
+        },
+        "maxOpenTime": "2026-12-18T12:05:00Z"
+      }
+    },
+    {
+      "label": "resume-same-period",
+      "at": "2026-12-18T12:10:04Z",
+      "diagnosis": {
+        "httpStatus": 200,
+        "status": "HEALTHY",
+        "checks": [
+          {
+            "code": "ENABLED",
+            "level": "OK",
+            "message": "交易已开启",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "ACCOUNT",
+            "level": "OK",
+            "message": "账户状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "RISK",
+            "level": "OK",
+            "message": "风控状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY",
+            "level": "OK",
+            "message": "策略运行中",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "CANDLE",
+            "level": "OK",
+            "message": "K 线数据正常：最近一根 K 线 2026-12-18T12:05:00Z",
+            "hint": null,
+            "at": "2026-12-18T12:05:00Z"
+          },
+          {
+            "code": "SIGNAL",
+            "level": "INFO",
+            "message": "最新 K 线 2026-12-18T12:05:00Z 在策略报错时处理，未产生信号；策略已恢复运行，等待下一根 K 线收盘后才会重新评估，这根 K 线不会补单",
+            "hint": "无需重复恢复策略；旧 K 线不会补开订单",
+            "at": "2026-12-18T12:05:00Z"
+          },
+          {
+            "code": "BUCKET",
+            "level": "OK",
+            "message": "整桶型交易，额度上限为资金桶金额",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "TODAY_ORDERS",
+            "level": "INFO",
+            "message": "今日订单 0 笔",
+            "hint": null,
+            "at": null
+          }
+        ],
+        "recentFlow": null
+      },
+      "snapshot": {
+        "signals": {
+          "total": 0,
+          "items": []
+        },
+        "plans": {
+          "total": 0,
+          "items": []
+        },
+        "orders": {
+          "total": 0,
+          "items": []
+        },
+        "fills": {
+          "total": 0,
+          "items": []
+        },
+        "positions": {
+          "total": 0,
+          "items": []
+        },
+        "shadow-orders": {
+          "total": 0,
+          "items": []
+        }
+      },
+      "logs": {
+        "total": 2,
+        "items": [
+          {
+            "id": 1058,
+            "event": "ENABLED",
+            "level": "INFO",
+            "message": "开启交易：订阅已启用并绑定资金桶",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.589171Z"
+          },
+          {
+            "id": 1051,
+            "event": "CREATED",
+            "level": "INFO",
+            "message": "创建交易：PIRIMEQIUSDT R16-1 auto-pause（金额 1000）",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.393607Z"
+          }
+        ]
+      },
+      "cash": "10000",
+      "sql": {
+        "strategy": {
+          "status": "ACTIVE",
+          "errorCount": "0",
+          "lastError": ""
+        },
+        "cursor": {
+          "name": "strategy_runner:BINANCE:SPOT:PIRIMEQIUSDT:5m",
+          "lastId": "1797595500",
+          "updatedAt": "2026-12-18T12:10:02Z"
+        },
+        "maxOpenTime": "2026-12-18T12:05:00Z"
+      }
+    },
+    {
+      "label": "k6-evaluated-filled",
+      "at": "2026-12-18T12:15:33Z",
+      "diagnosis": {
+        "httpStatus": 200,
+        "status": "HEALTHY",
+        "checks": [
+          {
+            "code": "ENABLED",
+            "level": "OK",
+            "message": "交易已开启",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "ACCOUNT",
+            "level": "OK",
+            "message": "账户状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "RISK",
+            "level": "OK",
+            "message": "风控状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY",
+            "level": "OK",
+            "message": "策略运行中",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "CANDLE",
+            "level": "OK",
+            "message": "K 线数据正常：最近一根 K 线 2026-12-18T12:10:00Z",
+            "hint": null,
+            "at": "2026-12-18T12:10:00Z"
+          },
+          {
+            "code": "SIGNAL",
+            "level": "INFO",
+            "message": "最新 K 线 2026-12-18T12:10:00Z 已触发信号（BUY）",
+            "hint": null,
+            "at": "2026-12-18T12:15:02.266304Z"
+          },
+          {
+            "code": "BUCKET",
+            "level": "OK",
+            "message": "整桶型交易，额度上限为资金桶金额",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "TODAY_ORDERS",
+            "level": "INFO",
+            "message": "今日订单 1 笔",
+            "hint": null,
+            "at": null
+          }
+        ],
+        "recentFlow": {
+          "signal": {
+            "id": 517,
+            "side": "BUY",
+            "barTime": "2026-12-18T12:10:00Z",
+            "createdAt": "2026-12-18T12:15:02.266304Z"
+          },
+          "plan": {
+            "publicId": "118f4a91-5d6b-4154-a3c4-23dfbe7dfc72",
+            "status": "EXECUTED",
+            "origin": "SIGNAL",
+            "executionNote": null,
+            "orderPublicId": "51b33c8c-ebba-4782-a513-a6b3d9c12873",
+            "createdAt": "2026-12-18T12:15:02.403366Z"
+          },
+          "order": {
+            "publicId": "51b33c8c-ebba-4782-a513-a6b3d9c12873",
+            "status": "FILLED",
+            "side": "BUY",
+            "quantity": "0.59523809",
+            "price": "120",
+            "rejectReason": null,
+            "createdAt": "2026-12-18T12:15:02.471507Z"
+          },
+          "lastShadow": null
+        }
+      },
+      "snapshot": {
+        "signals": {
+          "total": 1,
+          "items": [
+            {
+              "id": 517,
+              "instrumentId": "BINANCE:SPOT:PIRIMEQIUSDT",
+              "interval": "5m",
+              "side": "BUY",
+              "strength": "0.6",
+              "barTime": "2026-12-18T12:10:00Z",
+              "stop": "111.6",
+              "target": "145.2",
+              "reason": null,
+              "createdAt": "2026-12-18T12:15:02.266304Z"
+            }
+          ]
+        },
+        "plans": {
+          "total": 1,
+          "items": [
+            {
+              "publicId": "118f4a91-5d6b-4154-a3c4-23dfbe7dfc72",
+              "instrumentId": "BINANCE:SPOT:PIRIMEQIUSDT",
+              "side": "LONG",
+              "status": "EXECUTED",
+              "origin": "SIGNAL",
+              "executionMode": "PAPER",
+              "entry": "120",
+              "stop": "111.6",
+              "target": "145.2",
+              "qty": "0.59523809",
+              "executionNote": null,
+              "orderPublicId": "51b33c8c-ebba-4782-a513-a6b3d9c12873",
+              "createdAt": "2026-12-18T12:15:02.403366Z"
+            }
+          ]
+        },
+        "orders": {
+          "total": 1,
+          "items": [
+            {
+              "publicId": "51b33c8c-ebba-4782-a513-a6b3d9c12873",
+              "accountPublicId": "3959db8b-c201-4b54-8812-ab9bc7bf0bbc",
+              "instrumentId": "BINANCE:SPOT:PIRIMEQIUSDT",
+              "side": "BUY",
+              "quantity": "0.59523809",
+              "price": "120",
+              "orderType": "MARKET",
+              "limitPrice": null,
+              "status": "FILLED",
+              "mode": "PAPER",
+              "autoExecuted": true,
+              "clientOrderId": "plan-118f4a91-5d6b-4154-a3c4-23dfbe7dfc72",
+              "rejectReason": null,
+              "strategyPublicId": "93043f7f-0441-4a47-aea3-f0dbcd633ece",
+              "createdAt": "2026-12-18T12:15:02.471507Z",
+              "updatedAt": "2026-12-18T12:15:02.480463Z",
+              "venueOrderId": null,
+              "connectionPublicId": null,
+              "signal": {
+                "id": 517,
+                "side": "BUY",
+                "strength": "0.6",
+                "barTime": "2026-12-18T12:10:00Z",
+                "createdAt": "2026-12-18T12:15:02.266304Z"
+              },
+              "direction": "LONG",
+              "positionEffect": "OPEN",
+              "leverage": 2,
+              "margin": "35.7142854",
+              "orderSource": "PLAN"
+            }
+          ]
+        },
+        "fills": {
+          "total": 1,
+          "items": [
+            {
+              "id": 115,
+              "orderPublicId": "51b33c8c-ebba-4782-a513-a6b3d9c12873",
+              "instrumentId": "BINANCE:SPOT:PIRIMEQIUSDT",
+              "side": "BUY",
+              "quantity": "0.59523809",
+              "price": "120",
+              "fee": "0",
+              "createdAt": "2026-12-18T12:15:02.480463Z"
+            }
+          ]
+        },
+        "positions": {
+          "total": 1,
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:PIRIMEQIUSDT",
+              "quantity": "0.59523809",
+              "avgPrice": "120",
+              "instrumentName": "PIRIMEQIUSDT",
+              "side": "LONG",
+              "markPrice": "120",
+              "markPriceSource": "CANDLE",
+              "marketValue": "71.4285708",
+              "unrealizedPnl": "0",
+              "unrealizedPnlPct": "0",
+              "currency": "USDT",
+              "stopPrice": "111.6",
+              "targetPrice": "145.2",
+              "sourceFillCount": 1,
+              "firstFillAt": "2026-12-18T12:15:02.480463Z",
+              "lastFillAt": "2026-12-18T12:15:02.480463Z",
+              "source": "FILLS",
+              "leverage": 2,
+              "margin": "35.7142854",
+              "liquidationPrice": "60.6",
+              "marginReturnPct": "0",
+              "allocationPublicId": "e06e7e2c-d528-4ca9-bcf8-2e9342817b5e"
+            }
+          ]
+        },
+        "shadow-orders": {
+          "total": 0,
+          "items": []
+        }
+      },
+      "logs": {
+        "total": 2,
+        "items": [
+          {
+            "id": 1058,
+            "event": "ENABLED",
+            "level": "INFO",
+            "message": "开启交易：订阅已启用并绑定资金桶",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.589171Z"
+          },
+          {
+            "id": 1051,
+            "event": "CREATED",
+            "level": "INFO",
+            "message": "创建交易：PIRIMEQIUSDT R16-1 auto-pause（金额 1000）",
+            "refType": null,
+            "refPublicId": null,
+            "createdAt": "2026-12-18T11:41:08.393607Z"
+          }
+        ]
+      },
+      "cash": "9964.2857146",
+      "sql": {
+        "strategy": {
+          "status": "ACTIVE",
+          "errorCount": "0",
+          "lastError": ""
+        },
+        "cursor": {
+          "name": "strategy_runner:BINANCE:SPOT:PIRIMEQIUSDT:5m",
+          "lastId": "1797595800",
+          "updatedAt": "2026-12-18T12:15:02Z"
+        },
+        "maxOpenTime": "2026-12-18T12:10:00Z"
+      }
+    }
+  ],
+  "uiCapture": {},
+  "B0": "2026-12-18T11:45:00Z",
+  "config": {
+    "apiBase": "http://127.0.0.1:18080",
+    "scenario": "R16-1",
+    "mode": "run",
+    "b0": "2026-12-18T11:45:00Z"
+  },
+  "symbol": "PIRIMEQIUSDT",
+  "instrumentId": "BINANCE:SPOT:PIRIMEQIUSDT",
+  "warmupStarts": [
+    "2026-12-18T11:05:00Z",
+    "2026-12-18T11:10:00Z",
+    "2026-12-18T11:15:00Z",
+    "2026-12-18T11:20:00Z",
+    "2026-12-18T11:25:00Z",
+    "2026-12-18T11:30:00Z"
+  ],
+  "user": {
+    "emailMasked": "pir-r13-error-resume-20261218114107-****@***.local",
+    "registerStatus": 201,
+    "registered": true
+  },
+  "accountPublicId": "3959db8b-c201-4b54-8812-ab9bc7bf0bbc",
+  "indicatorName": "PIRIMEQIUSDT SMA3",
+  "indicatorPublicId": "a4e9314d-8e88-4ed6-865e-47841732ba26",
+  "strategyPublicId": "93043f7f-0441-4a47-aea3-f0dbcd633ece",
+  "tradeTaskPublicId": "04cccf20-1c64-455c-8a49-e9a5331384ae",
+  "renameBeforeB0": {
+    "to": "PIRIMEQIUSDT SMA3 renamed",
+    "httpStatus": 200,
+    "status": "ACTIVE"
+  },
+  "allocationPublicId": "e06e7e2c-d528-4ca9-bcf8-2e9342817b5e",
+  "enabledAt": "2026-12-18T11:41:08.589167919Z",
+  "timeline": {
+    "K1": {
+      "open": "2026-12-18T11:45:00Z",
+      "close": "2026-12-18T11:50:00Z",
+      "delivery": "2026-12-18T11:50:02Z"
+    },
+    "K2": {
+      "open": "2026-12-18T11:50:00Z",
+      "close": "2026-12-18T11:55:00Z",
+      "delivery": "2026-12-18T11:55:02Z"
+    },
+    "K3": {
+      "open": "2026-12-18T11:55:00Z",
+      "close": "2026-12-18T12:00:00Z",
+      "delivery": "2026-12-18T12:00:02Z"
+    },
+    "K4": {
+      "open": "2026-12-18T12:00:00Z",
+      "close": "2026-12-18T12:05:00Z",
+      "delivery": "2026-12-18T12:05:02Z"
+    },
+    "K5": {
+      "open": "2026-12-18T12:05:00Z",
+      "close": "2026-12-18T12:10:00Z",
+      "delivery": "2026-12-18T12:10:02Z"
+    },
+    "K6": {
+      "open": "2026-12-18T12:10:00Z",
+      "close": "2026-12-18T12:15:00Z",
+      "delivery": "2026-12-18T12:15:02Z"
+    }
+  },
+  "observations": {
+    "k1-error-1": {
+      "label": "k1-error-1",
+      "at": "2026-12-18T11:50:03Z",
+      "diagnosisStatus": "WARNING",
+      "cursor": {
+        "name": "strategy_runner:BINANCE:SPOT:PIRIMEQIUSDT:5m",
+        "lastId": "1797594300",
+        "updatedAt": "2026-12-18T11:50:02Z"
+      },
+      "evaluationRow": {
+        "strategyId": "299",
+        "instrumentId": "BINANCE:SPOT:PIRIMEQIUSDT",
+        "interval": "5m",
+        "lastBarOpenTime": "2026-12-18T11:45:00Z",
+        "lastEvaluatedAt": "2026-12-18T11:50:02Z",
+        "lastResult": "ERROR"
+      },
+      "strategySql": {
+        "status": "ACTIVE",
+        "errorCount": "1",
+        "lastError": "策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:45:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）"
+      },
+      "snapshotCounts": {
+        "signals": 0,
+        "plans": 0,
+        "orders": 0,
+        "fills": 0,
+        "positions": 0
+      },
+      "cash": "10000",
+      "checks": [
+        {
+          "code": "ENABLED",
+          "level": "OK",
+          "message": "交易已开启",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "ACCOUNT",
+          "level": "OK",
+          "message": "账户状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "RISK",
+          "level": "OK",
+          "message": "风控状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "STRATEGY",
+          "level": "OK",
+          "message": "策略运行中",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "STRATEGY_ERROR",
+          "level": "WARN",
+          "message": "策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:45:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）",
+          "hint": "按报错内容处理策略或它引用的指标；连续 5 次报错后策略会自动暂停",
+          "at": "2026-12-18T11:50:02.304013Z"
+        },
+        {
+          "code": "CANDLE",
+          "level": "OK",
+          "message": "K 线数据正常：最近一根 K 线 2026-12-18T11:45:00Z",
+          "hint": null,
+          "at": "2026-12-18T11:45:00Z"
+        },
+        {
+          "code": "SIGNAL",
+          "level": "INFO",
+          "message": "最新 K 线 2026-12-18T11:45:00Z 已处理：策略报错，未产生信号",
+          "hint": null,
+          "at": "2026-12-18T11:45:00Z"
+        },
+        {
+          "code": "BUCKET",
+          "level": "OK",
+          "message": "整桶型交易，额度上限为资金桶金额",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "TODAY_ORDERS",
+          "level": "INFO",
+          "message": "今日订单 0 笔",
+          "hint": null,
+          "at": null
+        }
+      ]
+    },
+    "k2-error-2": {
+      "label": "k2-error-2",
+      "at": "2026-12-18T11:55:03Z",
+      "diagnosisStatus": "WARNING",
+      "cursor": {
+        "name": "strategy_runner:BINANCE:SPOT:PIRIMEQIUSDT:5m",
+        "lastId": "1797594600",
+        "updatedAt": "2026-12-18T11:55:02Z"
+      },
+      "evaluationRow": {
+        "strategyId": "299",
+        "instrumentId": "BINANCE:SPOT:PIRIMEQIUSDT",
+        "interval": "5m",
+        "lastBarOpenTime": "2026-12-18T11:50:00Z",
+        "lastEvaluatedAt": "2026-12-18T11:55:02Z",
+        "lastResult": "ERROR"
+      },
+      "strategySql": {
+        "status": "ACTIVE",
+        "errorCount": "2",
+        "lastError": "策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:50:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）"
+      },
+      "snapshotCounts": {
+        "signals": 0,
+        "plans": 0,
+        "orders": 0,
+        "fills": 0,
+        "positions": 0
+      },
+      "cash": "10000",
+      "checks": [
+        {
+          "code": "ENABLED",
+          "level": "OK",
+          "message": "交易已开启",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "ACCOUNT",
+          "level": "OK",
+          "message": "账户状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "RISK",
+          "level": "OK",
+          "message": "风控状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "STRATEGY",
+          "level": "OK",
+          "message": "策略运行中",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "STRATEGY_ERROR",
+          "level": "WARN",
+          "message": "策略在最近一次 K 线收盘处理时报错（连续 2 次）：策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:50:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）",
+          "hint": "按报错内容处理策略或它引用的指标；连续 5 次报错后策略会自动暂停",
+          "at": "2026-12-18T11:55:02.309980Z"
+        },
+        {
+          "code": "CANDLE",
+          "level": "OK",
+          "message": "K 线数据正常：最近一根 K 线 2026-12-18T11:50:00Z",
+          "hint": null,
+          "at": "2026-12-18T11:50:00Z"
+        },
+        {
+          "code": "SIGNAL",
+          "level": "INFO",
+          "message": "最新 K 线 2026-12-18T11:50:00Z 已处理：策略报错，未产生信号",
+          "hint": null,
+          "at": "2026-12-18T11:50:00Z"
+        },
+        {
+          "code": "BUCKET",
+          "level": "OK",
+          "message": "整桶型交易，额度上限为资金桶金额",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "TODAY_ORDERS",
+          "level": "INFO",
+          "message": "今日订单 0 笔",
+          "hint": null,
+          "at": null
+        }
+      ]
+    },
+    "k3-error-3": {
+      "label": "k3-error-3",
+      "at": "2026-12-18T12:00:03Z",
+      "diagnosisStatus": "WARNING",
+      "cursor": {
+        "name": "strategy_runner:BINANCE:SPOT:PIRIMEQIUSDT:5m",
+        "lastId": "1797594900",
+        "updatedAt": "2026-12-18T12:00:02Z"
+      },
+      "evaluationRow": {
+        "strategyId": "299",
+        "instrumentId": "BINANCE:SPOT:PIRIMEQIUSDT",
+        "interval": "5m",
+        "lastBarOpenTime": "2026-12-18T11:55:00Z",
+        "lastEvaluatedAt": "2026-12-18T12:00:02Z",
+        "lastResult": "ERROR"
+      },
+      "strategySql": {
+        "status": "ACTIVE",
+        "errorCount": "3",
+        "lastError": "策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:55:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）"
+      },
+      "snapshotCounts": {
+        "signals": 0,
+        "plans": 0,
+        "orders": 0,
+        "fills": 0,
+        "positions": 0
+      },
+      "cash": "10000",
+      "checks": [
+        {
+          "code": "ENABLED",
+          "level": "OK",
+          "message": "交易已开启",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "ACCOUNT",
+          "level": "OK",
+          "message": "账户状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "RISK",
+          "level": "OK",
+          "message": "风控状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "STRATEGY",
+          "level": "OK",
+          "message": "策略运行中",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "STRATEGY_ERROR",
+          "level": "WARN",
+          "message": "策略在最近一次 K 线收盘处理时报错（连续 3 次）：策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:55:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）",
+          "hint": "按报错内容处理策略或它引用的指标；连续 5 次报错后策略会自动暂停",
+          "at": "2026-12-18T12:00:02.120592Z"
+        },
+        {
+          "code": "CANDLE",
+          "level": "OK",
+          "message": "K 线数据正常：最近一根 K 线 2026-12-18T11:55:00Z",
+          "hint": null,
+          "at": "2026-12-18T11:55:00Z"
+        },
+        {
+          "code": "SIGNAL",
+          "level": "INFO",
+          "message": "最新 K 线 2026-12-18T11:55:00Z 已处理：策略报错，未产生信号",
+          "hint": null,
+          "at": "2026-12-18T11:55:00Z"
+        },
+        {
+          "code": "BUCKET",
+          "level": "OK",
+          "message": "整桶型交易，额度上限为资金桶金额",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "TODAY_ORDERS",
+          "level": "INFO",
+          "message": "今日订单 0 笔",
+          "hint": null,
+          "at": null
+        }
+      ]
+    },
+    "k4-error-4": {
+      "label": "k4-error-4",
+      "at": "2026-12-18T12:05:03Z",
+      "diagnosisStatus": "WARNING",
+      "cursor": {
+        "name": "strategy_runner:BINANCE:SPOT:PIRIMEQIUSDT:5m",
+        "lastId": "1797595200",
+        "updatedAt": "2026-12-18T12:05:02Z"
+      },
+      "evaluationRow": {
+        "strategyId": "299",
+        "instrumentId": "BINANCE:SPOT:PIRIMEQIUSDT",
+        "interval": "5m",
+        "lastBarOpenTime": "2026-12-18T12:00:00Z",
+        "lastEvaluatedAt": "2026-12-18T12:05:02Z",
+        "lastResult": "ERROR"
+      },
+      "strategySql": {
+        "status": "ACTIVE",
+        "errorCount": "4",
+        "lastError": "策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:00:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）"
+      },
+      "snapshotCounts": {
+        "signals": 0,
+        "plans": 0,
+        "orders": 0,
+        "fills": 0,
+        "positions": 0
+      },
+      "cash": "10000",
+      "checks": [
+        {
+          "code": "ENABLED",
+          "level": "OK",
+          "message": "交易已开启",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "ACCOUNT",
+          "level": "OK",
+          "message": "账户状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "RISK",
+          "level": "OK",
+          "message": "风控状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "STRATEGY",
+          "level": "OK",
+          "message": "策略运行中",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "STRATEGY_ERROR",
+          "level": "WARN",
+          "message": "策略在最近一次 K 线收盘处理时报错（连续 4 次）：策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:00:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）",
+          "hint": "按报错内容处理策略或它引用的指标；连续 5 次报错后策略会自动暂停",
+          "at": "2026-12-18T12:05:02.588872Z"
+        },
+        {
+          "code": "CANDLE",
+          "level": "OK",
+          "message": "K 线数据正常：最近一根 K 线 2026-12-18T12:00:00Z",
+          "hint": null,
+          "at": "2026-12-18T12:00:00Z"
+        },
+        {
+          "code": "SIGNAL",
+          "level": "INFO",
+          "message": "最新 K 线 2026-12-18T12:00:00Z 已处理：策略报错，未产生信号",
+          "hint": null,
+          "at": "2026-12-18T12:00:00Z"
+        },
+        {
+          "code": "BUCKET",
+          "level": "OK",
+          "message": "整桶型交易，额度上限为资金桶金额",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "TODAY_ORDERS",
+          "level": "INFO",
+          "message": "今日订单 0 笔",
+          "hint": null,
+          "at": null
+        }
+      ]
+    },
+    "k5-error-5": {
+      "label": "k5-error-5",
+      "at": "2026-12-18T12:10:03Z",
+      "diagnosisStatus": "BLOCKED",
+      "cursor": {
+        "name": "strategy_runner:BINANCE:SPOT:PIRIMEQIUSDT:5m",
+        "lastId": "1797595500",
+        "updatedAt": "2026-12-18T12:10:02Z"
+      },
+      "evaluationRow": {
+        "strategyId": "299",
+        "instrumentId": "BINANCE:SPOT:PIRIMEQIUSDT",
+        "interval": "5m",
+        "lastBarOpenTime": "2026-12-18T12:05:00Z",
+        "lastEvaluatedAt": "2026-12-18T12:10:02Z",
+        "lastResult": "ERROR"
+      },
+      "strategySql": {
+        "status": "ERROR",
+        "errorCount": "5",
+        "lastError": "策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:05:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）"
+      },
+      "snapshotCounts": {
+        "signals": 0,
+        "plans": 0,
+        "orders": 0,
+        "fills": 0,
+        "positions": 0
+      },
+      "cash": "10000",
+      "checks": [
+        {
+          "code": "ENABLED",
+          "level": "OK",
+          "message": "交易已开启",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "ACCOUNT",
+          "level": "OK",
+          "message": "账户状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "RISK",
+          "level": "OK",
+          "message": "风控状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "STRATEGY",
+          "level": "BLOCK",
+          "message": "策略状态为 ERROR，不会产生新信号：策略引用的指标「PIRIMEQIUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T12:05:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRIMEQIUSDT）",
+          "hint": "到策略页处理报错或重新启用策略",
+          "at": null
+        },
+        {
+          "code": "CANDLE",
+          "level": "OK",
+          "message": "K 线数据正常：最近一根 K 线 2026-12-18T12:05:00Z",
+          "hint": null,
+          "at": "2026-12-18T12:05:00Z"
+        },
+        {
+          "code": "SIGNAL",
+          "level": "WARN",
+          "message": "策略未在运行（状态 ERROR），不会评估新的 K 线；最新 K 线 2026-12-18T12:05:00Z 未产生信号",
+          "hint": "处理原因并重新启用策略后，才会评估新收盘的 K 线",
+          "at": "2026-12-18T12:05:00Z"
+        },
+        {
+          "code": "BUCKET",
+          "level": "OK",
+          "message": "整桶型交易，额度上限为资金桶金额",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "TODAY_ORDERS",
+          "level": "INFO",
+          "message": "今日订单 0 笔",
+          "hint": null,
+          "at": null
+        }
+      ]
+    },
+    "resume-same-period": {
+      "label": "resume-same-period",
+      "at": "2026-12-18T12:10:04Z",
+      "diagnosisStatus": "HEALTHY",
+      "checks": [
+        {
+          "code": "ENABLED",
+          "level": "OK",
+          "message": "交易已开启",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "ACCOUNT",
+          "level": "OK",
+          "message": "账户状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "RISK",
+          "level": "OK",
+          "message": "风控状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "STRATEGY",
+          "level": "OK",
+          "message": "策略运行中",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "CANDLE",
+          "level": "OK",
+          "message": "K 线数据正常：最近一根 K 线 2026-12-18T12:05:00Z",
+          "hint": null,
+          "at": "2026-12-18T12:05:00Z"
+        },
+        {
+          "code": "SIGNAL",
+          "level": "INFO",
+          "message": "最新 K 线 2026-12-18T12:05:00Z 在策略报错时处理，未产生信号；策略已恢复运行，等待下一根 K 线收盘后才会重新评估，这根 K 线不会补单",
+          "hint": "无需重复恢复策略；旧 K 线不会补开订单",
+          "at": "2026-12-18T12:05:00Z"
+        },
+        {
+          "code": "BUCKET",
+          "level": "OK",
+          "message": "整桶型交易，额度上限为资金桶金额",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "TODAY_ORDERS",
+          "level": "INFO",
+          "message": "今日订单 0 笔",
+          "hint": null,
+          "at": null
+        }
+      ],
+      "strategyErrorCheckExists": false,
+      "signal": {
+        "present": true,
+        "level": "INFO",
+        "message": "最新 K 线 2026-12-18T12:05:00Z 在策略报错时处理，未产生信号；策略已恢复运行，等待下一根 K 线收盘后才会重新评估，这根 K 线不会补单",
+        "hint": "无需重复恢复策略；旧 K 线不会补开订单",
+        "at": "2026-12-18T12:05:00Z",
+        "expectedMessage": "最新 K 线 2026-12-18T12:05:00Z 在策略报错时处理，未产生信号；策略已恢复运行，等待下一根 K 线收盘后才会重新评估，这根 K 线不会补单",
+        "expectedHint": "无需重复恢复策略；旧 K 线不会补开订单",
+        "messageExact": true,
+        "hintExact": true
+      },
+      "forbiddenMessageTokensAbsent": true,
+      "cursor": {
+        "name": "strategy_runner:BINANCE:SPOT:PIRIMEQIUSDT:5m",
+        "lastId": "1797595500",
+        "updatedAt": "2026-12-18T12:10:02Z"
+      },
+      "evaluationRow": {
+        "strategyId": "299",
+        "instrumentId": "BINANCE:SPOT:PIRIMEQIUSDT",
+        "interval": "5m",
+        "lastBarOpenTime": "2026-12-18T12:05:00Z",
+        "lastEvaluatedAt": "2026-12-18T12:10:02Z",
+        "lastResult": "ERROR"
+      },
+      "strategySql": {
+        "status": "ACTIVE",
+        "errorCount": "0",
+        "lastError": ""
+      },
+      "snapshotCounts": {
+        "signals": 0,
+        "plans": 0,
+        "orders": 0,
+        "fills": 0,
+        "positions": 0
+      },
+      "cash": "10000",
+      "resumeTiming": {
+        "now": "2026-12-18T12:10:03Z",
+        "k5Close": "2026-12-18T12:10:00Z",
+        "k6Close": "2026-12-18T12:15:00Z",
+        "secondsAfterK5Close": 3.8,
+        "secondsBeforeK6Close": 296.2
+      }
+    },
+    "k6-evaluated-filled": {
+      "label": "k6-evaluated-filled",
+      "at": "2026-12-18T12:15:33Z",
+      "diagnosisStatus": "HEALTHY",
+      "cursor": {
+        "name": "strategy_runner:BINANCE:SPOT:PIRIMEQIUSDT:5m",
+        "lastId": "1797595800",
+        "updatedAt": "2026-12-18T12:15:02Z"
+      },
+      "evaluationRow": {
+        "strategyId": "299",
+        "instrumentId": "BINANCE:SPOT:PIRIMEQIUSDT",
+        "interval": "5m",
+        "lastBarOpenTime": "2026-12-18T12:10:00Z",
+        "lastEvaluatedAt": "2026-12-18T12:15:02Z",
+        "lastResult": "SUCCESS"
+      },
+      "strategySql": {
+        "status": "ACTIVE",
+        "errorCount": "0",
+        "lastError": ""
+      },
+      "snapshotCounts": {
+        "signals": 1,
+        "plans": 1,
+        "orders": 1,
+        "fills": 1,
+        "positions": 1
+      },
+      "cash": "9964.2857146",
+      "checks": [
+        {
+          "code": "ENABLED",
+          "level": "OK",
+          "message": "交易已开启",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "ACCOUNT",
+          "level": "OK",
+          "message": "账户状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "RISK",
+          "level": "OK",
+          "message": "风控状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "STRATEGY",
+          "level": "OK",
+          "message": "策略运行中",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "CANDLE",
+          "level": "OK",
+          "message": "K 线数据正常：最近一根 K 线 2026-12-18T12:10:00Z",
+          "hint": null,
+          "at": "2026-12-18T12:10:00Z"
+        },
+        {
+          "code": "SIGNAL",
+          "level": "INFO",
+          "message": "最新 K 线 2026-12-18T12:10:00Z 已触发信号（BUY）",
+          "hint": null,
+          "at": "2026-12-18T12:15:02.266304Z"
+        },
+        {
+          "code": "BUCKET",
+          "level": "OK",
+          "message": "整桶型交易，额度上限为资金桶金额",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "TODAY_ORDERS",
+          "level": "INFO",
+          "message": "今日订单 1 笔",
+          "hint": null,
+          "at": null
+        }
+      ],
+      "countSamples": [
+        {
+          "at": "2026-12-18T12:15:03Z",
+          "signals": 1,
+          "plans": 1,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadowOrders": 0
+        },
+        {
+          "at": "2026-12-18T12:15:08Z",
+          "signals": 1,
+          "plans": 1,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadowOrders": 0
+        },
+        {
+          "at": "2026-12-18T12:15:13Z",
+          "signals": 1,
+          "plans": 1,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadowOrders": 0
+        },
+        {
+          "at": "2026-12-18T12:15:18Z",
+          "signals": 1,
+          "plans": 1,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadowOrders": 0
+        },
+        {
+          "at": "2026-12-18T12:15:23Z",
+          "signals": 1,
+          "plans": 1,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadowOrders": 0
+        },
+        {
+          "at": "2026-12-18T12:15:28Z",
+          "signals": 1,
+          "plans": 1,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadowOrders": 0
+        },
+        {
+          "at": "2026-12-18T12:15:33Z",
+          "signals": 1,
+          "plans": 1,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadowOrders": 0
+        }
+      ]
+    }
+  },
+  "restoreIndicator": {
+    "to": "PIRIMEQIUSDT SMA3",
+    "httpStatus": 200,
+    "status": "ACTIVE"
+  },
+  "resumeResponse": {
+    "httpStatus": 200,
+    "status": "ACTIVE",
+    "errorCount": 0,
+    "lastError": null
+  },
+  "accounting": {
+    "cash": "9964.2857146",
+    "notionalSum": "71.42857080",
+    "feeSum": "0",
+    "qtySum": "0.59523809",
+    "leverage": 2,
+    "positionQty": "0.59523809",
+    "positionNotional": "71.42857080",
+    "positionMargin": "35.7142854",
+    "bucketStats": {
+      "publicId": "e06e7e2c-d528-4ca9-bcf8-2e9342817b5e",
+      "allocatedAmount": 1000.0,
+      "usedAmount": 71.4285708,
+      "availableAmount": 928.5714292,
+      "equity": 1000.0,
+      "realizedPnl": -0.03571429,
+      "unrealizedPnl": 0.0,
+      "fees": 0.03571429,
+      "closedTrades": 0,
+      "winCount": 0,
+      "winRate": null,
+      "maxDrawdown": 0,
+      "ordersCount": 1
+    }
+  },
+  "cleanup": {
+    "strategyBeforeCleanup": {
+      "status": "ACTIVE",
+      "errorCount": "0",
+      "lastError": ""
+    },
+    "strategyResume": {
+      "skipped": true,
+      "reason": "status=ACTIVE"
+    },
+    "task": {
+      "status": "OFF",
+      "enabled": false,
+      "pauseReason": null
+    },
+    "strategyFinal": {
+      "status": "ACTIVE",
+      "errorCount": "0",
+      "lastError": ""
+    },
+    "cursorFinal": {
+      "name": "strategy_runner:BINANCE:SPOT:PIRIMEQIUSDT:5m",
+      "lastId": "1797595800",
+      "updatedAt": "2026-12-18T12:15:02Z"
+    }
+  }
+}

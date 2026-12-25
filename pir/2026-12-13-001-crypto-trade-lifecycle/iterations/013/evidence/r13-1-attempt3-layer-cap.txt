@@ -1,0 +1,31 @@
+# R13-1 / R13-2 第 3 次运行在「恢复后新鲜触发」未成交的根因（主会话取证，2026-12-17T14:05:10Z）
+# 两个探测的 K6（open 2026-12-17T13:45:00Z）均被 runner 评估并产生信号，Java 建计划后自动执行被既有风控拒绝。
+## 1. 隔离栈 runner.log（收到并处理 K6 收盘事件）
+477:2026-12-17 21:50:02,010 INFO strategy_runner candle_updated BINANCE:SPOT:PIR814N3USDT 5m 2026-12-17T13:45:00Z
+478:2026-12-17 21:50:02,119 INFO strategy_runner candle_updated BINANCE:SPOT:PIRANMMVUSDT 5m 2026-12-17T13:45:00Z
+## 2. 隔离栈 java.log（SignalPlanPoller 自动执行被拒）
+198:2026-12-17T21:50:06.103+08:00  INFO 566688 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 计划 def2eb68-262c-486b-8429-7fe012e282b3 自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）
+199:2026-12-17T21:50:06.157+08:00  INFO 566688 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 计划 a3c33cbf-d5f2-4948-92bc-4da12e9f8970 自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）
+## 3. 只读 SQL：计划保持 DRAFT、execution_note 记录拒绝原因
+              public_id               |       instrument_id       | status | origin | execution_mode |                                   execution_note                                   |       auto_attempted_at       |          created_at           
+--------------------------------------+---------------------------+--------+--------+----------------+------------------------------------------------------------------------------------+-------------------------------+-------------------------------
+ def2eb68-262c-486b-8429-7fe012e282b3 | BINANCE:SPOT:PIR814N3USDT | DRAFT  | SIGNAL | PAPER          | 自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足） | 2026-12-17 13:50:06.076858+00 | 2026-12-17 13:50:06.06597+00
+ a3c33cbf-d5f2-4948-92bc-4da12e9f8970 | BINANCE:SPOT:PIRANMMVUSDT | DRAFT  | SIGNAL | PAPER          | 自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足） | 2026-12-17 13:50:06.136516+00 | 2026-12-17 13:50:06.127649+00
+(2 rows)
+
+       instrument_id       |                                                                                                                         computed                                                                                                                          
+---------------------------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ BINANCE:SPOT:PIR814N3USDT | {"rr": "3.0", "qty": "1.24223602", "fees": "0.16", "margin": "71.43", "riskPct": "1.0", "stopPct": "7.0", "notional": "142.86", "converged": false, "riskBudget": "10.0", "stopDistance": "8.05", "marginUsagePct": "7.14", "exposureMultiple": "0.1429"}
+ BINANCE:SPOT:PIRANMMVUSDT | {"rr": "3.0", "qty": "1.19047619", "fees": "0.16", "margin": "71.43", "riskPct": "1.0", "stopPct": "7.0", "notional": "142.86", "converged": false, "riskBudget": "10.0", "stopDistance": "8.4", "marginUsagePct": "7.14", "exposureMultiple": "0.1429"}
+(2 rows)
+
+       instrument_id       | side | status |    reason     |                            reason_detail                             |       quantity       |   notional   
+---------------------------+------+--------+---------------+----------------------------------------------------------------------+----------------------+--------------
+ BINANCE:SPOT:PIR814N3USDT | LONG | OPEN   | AUTO_REJECTED | 分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足） | 1.242236020000000000 | 142.86000000
+ BINANCE:SPOT:PIRANMMVUSDT | LONG | OPEN   | AUTO_REJECTED | 分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足） | 1.190476190000000000 | 142.86000000
+(2 rows)
+
+## 4. 口径说明（代码：PositionAllocationService.configOf 默认 60/30/10、杠杆 2、MEDIUM；PositionSizer.uCap = min(0.5, 1/(2×0.5))×0.8 = 0.4；SignalPlanPoller.buildPlanRequest 桶预算作权益）
+# 桶 1000：单笔风险 1%、止损 7% → 每单名义 = 1000×1%/7% ≈ 142.86；SATELLITE 层上限 = 1000×(2×0.4)×30% = 240。
+# 第 1 单 142.86 ≤ 240 放行；第 2 单累计 285.71 > 240 → LAYER_CAP_EXCEEDED。属既有风控与资金桶口径，本轮不修改。
+# 调整：探测建交易时用正式字段 riskPct=0.5（每单 ≈ 71.43；三单 214.29 ≤ 240），风控照常生效。

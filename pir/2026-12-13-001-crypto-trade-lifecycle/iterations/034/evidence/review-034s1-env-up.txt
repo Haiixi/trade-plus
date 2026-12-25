@@ -1,0 +1,33 @@
+[e2e-env] 创建容器 tradepulse-macd-review-pg（postgres:16-alpine，127.0.0.1:55433 -> 5432）
+[e2e-env] 容器 tradepulse-macd-review-pg 由本脚本创建（ID 取自 docker run 返回值：60c1cf2c68561171c93ca30b8aaccf0c62d780ce2364ff59115ff66a6bde10f2），记录归属
+[e2e-env] 等待 PostgreSQL 就绪（pg_isready）…
+[e2e-env] PostgreSQL 就绪：127.0.0.1:55433/tradepulse_macd_review
+[e2e-env] 启动 Java（/root/workspace/projects/trade-pulse/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar，端口 18098）
+[e2e-env] Java pid 396948，日志 /tmp/tradepulse-macd-review/java.log
+[e2e-env] 等待 /actuator/health 为 UP（最长 180s）…
+[e2e-env] Java 就绪：http://127.0.0.1:18098/actuator/health
+[e2e-env] 启动 Python Runtime（uvicorn，端口 18099）
+[e2e-env] Python Runtime pid 397401，日志 /tmp/tradepulse-macd-review/runtime.log
+[e2e-env] 等待 runtime /health …
+[e2e-env] Python Runtime 就绪：http://127.0.0.1:18099/health
+[e2e-env] 执行 runtime_sandbox / runtime_executor 角色脚本（sandbox 用 -v db_name 指定隔离库并严格校验；executor 脚本写死库名 tradepulse，在隔离库会报错，容错执行后统一兜底 CONNECT）
+[e2e-env] 运行角色权限探针通过（sandbox candles=0, executor orders=0）
+[e2e-env] 运行角色就绪：runtime_sandbox / runtime_executor
+[e2e-env] 启动 strategy runner（runtime_sandbox，RUNNER_ID=paper-e2e-runner）
+[e2e-env] strategy runner pid 397705，日志 /tmp/tradepulse-macd-review/runner.log
+[e2e-env] 启动 execution engine（runtime_executor，RUNNER_ID=paper-e2e-exec）
+[e2e-env] execution engine pid 397725，日志 /tmp/tradepulse-macd-review/execution.log
+[e2e-env] strategy runner / execution engine 已就绪（LISTEN 已注册）
+[e2e-env] 已写环境文件：/tmp/tradepulse-macd-review/env.sh（source 后可直接运行 paper_lifecycle_check.py）
+[e2e-env] 全部组件已就绪
+
+== PAPER 验收隔离环境状态 ==
+postgres        : 容器 tradepulse-macd-review-pg running
+pg-ownership     : created_by_script=1，容器 ID 与记录一致（60c1cf2c68561171c93ca30b8aaccf0c62d780ce2364ff59115ff66a6bde10f2）
+postgres        : 就绪（127.0.0.1:55433/tradepulse_macd_review）
+java-api         : 127.0.0.1:18098 监听，http://127.0.0.1:18098/actuator/health HTTP 200
+python-runtime   : 127.0.0.1:18099 监听，http://127.0.0.1:18099/health HTTP 200
+strategy-runner  : 运行中（pid 397705）
+execution-engine : 运行中（pid 397725）
+
+结论：healthy

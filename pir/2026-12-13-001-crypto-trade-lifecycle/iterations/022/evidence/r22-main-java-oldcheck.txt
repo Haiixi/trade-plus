@@ -1,0 +1,89 @@
+# r22 main: FINAL black-box interleaving test class run against the OLD Java implementation (B)
+# date: 2026-12-21T11:43:24+08:00
+# old tree: git archive ef0c451 pom.xml .mvn tradepulse-bootstrap -> /tmp/r22-oldjava (main code = ef0c451, i.e. the r21 implementation)
+# overlaid from working tree (final): RealExecutionPermitInterleavingIntegrationTest.java + support/DeepcoinTestServer.java (test support only; no new main APIs referenced)
+# --- surefire summary: each failing test with its first assertion line(s) ---
+[ERROR] Tests run: 25, Failures: 18, Errors: 2, Skipped: 0, Time elapsed: 30.09 s <<< FAILURE! -- in com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest
+[ERROR] com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest.interleave_executionModeChanged_afterEvaluate_rejected -- Time elapsed: 1.198 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+[{"allowed":true, ... (old implementation issued the permit) ...}
+Expecting value to be false but was true
+[ERROR] com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest.fallbackStrategyBucket_recordedInGateAndRecheckedAtConsume -- Time elapsed: 0.402 s <<< ERROR!
+java.lang.NullPointerException: Cannot invoke "tools.jackson.databind.JsonNode.asLong()" because the return value of "tools.jackson.databind.JsonNode.get(String)" is null
+	at com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest.fallbackStrategyBucket_recordedInGateAndRecheckedAtConsume(RealExecutionPermitInterleavingIntegrationTest.java:751)
+
+[ERROR] com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest.interleave_riskCooldown_afterEvaluate_rejected -- Time elapsed: 0.432 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+[{"allowed":true, ... (old implementation issued the permit) ...}
+Expecting value to be false but was true
+[ERROR] com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest.positionAllocationChange_reAdmissionUsesNewConfigNumerically -- Time elapsed: 0.650 s <<< ERROR!
+java.lang.NullPointerException: Cannot invoke "tools.jackson.databind.JsonNode.get(String)" because the return value of "tools.jackson.databind.JsonNode.get(String)" is null
+	at com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest.positionAllocationChange_reAdmissionUsesNewConfigNumerically(RealExecutionPermitInterleavingIntegrationTest.java:458)
+
+[ERROR] com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest.issue_positionAllocationRowLockTimeout_returnsIssueBusyRetryable -- Time elapsed: 0.440 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+[{"allowed":true, ... (old implementation issued the permit) ...}
+Expecting value to be false but was true
+[ERROR] com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest.interleave_bucketBudgetExceeded_afterEvaluate_rejected -- Time elapsed: 0.379 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+[{"allowed":true, ... (old implementation issued the permit) ...}
+Expecting value to be false but was true
+[ERROR] com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest.consumeWaitsForAccountLock_andSeesCommittedAllocationChange -- Time elapsed: 0.812 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+
+Expecting value to be false but was true
+[ERROR] com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest.interleave_positionAllocationChangedByPut_afterEvaluate_rejected -- Time elapsed: 0.368 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+[{"allowed":true, ... (old implementation issued the permit) ...}
+Expecting value to be false but was true
+[ERROR] com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest.interleave_d3Occupied_afterEvaluate_rejected -- Time elapsed: 0.381 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+[{"allowed":true, ... (old implementation issued the permit) ...}
+Expecting value to be false but was true
+[ERROR] com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest.interleave_riskLimitsTightened_afterEvaluate_rejected -- Time elapsed: 0.366 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+[{"allowed":true, ... (old implementation issued the permit) ...}
+Expecting value to be false but was true
+[ERROR] com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest.positionAllocationChange_riskTier_afterIssue_rejectsConsume -- Time elapsed: 0.403 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+[{"allowed":true, ... (old implementation issued the permit) ...}
+Expecting value to be false but was true
+[ERROR] com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest.interleave_priceChangedByNewCandle_afterEvaluate_rejected -- Time elapsed: 0.354 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+[{"allowed":true, ... (old implementation issued the permit) ...}
+Expecting value to be false but was true
+[ERROR] com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest.interleave_accountFrozen_afterEvaluate_rejected -- Time elapsed: 0.341 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+[{"allowed":true, ... (old implementation issued the permit) ...}
+Expecting value to be false but was true
+[ERROR] com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest.interleave_strategyAndSubscriptionChanged_afterEvaluate_rejected -- Time elapsed: 0.333 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+[{"allowed":true, ... (old implementation issued the permit) ...}
+Expecting value to be false but was true
+[ERROR] com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest.positionAllocationChange_coreSatelliteReserve_afterIssue_rejectsConsume -- Time elapsed: 0.387 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+[{"allowed":true, ... (old implementation issued the permit) ...}
+Expecting value to be false but was true
+[ERROR] com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest.interleave_taskDisabled_afterEvaluate_rejected -- Time elapsed: 0.334 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+[{"allowed":true, ... (old implementation issued the permit) ...}
+Expecting value to be false but was true
+[ERROR] com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest.issueWaitsForAccountLock_andReEvaluatesCommittedAllocation -- Time elapsed: 0.939 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+[签发阶段 B 必须在 accounts FOR SHARE 上等待持锁事务] 
+Expecting value to be false but was true
+[ERROR] com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest.interleave_riskKill_afterEvaluate_rejected -- Time elapsed: 0.337 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+[{"allowed":true, ... (old implementation issued the permit) ...}
+Expecting value to be false but was true
+[ERROR] com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest.interleave_connectionInvalid_afterEvaluate_rejected -- Time elapsed: 0.333 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+[{"allowed":true, ... (old implementation issued the permit) ...}
+Expecting value to be false but was true
+[ERROR] com.tradepulse.execution.RealExecutionPermitInterleavingIntegrationTest.positionAllocationChange_leverage_afterIssue_rejectsConsume -- Time elapsed: 0.371 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 
+[{"allowed":true, ... (old implementation issued the permit) ...}
+Expecting value to be false but was true
+[ERROR] Tests run: 25, Failures: 18, Errors: 2, Skipped: 0
+[INFO] BUILD FAILURE
+# exit=1

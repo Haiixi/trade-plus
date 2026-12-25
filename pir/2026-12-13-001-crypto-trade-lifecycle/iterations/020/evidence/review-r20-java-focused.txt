@@ -1,0 +1,46 @@
+# 第 20 轮 A 独立验证摘要（2026-12-21，Asia/Shanghai）
+
+评审对象：PIR 2026-12-13-001，第 20 轮
+送审源码：e150cba0d20c6d46a14cd9ae812ed52313d69750
+送审文档/远端：71f295ea6deb90167366859d8236ab7d1e3911a2（A 开始评审时远端 HEAD）
+评审方式：本地只读审查 + 三路只读源码复核（Python 协议/引擎、Java 准入/风控/停用、Web 契约）；不写业务源码，不使用用户真实凭据，不发送真实或模拟交易所下单请求。
+
+## 1. A 本地 Java 实跑（非 B 证据）
+
+环境：Windows，JDK 25（Temurin），Maven 3.9.5，离线依赖可用；Docker Desktop/WSL 不可用，没有 Testcontainers 运行环境。
+
+命令（日志写到工作区外临时文件）：
+mvn -o -B -pl tradepulse-bootstrap test > %TEMP%\pir-r20-review-java-full.txt
+
+结果：BUILD FAILURE，exit code 1，Tests run: 1357, Failures: 8, Errors: 700, Skipped: 0。
+
+- 700 个 Errors：Testcontainers 无法发现 Docker 环境，典型信息 “Could not find a valid Docker environment” / “Previous attempts to find a Docker environment failed”；涉及 DeepcoinMigrationSmokeTest、DeepcoinRealExecutionContractTest、PaperMarginEngineContractTest 等依赖 PostgreSQL/Testcontainers 的用例。
+- 8 个 Failures：Java Chart worker 隔离/退出相关既有用例（ChartComputeWorkerIsolationProbeTest 3、ChartPythonClientTest 4、ChartV1IndicatorNumericContractTest 1）；日志包含 WorkerExit(9009)、管道已结束、隔离本地计算失败。本轮 diff 未修改这些测试或对应 Java 实现。
+- 本机此前尝试切换到 WSL/Python 环境失败（找不到 ext4.vhdx，错误 0x80070002），无 Docker 可做临时 PostgreSQL 替代。
+- 曾使用默认 JDK 21 启动，Maven 提示不支持 release 25；改用 JDK 25 后才得到上述测试结果。
+
+结论：A 不能宣称 Java 全量全部通过；B 报告与 evidence 自报的 1403/0/0/0 无法在本机独立复现，本机结果不计作 B 新失败，也不被 A 冒充为通过。
+
+## 2. 未由 A 独立复跑的环境与范围
+
+- Python 单元测试/带 PostgreSQL 集成测试：B 报告约 1055 pass/3 skip；A 只读检查代码与测试文件，未独立运行数据库用例。
+- Web：B 报告 462 个测试中 461 pass/1 skip，tsc/eslint/build 通过；A 只读检查相关组件与纯函数，未独立运行完整前端测试。
+- 真实 Deepcoin 连接/测试环境成交：未执行；AC-7 保持 UNVERIFIED。
+- 本地/生产运行开关、用户凭据和真实账户资金：未用于本轮验证，也不作为证据写入本文件。
+
+## 3. 已独立确认的代码事实（足以支撑评审结论）
+
+- F-22：TradeTaskService.disable 只锁 trade_task；OrderSubmitIntent 无版本字段；Python _persist_place_result 的所有 update_submit_intent 调用未带 expected_state/expected_states，虽 db 层支持状态 CAS。Java PENDING→CANCELED 与引擎 PENDING→SENDING→回执之间存在无版本保护的竞争。
+- F-23：RealExecutionAdmissionService 将真实账户传入 OrderRiskEvaluator.evaluateCore；OrderRiskEvaluator 优先取 account 估值或 StrategyAllocation 的 allocatedAmount 作为风险权益/预算；AccountManagementService 允许用户手工填写 LIVE cash 并通过 RESET 覆盖。
+- F-24：StrategyAllocationService.realizedFor 只遍历 FILLED 订单，P&L/手续费按订单数量、价格和 feeRate 估算；没有读取 fills 的实际成交量/均价/fee_total，部分成交后撤销的订单整笔跳过。
+- F-25：Deepcoin 适配器 list_pending/list_fills/list_history 固定 limit=100 且没有分页；_sync_bound_intent 由单页回报或本地累计量推断 FILLED 并设置终态；_recover_unknown 三个阶段各查一次后记录 attempted，后续不再恢复。
+- F-26：Java HTTP 准入和 Python 本地守卫之间不是原子预占；python 在 CAS SENDING 并 commit 后才 POST，缺少对冻结、风控限额、价格新鲜度、桶预算、交易所保证金/归属等执行前的再次约束；停用/风险变化可在两次检查之间穿过。
+- F-27（P2）：_recover_from_fills 取返回首行 ordId 直接绑定，未核对返回的 instId、side、posSide、ordType 等身份；官方 API 的正确性不能替代本地 fail-closed 校验。
+- F-28（P2）：ExchangeConnectionService 的本次 verify 网络不可达会传 verified=false，但 GET 列表/详情调用按 ACTIVE 重算的 toResponse，可能读回 verified=true；内部准入文档示例把失败码写进 passed=true；Web 通过项未映射中文标签，确认按钮仅按 ack 禁用。后端拒绝路径存在，未发现可绕过授权的证据。
+- 报告计数：B 报告称旧设计文档两处各修改 1 行，实际 diff 为 2 行；属于非阻断证据准确性问题。
+
+## 4. 评审限制
+
+- 无 Docker/PostgreSQL，不能独立证明并发/迁移/事务行为；报告中的并发与多页部分来自代码路径与只读复核，非 A 实跑复现。
+- 不执行真实网络写操作、不开启真实开关、不进行测试环境成交；后续由 B 用测试替身/隔离库补证，最终真实成交验收仍由用户在 AC-7 单独授权。
+- 本文件是 A 的独立运行与证据摘要，不替代 B 原始 evidence；引用行号以送审源码 e150cba 和文档 71f295e 为准。

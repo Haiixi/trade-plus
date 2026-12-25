@@ -325,14 +325,26 @@ def upsert_result(
     win_count: int,
     closed_trades: int,
     gaps: list[str] | None,
+    signal_count: int = 0,
+    skipped_signals: int = 0,
+    rejection_count: int = 0,
+    rejection_rate: Decimal | None = None,
+    average_r: Decimal | None = None,
+    expectancy: Decimal | None = None,
+    total_r: Decimal | None = None,
+    profit_factor: Decimal | None = None,
+    closed_pnls: list[Decimal] | None = None,
 ) -> None:
     with conn.cursor() as cur:
         cur.execute(
             """
             INSERT INTO backtest_results
                 (job_id, equity, pnl, max_drawdown, trade_count, win_count,
-                 closed_trades, gaps, updated_at)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NOW())
+                 closed_trades, gaps, signal_count, skipped_signals,
+                 rejection_count, rejection_rate, average_r, expectancy,
+                 total_r, profit_factor, closed_pnls, updated_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                    %s, %s, %s, %s, %s, %s, %s, NOW())
             ON CONFLICT (job_id) DO UPDATE SET
                 equity = EXCLUDED.equity,
                 pnl = EXCLUDED.pnl,
@@ -341,6 +353,15 @@ def upsert_result(
                 win_count = EXCLUDED.win_count,
                 closed_trades = EXCLUDED.closed_trades,
                 gaps = EXCLUDED.gaps,
+                signal_count = EXCLUDED.signal_count,
+                skipped_signals = EXCLUDED.skipped_signals,
+                rejection_count = EXCLUDED.rejection_count,
+                rejection_rate = EXCLUDED.rejection_rate,
+                average_r = EXCLUDED.average_r,
+                expectancy = EXCLUDED.expectancy,
+                total_r = EXCLUDED.total_r,
+                profit_factor = EXCLUDED.profit_factor,
+                closed_pnls = EXCLUDED.closed_pnls,
                 updated_at = NOW()
             """,
             (
@@ -352,6 +373,17 @@ def upsert_result(
                 win_count,
                 closed_trades,
                 Json(gaps) if gaps is not None else None,
+                signal_count,
+                skipped_signals,
+                rejection_count,
+                rejection_rate,
+                average_r,
+                expectancy,
+                total_r,
+                profit_factor,
+                Json([str(value) for value in closed_pnls])
+                if closed_pnls is not None
+                else None,
             ),
         )
         conn.commit()

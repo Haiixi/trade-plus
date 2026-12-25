@@ -1,0 +1,5 @@
+$ bash pir/2026-12-13-001-crypto-trade-lifecycle/iterations/003/evidence/review-container.sh
+[e2e-env] 跳过删除容器 review-paper-db：归属记录的 ID 不是完整的不可变容器 ID，不按名称删除
+[e2e-env] down 完成
+
+[exit=0]

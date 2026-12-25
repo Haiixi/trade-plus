@@ -74,13 +74,15 @@ public class CryptoIngestService {
         Feed feed = requireFeed(request == null ? null : request.venue(), request == null ? null : request.productType());
         List<String> symbols = request == null ? null : request.symbols();
         if (symbols == null || symbols.isEmpty() || symbols.size() > MAX_SYMBOLS) {
-            throw validation("symbols must contain between 1 and " + MAX_SYMBOLS + " items");
+            throw validation(
+                    "symbols must contain between 1 and " + MAX_SYMBOLS + " items",
+                    "symbols 数量必须在 1 到 " + MAX_SYMBOLS + " 之间");
         }
         Map<String, InstrumentSpec> specs = new LinkedHashMap<>();
         for (String symbol : symbols) {
             InstrumentSpec spec = requireInstrumentSpec(feed, symbol);
             if (specs.putIfAbsent(spec.apiSymbol(), spec) != null) {
-                throw validation("symbols contains duplicate: " + spec.apiSymbol());
+                throw validation("symbols contains duplicate: " + spec.apiSymbol(), "symbols 存在重复项：" + spec.apiSymbol());
             }
         }
         return new CryptoCheckpointResponse(currentCheckpoints(feed, specs.values()));
@@ -91,7 +93,9 @@ public class CryptoIngestService {
         Feed feed = requireFeed(request == null ? null : request.venue(), request == null ? null : request.productType());
         List<CryptoCandleInput> candles = request == null ? null : request.candles();
         if (candles == null || candles.isEmpty() || candles.size() > MAX_BATCH_SIZE) {
-            throw validation("candles must contain between 1 and " + MAX_BATCH_SIZE + " items");
+            throw validation(
+                    "candles must contain between 1 and " + MAX_BATCH_SIZE + " items",
+                    "candles 数量必须在 1 到 " + MAX_BATCH_SIZE + " 之间");
         }
 
         Instant now = Instant.now();
@@ -102,7 +106,9 @@ public class CryptoIngestService {
             ValidatedCandle candle = validate(feed, candles.get(index), now, index);
             String key = candle.spec().apiSymbol() + "|" + candle.input().openTime();
             if (!uniqueKeys.add(key)) {
-                throw validation("candles contains duplicate symbol/openTime: " + key);
+                throw validation(
+                        "candles contains duplicate symbol/openTime: " + key,
+                        "candles 存在重复的 symbol/openTime：" + key);
             }
             specs.put(candle.spec().apiSymbol(), candle.spec());
             validated.add(candle);
@@ -132,17 +138,19 @@ public class CryptoIngestService {
 
     private ValidatedCandle validate(Feed feed, CryptoCandleInput input, Instant now, int index) {
         if (input == null) {
-            throw validation("candles[" + index + "] is required");
+            throw validation("candles[" + index + "] is required", "candles[" + index + "] 不能为空");
         }
         InstrumentSpec spec = requireInstrumentSpec(feed, input.symbol());
         if (!INTERVAL.equals(input.interval())) {
-            throw validation("candles[" + index + "].interval must be 5m");
+            throw validation("candles[" + index + "].interval must be 5m", "candles[" + index + "].interval 必须为 5m");
         }
         if (input.openTime() == null || input.openTime().getEpochSecond() % 300 != 0) {
-            throw validation("candles[" + index + "].openTime must be aligned to a UTC 5-minute boundary");
+            throw validation(
+                    "candles[" + index + "].openTime must be aligned to a UTC 5-minute boundary",
+                    "candles[" + index + "].openTime 必须对齐 UTC 5 分钟边界");
         }
         if (input.openTime().plus(5, ChronoUnit.MINUTES).isAfter(now.plusSeconds(5))) {
-            throw validation("candles[" + index + "] is not a closed 5m candle");
+            throw validation("candles[" + index + "] is not a closed 5m candle", "candles[" + index + "] 不是已收盘的 5m K 线");
         }
         requireDecimal(input.open(), "open", index, true);
         requireDecimal(input.high(), "high", index, true);
@@ -154,11 +162,11 @@ public class CryptoIngestService {
         if (input.high().compareTo(maxBody) < 0
                 || input.low().compareTo(minBody) > 0
                 || input.high().compareTo(input.low()) < 0) {
-            throw validation("candles[" + index + "] has inconsistent OHLC values");
+            throw validation("candles[" + index + "] has inconsistent OHLC values", "candles[" + index + "] 的 OHLC 值不一致");
         }
         String transport = input.transport() == null ? "" : input.transport().trim().toUpperCase(Locale.ROOT);
         if (!Set.of("REST", "WS").contains(transport)) {
-            throw validation("candles[" + index + "].transport must be REST or WS");
+            throw validation("candles[" + index + "].transport must be REST or WS", "candles[" + index + "].transport 必须为 REST 或 WS");
         }
         return new ValidatedCandle(input, spec, feed.venue() + "_" + feed.productType() + "_" + transport);
     }
@@ -172,7 +180,8 @@ public class CryptoIngestService {
                 throw new ApiException(
                         ErrorCode.CONFLICT,
                         HttpStatus.CONFLICT,
-                        "Existing instrument is incompatible: " + spec.instrumentId());
+                        "Existing instrument is incompatible: " + spec.instrumentId())
+                        .withMessageZh("已有品种定义与之冲突：" + spec.instrumentId());
             }
             return;
         }
@@ -262,10 +271,10 @@ public class CryptoIngestService {
         String venue = normalize(rawVenue);
         String productType = normalize(rawProductType);
         if (!Set.of("BINANCE", "OKX").contains(venue)) {
-            throw validation("venue must be BINANCE or OKX");
+            throw validation("venue must be BINANCE or OKX", "venue 仅支持 BINANCE 或 OKX");
         }
         if (!Set.of("SPOT", "SWAP").contains(productType)) {
-            throw validation("productType must be SPOT or SWAP");
+            throw validation("productType must be SPOT or SWAP", "productType 仅支持 SPOT 或 SWAP");
         }
         return new Feed(venue, productType);
     }
@@ -274,11 +283,13 @@ public class CryptoIngestService {
         String symbol = normalize(rawSymbol);
         if (feed.venue().equals("BINANCE")) {
             if (!BINANCE_SYMBOL.matcher(symbol).matches()) {
-                throw validation("invalid BINANCE symbol: " + symbol);
+                throw validation("invalid BINANCE symbol: " + symbol, "BINANCE 交易对格式不合法：" + symbol);
             }
             String quote = QUOTES.stream().filter(symbol::endsWith).findFirst()
                     .filter(value -> symbol.length() > value.length())
-                    .orElseThrow(() -> validation("unsupported BINANCE quote currency: " + symbol));
+                    .orElseThrow(() -> validation(
+                            "unsupported BINANCE quote currency: " + symbol,
+                            "不支持的 BINANCE 计价币种：" + symbol));
             String base = symbol.substring(0, symbol.length() - quote.length());
             String databaseSymbol = feed.productType().equals("SWAP") ? base + "-" + quote : symbol;
             return new InstrumentSpec(
@@ -289,13 +300,15 @@ public class CryptoIngestService {
                     quote);
         }
         if (!OKX_SYMBOL.matcher(symbol).matches()) {
-            throw validation("invalid OKX symbol: " + symbol);
+            throw validation("invalid OKX symbol: " + symbol, "OKX 交易对格式不合法：" + symbol);
         }
         String[] parts = symbol.split("-");
         boolean swap = parts.length == 3 && "SWAP".equals(parts[2]);
         if ((feed.productType().equals("SWAP") && !swap)
                 || (feed.productType().equals("SPOT") && (parts.length != 2 || swap))) {
-            throw validation("OKX symbol does not match productType: " + symbol);
+            throw validation(
+                    "OKX symbol does not match productType: " + symbol,
+                    "OKX 交易对与 productType 不匹配：" + symbol);
         }
         return new InstrumentSpec(
                 symbol,
@@ -311,7 +324,9 @@ public class CryptoIngestService {
                 || (strictlyPositive ? value.signum() <= 0 : value.signum() < 0)
                 || value.scale() > 18
                 || value.precision() - value.scale() > 18) {
-            throw validation("candles[" + index + "]." + field + " is invalid");
+            throw validation(
+                    "candles[" + index + "]." + field + " is invalid",
+                    "candles[" + index + "]." + field + " 取值非法");
         }
     }
 
@@ -319,8 +334,9 @@ public class CryptoIngestService {
         return value == null ? "" : value.trim().toUpperCase(Locale.ROOT);
     }
 
-    private static ApiException validation(String message) {
-        return new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, message);
+    private static ApiException validation(String message, String messageZh) {
+        return new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, message)
+                .withMessageZh(messageZh);
     }
 
     private record Feed(String venue, String productType) {}

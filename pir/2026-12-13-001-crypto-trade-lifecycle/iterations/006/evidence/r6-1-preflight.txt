@@ -1,0 +1,21 @@
+2026-12-15T02:42:24Z == R6-1 preflight（只读） ==
+2026-12-15T02:42:24Z api_base=http://127.0.0.1:18080 runtime_port=18091 run_dir=/tmp/tradepulse-paper-e2e
+2026-12-15T02:42:24Z [PASS] Java API /actuator/health UP: status=200 body={"groups": ["liveness", "readiness"], "status": "UP"}
+2026-12-15T02:42:24Z [PASS] Python Runtime 127.0.0.1:18091/health UP: status=200 body={"status": "UP", "contractVersion": "1"}
+2026-12-15T02:42:24Z [PASS] ownership.env 存在且可读: run_dir=/tmp/tradepulse-paper-e2e
+2026-12-15T02:42:24Z preflight Java API: PID=1724887 ownership_pid=1724887 starttime=1148974499 cmd=/tmp/pir-r3-build/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
+2026-12-15T02:42:24Z [PASS] Java API 进程存活且 ownership 三项吻合: pid=1724887 alive=True starttime=1148974499 rec_pid=1724887 rec_starttime=1148974499 rec_cmd=/tmp/pir-r3-build/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar cmd_match=True
+2026-12-15T02:42:24Z preflight Python Runtime: PID=1725203 ownership_pid=1725203 starttime=1148976146 cmd=tradepulse_runtime.main:app
+2026-12-15T02:42:24Z [PASS] Python Runtime 进程存活且 ownership 三项吻合: pid=1725203 alive=True starttime=1148976146 rec_pid=1725203 rec_starttime=1148976146 rec_cmd=tradepulse_runtime.main:app cmd_match=True
+2026-12-15T02:42:24Z preflight strategy runner: PID=2075975 ownership_pid=2075975 starttime=1151295758 cmd=tradepulse_runtime.strategy_runner.main
+2026-12-15T02:42:24Z [PASS] strategy runner 进程存活且 ownership 三项吻合: pid=2075975 alive=True starttime=1151295758 rec_pid=2075975 rec_starttime=1151295758 rec_cmd=tradepulse_runtime.strategy_runner.main cmd_match=True
+2026-12-15T02:42:24Z preflight execution engine: PID=1725454 ownership_pid=1725454 starttime=1148976348 cmd=tradepulse_runtime.execution_engine.main
+2026-12-15T02:42:24Z [PASS] execution engine 进程存活且 ownership 三项吻合: pid=1725454 alive=True starttime=1148976348 rec_pid=1725454 rec_starttime=1148976348 rec_cmd=tradepulse_runtime.execution_engine.main cmd_match=True
+2026-12-15T02:42:24Z [PASS] JAVA_LOG_PATH 可读且非空: path=/tmp/tradepulse-paper-e2e/java.log
+2026-12-15T02:42:24Z [PASS] execution.log 存在且可读: path=/tmp/tradepulse-paper-e2e/execution.log size=129229
+2026-12-15T02:42:24Z [PASS] strategy runner 日志存在且可读: path=/tmp/tradepulse-paper-e2e/runner.log
+2026-12-15T02:42:24Z [PASS] 摄入密钥与内部 token 环境变量已注入（不打印值）: ingest_secret=set
+2026-12-15T02:42:24Z [PASS] 证据脚本与包装脚本存在: py=/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/006/evidence/r6-1-trade-control.py sh=/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/006/evidence/r6-1-trade-control.sh
+2026-12-15T02:42:24Z [PASS] 证据目录可写: dir=/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/006/evidence
+2026-12-15T02:42:24Z 13 PASS / 0 FAIL
+2026-12-15T02:42:24Z RESULT: PASS

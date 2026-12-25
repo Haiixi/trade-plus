@@ -1,0 +1,241 @@
+# R2-1 Java 定向用例（工作区源码，mvn test，不触达仓库 jar）
+# 命令: mvn -o -q -pl tradepulse-bootstrap -Dtest='SignalPlanPollerTest,SignalPlanPollerTradeBoundaryTest,SignalPlanPollerDeriveStopTargetTest,TradeTaskApiTest' test
+# 时间: 2026-12-14T05:13:41Z
+
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by com.google.common.util.concurrent.AbstractFuture$UnsafeAtomicHelper (file:/usr/share/maven/lib/guava.jar)
+WARNING: Please consider reporting this to the maintainers of class com.google.common.util.concurrent.AbstractFuture$UnsafeAtomicHelper
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+13:13:45.050 [main] INFO org.springframework.test.context.support.AnnotationConfigContextLoaderUtils -- Could not detect default configuration classes for test class [com.tradepulse.trade.TradeTaskApiTest]: TradeTaskApiTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+13:13:45.254 [main] INFO org.springframework.boot.test.context.SpringBootTestContextBootstrapper -- Found @SpringBootConfiguration com.tradepulse.TradePulseApplication for test class com.tradepulse.trade.TradeTaskApiTest
+13:13:45.330 [main] INFO org.springframework.test.context.support.AnnotationConfigContextLoaderUtils -- Could not detect default configuration classes for test class [com.tradepulse.trade.TradeTaskApiTest]: TradeTaskApiTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+13:13:45.339 [main] INFO org.springframework.boot.test.context.SpringBootTestContextBootstrapper -- Found @SpringBootConfiguration com.tradepulse.TradePulseApplication for test class com.tradepulse.trade.TradeTaskApiTest
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-14T13:13:45.722+08:00  INFO 1547869 --- [tradepulse] [           main] com.tradepulse.trade.TradeTaskApiTest    : Starting TradeTaskApiTest using Java 25.0.3 with PID 1547869 (started by root in /root/workspace/projects/trade-pulse/tradepulse-bootstrap)
+2026-12-14T13:13:45.724+08:00  INFO 1547869 --- [tradepulse] [           main] com.tradepulse.trade.TradeTaskApiTest    : No active profile set, falling back to 1 default profile: "default"
+2026-12-14T13:13:47.224+08:00  INFO 1547869 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-14T13:13:47.477+08:00  INFO 1547869 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 243 ms. Found 57 JPA repository interfaces.
+2026-12-14T13:13:48.309+08:00  INFO 1547869 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-12-14T13:13:48.359+08:00  INFO 1547869 --- [tradepulse] [           main] org.testcontainers.images.PullPolicy     : Image pull policy will be performed by: DefaultPullPolicy()
+2026-12-14T13:13:48.361+08:00  INFO 1547869 --- [tradepulse] [           main] o.t.utility.ImageNameSubstitutor         : Image name substitution will be performed by: DefaultImageNameSubstitutor (composite of 'ConfigurationFileImageNameSubstitutor' and 'PrefixingImageNameSubstitutor')
+2026-12-14T13:13:48.369+08:00  INFO 1547869 --- [tradepulse] [           main] org.testcontainers.DockerClientFactory   : Testcontainers version: 2.0.5
+2026-12-14T13:13:48.513+08:00  INFO 1547869 --- [tradepulse] [           main] o.t.d.DockerClientProviderStrategy       : Loaded org.testcontainers.dockerclient.UnixSocketClientProviderStrategy from ~/.testcontainers.properties, will try it first
+2026-12-14T13:13:48.907+08:00  INFO 1547869 --- [tradepulse] [           main] o.t.d.DockerClientProviderStrategy       : Found Docker environment with local Unix socket (unix:///var/run/docker.sock)
+2026-12-14T13:13:48.909+08:00  INFO 1547869 --- [tradepulse] [           main] org.testcontainers.DockerClientFactory   : Docker host IP address is localhost
+2026-12-14T13:13:48.926+08:00  INFO 1547869 --- [tradepulse] [           main] org.testcontainers.DockerClientFactory   : Connected to docker: 
+  Server Version: 29.1.3
+  API Version: 1.52
+  Operating System: Ubuntu 24.04.2 LTS
+  Total Memory: 15989 MB
+2026-12-14T13:13:49.038+08:00  INFO 1547869 --- [tradepulse] [           main] tc.testcontainers/ryuk:0.14.0            : Creating container for image: testcontainers/ryuk:0.14.0
+2026-12-14T13:13:49.043+08:00  INFO 1547869 --- [tradepulse] [           main] o.t.utility.RegistryAuthLocator          : Failure when attempting to lookup auth config. Please ignore if you don't have images in an authenticated registry. Details: (dockerImageName: testcontainers/ryuk:0.14.0, configFile: /root/.docker/config.json, configEnv: DOCKER_AUTH_CONFIG). Falling back to docker-java default behaviour. Exception message: Status 404: No config supplied. Checked in order: /root/.docker/config.json (file not found), DOCKER_AUTH_CONFIG (not set)
+2026-12-14T13:13:49.200+08:00  INFO 1547869 --- [tradepulse] [           main] tc.testcontainers/ryuk:0.14.0            : Container testcontainers/ryuk:0.14.0 is starting: a6218014eab69a896dcc483c577948afaac90afb24f6a21bee400b5775055a41
+2026-12-14T13:13:49.601+08:00  INFO 1547869 --- [tradepulse] [           main] tc.testcontainers/ryuk:0.14.0            : Container testcontainers/ryuk:0.14.0 started in PT0.563072601S
+2026-12-14T13:13:49.607+08:00  INFO 1547869 --- [tradepulse] [           main] o.t.utility.RyukResourceReaper           : Ryuk started - will monitor and terminate Testcontainers containers on JVM exit
+2026-12-14T13:13:49.607+08:00  INFO 1547869 --- [tradepulse] [           main] org.testcontainers.DockerClientFactory   : Checking the system...
+2026-12-14T13:13:49.607+08:00  INFO 1547869 --- [tradepulse] [           main] org.testcontainers.DockerClientFactory   : ✔︎ Docker server version should be at least 1.6.0
+2026-12-14T13:13:49.608+08:00  INFO 1547869 --- [tradepulse] [           main] tc.postgres:16-alpine                    : Creating container for image: postgres:16-alpine
+2026-12-14T13:13:49.679+08:00  INFO 1547869 --- [tradepulse] [           main] tc.postgres:16-alpine                    : Container postgres:16-alpine is starting: 415dd7fa667fb7affd17056a9b55b4a57f2f2de77fa2811d7fac3420f7d7da1a
+2026-12-14T13:13:51.653+08:00  INFO 1547869 --- [tradepulse] [           main] tc.postgres:16-alpine                    : Container postgres:16-alpine started in PT2.045328553S
+2026-12-14T13:13:51.654+08:00  INFO 1547869 --- [tradepulse] [           main] tc.postgres:16-alpine                    : Container is started (JDBC URL: jdbc:postgresql://localhost:33400/tradepulse?loggerLevel=OFF)
+2026-12-14T13:13:51.809+08:00  INFO 1547869 --- [tradepulse] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection org.testcontainers.jdbc.ConnectionWrapper@7d7f966f
+2026-12-14T13:13:51.810+08:00  INFO 1547869 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-12-14T13:13:51.831+08:00  INFO 1547869 --- [tradepulse] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://localhost:33400/tradepulse?loggerLevel=OFF (PostgreSQL 16.16)
+2026-12-14T13:13:51.965+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "public"."flyway_schema_history" does not exist yet
+2026-12-14T13:13:51.970+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 62 migrations (execution time 00:00.077s)
+2026-12-14T13:13:52.000+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "public"."flyway_schema_history" ...
+2026-12-14T13:13:52.051+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": << Empty Schema >>
+2026-12-14T13:13:52.066+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "1 - baseline"
+2026-12-14T13:13:52.070+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.c.i.s.DefaultSqlScriptExecutor       : +----------+
+| ?column? |
++----------+
+| 1        |
++----------+
+
+2026-12-14T13:13:52.093+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "2 - auth"
+2026-12-14T13:13:52.137+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "3 - marketdata"
+2026-12-14T13:13:52.209+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "4 - watchlist"
+2026-12-14T13:13:52.235+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "5 - indicator recompute jobs"
+2026-12-14T13:13:52.254+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "6 - candles lookup by instrument interval"
+2026-12-14T13:13:52.283+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "7 - strategy"
+2026-12-14T13:13:52.327+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "8 - backtest"
+2026-12-14T13:13:52.390+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "9 - paper"
+2026-12-14T13:13:52.437+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "10 - candles intraday intervals comment"
+2026-12-14T13:13:52.445+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "11 - strategy execution json"
+2026-12-14T13:13:52.457+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "12 - paper account name"
+2026-12-14T13:13:52.466+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "13 - exchange connections"
+2026-12-14T13:13:52.489+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "14 - orders live fields"
+2026-12-14T13:13:52.502+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "15 - strategy books"
+2026-12-14T13:13:52.523+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "16 - signals book id"
+2026-12-14T13:13:52.537+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "17 - strategy book execution"
+2026-12-14T13:13:52.551+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "18 - orders limit"
+2026-12-14T13:13:52.562+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "19 - cn marketdata sync"
+2026-12-14T13:13:52.579+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20 - cn marketdata sessions"
+2026-12-14T13:13:52.597+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "21 - user agent settings"
+2026-12-14T13:13:52.610+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "22 - strategy subscriptions"
+2026-12-14T13:13:52.640+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "23 - strategy executable source"
+2026-12-14T13:13:52.651+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "24 - indicator recompute heartbeat"
+2026-12-14T13:13:52.659+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "25 - agent chat sessions"
+2026-12-14T13:13:52.680+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "26 - risk rules"
+2026-12-14T13:13:52.694+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "27 - backtest win rate"
+2026-12-14T13:13:52.703+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "28 - custom indicators"
+2026-12-14T13:13:52.722+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "29 - chart artifacts"
+2026-12-14T13:13:52.744+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "30 - position allocation and plans"
+2026-12-14T13:13:52.780+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "31 - risk limits and states"
+2026-12-14T13:13:52.808+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "32 - alerts"
+2026-12-14T13:13:52.844+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "33 - position plan order link"
+2026-12-14T13:13:52.852+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "34 - instrument gates"
+2026-12-14T13:13:52.862+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "35 - execution modes"
+2026-12-14T13:13:52.882+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "36 - alert feishu app"
+2026-12-14T13:13:52.890+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "37 - platform builtins"
+2026-12-14T13:13:52.910+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "38 - risk state tracking"
+2026-12-14T13:13:52.918+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "39 - position plan lifecycle"
+2026-12-14T13:13:52.929+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "40 - strategy ladder"
+2026-12-14T13:13:52.952+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "41 - orders auto executed"
+2026-12-14T13:13:52.960+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "42 - alert wecom retired"
+2026-12-14T13:13:52.969+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "43 - signal plans and shadow orders"
+2026-12-14T13:13:53.010+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "44 - deepcoin connections unverified"
+2026-12-14T13:13:53.020+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "45 - paper positions live and cleanup"
+2026-12-14T13:13:53.037+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "46 - alert events filters"
+2026-12-14T13:13:53.054+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "47 - strategy allocations"
+2026-12-14T13:13:53.084+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "48 - allocation default amount fix"
+2026-12-14T13:13:53.091+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "49 - positions by allocation"
+2026-12-14T13:13:53.101+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "50 - account management"
+2026-12-14T13:13:53.134+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "51 - trade tasks"
+2026-12-14T13:13:53.184+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "52 - trade task shared bucket"
+2026-12-14T13:13:53.195+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "53 - trade task schedule"
+2026-12-14T13:13:53.206+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "54 - zones"
+2026-12-14T13:13:53.225+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "55 - instrument tick size"
+2026-12-14T13:13:53.231+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "56 - account fee rate"
+2026-12-14T13:13:53.239+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "57 - instrument trading filters"
+2026-12-14T13:13:53.252+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "58 - orders direction margin"
+2026-12-14T13:13:53.266+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "59 - positions margin"
+2026-12-14T13:13:53.278+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "60 - permission states"
+2026-12-14T13:13:53.299+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "61 - strategy roles"
+2026-12-14T13:13:53.310+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "62 - backtest metrics"
+2026-12-14T13:13:53.331+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 62 migrations to schema "public", now at version v62 (execution time 00:00.817s)
+2026-12-14T13:13:53.483+08:00  INFO 1547869 --- [tradepulse] [           main] org.hibernate.orm.jpa                    : HHH008540: Processing PersistenceUnitInfo [name: default]
+2026-12-14T13:13:53.530+08:00  INFO 1547869 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000001: Hibernate ORM core version 7.4.1.Final
+2026-12-14T13:13:53.899+08:00  INFO 1547869 --- [tradepulse] [           main] o.s.o.j.p.SpringPersistenceUnitInfo      : No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-12-14T13:13:53.975+08:00  INFO 1547869 --- [tradepulse] [           main] org.hibernate.orm.connections.pooling    : HHH10001005: Database info:
+	Database JDBC URL [jdbc:postgresql://localhost:33400/tradepulse?loggerLevel=OFF]
+	Database driver: PostgreSQL JDBC Driver
+	Database dialect: PostgreSQLDialect
+	Database version: 16.16
+	Default catalog/schema: tradepulse/public
+	Autocommit mode: undefined/unknown
+	Isolation level: READ_COMMITTED [default READ_COMMITTED]
+	JDBC fetch size: none
+	Pool: DataSourceConnectionProvider
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+2026-12-14T13:13:55.735+08:00  INFO 1547869 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-12-14T13:13:55.893+08:00  INFO 1547869 --- [tradepulse] [           main] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-14T13:13:56.080+08:00  INFO 1547869 --- [tradepulse] [           main] o.s.d.j.r.query.QueryEnhancerFactories   : Hibernate is in classpath; If applicable, HQL parser will be used.
+2026-12-14T13:14:00.528+08:00  INFO 1547869 --- [tradepulse] [           main] o.s.b.t.m.w.SpringBootMockServletContext : Initializing Spring TestDispatcherServlet ''
+2026-12-14T13:14:00.529+08:00  INFO 1547869 --- [tradepulse] [           main] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
+2026-12-14T13:14:00.546+08:00  INFO 1547869 --- [tradepulse] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 3 endpoints beneath base path '/actuator'
+2026-12-14T13:14:00.558+08:00  INFO 1547869 --- [tradepulse] [           main] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 29 ms
+2026-12-14T13:14:00.704+08:00  INFO 1547869 --- [tradepulse] [           main] com.tradepulse.trade.TradeTaskApiTest    : Started TradeTaskApiTest in 15.285 seconds (process running for 16.649)
+2026-12-14T13:14:00.973+08:00  INFO 1547869 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=SUPERTREND_SPECIAL_PATTERNS
+2026-12-14T13:14:00.995+08:00  INFO 1547869 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=TREND_SMC_COMBO
+2026-12-14T13:14:01.004+08:00  INFO 1547869 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=PURE_TREND_BASELINE
+2026-12-14T13:14:01.012+08:00  INFO 1547869 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=PURE_SMC_BASELINE
+2026-12-14T13:14:01.021+08:00  INFO 1547869 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=TREND_SMC_MTF
+2026-12-14T13:14:01.030+08:00  INFO 1547869 --- [tradepulse] [           main] c.t.s.service.PlatformStrategySeeder     : platform strategy created: builtinKey=TREND_SMC_HTF
+2026-12-14T13:14:01.300+08:00  INFO 1547869 --- [tradepulse] [           main] c.t.i.service.PlatformIndicatorSeeder    : platform indicator created: builtinKey=SMC
+2026-12-14T13:14:01.519+08:00  INFO 1547869 --- [tradepulse] [           main] c.t.c.s.PlatformChartArtifactSeeder      : platform chart artifact created: builtinKey=SMC
+2026-12-14T13:14:01.647+08:00  INFO 1547869 --- [tradepulse] [           main] c.t.c.s.PlatformChartArtifactSeeder      : platform chart artifact created: builtinKey=SUPERTREND_SPECIAL_PATTERNS
+Mockito is currently self-attaching to enable the inline-mock-maker. This will no longer work in future releases of the JDK. Please add Mockito as an agent to your build as described in Mockito's documentation: https://javadoc.io/doc/org.mockito/mockito-core/latest/org.mockito/org/mockito/Mockito.html#0.3
+OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+WARNING: A Java agent has been loaded dynamically (/root/.m2/repository/net/bytebuddy/byte-buddy-agent/1.18.10/byte-buddy-agent-1.18.10.jar)
+WARNING: If a serviceability tool is in use, please run with -XX:+EnableDynamicAgentLoading to hide this warning
+WARNING: If a serviceability tool is not in use, please run with -Djdk.instrument.traceUsage for more information
+WARNING: Dynamic loading of agents will be disallowed by default in a future release
+2026-12-14T13:14:03.751+08:00  INFO 1547869 --- [tradepulse] [           main] c.t.trade.service.TradeTaskService       : 订阅 e1019fa8-b220-4bfb-9896-6c8b5ef979e9 已懒迁移为 IMPORTED 交易
+2026-12-14T13:14:03.765+08:00  INFO 1547869 --- [tradepulse] [           main] c.t.trade.service.TradeTaskService       : 订阅 190becfb-0e4f-46b3-90d2-28349ba00857 已懒迁移为 IMPORTED 交易
+2026-12-14T13:14:06.880+08:00  INFO 1547869 --- [tradepulse] [           main] c.t.trade.service.TradeTaskService       : 订阅 28197077-9531-4be8-b26d-d44f295794a4 已懒迁移为 IMPORTED 交易
+2026-12-14T13:14:10.658+08:00  INFO 1547869 --- [tradepulse] [           main] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.tradepulse.position.service.SignalPlanPollerTradeBoundaryTest]: SignalPlanPollerTradeBoundaryTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+2026-12-14T13:14:10.696+08:00  INFO 1547869 --- [tradepulse] [           main] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.tradepulse.TradePulseApplication for test class com.tradepulse.position.service.SignalPlanPollerTradeBoundaryTest
+2026-12-14T13:14:10.697+08:00  INFO 1547869 --- [tradepulse] [           main] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.tradepulse.position.service.SignalPlanPollerTradeBoundaryTest]: SignalPlanPollerTradeBoundaryTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+2026-12-14T13:14:10.701+08:00  INFO 1547869 --- [tradepulse] [           main] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.tradepulse.TradePulseApplication for test class com.tradepulse.position.service.SignalPlanPollerTradeBoundaryTest
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-14T13:14:10.728+08:00  INFO 1547869 --- [tradepulse] [           main] .t.p.s.SignalPlanPollerTradeBoundaryTest : Starting SignalPlanPollerTradeBoundaryTest using Java 25.0.3 with PID 1547869 (started by root in /root/workspace/projects/trade-pulse/tradepulse-bootstrap)
+2026-12-14T13:14:10.728+08:00  INFO 1547869 --- [tradepulse] [           main] .t.p.s.SignalPlanPollerTradeBoundaryTest : No active profile set, falling back to 1 default profile: "default"
+2026-12-14T13:14:11.066+08:00  INFO 1547869 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-14T13:14:11.123+08:00  INFO 1547869 --- [tradepulse] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 55 ms. Found 57 JPA repository interfaces.
+2026-12-14T13:14:11.248+08:00  INFO 1547869 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-2 - Starting...
+2026-12-14T13:14:11.267+08:00  INFO 1547869 --- [tradepulse] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-2 - Added connection org.testcontainers.jdbc.ConnectionWrapper@f24af6f
+2026-12-14T13:14:11.267+08:00  INFO 1547869 --- [tradepulse] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-2 - Start completed.
+2026-12-14T13:14:11.269+08:00  INFO 1547869 --- [tradepulse] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://localhost:33400/tradepulse?loggerLevel=OFF (PostgreSQL 16.16)
+2026-12-14T13:14:11.303+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 62 migrations (execution time 00:00.017s)
+2026-12-14T13:14:11.326+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": 62
+2026-12-14T13:14:11.327+08:00  INFO 1547869 --- [tradepulse] [           main] o.f.core.internal.command.DbMigrate      : Schema "public" is up to date. No migration necessary.
+2026-12-14T13:14:11.361+08:00  INFO 1547869 --- [tradepulse] [           main] org.hibernate.orm.jpa                    : HHH008540: Processing PersistenceUnitInfo [name: default]
+2026-12-14T13:14:11.382+08:00  INFO 1547869 --- [tradepulse] [           main] o.s.o.j.p.SpringPersistenceUnitInfo      : No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-12-14T13:14:11.388+08:00  INFO 1547869 --- [tradepulse] [           main] org.hibernate.orm.connections.pooling    : HHH10001005: Database info:
+	Database JDBC URL [jdbc:postgresql://localhost:33400/tradepulse?loggerLevel=OFF]
+	Database driver: PostgreSQL JDBC Driver
+	Database dialect: PostgreSQLDialect
+	Database version: 16.16
+	Default catalog/schema: tradepulse/public
+	Autocommit mode: undefined/unknown
+	Isolation level: READ_COMMITTED [default READ_COMMITTED]
+	JDBC fetch size: none
+	Pool: DataSourceConnectionProvider
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+2026-12-14T13:14:11.654+08:00  INFO 1547869 --- [tradepulse] [           main] org.hibernate.orm.core                   : HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-12-14T13:14:11.697+08:00  INFO 1547869 --- [tradepulse] [           main] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-14T13:14:12.610+08:00  INFO 1547869 --- [tradepulse] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 3 endpoints beneath base path '/actuator'
+2026-12-14T13:14:12.631+08:00  INFO 1547869 --- [tradepulse] [           main] .t.p.s.SignalPlanPollerTradeBoundaryTest : Started SignalPlanPollerTradeBoundaryTest in 1.925 seconds (process running for 28.576)
+2026-12-14T13:14:13.118+08:00  INFO 1547869 --- [tradepulse] [           main] c.t.position.service.SignalPlanPoller    : 信号 #8 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-14T05:13:13.093828Z 早于交易 45 生效时间 2026-12-14T05:14:13.093828Z
+2026-12-14T13:14:13.222+08:00  INFO 1547869 --- [tradepulse] [           main] c.t.position.service.SignalPlanPoller    : 信号 #9 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-14T05:13:13.199421Z 早于交易 46 生效时间 2026-12-14T05:14:13.199421Z
+2026-12-14T13:14:13.290+08:00  INFO 1547869 --- [tradepulse] [           main] c.t.position.service.SignalPlanPoller    : 信号 #10 反向：已平掉 BINANCE:SPOT:TB4E646AC 的 LONG 持仓
+2026-12-14T13:14:13.380+08:00  INFO 1547869 --- [tradepulse] [           main] c.t.position.service.SignalPlanPoller    : 信号 #11 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T05:07:33.370304Z 距今 400 秒 > 300
+2026-12-14T13:14:13.488+08:00  INFO 1547869 --- [tradepulse] [           main] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.tradepulse.position.service.SignalPlanPollerTest]: SignalPlanPollerTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+2026-12-14T13:14:13.493+08:00  INFO 1547869 --- [tradepulse] [           main] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.tradepulse.TradePulseApplication for test class com.tradepulse.position.service.SignalPlanPollerTest
+2026-12-14T13:14:13.494+08:00  INFO 1547869 --- [tradepulse] [           main] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.tradepulse.position.service.SignalPlanPollerTest]: SignalPlanPollerTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+2026-12-14T13:14:13.498+08:00  INFO 1547869 --- [tradepulse] [           main] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.tradepulse.TradePulseApplication for test class com.tradepulse.position.service.SignalPlanPollerTest
+2026-12-14T13:14:13.579+08:00  INFO 1547869 --- [tradepulse] [           main] c.t.position.service.SignalPlanPoller    : 信号计划 TTL 过期：1 个 DRAFT 计划已置为 EXPIRED
+2026-12-14T13:14:13.739+08:00  INFO 1547869 --- [tradepulse] [           main] c.t.position.service.SignalPlanPoller    : 信号 #15 计划计算未通过：无法确定止损价：信号未带止损且 K 线不足
+2026-12-14T13:14:13.785+08:00  INFO 1547869 --- [tradepulse] [           main] c.t.position.service.SignalPlanPoller    : 信号 #16 计划计算未通过：STOP_TOO_WIDE: 止损距离 0.1 > 上限 0.05
+2026-12-14T13:14:14.049+08:00  WARN 1547869 --- [tradepulse] [           main] c.t.position.service.SignalPlanPoller    : 信号 #20 生成计划失败：equity 必须为正
+2026-12-14T13:14:14.413+08:00  INFO 1547869 --- [tradepulse] [           main] c.t.position.service.SignalPlanPoller    : 计划 3fb7a594-4eda-4011-ae35-ffd50c5442b0 自动执行被拒：超出 AUTO_LIMITED 单笔名义上限 1.000000000000000000
+2026-12-14T13:14:14.570+08:00  INFO 1547869 --- [tradepulse] [           main] c.t.position.service.SignalPlanPoller    : 计划 9278a604-1cce-40f5-86c3-185b37c408d2 自动执行被拒：超出 AUTO_LIMITED 单笔名义上限 1.000000000000000000
+2026-12-14T13:14:14.906+08:00  INFO 1547869 --- [tradepulse] [           main] c.t.position.service.SignalPlanPoller    : 信号 #26 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T05:04:00Z 距今 614 秒 > 300
+2026-12-14T13:14:15.003+08:00  INFO 1547869 --- [tradepulse] [           main] c.t.position.service.SignalPlanPoller    : 信号 #27 结构化拒单：ZONE_INVALIDATED: 状态 INVALIDATED
+2026-12-14T13:14:15.270+08:00  INFO 1547869 --- [tradepulse] [           main] c.t.position.service.SignalPlanPoller    : 信号 #30 反向：已平掉 BINANCE:SPOT:SPCA65F38 的 LONG 持仓
+2026-12-14T13:14:15.690+08:00  INFO 1547869 --- [tradepulse] [           main] c.t.position.service.SignalPlanPoller    : 信号 #36 超每日上限：DAILY_SIGNAL_LIMIT: 3/3
+2026-12-14T13:14:15.857+08:00  INFO 1547869 --- [tradepulse] [           main] c.t.position.service.SignalPlanPoller    : 信号 #38 结构化拒单：MTF_CONFLICT: exec=BULL htf=BEAR
+mvn exit=0
+
+--- 本次运行的四个目标类 surefire 报告（mtime 均为 13:14，即本次 mvn test）---
+SignalPlanPollerDeriveStopTargetTest          Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.047 s -- in com.tradepulse.position.service.SignalPlanPollerDeriveStopTargetTest
+SignalPlanPollerTradeBoundaryTest             Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.832 s -- in com.tradepulse.position.service.SignalPlanPollerTradeBoundaryTest
+SignalPlanPollerTest                          Tests run: 31, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.786 s -- in com.tradepulse.position.service.SignalPlanPollerTest
+TradeTaskApiTest                              Tests run: 36, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 25.73 s -- in com.tradepulse.trade.TradeTaskApiTest
+
+--- 合计 ---
+Tests run: 78, Failures: 0, Errors: 0, Skipped: 0
+
+--- 仓库 jar 时间戳（应与 2026-12-12 21:21 一致）---
+-rw-r--r-- 1 root root 66639988 2026-12-12 21:21:05.881051962 +0800 tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar

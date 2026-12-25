@@ -1,0 +1,26 @@
+UTC=2026-12-16T07:21:12Z
+copy=/tmp/pir-r10-build
+build_cmd=mvn -o -pl tradepulse-bootstrap -DskipTests package
+build_exit=exit=0
+jar=/tmp/pir-r10-build/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
+jar_sha256=01cdd562b893e865712f87e92974fe9a0ed24eacbbed4b60c3be6979e173ba39
+jar_size=66649535
+jar_mtime=2026-12-16 15:21:04 CST
+== jar tf 关键类 ==
+BOOT-INF/classes/com/tradepulse/trade/service/AccountMembershipLock.class
+BOOT-INF/classes/com/tradepulse/trade/service/TradeTaskLock.class
+== 源码 SHA-256 与 mtime（打包时点） ==
+6e78d8d96b50f562d49983644a062005f2091cf32d1fe619168ddf927d3bc093  tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskLock.java
+31d416c001e066851fc24a1fcaaaeb82e0779e4d707214163fb7415a8c2770f6  tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java
+85120255196ac2a4173c030507e410a5715d8f4ed54a136dc6e3bb47dd498bd7  tradepulse-bootstrap/src/main/java/com/tradepulse/account/service/AccountManagementService.java
+4da60980c57d3e4377fc614e941f8cb93c633d826c06bc4ccfcefe671cc8f2f8  tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/AccountMembershipLock.java
+1e4ad1bec535828e22bd5d1afae33c17e8d48ec37a1b45e03b3c2513f326f15f  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskImportResumeRemovalInterleaveApiTest.java
+2026-12-16 14:55:28.818721571 +0800 tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskLock.java
+2026-12-16 14:55:58.879445787 +0800 tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java
+2026-12-16 09:49:52.476724081 +0800 tradepulse-bootstrap/src/main/java/com/tradepulse/account/service/AccountManagementService.java
+2026-12-16 09:49:20.112947509 +0800 tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/AccountMembershipLock.java
+2026-12-16 15:11:48.224320212 +0800 tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskImportResumeRemovalInterleaveApiTest.java
+== 副本 src/main 与工作区差异条数 ==
+0
+== 副本 src/test 与工作区差异条数 ==
+0

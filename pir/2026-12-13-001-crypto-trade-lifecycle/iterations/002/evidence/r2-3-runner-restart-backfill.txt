@@ -1,0 +1,51 @@
+# 重启回补验证：strategy runner 冷启动重扫历史行情后不得新增信号/计划/订单
+# 时间: 2026-12-14T05:19:02Z
+
+## 重启前基线（绿灯运行 + R2-2 真实链路检查之后）
+signals=4 plans=1 orders=1 fills=1 positions=1 cash=9928.571428800000000000
+
+## 重启命令
+$ kill -TERM <runner pid 1541504>
+$ E2E_JAR=<仓库外新 jar> scripts/e2e/paper_lifecycle_env.sh up
+
+## 重启结果（env.sh up）
+[e2e-env] 启动 strategy runner（runtime_sandbox，RUNNER_ID=paper-e2e-runner）
+[e2e-env] strategy runner pid 1551835，日志 /tmp/tradepulse-paper-e2e/runner.log
+[e2e-env] execution engine 已在运行（pid 1541506），跳过启动
+[e2e-env] strategy runner / execution engine 已就绪（LISTEN 已注册）
+[e2e-env] 已写环境文件：/tmp/tradepulse-paper-e2e/env.sh（source 后可直接运行 paper_lifecycle_check.py）
+[e2e-env] 全部组件已就绪
+
+== PAPER 验收隔离环境状态 ==
+postgres        : 容器 tradepulse-paper-e2e-pg running
+postgres        : 就绪（127.0.0.1:55432/tradepulse_e2e）
+java-api         : 127.0.0.1:18080 监听，http://127.0.0.1:18080/actuator/health HTTP 200
+python-runtime   : 127.0.0.1:18091 监听，http://127.0.0.1:18091/health HTTP 200
+strategy-runner  : 运行中（pid 1551835）
+execution-engine : 运行中（pid 1541506）
+
+结论：healthy
+up exit=0
+--- runner pid file ---
+1551835
+    PID     ELAPSED COMMAND
+1551835       00:01 /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -m tradepulse_runtime.strategy_runner.main
+
+## 重启后 runner 日志（冷启动 sweep catch-up 回补了 5 个标的）
+2026-12-14 13:18:37,455 INFO tradepulse_runtime.strategy_runner.registry registry refreshed: 5 ACTIVE strategies
+2026-12-14 13:18:37,456 INFO strategy_runner strategy_runner started runner_id=paper-e2e-runner bars_window=300 exec_timeout=2.0
+2026-12-14 13:18:37,469 INFO strategy_runner LISTEN candle_updated, strategy_changed
+2026-12-14 13:18:40,476 INFO strategy_runner sweep catch-up BINANCE:SPOT:PIRL1P4AUSDT 5m: 6 bar(s) after None
+2026-12-14 13:18:40,721 INFO strategy_runner sweep catch-up BINANCE:SPOT:PIRL1P4BUSDT 5m: 6 bar(s) after None
+2026-12-14 13:18:40,976 INFO strategy_runner sweep catch-up BINANCE:SPOT:PIRLHL4AUSDT 5m: 1 bar(s) after None
+2026-12-14 13:18:41,041 INFO strategy_runner sweep catch-up BINANCE:SPOT:PIRLHL4BUSDT 5m: 1 bar(s) after None
+2026-12-14 13:18:41,106 INFO strategy_runner sweep catch-up BINANCE:SPOT:PIRYID2XUSDT 5m: 9 bar(s) after None
+
+## 重启后计数（与基线逐项相同）
+signals=4 plans=1 orders=1 fills=1 positions=1 cash=9928.571428800000000000
+
+## 信号明细（回补未新增：仍为本次交易的 3 条 + R2-2 正例 1 条）
+1 strategy=7 bar_time=2026-12-14 05:00:00+00
+2 strategy=7 bar_time=2026-12-14 05:05:00+00
+3 strategy=7 bar_time=2026-12-14 05:10:00+00
+4 strategy=9 bar_time=2026-12-14 05:05:00+00

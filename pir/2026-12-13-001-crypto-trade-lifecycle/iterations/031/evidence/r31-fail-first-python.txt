@@ -1,0 +1,548 @@
+# r31 fail-first: user-selected pytest selection of S tests on BASE production code (expected failures; real isolated PostgreSQL + loopback fakes)
+# started 2026-12-23T19:40:51+08:00
+# git rev-parse HEAD: 6832d36f89efd7439a47c86916ef88f8159eaf17
+# expected baseline BASE: 6832d36f89efd7439a47c86916ef88f8159eaf17
+# expected source commit S: 902a3a3ac8139ce4d9d3f049d74fee7d073e8789 (test files overlaid from S; production code is the untouched BASE)
+# overlaid test files from S (path | sha256): runtime/python/tests/test_protection_integration.py|sha256=d2df8a03087dccaa9b240dbc53ac39f68d4454f4ab9c92794c54d8b737239b06; runtime/python/tests/test_protection_executor_unit.py|sha256=fbc241145ec1b332148e9cf570da98a01799d989d037ad94ff6127b84e126571; runtime/python/tests/test_protection_cross_language.py|sha256=b42f120e14e1c65064321494b2fc37e2c0813b284af256cc92b9c369f431428e
+# worktree: /tmp/r31-base (detached; created with: git worktree add --detach /tmp/r31-base 6832d36f89efd7439a47c86916ef88f8159eaf17)
+# git status --porcelain (before): [ M runtime/python/tests/test_protection_cross_language.py; M runtime/python/tests/test_protection_integration.py;]
+# cmd: env PG_DSN=postgresql://postgres:<redacted throwaway DB password>@127.0.0.1:32783/tradepulse /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -m pytest -q -rfEp -p no:cacheprovider tests/test_protection_integration.py::test_protection_terminal_zero_position_live_leg_reopens_not_cancels tests/test_protection_integration.py::test_protection_terminal_zero_position_triggered_fill_reopens_oversell tests/test_protection_integration.py::test_set_manual_review_state_guard_skips_concurrent_rearm tests/test_protection_integration.py::test_set_manual_review_without_observed_status_fails_closed tests/test_protection_integration.py::test_attach_missing_legs_spec_unavailable_skips_concurrent_rearm tests/test_protection_integration.py::test_cancel_oversized_unknown_skips_concurrent_rearm_during_http_window (cwd /tmp/r31-base/runtime/python; expected failures on BASE production code; pytest exit code recorded as-is and runner continues)
+FFFFFFFF                                                                 [100%]
+=================================== FAILURES ===================================
+_ test_protection_terminal_zero_position_live_leg_reopens_not_cancels[CLOSED] __
+
+fx = <test_real_execution_integration._Fixture object at 0x7cde6b6be4e0>
+stack = <test_real_execution_integration._Stack object at 0x7cde6addef30>
+terminal_status = 'CLOSED'
+
+    @pytest.mark.parametrize("terminal_status", ["CLOSED", "VOIDED"])
+    def test_protection_terminal_zero_position_live_leg_reopens_not_cancels(
+        fx, stack, terminal_status
+    ):
+        """R31 F-93：CLOSED/VOIDED + 零持仓 + OPEN 活腿：不静默撤腿，显式重开
+        MANUAL_REVIEW/TERMINAL_LEGS_UNRESOLVED + 裸仓告警。"""
+        seed = _entry_and_position(fx, stack)
+        pid = seed["protection_id"]
+        _scan(fx)
+        assert len(stack.fake.trigger_pending(DEEPCOIN_INST)) == 2
+        with fx.conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE positions
+                SET quantity = 0, margin = 0
+                WHERE trade_task_id = %s AND instrument_id = %s
+                """,
+                (fx.trade_task_id, MARKET_INSTRUMENT),
+            )
+            cur.execute(
+                """
+                UPDATE position_protections
+                SET status = %s, closed_at = NOW(), updated_at = NOW()
+                WHERE id = %s
+                """,
+                (terminal_status, pid),
+            )
+        fx.conn.commit()
+        stack.fake.clear_requests()
+        counts = _scan(fx)
+        assert counts["errors"] == 0
+        assert counts["closed"] == 0
+>       assert counts["legs_cancelled"] == 0
+E       assert 2 == 0
+
+tests/test_protection_integration.py:5080: AssertionError
+_ test_protection_terminal_zero_position_live_leg_reopens_not_cancels[VOIDED] __
+
+fx = <test_real_execution_integration._Fixture object at 0x7cde6addec90>
+stack = <test_real_execution_integration._Stack object at 0x7cde6adedac0>
+terminal_status = 'VOIDED'
+
+    @pytest.mark.parametrize("terminal_status", ["CLOSED", "VOIDED"])
+    def test_protection_terminal_zero_position_live_leg_reopens_not_cancels(
+        fx, stack, terminal_status
+    ):
+        """R31 F-93：CLOSED/VOIDED + 零持仓 + OPEN 活腿：不静默撤腿，显式重开
+        MANUAL_REVIEW/TERMINAL_LEGS_UNRESOLVED + 裸仓告警。"""
+        seed = _entry_and_position(fx, stack)
+        pid = seed["protection_id"]
+        _scan(fx)
+        assert len(stack.fake.trigger_pending(DEEPCOIN_INST)) == 2
+        with fx.conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE positions
+                SET quantity = 0, margin = 0
+                WHERE trade_task_id = %s AND instrument_id = %s
+                """,
+                (fx.trade_task_id, MARKET_INSTRUMENT),
+            )
+            cur.execute(
+                """
+                UPDATE position_protections
+                SET status = %s, closed_at = NOW(), updated_at = NOW()
+                WHERE id = %s
+                """,
+                (terminal_status, pid),
+            )
+        fx.conn.commit()
+        stack.fake.clear_requests()
+        counts = _scan(fx)
+        assert counts["errors"] == 0
+        assert counts["closed"] == 0
+>       assert counts["legs_cancelled"] == 0
+E       assert 2 == 0
+
+tests/test_protection_integration.py:5080: AssertionError
+_ test_protection_terminal_zero_position_triggered_fill_reopens_oversell[CLOSED] _
+
+fx = <test_real_execution_integration._Fixture object at 0x7cde6b22dac0>
+stack = <test_real_execution_integration._Stack object at 0x7cde6b22d010>
+terminal_status = 'CLOSED'
+
+    @pytest.mark.parametrize("terminal_status", ["CLOSED", "VOIDED"])
+    def test_protection_terminal_zero_position_triggered_fill_reopens_oversell(
+        fx, stack, terminal_status
+    ):
+        """R31 F-93：CLOSED/VOIDED + 零持仓 + TRIGGERED 成交超卖：显式重开
+        MANUAL_REVIEW/OVERSELL_DETECTED、写 oversell_detected + naked_alert，不吞成交/超卖。"""
+        seed = _entry_and_position(fx, stack)
+        pid = seed["protection_id"]
+        _scan(fx)
+        legs = _legs(fx.conn, pid)
+        sl = _latest_leg(legs, "STOP_LOSS")
+        tp = _latest_leg(legs, "TAKE_PROFIT")
+        triggered = stack.fake.tick("90000", DEEPCOIN_INST)
+        assert len(triggered) == 1 and triggered[0]["ordId"] == sl["venue_order_id"]
+        with fx.conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE positions
+                SET quantity = 0, margin = 0
+                WHERE trade_task_id = %s AND instrument_id = %s
+                """,
+                (fx.trade_task_id, MARKET_INSTRUMENT),
+            )
+            cur.execute(
+                """
+                UPDATE protection_legs
+                SET status = 'CANCELLED', cancelled_at = NOW(), updated_at = NOW()
+                WHERE id = %s
+                """,
+                (int(tp["id"]),),
+            )
+            cur.execute(
+                """
+                UPDATE protection_legs
+                SET status = 'TRIGGERED',
+                    triggered_at = COALESCE(triggered_at, NOW()),
+                    updated_at = NOW()
+                WHERE id = %s
+                """,
+                (int(sl["id"]),),
+            )
+            cur.execute(
+                """
+                UPDATE position_protections
+                SET status = %s, closed_at = NOW(), updated_at = NOW()
+                WHERE id = %s
+                """,
+                (terminal_status, pid),
+            )
+        fx.conn.commit()
+        counts = _scan(fx)
+        assert counts["errors"] == 0
+        assert counts["fills_booked"] == 0
+        assert counts["oversell_detected"] == 1
+>       assert counts["manual_review"] == 1
+E       assert 0 == 1
+
+tests/test_protection_integration.py:5169: AssertionError
+_ test_protection_terminal_zero_position_triggered_fill_reopens_oversell[VOIDED] _
+
+fx = <test_real_execution_integration._Fixture object at 0x7cde6ae36e10>
+stack = <test_real_execution_integration._Stack object at 0x7cde6ae34fb0>
+terminal_status = 'VOIDED'
+
+    @pytest.mark.parametrize("terminal_status", ["CLOSED", "VOIDED"])
+    def test_protection_terminal_zero_position_triggered_fill_reopens_oversell(
+        fx, stack, terminal_status
+    ):
+        """R31 F-93：CLOSED/VOIDED + 零持仓 + TRIGGERED 成交超卖：显式重开
+        MANUAL_REVIEW/OVERSELL_DETECTED、写 oversell_detected + naked_alert，不吞成交/超卖。"""
+        seed = _entry_and_position(fx, stack)
+        pid = seed["protection_id"]
+        _scan(fx)
+        legs = _legs(fx.conn, pid)
+        sl = _latest_leg(legs, "STOP_LOSS")
+        tp = _latest_leg(legs, "TAKE_PROFIT")
+        triggered = stack.fake.tick("90000", DEEPCOIN_INST)
+        assert len(triggered) == 1 and triggered[0]["ordId"] == sl["venue_order_id"]
+        with fx.conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE positions
+                SET quantity = 0, margin = 0
+                WHERE trade_task_id = %s AND instrument_id = %s
+                """,
+                (fx.trade_task_id, MARKET_INSTRUMENT),
+            )
+            cur.execute(
+                """
+                UPDATE protection_legs
+                SET status = 'CANCELLED', cancelled_at = NOW(), updated_at = NOW()
+                WHERE id = %s
+                """,
+                (int(tp["id"]),),
+            )
+            cur.execute(
+                """
+                UPDATE protection_legs
+                SET status = 'TRIGGERED',
+                    triggered_at = COALESCE(triggered_at, NOW()),
+                    updated_at = NOW()
+                WHERE id = %s
+                """,
+                (int(sl["id"]),),
+            )
+            cur.execute(
+                """
+                UPDATE position_protections
+                SET status = %s, closed_at = NOW(), updated_at = NOW()
+                WHERE id = %s
+                """,
+                (terminal_status, pid),
+            )
+        fx.conn.commit()
+        counts = _scan(fx)
+        assert counts["errors"] == 0
+        assert counts["fills_booked"] == 0
+        assert counts["oversell_detected"] == 1
+>       assert counts["manual_review"] == 1
+E       assert 0 == 1
+
+tests/test_protection_integration.py:5169: AssertionError
+__________ test_set_manual_review_state_guard_skips_concurrent_rearm ___________
+
+fx = <test_real_execution_integration._Fixture object at 0x7cde6ae585f0>
+stack = <test_real_execution_integration._Stack object at 0x7cde6ae58890>
+
+    def test_set_manual_review_state_guard_skips_concurrent_rearm(fx, stack):
+        """F-84/R31：A 持旧快照写回遇 B 的 REARM（ATTACHING）不覆盖；ATTACHING 即使
+        读到最新快照也不可覆盖；同轮 updated_at 变化不自失效；合法源状态新快照可正常升级。"""
+        seed = _entry_and_position(fx, stack)
+        pid = seed["protection_id"]
+        _scan(fx)
+        assert _protection(fx.conn, pid)["status"] == "ATTACHED"
+    
+        # 对照：先取快照，再更新 updated_at（如写告警字段），仍能升级（不按 updated_at 校验）
+        snapshot = _protection(fx.conn, pid)
+        with fx.conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE position_protections
+                SET last_naked_alert_at = NOW(), updated_at = NOW()
+                WHERE id = %s
+                """,
+                (pid,),
+            )
+        fx.conn.commit()
+        counts1 = protection._empty_counts()
+        assert protection._set_manual_review(
+            fx.conn,
+            pid,
+            now=_now_utc(),
+            error="ESCALATE_CONTROL",
+            detail="control",
+            counts=counts1,
+            observed_status=snapshot["status"],
+        ) is True
+        p1 = _protection(fx.conn, pid)
+        assert p1["status"] == "MANUAL_REVIEW"
+        assert p1["last_error"] == "ESCALATE_CONTROL"
+    
+        with fx.conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE position_protections
+                SET status = 'RETRY_EXHAUSTED', last_error = NULL,
+                    updated_at = NOW()
+                WHERE id = %s
+                """,
+                (pid,),
+            )
+        fx.conn.commit()
+    
+        conn_a = db.connect()
+        conn_b = db.connect()
+        try:
+            # 连接 A 持旧快照（等效跨 HTTP 调用期间 B 已迁移状态）
+            old_snapshot = _protection(conn_a, pid)
+            assert old_snapshot["status"] == "RETRY_EXHAUSTED"
+            # 连接 B：与 Java REARM 落库等效（REARM APPLIED 动作 + ATTACHING + 清闩锁）
+            with conn_b.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO protection_actions (
+                        public_id, protection_id, action, actor, reason,
+                        idempotency_key, status, status_before, status_after,
+                        result, created_at, applied_at
+                    ) VALUES (
+                        %s::uuid, %s, 'REARM', 'USER', 'concurrent rearm',
+                        'rearm-r30-f84', 'APPLIED', 'MN_FAKE', 'ATTACHING',
+                        %s::jsonb, NOW(), NOW()
+                    )
+                    """,
+                    (str(uuid.uuid4()), pid, json.dumps({"outcome": "REARMED"})),
+                )
+                cur.execute(
+                    """
+                    UPDATE position_protections
+                    SET status = 'ATTACHING',
+                        retry_count = 0,
+                        next_retry_at = NOW(),
+                        last_error = NULL,
+                        last_detail = NULL,
+                        cancel_requested_at = NULL,
+                        fallback_order_id = NULL,
+                        fallback_requested_at = NULL,
+                        updated_at = NOW()
+                    WHERE id = %s
+                    """,
+                    (pid,),
+                )
+            conn_b.commit()
+    
+            # 连接 A 持旧快照写回：状态守卫拒绝，不覆盖 ATTACHING
+            counts2 = protection._empty_counts()
+            assert protection._set_manual_review(
+                conn_a,
+                pid,
+                now=_now_utc(),
+                error="ESCALATE_STALE",
+                detail="stale snapshot",
+                counts=counts2,
+                observed_status=old_snapshot["status"],
+            ) is False
+            p_after = _protection(fx.conn, pid)
+            assert p_after["status"] == "ATTACHING"
+            assert p_after["last_error"] is None
+            assert counts2["manual_review"] == 0
+            skipped = _events(fx.conn, pid, "manual_review_skipped_state_changed")
+            assert len(skipped) == 1
+            detail = skipped[0]["detail"]
+            assert detail["observedStatus"] == "RETRY_EXHAUSTED"
+            assert detail["freshStatus"] == "ATTACHING"
+            assert detail["error"] == "ESCALATE_STALE"
+    
+            # R31 F-84 新契约：ATTACHING 属并发 REARM 新周期，即使调用方读到最新
+            # ATTACHING 快照也不得覆盖；写 skipped 事件且状态保持。
+            conn_a.rollback()
+            fresh_snapshot = _protection(conn_a, pid)
+            assert fresh_snapshot["status"] == "ATTACHING"
+            counts3 = protection._empty_counts()
+>           assert protection._set_manual_review(
+                conn_a,
+                pid,
+                now=_now_utc(),
+                error="ESCALATE_ATTACHING",
+                detail="attaching source not allowed",
+                counts=counts3,
+                observed_status=fresh_snapshot["status"],
+            ) is False
+E           AssertionError: assert True is False
+E            +  where True = <function _set_manual_review at 0x7cde6a573c40>(<psycopg.Connection [IDLE] (host=127.0.0.1 port=32783 user=postgres database=tradepulse) at 0x7cde6b22f5f0>, 5, now=datetime.datetime(2026, 12, 23, 11, 41, 0, 723539, tzinfo=datetime.timezone.utc), error='ESCALATE_ATTACHING', detail='attaching source not allowed', counts={'processed': 0, 'attach_started': 0, 'attached': 0, 'closed': 0, ...}, observed_status='ATTACHING')
+E            +    where <function _set_manual_review at 0x7cde6a573c40> = protection._set_manual_review
+E            +    and   datetime.datetime(2026, 12, 23, 11, 41, 0, 723539, tzinfo=datetime.timezone.utc) = _now_utc()
+
+tests/test_protection_integration.py:5974: AssertionError
+_________ test_set_manual_review_without_observed_status_fails_closed __________
+
+fx = <test_real_execution_integration._Fixture object at 0x7cde6ae58200>
+stack = <test_real_execution_integration._Stack object at 0x7cde6ae58260>
+
+    def test_set_manual_review_without_observed_status_fails_closed(fx, stack):
+        """R31 F-84：未传调用开头快照时 fail-closed：不写 MANUAL_REVIEW，仅写
+        manual_review_skipped_state_changed 诊断事件。"""
+        seed = _entry_and_position(fx, stack)
+        pid = seed["protection_id"]
+        _scan(fx)
+        assert _protection(fx.conn, pid)["status"] == "ATTACHED"
+        counts = protection._empty_counts()
+>       assert protection._set_manual_review(
+            fx.conn,
+            pid,
+            now=_now_utc(),
+            error="MISSING_OBSERVED_STATUS",
+            detail="caller snapshot missing",
+            counts=counts,
+        ) is False
+E       AssertionError: assert True is False
+E        +  where True = <function _set_manual_review at 0x7cde6a573c40>(<psycopg.Connection [IDLE] (host=127.0.0.1 port=32783 user=postgres database=tradepulse) at 0x7cde6ae586e0>, 6, now=datetime.datetime(2026, 12, 23, 11, 41, 2, 110753, tzinfo=datetime.timezone.utc), error='MISSING_OBSERVED_STATUS', detail='caller snapshot missing', counts={'processed': 0, 'attach_started': 0, 'attached': 0, 'closed': 0, ...})
+E        +    where <function _set_manual_review at 0x7cde6a573c40> = protection._set_manual_review
+E        +    and   <psycopg.Connection [IDLE] (host=127.0.0.1 port=32783 user=postgres database=tradepulse) at 0x7cde6ae586e0> = <test_real_execution_integration._Fixture object at 0x7cde6ae58200>.conn
+E        +    and   datetime.datetime(2026, 12, 23, 11, 41, 2, 110753, tzinfo=datetime.timezone.utc) = _now_utc()
+
+tests/test_protection_integration.py:6031: AssertionError
+_______ test_attach_missing_legs_spec_unavailable_skips_concurrent_rearm _______
+
+fx = <test_real_execution_integration._Fixture object at 0x7cde6ae581a0>
+stack = <test_real_execution_integration._Stack object at 0x7cde6ae59220>
+
+    def test_attach_missing_legs_spec_unavailable_skips_concurrent_rearm(
+        fx, stack
+    ):
+        """R31 F-84：连接 B 已并发 REARM 将保护置为 ATTACHING 后，连接 A 进入
+        _attach_missing_legs 的 INSTRUMENT_SPEC_UNAVAILABLE 调用点不得覆盖新周期。
+    
+        基线缺陷：调用点未传 observed_status，_set_manual_review 在 ATTACHING
+        下自读到 ATTACHING 并直接写 MANUAL_REVIEW；新契约白名单/fail-closed 拒绝。
+        """
+        seed = _entry_and_position(fx, stack)
+        pid = seed["protection_id"]
+        _scan(fx)
+        with fx.conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE position_protections
+                SET status = 'RETRY_EXHAUSTED', last_error = NULL, last_detail = NULL,
+                    updated_at = NOW()
+                WHERE id = %s
+                """,
+                (pid,),
+            )
+        fx.conn.commit()
+    
+        conn_a = db.connect()
+        conn_b = db.connect()
+        try:
+            # 连接 B 先完成 Java REARM 落库（RETRY_EXHAUSTED -> ATTACHING）
+            _simulate_concurrent_rearm(
+                conn_b,
+                pid,
+                status_before="RETRY_EXHAUSTED",
+                idempotency_key=f"rearm-r31-attach-{pid}",
+            )
+            assert _protection(fx.conn, pid)["status"] == "ATTACHING"
+            assert _protection(fx.conn, pid)["last_error"] is None
+    
+            # 连接 A 在 REARM 之后进入 3796 调用点（INSTRUMENT_SPEC_UNAVAILABLE）
+            counts = protection._empty_counts()
+            protection._attach_missing_legs(
+                conn_a,
+                pid,
+                desired_contracts=3,
+                contract_value=D("0.001"),
+                spec={"tick_sz": None, "contract_value": D("0.001")},
+                now=_now_utc(),
+                client=None,
+                counts=counts,
+            )
+        finally:
+            conn_a.close()
+            conn_b.close()
+    
+        p = _protection(fx.conn, pid)
+>       assert p["status"] == "ATTACHING"
+E       AssertionError: assert 'MANUAL_REVIEW' == 'ATTACHING'
+E         
+E         - ATTACHING
+E         + MANUAL_REVIEW
+
+tests/test_protection_integration.py:6150: AssertionError
+___ test_cancel_oversized_unknown_skips_concurrent_rearm_during_http_window ____
+
+fx = <test_real_execution_integration._Fixture object at 0x7cde6ae587d0>
+stack = <test_real_execution_integration._Stack object at 0x7cde6ae5a120>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7cde6ae58350>
+
+    def test_cancel_oversized_unknown_skips_concurrent_rearm_during_http_window(
+        fx, stack, monkeypatch
+    ):
+        """R31 F-84：_cancel_oversized_legs_in_review 在 _cancel_leg 撤单 HTTP 窗口
+        期间遇并发 REARM（ATTACHING）时旧快照写回被跳过，不覆盖新周期。"""
+        seed, pid, sl, tp, fills_before = _seed_oversized_review_case(
+            fx, stack, "ALERT_ONLY"
+        )
+        with fx.conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE position_protections
+                SET last_error = NULL, last_detail = NULL,
+                    naked_since = NULL, last_naked_alert_at = NULL,
+                    updated_at = NOW()
+                WHERE id = %s
+                """,
+                (pid,),
+            )
+        fx.conn.commit()
+        stack.fake.set_trigger_cancel_behavior("http500", tp["venue_order_id"])
+        conn_a = db.connect()
+        conn_b = db.connect()
+        original_cancel = deepcoin.DeepcoinClient.cancel_trigger_order
+        window = {"hit": False}
+    
+        def cancel_with_concurrent_rearm(self, inst_id, ord_id):
+            if not window["hit"] and str(ord_id) == str(tp["venue_order_id"]):
+                window["hit"] = True
+                # 撤单请求已在途：连接 B 模拟 Java REARM 落库为 ATTACHING
+                _simulate_concurrent_rearm(
+                    conn_b,
+                    pid,
+                    status_before="ALERT_ONLY",
+                    idempotency_key=f"rearm-r31-oversized-{pid}",
+                )
+            return original_cancel(self, inst_id, ord_id)
+    
+        monkeypatch.setattr(
+            deepcoin.DeepcoinClient,
+            "cancel_trigger_order",
+            cancel_with_concurrent_rearm,
+        )
+        http = httpx.Client(timeout=2.0)
+        try:
+            client = deepcoin.DeepcoinClient(
+                http,
+                base_url=stack.fake.base_url,
+                creds=deepcoin.DeepcoinCredentials(
+                    "test-key", "test-secret", "test-pass"
+                ),
+            )
+            legs = protection._load_legs(conn_a, pid)
+            conn_a.commit()
+            counts = protection._empty_counts()
+            protection._cancel_oversized_legs_in_review(
+                conn_a,
+                pid,
+                legs,
+                desired_contracts=8,
+                now=_now_utc(),
+                client=client,
+                counts=counts,
+            )
+        finally:
+            http.close()
+            conn_a.close()
+            conn_b.close()
+    
+        assert window["hit"] is True
+        p = _protection(fx.conn, pid)
+>       assert p["status"] == "ATTACHING"
+E       AssertionError: assert 'MANUAL_REVIEW' == 'ATTACHING'
+E         
+E         - ATTACHING
+E         + MANUAL_REVIEW
+
+tests/test_protection_integration.py:6233: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_protection_integration.py::test_protection_terminal_zero_position_live_leg_reopens_not_cancels[CLOSED]
+FAILED tests/test_protection_integration.py::test_protection_terminal_zero_position_live_leg_reopens_not_cancels[VOIDED]
+FAILED tests/test_protection_integration.py::test_protection_terminal_zero_position_triggered_fill_reopens_oversell[CLOSED]
+FAILED tests/test_protection_integration.py::test_protection_terminal_zero_position_triggered_fill_reopens_oversell[VOIDED]
+FAILED tests/test_protection_integration.py::test_set_manual_review_state_guard_skips_concurrent_rearm
+FAILED tests/test_protection_integration.py::test_set_manual_review_without_observed_status_fails_closed
+FAILED tests/test_protection_integration.py::test_attach_missing_legs_spec_unavailable_skips_concurrent_rearm
+FAILED tests/test_protection_integration.py::test_cancel_oversized_unknown_skips_concurrent_rearm_during_http_window
+8 failed in 14.07s
+# EXIT=1
+# git status --porcelain (after): [ M runtime/python/tests/test_protection_cross_language.py; M runtime/python/tests/test_protection_integration.py;]
+# finished 2026-12-23T19:41:06+08:00

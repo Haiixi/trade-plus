@@ -1,0 +1,9 @@
+== R16-1 真实库 V65 upsert 语义验证（隔离库 tradepulse_e2e；临时策略行 finally 删除；2026-12-18T10:53:34Z） ==
+验证 db.record_strategy_evaluation：更新 K 线写结果、同一根重放取最近结果、乱序旧 K 线不回写
+step1 insert newer ERROR: 2026-12-18T09:05:00+00:00 ERROR
+step2 older out-of-order SUCCESS (must keep t1/ERROR): 2026-12-18T09:05:00+00:00 ERROR
+step3 same-bar replay SUCCESS (must update result to SUCCESS): 2026-12-18T09:05:00+00:00 SUCCESS
+step4 newer ERROR (must advance time and result): 2026-12-18T09:10:00+00:00 ERROR
+RESULT: PASS
+cleanup rows for temp instrument: 0
+PY_EXIT=0

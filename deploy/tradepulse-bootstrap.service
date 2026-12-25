@@ -8,7 +8,10 @@ Type=simple
 User=root
 WorkingDirectory=/root/workspace/projects/trade-pulse
 EnvironmentFile=-/etc/tradepulse/tradepulse.env
-ExecStart=/usr/bin/java -jar /root/workspace/projects/trade-pulse/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
+# 2026-09-17: full-history 5m indicator recompute OOMed at the ~3.8G default heap
+# (25% of 15G) under the collector backlog notify storm; raise to 6G explicit.
+Environment="JAVA_OPTS=-Xms1g -Xmx6g"
+ExecStart=/usr/bin/java $JAVA_OPTS -jar /root/workspace/projects/trade-pulse/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
 Restart=on-failure
 RestartSec=5s
 SuccessExitStatus=143

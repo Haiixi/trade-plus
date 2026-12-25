@@ -1,0 +1,26 @@
+# 浏览器端到端稳定性验证（B 执行；每轮全新用户与标的；输出目录在仓库外）
+# 命令（仓库根）: node apps/web/tests/browser/chart-studies.e2e.mjs --out <仓库外目录>
+# 环境: Chrome 158.0.8127.37 无界面 / 像素比 1 / 1440x900 / Node v22.20.0 / Vite dev server 5173 / 后端 8080（库 tradepulse_e2e）
+
+## A 组：修正驱动一处变量名笔误后，连续 5 轮（驱动与最终字节仅差证据记录的一处补全）
+run  exit  wall   steps   assertions(通过/失败) finishedAt(UTC)
+A1   0     87     13/13   102 / 0   2026-11-28T00:37:49.133Z  failed=0 exceptions=0 consoleErrors=0
+A2   0     87     13/13   102 / 0   2026-11-28T00:39:16.656Z  failed=0 exceptions=0 consoleErrors=0
+A3   0     85     13/13   102 / 0   2026-11-28T00:40:42.185Z  failed=0 exceptions=0 consoleErrors=0
+A4   0     89     13/13   102 / 0   2026-11-28T00:42:12.148Z  failed=0 exceptions=0 consoleErrors=0
+A5   0     86     13/13   102 / 0   2026-11-28T00:43:38.745Z  failed=0 exceptions=0 consoleErrors=0
+
+## B 组：驱动最终字节（补全证据中的请求 limit 记录后），连续 3 轮；归档的 final-run 取自 B3
+run  exit  wall   steps   assertions(通过/失败) finishedAt(UTC)
+B1   0     89     13/13   102 / 0   2026-11-28T00:58:44.701Z  failed=0 exceptions=0 consoleErrors=0
+B2   0     87     13/13   102 / 0   2026-11-28T01:00:12.146Z  failed=0 exceptions=0 consoleErrors=0
+B3   0     86     13/13   102 / 0   2026-11-28T01:01:39.615Z  failed=0 exceptions=0 consoleErrors=0
+
+口径：按各轮 evidence.json 统计，具名断言 102 条全部通过（另有 13 条步骤标记），failedAssertions / pageExceptions / consoleErrors 均为 0；每轮 12 张截图、28 次图表接口 HTTP 调用（11 次建会话均为 201，11 次释放均为 204）。驱动汇总表按步骤顶层计数显示 91 条，是另一口径。
+
+## 此前的观察（如实记录）
+- 实施者交付时的两轮最终运行均通过（见 implementer-final-runs/）。
+- B 首次验收运行通过（13/13，91 条断言）。
+- 随后一次带插桩的运行在第 10 步超时：页面状态正常（周期 5 分、徽标 实时、会话已建并已订阅），是驱动等待条件依赖响应正文的完成顺序所致。
+- 实施者加固 S9/S10 后因额度耗尽中断，其补丁留下一处变量名笔误（记录会话时引用了作用域外的 meta），使第 9 步必然超时：5 轮全部复现。B 修正该一行后得到 A 组。
+- 残留：驱动的 lastSnapshot() 仍按数组末位取快照；在无会话频繁重建的步骤里未观察到问题（A、B 共 8 轮通过），属驱动的已知薄弱点，不影响页面行为。

@@ -1,0 +1,57 @@
+UTC=2026-12-16T11:49:50Z
+QUERY=trade_tasks.id > 157 与 accounts.id > 117 的新建对象（只读）
+ id  |  origin  | enabled | suspended_reason | execution_mode |        instrument_id        | account_id | account_status | frozen_at | orders_count 
+-----+----------+---------+------------------+----------------+-----------------------------+------------+----------------+-----------+--------------
+ 158 | MANUAL   | f       |                  | MANUAL         | BINANCE:SPOT:PIR109XTF3USDT |        118 | ACTIVE         |           |            0
+ 159 | MANUAL   | f       |                  | AUTO           | BINANCE:SPOT:PIR10UXW33USDT |        119 | ACTIVE         |           |            0
+ 160 | MANUAL   | f       |                  | AUTO           | BINANCE:SPOT:PIR10VYSCUUSDT |        120 | ACTIVE         |           |            0
+ 161 | MANUAL   | f       |                  | MANUAL         | BINANCE:SPOT:PIR106H66DUSDT |        121 | ACTIVE         |           |            1
+ 162 | MANUAL   | f       |                  | AUTO           | BINANCE:SPOT:PIR10CP0RQUSDT |        122 | ACTIVE         |           |            1
+ 163 | MANUAL   | f       |                  | AUTO           | BINANCE:SPOT:PIR105FDRWUSDT |        123 | ACTIVE         |           |            3
+ 164 | IMPORTED | f       |                  | AUTO           | BINANCE:SPOT:PIRR4V1SVUSDT  |        124 | ACTIVE         |           |            1
+ 165 | IMPORTED | f       |                  | AUTO           | BINANCE:SPOT:PIRRM82YBUSDT  |        125 | ACTIVE         |           |            1
+ 166 | IMPORTED | f       |                  | AUTO           | BINANCE:SPOT:PIRRG152TUSDT  |        126 | ACTIVE         |           |            1
+ 167 | IMPORTED | f       |                  | AUTO           | BINANCE:SPOT:PIRRCR8HWUSDT  |        127 | ACTIVE         |           |            1
+ 168 | MANUAL   | f       |                  | AUTO           | BINANCE:SPOT:PIRR5GZCTUSDT  |        128 | ACTIVE         |           |            0
+ 169 | MANUAL   | f       |                  | AUTO           | BINANCE:SPOT:PIRRQ71GBUSDT  |        129 | ACTIVE         |           |            0
+ 170 | MANUAL   | f       |                  | AUTO           | BINANCE:SPOT:PIRRT01YTUSDT  |        129 | ACTIVE         |           |            0
+ 171 | MANUAL   | f       |                  | AUTO           | BINANCE:SPOT:PIRRLWQGQUSDT  |        130 | ACTIVE         |           |            0
+ 172 | MANUAL   | f       |                  | AUTO           | BINANCE:SPOT:PIRRC9PX0USDT  |        131 | ACTIVE         |           |            1
+ 176 | MANUAL   | f       |                  | AUTO           | BINANCE:SPOT:PIRR1MCRRUSDT  |        134 | ACTIVE         |           |            0
+ 178 | MANUAL   | f       |                  | AUTO           | BINANCE:SPOT:PIRR84BDBUSDT  |        135 | ACTIVE         |           |            0
+ 179 | MANUAL   | f       |                  | AUTO           | BINANCE:SPOT:PIRRT3KKZUSDT  |        136 | ACTIVE         |           |            0
+(18 rows)
+
+ id  | status | mode  | frozen_at | frozen_reason 
+-----+--------+-------+-----------+---------------
+ 118 | ACTIVE | PAPER |           | 
+ 119 | ACTIVE | PAPER |           | 
+ 120 | ACTIVE | PAPER |           | 
+ 121 | ACTIVE | PAPER |           | 
+ 122 | ACTIVE | PAPER |           | 
+ 123 | ACTIVE | PAPER |           | 
+ 124 | ACTIVE | PAPER |           | 
+ 125 | ACTIVE | PAPER |           | 
+ 126 | ACTIVE | PAPER |           | 
+ 127 | ACTIVE | PAPER |           | 
+ 128 | ACTIVE | PAPER |           | 
+ 129 | ACTIVE | PAPER |           | 
+ 130 | ACTIVE | PAPER |           | 
+ 131 | ACTIVE | PAPER |           | 
+ 132 | ACTIVE | PAPER |           | 
+ 133 | ACTIVE | PAPER |           | 
+ 134 | ACTIVE | PAPER |           | 
+ 135 | ACTIVE | PAPER |           | 
+ 136 | ACTIVE | PAPER |           | 
+(19 rows)
+
+ total_tasks | enabled_tasks 
+-------------+---------------
+          18 |             0
+(1 row)
+
+ total_accounts | non_active_accounts 
+----------------+---------------------
+             19 |                   0
+(1 row)
+

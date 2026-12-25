@@ -1,0 +1,23 @@
+# r21 main: Web production build (B, serial heavy run)
+# date: 2026-12-21T06:11:08+08:00
+# cmd: npm run build  (tsc -b && vite build)
+
+
+> web@0.0.0 build
+> tsc -b && vite build
+
+vite v6.4.3 building for production...
+transforming...
+✓ 208 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                     0.55 kB │ gzip:   0.34 kB
+dist/assets/index-WFucCQn7.css    100.25 kB │ gzip:  17.72 kB
+dist/assets/index-DbQGJ8jG.js   1,671.38 kB │ gzip: 512.81 kB
+
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 4.97s
+# exit=0

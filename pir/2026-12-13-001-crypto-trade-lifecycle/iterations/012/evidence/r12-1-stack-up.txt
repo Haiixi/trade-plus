@@ -1,0 +1,33 @@
+[e2e-env] 容器 tradepulse-paper-e2e-pg 已存在（复用，ID 1f590221b9fa1fcfe7e94d66f2fbaa6b42b433157d923fa54cf906b7cec0a2c4），记录为非本脚本创建，down 时保留
+[e2e-env] 容器 tradepulse-paper-e2e-pg 已在运行，跳过创建
+[e2e-env] 等待 PostgreSQL 就绪（pg_isready）…
+[e2e-env] PostgreSQL 就绪：127.0.0.1:55432/tradepulse_e2e
+[e2e-env] 启动 Java（/root/.cache/pir-acceptance/r12/deploy/tradepulse-bootstrap-r12.jar，端口 18080）
+[e2e-env] Java pid 93224，日志 /tmp/tradepulse-paper-e2e/java.log
+[e2e-env] 等待 /actuator/health 为 UP（最长 180s）…
+[e2e-env] Java 就绪：http://127.0.0.1:18080/actuator/health
+[e2e-env] 启动 Python Runtime（uvicorn，端口 18091）
+[e2e-env] Python Runtime pid 93411，日志 /tmp/tradepulse-paper-e2e/runtime.log
+[e2e-env] 等待 runtime /health …
+[e2e-env] Python Runtime 就绪：http://127.0.0.1:18091/health
+[e2e-env] 执行 runtime_sandbox / runtime_executor 角色脚本（sandbox 用 -v db_name 指定隔离库并严格校验；executor 脚本写死库名 tradepulse，在隔离库会报错，容错执行后统一兜底 CONNECT）
+[e2e-env] 运行角色权限探针通过（sandbox candles=1715, executor orders=72）
+[e2e-env] 运行角色就绪：runtime_sandbox / runtime_executor
+[e2e-env] 启动 strategy runner（runtime_sandbox，RUNNER_ID=paper-e2e-runner）
+[e2e-env] strategy runner pid 93653，日志 /tmp/tradepulse-paper-e2e/runner.log
+[e2e-env] 启动 execution engine（runtime_executor，RUNNER_ID=paper-e2e-exec）
+[e2e-env] execution engine pid 93672，日志 /tmp/tradepulse-paper-e2e/execution.log
+[e2e-env] strategy runner / execution engine 已就绪（LISTEN 已注册）
+[e2e-env] 已写环境文件：/tmp/tradepulse-paper-e2e/env.sh（source 后可直接运行 paper_lifecycle_check.py）
+[e2e-env] 全部组件已就绪
+
+== PAPER 验收隔离环境状态 ==
+postgres        : 容器 tradepulse-paper-e2e-pg running
+pg-ownership     : created_by_script=0（复用，非本脚本创建；down 将保留容器）
+postgres        : 就绪（127.0.0.1:55432/tradepulse_e2e）
+java-api         : 127.0.0.1:18080 监听，http://127.0.0.1:18080/actuator/health HTTP 200
+python-runtime   : 127.0.0.1:18091 监听，http://127.0.0.1:18091/health HTTP 200
+strategy-runner  : 运行中（pid 93653）
+execution-engine : 运行中（pid 93672）
+
+结论：healthy

@@ -1,0 +1,31 @@
+== R6-1 主会话复跑（验收；不改动任何文件） ==
+生成时间（UTC）: 2026-12-15T05:24:31Z   HEAD: be198625602b82572dfd27949afd4f08a233f338
+$ runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/evidence/review-r1-ordering.py
+ordered [] delayed []
+EXIT=0
+$ runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/002/evidence/review-ordering.py
+ordered [(4, 'SELL', 13.0, 11.666666666666666)] delayed [(4, 'SELL', 13.0, 11.666666666666666)] retry [(4, 'SELL', 13.0,
+EXIT=0
+$ runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/003/evidence/review-sweep.py
+skipped sweeps (after, returned) [(1, [2, 3, 4, 5]), (2, [3, 4, 5]), (3, [4, 5]), (5, []), (5, [])] rows [(4, 'SELL')]
+EXIT=0
+$ runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/004/evidence/review-first-write.py
+late final: 2026-12-14 09:20:00+00:00 bar 4 calls: 2 rows: [(datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.time
+EXIT=0
+$ runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/005/evidence/r5-1-sweep-cases.py
+RESULT: PASS all 6 cases
+EXIT=0
+$ cd runtime/python && env -u PG_DSN .venv/bin/python -B -m pytest -q -p no:cacheprovider tests/test_strategy_runner_sweep.py tests/test_strategy_runner_event_order.py tests/test_strategy_runner_indicator_ctx.py
+52 passed in 4.70s
+EXIT=0
+$ cd apps/web && node --experimental-strip-types --test tests/tradeFilters.test.ts tests/tradeFormat.test.ts tests/accountFilters.test.ts tests/enumLabels.test.ts tests/shadowOrders.test.ts tests/positionMath.test.ts
+# tests 122
+# pass 122
+# fail 0
+# skipped 0
+EXIT=0
+$ bash pir/2026-12-13-001-crypto-trade-lifecycle/iterations/004/evidence/r4-2-stub-test.sh   (stub only)
+== 结果：PASS=107 FAIL=0 ==
+EXIT=0
+$ git diff --check (owned paths only)
+EXIT=0

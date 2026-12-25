@@ -1,0 +1,22 @@
+== 第 15 轮接手核验（主会话；只读） ==
+生成时间（UTC）: 2026-12-18T08:04:31Z
+repo: /root/workspace/projects/trade-pulse
+branch: features/261213-trend-smc-full-chain
+HEAD: 378e1196c9dbd7d5c59f0c4cabfc915b0e132011
+HEAD~1: b11cdf0afe067b7e155f5f3a55cceadf768ab3b1
+upstream: origin/features/261213-trend-smc-full-chain 378e1196c9dbd7d5c59f0c4cabfc915b0e132011
+remote ls-remote: 378e1196c9dbd7d5c59f0c4cabfc915b0e132011
+original baseline: be198625602b82572dfd27949afd4f08a233f338
+开工前拉取记录: 本地 b11cdf0afe067b7e155f5f3a55cceadf768ab3b1 -> 快进 origin 378e1196c9dbd7d5c59f0c4cabfc915b0e132011（新增 A 第 14 轮评审提交，仅新增 review-report/015 repair-prompt/state/评审证据，无源码变化）
+第 14 轮送审源码提交（本轮代码基线）：7f81c12153eb58414798fcb06046b0f86e738341
+state: READY_FOR_IMPLEMENTATION PLANNED iteration 15 | repair_prompt: iterations/015/repair-prompt.md | implementation_report: iterations/014/implementation-report.md
+repair-prompt line1: Prompt status: READY
+repair-prompt line2: PIR-Task: 2026-12-13-001-crypto-trade-lifecycle 15
+repair-prompt line3: PIR-Required: ["R15-1"]
+repair-prompt sha256: 176a5c21a1adeb0d6ffeeed66cd2c6eaca29fa9a859cc89797358d8405ef17f9
+r14 review-report sha256: d6a52c8d39cb5040c8a65308755b22c5857141b0e073d86cb0db298a1a64b4ba
+r14 implementation-report sha256: 2869398ce02c084bb950c6bc82c5c56982950c7706cfa5bf01f29c5b92758b99
+round-15 repair-prompt bytes: 11858
+protected files unmodified (git status -- protected):
+  (empty = clean)
+isolated stack before round-15 edit/deploy (from earlier check): java pid 1543413 (r14 jar); runner pid 814584; execution pid 842105; runtime pid 93411; pg container 1f590221b9fa1fcfe7e94d66f2fbaa6b42b433157d923fa54cf906b7cec0a2c4; health 18080=200 18091=200

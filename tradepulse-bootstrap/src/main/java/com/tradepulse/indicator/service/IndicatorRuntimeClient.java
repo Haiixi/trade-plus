@@ -8,8 +8,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -18,8 +16,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import com.tradepulse.config.PythonWorkerEnvironments;
 import com.tradepulse.config.TradePulseProperties;
 import com.tradepulse.indicator.dto.response.CustomIndicatorSeriesResponse.Point;
 
@@ -28,21 +28,28 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Java → Python Runtime 通道：自定义指标校验与计算。两级策略与 DialectTranspileClient 一致
- * —— FastAPI HTTP 优先，不可达时子进程 stdin/stdout 兜底。
+ * —— FastAPI HTTP 优先，不可达时子进程 stdin/stdout 兜底。本地子进程分支与 v2 图表策略
+ * worker（ChartPythonClient）共用同一份环境白名单（{@link PythonWorkerEnvironments}）：
+ * 先清空再灌白名单，数据库口令与交易命名空间变量永不进入 worker 进程；超时未退出的
+ * worker 会被强制结束并按不可用返回。
  */
 @Component
 public class IndicatorRuntimeClient {
 
     private static final Duration HTTP_TIMEOUT = Duration.ofSeconds(20);
-    private static final long PROCESS_TIMEOUT_SECONDS = 30;
 
     private final TradePulseProperties properties;
+    private final long processTimeoutSeconds;
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
     private final HttpClient httpClient =
             HttpClient.newBuilder().connectTimeout(HTTP_TIMEOUT).build();
 
-    public IndicatorRuntimeClient(TradePulseProperties properties) {
+    public IndicatorRuntimeClient(
+            TradePulseProperties properties,
+            @Value("${tradepulse.indicator-runtime.process-timeout-seconds:30}")
+                    long processTimeoutSeconds) {
         this.properties = properties;
+        this.processTimeoutSeconds = processTimeoutSeconds;
     }
 
     public ValidateOutcome validate(String sourceText) {
@@ -69,17 +76,105 @@ public class IndicatorRuntimeClient {
     /**
      * @return 计算出的点列表；失败时 error 非空、points 为 null（区别于合法的空列表）。
      */
+    /**
+     * 同一次收盘通知会把同一条 v1 指标的计算扇出到多个会话（AC-11）。
+     * 源码、参数、序列键与窗口内每根 bar 的值完全一致时，复用最近几秒的结果：
+     * 只缓存成功结果，键里带全部输入，因此数据修订（值变化）一定 miss。
+     */
+    private final Map<String, CachedCompute> computeCache =
+            new java.util.LinkedHashMap<>(16, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, CachedCompute> eldest) {
+                    return size() > 32;
+                }
+            };
+
+    private record CachedCompute(ComputeOutcome outcome, long atMillis) {}
+
+    private static final long COMPUTE_CACHE_TTL_MILLIS = 5000;
+
     public ComputeOutcome compute(
             String sourceText,
             List<Map<String, String>> bars,
             Map<String, Object> params,
             List<String> seriesKeys,
             Integer limit) {
-        Optional<ComputeOutcome> http = tryHttpCompute(sourceText, bars, params, seriesKeys, limit);
-        if (http.isPresent()) {
-            return http.get();
+        String cacheKey = computeCacheKey(sourceText, bars, params, seriesKeys, limit);
+        ComputeOutcome cached = takeCached(cacheKey);
+        if (cached != null) {
+            return cached;
         }
-        return processCompute(sourceText, bars, params, seriesKeys, limit);
+        Optional<ComputeOutcome> http = tryHttpCompute(sourceText, bars, params, seriesKeys, limit);
+        ComputeOutcome outcome = http.isPresent()
+                ? http.get()
+                : processCompute(sourceText, bars, params, seriesKeys, limit);
+        // 只在有结果时缓存（错误不缓存，避免把一次上游抖动放大成 5 秒）
+        if (outcome.error() == null && outcome.points() != null) {
+            putCached(cacheKey, outcome);
+        }
+        return outcome;
+    }
+
+    /**
+     * 缓存键：不序列化整段 JSON（2,000 根的 Jackson 序列化本身就要 100+ms，比缓存省的还多），
+     * 改为对源码/参数/序列键与每根 bar 的字段做流式内容哈希——仍然覆盖全部输入，
+     * 任何一根 bar 的值变化都会改键。
+     */
+    private String computeCacheKey(
+            String sourceText,
+            List<Map<String, String>> bars,
+            Map<String, Object> params,
+            List<String> seriesKeys,
+            Integer limit) {
+        long hash = 0xcbf29ce484222325L;
+        hash = mix(hash, sourceText == null ? 0 : sourceText.hashCode());
+        hash = mix(hash, params == null ? 0 : params.hashCode());
+        hash = mix(hash, seriesKeys == null ? 0 : seriesKeys.hashCode());
+        hash = mix(hash, limit == null ? 0 : limit.longValue());
+        hash = mix(hash, bars == null ? 0 : bars.size());
+        if (bars != null) {
+            for (Map<String, String> bar : bars) {
+                for (String field : BAR_FIELDS) {
+                    String value = bar.get(field);
+                    hash = mix(hash, value == null ? 0 : value.hashCode());
+                }
+            }
+        }
+        return Long.toHexString(hash);
+    }
+
+    private static final String[] BAR_FIELDS = {"openTime", "closeTime", "open", "high", "low", "close", "volume"};
+
+    private static long mix(long hash, long value) {
+        hash ^= value;
+        return hash * 0x100000001b3L;
+    }
+
+    private ComputeOutcome takeCached(String cacheKey) {
+        if (cacheKey == null) {
+            return null;
+        }
+        long now = System.currentTimeMillis();
+        synchronized (computeCache) {
+            CachedCompute cached = computeCache.get(cacheKey);
+            if (cached == null) {
+                return null;
+            }
+            if (now - cached.atMillis() > COMPUTE_CACHE_TTL_MILLIS) {
+                computeCache.remove(cacheKey);
+                return null;
+            }
+            return cached.outcome();
+        }
+    }
+
+    private void putCached(String cacheKey, ComputeOutcome outcome) {
+        if (cacheKey == null) {
+            return;
+        }
+        synchronized (computeCache) {
+            computeCache.put(cacheKey, new CachedCompute(outcome, System.currentTimeMillis()));
+        }
     }
 
     // ------------------------------------------------------------------
@@ -125,6 +220,45 @@ public class IndicatorRuntimeClient {
             return Optional.of(ComputeOutcome.userError(ex.getMessage()));
         } catch (Exception ex) {
             return Optional.empty();
+        }
+    }
+
+    public record ChartTranspileOutcome(boolean ok, String error, String sourceText, boolean upstream) {
+        static ChartTranspileOutcome failed(String error) {
+            return new ChartTranspileOutcome(false, error, null, false);
+        }
+
+        static ChartTranspileOutcome unavailable(String error) {
+            return new ChartTranspileOutcome(false, error, null, true);
+        }
+    }
+
+    /**
+     * Pine v5 策略原稿 → 图表策略脚本（AC-06）。纯静态转译，只走 HTTP 通道：
+     * 转译器在 Runtime 里，Java 侧不重复实现；不可达按基础设施故障返回。
+     */
+    public ChartTranspileOutcome transpileChartStrategy(String sourceText) {
+        String base = properties.pythonRuntime().baseUrl();
+        if (base == null || base.isBlank()) {
+            return ChartTranspileOutcome.unavailable("python runtime is not configured");
+        }
+        try {
+            JsonNode node = postJson(trimSlash(base) + "/v1/chart-strategy/transpile",
+                    Map.of("sourceText", sourceText, "contractVersion", "1"));
+            String status = node.path("status").asString("");
+            if ("OK".equals(status)) {
+                String generated = node.path("sourceText").asString("");
+                if (generated.isBlank()) {
+                    return ChartTranspileOutcome.failed("transpiler returned no sourceText");
+                }
+                return new ChartTranspileOutcome(true, null, generated, false);
+            }
+            String error = node.path("error").asString("strategy transpilation failed");
+            return ChartTranspileOutcome.failed(error);
+        } catch (RuntimeRequestException ex) {
+            return ChartTranspileOutcome.failed(ex.getMessage());
+        } catch (Exception ex) {
+            return ChartTranspileOutcome.unavailable("chart strategy transpiler unavailable");
         }
     }
 
@@ -250,14 +384,60 @@ public class IndicatorRuntimeClient {
         }
     }
 
+    /** 只读策略源 → 图表信号（AC-05）：在可终止的 worker 进程里跑 on_bar，返回 side 序列与事件。 */
+    public StrategySignalsOutcome computeStrategySignals(
+            String sourceText, List<Map<String, String>> bars, Map<String, Object> params, int warmup) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("mode", "strategy_signals");
+        payload.put("sourceText", sourceText);
+        payload.put("bars", bars);
+        payload.put("params", params == null ? Map.of() : params);
+        payload.put("warmup", warmup);
+        ProcessResult result = runProcess(payload);
+        if (result.error() != null) {
+            return new StrategySignalsOutcome(null, null, result.error(), result.upstream());
+        }
+        try {
+            JsonNode node = jsonMapper.readTree(result.stdout());
+            List<Map<String, Object>> points = new ArrayList<>();
+            for (JsonNode point : node.path("points")) {
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("openTime", point.path("openTime").asString(""));
+                Map<String, Object> values = new LinkedHashMap<>();
+                values.put("side", point.path("values").path("side").asInt(0));
+                row.put("values", values);
+                points.add(row);
+            }
+            List<Map<String, Object>> events = new ArrayList<>();
+            for (JsonNode event : node.path("events")) {
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("kind", event.path("kind").asString(""));
+                row.put("anchorTime", event.path("anchorTime").asString(""));
+                events.add(row);
+            }
+            return new StrategySignalsOutcome(points, events, null, false);
+        } catch (Exception ex) {
+            return new StrategySignalsOutcome(
+                    null, null, "indicator runtime unavailable: " + ex.getMessage(), true);
+        }
+    }
+
+    /** 只读策略信号结果：points 与 events 至少有一个非空；error 非空表示失败。 */
+    public record StrategySignalsOutcome(
+            List<Map<String, Object>> points,
+            List<Map<String, Object>> events,
+            String error,
+            boolean upstream) {}
     private ProcessResult runProcess(Map<String, Object> payload) {
-        Path pythonPath = resolvePythonPath();
+        // worker 环境与 v2 图表策略 worker（ChartPythonClient）同一白名单、同一单一来源：
+        // 先清空再灌白名单，不再继承父进程环境——数据库连接串/口令与交易命名空间变量
+        // （PG*、DATASOURCE 口令、TRADEPULSE_*）永不进入既有指标 worker（评审 R4 / AC-02）。
         ProcessBuilder pb =
                 new ProcessBuilder("python3", "-m", "tradepulse_runtime.indicator_compute");
         pb.redirectErrorStream(false);
-        if (pythonPath != null) {
-            pb.environment().put("PYTHONPATH", pythonPath.toAbsolutePath().toString());
-        }
+        Map<String, String> env = pb.environment();
+        env.clear();
+        env.putAll(PythonWorkerEnvironments.workerEnvironment());
         try {
             Process process = pb.start();
             try (OutputStream stdin = process.getOutputStream()) {
@@ -265,7 +445,17 @@ public class IndicatorRuntimeClient {
                         jsonMapper.writeValueAsString(payload).getBytes(StandardCharsets.UTF_8));
             }
             // 并发排干 stdout/stderr 再 waitFor：输出超过管道缓冲（~64KB）时子进程会阻塞在
-            // write 上，先 waitFor 会死锁到超时（评审 P1）。
+            // write 上，先 waitFor 会死锁到超时（评审 P1）；同时也让永不退出的 worker 能在
+            // 超时后被强制结束，而不是卡在同步 readFully 上（评审 R4：计算可终止）。
+            java.util.concurrent.Future<String> stdoutFuture =
+                    java.util.concurrent.CompletableFuture.supplyAsync(
+                            () -> {
+                                try {
+                                    return readFully(process.getInputStream());
+                                } catch (IOException ex) {
+                                    return "";
+                                }
+                            });
             java.util.concurrent.Future<String> stderrFuture =
                     java.util.concurrent.CompletableFuture.supplyAsync(
                             () -> {
@@ -275,13 +465,14 @@ public class IndicatorRuntimeClient {
                                     return "";
                                 }
                             });
-            String stdout = readFully(process.getInputStream());
-            boolean finished = process.waitFor(PROCESS_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            boolean finished = process.waitFor(processTimeoutSeconds, TimeUnit.SECONDS);
             if (!finished) {
                 process.destroyForcibly();
+                process.waitFor(10, TimeUnit.SECONDS);
                 return new ProcessResult(null, "indicator process timed out", true);
             }
-            String stderr = stderrFuture.get(PROCESS_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            String stdout = stdoutFuture.get(processTimeoutSeconds, TimeUnit.SECONDS);
+            String stderr = stderrFuture.get(processTimeoutSeconds, TimeUnit.SECONDS);
             if (process.exitValue() == 0) {
                 return new ProcessResult(stdout, null, false);
             }
@@ -378,25 +569,6 @@ public class IndicatorRuntimeClient {
             return "indicator runtime failed (unexpected stderr)";
         }
         return "indicator runtime failed (unexpected stderr)";
-    }
-
-    private static Path resolvePythonPath() {
-        String env = System.getenv("TRADEPULSE_PYTHON_PATH");
-        if (env != null && !env.isBlank() && Files.isDirectory(Path.of(env))) {
-            return Path.of(env);
-        }
-        Path[] candidates =
-                new Path[] {
-                    Path.of("runtime", "python"),
-                    Path.of("..", "runtime", "python"),
-                    Path.of("..", "..", "runtime", "python")
-                };
-        for (Path p : candidates) {
-            if (Files.isDirectory(p.resolve("tradepulse_runtime"))) {
-                return p.toAbsolutePath().normalize();
-            }
-        }
-        return null;
     }
 
     private static String trimSlash(String base) {

@@ -1,0 +1,21 @@
+== 进程核对（只读） 2026-12-17T17:26:10Z ==
+external java pid 1551: Thu Dec 17 10:40:45 2026 java | jar=-jar /root/workspace/projects/trade-pulse/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar)
+external deploy pid 1552: Thu Dec 17 10:40:45 2026 /root/workspace/projects/trade-pulse-deploy/runtime/python/.venv/bin/python -m tradepulse_runtime.backtest.mai
+external deploy pid 1555: Thu Dec 17 10:40:45 2026 /root/workspace/projects/trade-pulse-deploy/runtime/python/.venv/bin/python -m tradepulse_runtime.execution_en
+external deploy pid 1557: Thu Dec 17 10:40:45 2026 /root/workspace/projects/trade-pulse-deploy/runtime/python/.venv/bin/python -m tradepulse_runtime.fusion_engin
+external deploy pid 1558: Thu Dec 17 10:40:45 2026 /root/workspace/projects/trade-pulse-deploy/runtime/python/.venv/bin/python -m uvicorn tradepulse_runtime.main
+external deploy pid 1560: Thu Dec 17 10:40:45 2026 /root/workspace/projects/trade-pulse-deploy/runtime/python/.venv/bin/python -m tradepulse_runtime.strategy_run
+ownership.env keys: pg_container_name pg_container_id pg_created_by_script runtime_pid runtime_starttime runtime_cmd runner_pid runner_starttime runner_cmd execution_pid execution_starttime execution_cmd java_pid java_starttime java_cmd 
+  runtime_pid=93411
+  runner_pid=814584
+  execution_pid=842105
+  java_pid=886191
+isolated listeners:
+  127.0.0.1:18091 python
+  127.0.0.1:55432 docker-proxy
+  [::ffff:127.0.0.1]:18080 java
+isolated process cmdlines (no args with secrets):
+  pid 886191 start=Fri Dec 18 01:20:09 2026 cmd=java -jar /root/.cache/pir-acceptance/r13/deploy/tradepulse-bootstrap-r13.jar --tradepulse.python-runtime.base-url=http://127.0.0.1:18091 
+  pid 93411 start=Thu Dec 17 14:14:18 2026 cmd=/root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -m uvicorn tradepulse_runtime.main:app --host 127.0.0.1 --port 18091 
+containers: tradepulse-paper-e2e-pg:Up 13 hours 
+memory: used=5159MB avail=10830MB load: 0.52 0.54 0.52

@@ -1,0 +1,48 @@
+{
+  "script": "r17-1-ownership-probe-s4",
+  "ok": false,
+  "fatalError": "RunFailure: 预热响应带回 instrumentId: {\"received\": 6, \"changed\": 6, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIR2EQY9USDT\", \"instrumentId\": \"BINANCE:SPOT:PIR2EQY9USDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-19T14:55:00Z\", \"missingBarsIn72h\": 858, \"lagSeconds\": 604}]}",
+  "startedAt": "2026-12-19T15:10:04Z",
+  "finishedAt": "2026-12-19T15:10:49Z",
+  "durationSec": 45.3,
+  "checks": [
+    {
+      "name": "S4 准备 POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"fb3eba31-5c13-48e2-8f3b-97a1052cb189\", \"category\": \"CRYPTO\", \"mode\": \"PAPER\", \"venue\": \"BINANCE\", \"status\": \"ACTIVE\", \"cash\": \"10000\"}"
+    },
+    {
+      "name": "S4 预热 5m K 线 6 根（十字星 100，覆盖最近两个完整的 15m 桶）：签名摄入返回 200（received=6）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 6, \"changed\": 6, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIR2EQY9USDT\", \"instrumentId\": \"BINANCE:SPOT:PIR2EQY9USDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-19T14:55:00Z\", \"missingBarsIn72h\": 858, \"lagSeconds\": 604}]}"
+    },
+    {
+      "name": "预热响应带回 instrumentId",
+      "ok": false,
+      "detail": "{\"received\": 6, \"changed\": 6, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIR2EQY9USDT\", \"instrumentId\": \"BINANCE:SPOT:PIR2EQY9USDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-19T14:55:00Z\", \"missingBarsIn72h\": 858, \"lagSeconds\": 604}]}"
+    }
+  ],
+  "checksSummary": {
+    "total": 3,
+    "pass": 2,
+    "fail": 1,
+    "skipped": 0
+  },
+  "skips": [],
+  "notes": [],
+  "strategies": {},
+  "trades": [],
+  "cancelOrders": [],
+  "closeUnowned": [],
+  "disableClose": [],
+  "disableOnly": [],
+  "symbol": "PIR2EQY9USDT",
+  "scenario": "S4",
+  "b0Text": "2026-12-19T15:15:00Z",
+  "accountPublicId": "fb3eba31-5c13-48e2-8f3b-97a1052cb189",
+  "instrumentId": "",
+  "intervals": {
+    "A": "5m",
+    "B": "15m"
+  }
+}

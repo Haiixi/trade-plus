@@ -1,0 +1,29 @@
+# r34 clean tree: TCP connection sampler (observation only; supporting evidence for F-72/F-91)
+# started 2026-12-23T23:45:43+08:00
+# git rev-parse HEAD: 93bf42ed2be58dd3b647d48d271a9f23724ae365
+# expected source commit S: 93bf42ed2be58dd3b647d48d271a9f23724ae365
+# worktree: /tmp/r34-clean (detached HEAD worktree given by the runner; created with: git worktree add --detach /tmp/r34-clean 93bf42ed2be58dd3b647d48d271a9f23724ae365)
+# git status --porcelain (before): []
+# cmd: R34_SAMPLER_LABEL=r34 clean tree R34_EXPECTED_S=93bf42ed2be58dd3b647d48d271a9f23724ae365 /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/034/evidence/r34-conn-sampler.py /tmp/r34-clean /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/034/evidence/r34-clean-connections-observed.txt /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/034/evidence/.r34-clean-sampler.stop 1 (run in the background by the evidence runner; opens no connection of its own)
+# sampling interval: 1.0 s; states: established, syn-sent; peer classes: loopback, host-interface, docker-bridge, link-local, EXTERNAL
+# host interface addresses seen by the sampler: 8 (loopback, the host private address and the Docker bridge gateway; values omitted) - these count as local, not EXTERNAL
+# docker networks seen by the sampler: 172.17.0.0/16
+# samples: 608
+# sockets owned by processes of the evidence run (owner or an ancestor has its cwd under /tmp/r34-clean), observations by peer class: loopback=467 host-interface=0 docker-bridge=0 link-local=0 EXTERNAL=0 unparsed=0
+# EXTERNAL connections owned by processes of the evidence run (peer | owner comm | owner cwd | observations first..last):
+(none)
+# EXTERNAL connections owned by other processes of this host (not the evidence run), by process name | observations first..last - peer addresses and working directories are omitted on purpose:
+jdcloudservice | 608 2026-12-23T23:45:43+08:00..2026-12-23T23:56:25+08:00
+server | 2432 2026-12-23T23:45:43+08:00..2026-12-23T23:56:25+08:00
+MonitorPlugin | 608 2026-12-23T23:45:43+08:00..2026-12-23T23:56:25+08:00
+zcode-cli | 48 2026-12-23T23:45:43+08:00..2026-12-23T23:56:25+08:00
+jdog-kunlunmirr | 930 2026-12-23T23:45:43+08:00..2026-12-23T23:56:25+08:00
+jdog-monitor.1. | 608 2026-12-23T23:45:43+08:00..2026-12-23T23:56:25+08:00
+sshd | 836 2026-12-23T23:45:43+08:00..2026-12-23T23:56:25+08:00
+java | 145 2026-12-23T23:46:15+08:00..2026-12-23T23:56:25+08:00
+# RESULT: PASS (0 EXTERNAL observations attributed to a process of the evidence run)
+# limitations: connections shorter than the sampling interval can be missed; UDP/DNS is not observed; sockets without a visible owner are recorded with comm "?"
+# sampler commands: ss -Htnp state established; ss -Htnp state syn-sent; ip -o addr show; docker network ls -q; docker network inspect <ids> --format ...; /proc/<pid>/cwd; /proc/<pid>/stat
+# EXIT=0
+# git status --porcelain (after): []
+# finished 2026-12-23T23:56:26+08:00

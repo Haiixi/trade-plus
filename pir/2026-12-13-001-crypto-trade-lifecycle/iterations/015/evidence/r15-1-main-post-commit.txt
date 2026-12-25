@@ -1,0 +1,50 @@
+== 第 15 轮源码提交并推送后的核对（主会话；2026-12-18T08:32:34Z） ==
+分支: features/261213-trend-smc-full-chain
+HEAD: 3b439d84d002257c50f2cca3aa6f9686d2b6bfb6
+父提交: 378e1196c9dbd7d5c59f0c4cabfc915b0e132011
+提交说明首行: fix(trade): 策略恢复 ACTIVE 后诊断按策略评估事实判定,过渡期不再称未评估 K 线已评估无触发(PIR 2026-12-13-001 r15 实施)
+提交文件数: 16
+-- 提交内文件 --
+  M	docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md
+  M	docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md
+  A	runtime/python/tests/test_strategy_runner_evaluation_fact.py
+  M	runtime/python/tests/test_strategy_runner_indicator_ctx.py
+  M	runtime/python/tests/test_strategy_runner_role_sql.py
+  M	runtime/python/tests/test_strategy_runner_tick_size.py
+  M	runtime/python/tradepulse_runtime/strategy_runner/db.py
+  M	runtime/python/tradepulse_runtime/strategy_runner/engine.py
+  M	tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql
+  A	tradepulse-bootstrap/src/main/java/com/tradepulse/strategy/domain/StrategyEvaluation.java
+  A	tradepulse-bootstrap/src/main/java/com/tradepulse/strategy/domain/StrategyEvaluationId.java
+  A	tradepulse-bootstrap/src/main/java/com/tradepulse/strategy/repo/StrategyEvaluationRepository.java
+  M	tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskDiagnosisService.java
+  A	tradepulse-bootstrap/src/main/resources/db/migration/V64__strategy_evaluations.sql
+  M	tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeDiagnosisRuntimeStateApiTest.java
+  M	tradepulse-bootstrap/src/test/java/com/tradepulse/trade/service/TradeTaskDiagnosisServiceTest.java
+-- pir/ 是否在本次提交内（应为 0；批次文档另起提交） --
+  0
+-- 推送与远端引用 --
+  git ls-remote origin refs/heads/features/261213-trend-smc-full-chain: 3b439d84d002257c50f2cca3aa6f9686d2b6bfb6
+  upstream: 3b439d84d002257c50f2cca3aa6f9686d2b6bfb6
+  本地 HEAD 与远端一致: yes
+-- 工作区状态（源码提交之后；应只剩 pir/ 下的批次文档） --
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/015/evidence/
+-- 已跟踪的源码 / 文档改动是否已全部进入提交（应为空） --
+  (以上为空表示源码已全部提交)
+-- 提交内文件的工作区 SHA-256 --
+  c28544d8258fdf13d5b58de9ee74dae1e45e0fd6f277bf3af922da8aaf3ee260  docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md
+  2afdf744f19e6df5fe355ae0595b661d7808d76c7e9a527571a8a105710696c4  docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md
+  ca5e6f7df665d6881be91169680636ff193fd3a6a68363610cdd2215b031f677  runtime/python/tests/test_strategy_runner_evaluation_fact.py
+  55fec1e155db0cac9ffc2f5bdfbb8ab01f18ff0c0d501d35b98cee12c91207ed  runtime/python/tests/test_strategy_runner_indicator_ctx.py
+  23f2f94906af12839ea7e95b11d9aed9a621464713e2d8b258e257535580ca94  runtime/python/tests/test_strategy_runner_role_sql.py
+  f6cb649b10edce2c33757a73f04f72759b6f31076c52c58970e2bc77cd54d112  runtime/python/tests/test_strategy_runner_tick_size.py
+  0b8f6d53554fd15388ee82d03031f5a005868190efbd07e1b724c3deba9f2c1e  runtime/python/tradepulse_runtime/strategy_runner/db.py
+  99ead98517f0730e938fd778b4adc885a69cd95e6a859a1e5098597bb2d6d1bf  runtime/python/tradepulse_runtime/strategy_runner/engine.py
+  8735fc8db46e3b479c60f2e045f1bf304d9fe787d80590912898b584223dfd73  tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql
+  21970a59a04730ea7afbe9d4adc39486db83300704159ed82d3f23bfca3d6bc9  tradepulse-bootstrap/src/main/java/com/tradepulse/strategy/domain/StrategyEvaluation.java
+  716d4ae229a24080ea68cb5447aef376edc4fc5830884e46b1a8019a6f133322  tradepulse-bootstrap/src/main/java/com/tradepulse/strategy/domain/StrategyEvaluationId.java
+  4f8048c93a27f34f01db52f5f34fe86ca09369a91ab2865cb7fca97365c1766c  tradepulse-bootstrap/src/main/java/com/tradepulse/strategy/repo/StrategyEvaluationRepository.java
+  9334a4d729c4f908bee967169e58e0549f7d046affbff0d5c8e7f86635f8a603  tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskDiagnosisService.java
+  f0e39525408713427a5b780a2a9c1d366d904331ceb2ebf80241122bc179b4cb  tradepulse-bootstrap/src/main/resources/db/migration/V64__strategy_evaluations.sql
+  1125b6471c25d85553580e8f82319d2754feef1866d072bc6a3149ea3dc5f5ca  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeDiagnosisRuntimeStateApiTest.java
+  4912e2c45f1f3449005ea2aeb859e5ebfc7640dba2bb32f3ba27691dabf8970c  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/service/TradeTaskDiagnosisServiceTest.java

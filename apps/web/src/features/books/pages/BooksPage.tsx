@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ApiError } from '../../../shared/http';
+import { apiErrorText } from '../../../shared/http/errors';
+import {
+  ASSET_CLASS_LABELS,
+  enumLabel,
+  EXEC_ENV_LABELS,
+  FUSION_POLICY_LABELS,
+  SIDE_LABELS,
+  STRATEGY_STATUS_LABELS,
+} from '../../../shared/enumLabels';
+import { useI18n } from '../../../shared/i18n';
 import { fetchStrategies } from '../../strategies/api';
 import type { StrategySummary } from '../../strategies/types';
 import { AppShell } from '../../shell/AppShell';
@@ -7,19 +17,15 @@ import { fetchConnections } from '../../exchange/api';
 import type { Connection } from '../../exchange/types';
 import { fetchAccounts } from '../../paper/api';
 import type { AccountSummary } from '../../paper/types';
-import { createBook, deleteBook, fetchBookSignals, fetchBooks, replaceBookMembers, updateBook } from '../api';
-import type { AssetClass, BookDetail, ExecutionMode, FusionPolicy } from '../types';
+import { createBook, deleteBook, fetchBookSignals, fetchBooks, removeBookMember, replaceBookMembers, updateBook } from '../api';
+import type { AssetClass, BookDetail, BookMember, ExecutionMode, FusionPolicy } from '../types';
 import type { BookSignal } from '../api';
+import { fetchSubscriptions } from '../../subscriptions/api';
 
-const POLICIES: { value: FusionPolicy; label: string }[] = [
-  { value: 'PRIORITY', label: 'PRIORITY（优先级）' },
-  { value: 'WEIGHT', label: 'WEIGHT（加权）' },
-  { value: 'VOTE', label: 'VOTE（投票）' },
-  { value: 'SAME_DIRECTION_SUM', label: 'SAME_DIRECTION_SUM' },
-  { value: 'CONFLICT_DROP', label: 'CONFLICT_DROP' },
-];
+const POLICIES: FusionPolicy[] = ['PRIORITY', 'WEIGHT', 'VOTE', 'SAME_DIRECTION_SUM', 'CONFLICT_DROP'];
 
 export function BooksPage() {
+  const { lang } = useI18n();
   const [books, setBooks] = useState<BookDetail[]>([]);
   const [strategies, setStrategies] = useState<StrategySummary[]>([]);
   const [accounts, setAccounts] = useState<AccountSummary[]>([]);
@@ -38,6 +44,12 @@ export function BooksPage() {
   const [signalsBookId, setSignalsBookId] = useState<string | null>(null);
   const [signals, setSignals] = useState<BookSignal[]>([]);
   const [signalsLoading, setSignalsLoading] = useState(false);
+  /** 正在被单独移除的成员：`${bookPublicId}:${strategyPublicId}`，用于禁用对应按钮。 */
+  const [removingKey, setRemovingKey] = useState<string | null>(null);
+  /** 已单独开启执行（订阅 execution.mode ≠ OFF）的策略 publicId 集合，用于重复下单提示。 */
+  const [executingStrategyIds, setExecutingStrategyIds] = useState<ReadonlySet<string>>(
+    () => new Set<string>(),
+  );
 
   const load = useCallback(async () => {
     setError(null);
@@ -53,16 +65,36 @@ export function BooksPage() {
       setAccounts(accountList);
       setConnections(connectionList);
     } catch (err) {
-      if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setError(apiErrorText(err, lang));
       else setError('加载策略组合失败');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [lang]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  /** 加载策略订阅的执行模式索引，仅用于「可能与组合重复下单」提示；失败时静默降级。 */
+  const loadExecutingSubscriptions = useCallback(async () => {
+    try {
+      const subs = await fetchSubscriptions();
+      setExecutingStrategyIds(
+        new Set(
+          subs
+            .filter((s) => s.execution.mode !== 'OFF')
+            .map((s) => s.strategyPublicId),
+        ),
+      );
+    } catch {
+      // 订阅信息加载失败不影响组合页，只是不显示 ⚠ 标记
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadExecutingSubscriptions();
+  }, [loadExecutingSubscriptions]);
 
   const candidates = useMemo(
     () => strategies.filter((s) => s.assetClass === assetClass),
@@ -110,22 +142,28 @@ export function BooksPage() {
       resetCreate();
       await load();
     } catch (err) {
-      if (err instanceof ApiError) setCreateError(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setCreateError(apiErrorText(err, lang));
       else setCreateError('创建失败');
     } finally {
       setPending(false);
     }
   }
 
-  async function onDelete(publicId: string) {
+  async function onDelete(book: BookDetail) {
+    if (
+      !window.confirm(
+        `确定删除组合「${book.name}」？成员关系与该组合的信号会一并清除，此操作不可恢复。`,
+      )
+    )
+      return;
     setPending(true);
     setError(null);
     try {
-      await deleteBook(publicId);
-      if (editingId === publicId) setEditingId(null);
+      await deleteBook(book.publicId);
+      if (editingId === book.publicId) setEditingId(null);
       await load();
     } catch (err) {
-      if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setError(apiErrorText(err, lang));
       else setError('删除失败');
     } finally {
       setPending(false);
@@ -137,6 +175,22 @@ export function BooksPage() {
     setEditSelected(book.members.map((m) => m.strategyPublicId));
   }
 
+  async function onRemoveMember(book: BookDetail, member: BookMember) {
+    const memberLabel = member.name || member.strategyPublicId.slice(0, 8);
+    if (!window.confirm(`确定把「${memberLabel}」移出组合「${book.name}」？`)) return;
+    setRemovingKey(`${book.publicId}:${member.strategyPublicId}`);
+    setError(null);
+    try {
+      await removeBookMember(book.publicId, member.strategyPublicId);
+      await load();
+    } catch (err) {
+      if (err instanceof ApiError) setError(apiErrorText(err, lang));
+      else setError('移除成员失败');
+    } finally {
+      setRemovingKey(null);
+    }
+  }
+
   async function onShowSignals(publicId: string) {
     setSignalsBookId(publicId);
     setSignalsLoading(true);
@@ -144,7 +198,7 @@ export function BooksPage() {
     try {
       setSignals(await fetchBookSignals(publicId));
     } catch (err) {
-      if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setError(apiErrorText(err, lang));
       else setError('加载融合信号失败');
       setSignals([]);
     } finally {
@@ -184,7 +238,7 @@ export function BooksPage() {
       });
       await load();
     } catch (err) {
-      if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setError(apiErrorText(err, lang));
       else setError('更新执行订阅失败');
     } finally {
       setPending(false);
@@ -207,7 +261,7 @@ export function BooksPage() {
       setEditingId(null);
       await load();
     } catch (err) {
-      if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setError(apiErrorText(err, lang));
       else setError('更新成员失败');
     } finally {
       setPending(false);
@@ -215,11 +269,10 @@ export function BooksPage() {
   }
 
   return (
-    <AppShell activeNav="books" marketId="cn-stock">
+    <AppShell activeNav="books">
       <div className="page">
         <header className="page-header">
           <div>
-            <div className="eyebrow">研究</div>
             <h1 className="page-title">策略组合</h1>
             <p className="page-subtitle">
               同资产线多策略编组与融合。勾选执行后，融合信号会在绑定账户下自动 NEW 单。
@@ -268,7 +321,16 @@ export function BooksPage() {
                 <span className="small muted">出现多空冲突时放弃这一根 K 线</span>
               </div>
             </div>
-            <p className="small muted" style={{ margin: '12px 0 0' }}>
+            <p style={{ margin: '12px 0 8px' }}>
+              <strong>与「策略订阅」的分工：</strong>
+              策略订阅 = 单策略执行：该策略的信号直接进入执行链路；
+              策略组合 = 多策略组合执行：成员信号先按融合策略合并，再由组合的执行配置下单。
+            </p>
+            <p className="small muted" style={{ margin: '0 0 8px' }}>
+              注意：同一策略如果既单独开启了执行、又在已开启执行的组合里，同一根 K
+              线可能各生成一张单。列表中已开启执行的组合，其成员旁的 ⚠ 标记即提示这种重复下单风险。
+            </p>
+            <p className="small muted" style={{ margin: '8px 0 0' }}>
               只用一个策略时不需要组合；直接在模拟盘「策略订阅」挂载即可。
             </p>
           </div>
@@ -278,14 +340,14 @@ export function BooksPage() {
 
         <section className="panel">
           <div className="panel-head">
-            <h2 className="panel-title">我的 Book</h2>
+            <h2 className="panel-title">我的组合</h2>
             <span className="badge">{books.length}</span>
           </div>
           <div className="panel-body">
             {loading ? (
               <p className="muted">加载中…</p>
             ) : books.length === 0 ? (
-              <p className="muted">还没有策略组合。创建一个 Book，并勾选同资产线策略。</p>
+              <p className="muted">还没有策略组合。点击「新建组合」，并勾选同资产线的策略。</p>
             ) : (
               <div className="table-wrap">
                 <table className="data-table table-auto responsive-cards">
@@ -303,16 +365,62 @@ export function BooksPage() {
                     {books.map((book) => (
                       <tr key={book.publicId}>
                         <td data-label="名称">{book.name}</td>
-                        <td data-label="资产">{book.assetClass === 'CRYPTO' ? '加密' : 'A 股'}</td>
-                        <td className="mono" data-label="融合策略">
-                          {book.fusionPolicy}
+                        <td data-label="资产">{enumLabel(ASSET_CLASS_LABELS, book.assetClass, lang)}</td>
+                        <td data-label="融合策略">
+                          {enumLabel(FUSION_POLICY_LABELS, book.fusionPolicy, lang)}
                         </td>
                         <td data-label="成员">
-                          {book.members.length === 0
-                            ? '—'
-                            : book.members
-                                .map((m) => m.name || m.strategyPublicId.slice(0, 8))
-                                .join('、')}
+                          {book.members.length === 0 ? (
+                            '—'
+                          ) : (
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                              {book.members.map((m) => {
+                                const removing =
+                                  removingKey === `${book.publicId}:${m.strategyPublicId}`;
+                                const duplicateRisk =
+                                  book.executionEnabled &&
+                                  executingStrategyIds.has(m.strategyPublicId);
+                                return (
+                                  <span
+                                    key={m.strategyPublicId}
+                                    data-testid="book-member-chip"
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: 6,
+                                      padding: '2px 4px 2px 10px',
+                                      border: '1px solid var(--border)',
+                                      borderRadius: 'var(--radius-pill)',
+                                      background: 'var(--surface-warm)',
+                                      fontSize: 'var(--text-xs)',
+                                    }}
+                                  >
+                                    {duplicateRisk ? (
+                                      <span
+                                        className="badge badge-warn"
+                                        title="该策略已单独开启执行，可能与组合重复下单"
+                                        aria-label="该策略已单独开启执行，可能与组合重复下单"
+                                      >
+                                        ⚠
+                                      </span>
+                                    ) : null}
+                                    <span>{m.name || m.strategyPublicId.slice(0, 8)}</span>
+                                    <button
+                                      type="button"
+                                      className="btn btn-sm"
+                                      data-testid="book-member-remove"
+                                      title="从组合移除该成员"
+                                      disabled={pending || removing}
+                                      onClick={() => void onRemoveMember(book, m)}
+                                      style={{ minHeight: 22, padding: '0 8px' }}
+                                    >
+                                      × 移除
+                                    </button>
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          )}
                         </td>
                         <td data-label="执行">
                           <div className="exec-controls">
@@ -347,7 +455,7 @@ export function BooksPage() {
                             </select>
                             <select
                               className="select"
-                              aria-label="执行模式"
+                              aria-label="下单环境"
                               disabled={pending}
                               value={book.executionMode === 'LIVE' ? 'LIVE' : 'PAPER'}
                               onChange={(e) =>
@@ -356,8 +464,8 @@ export function BooksPage() {
                                 })
                               }
                             >
-                              <option value="PAPER">PAPER</option>
-                              <option value="LIVE">LIVE</option>
+                              <option value="PAPER">{enumLabel(EXEC_ENV_LABELS, 'PAPER', lang)}</option>
+                              <option value="LIVE">{enumLabel(EXEC_ENV_LABELS, 'LIVE', lang)}</option>
                             </select>
                             {book.executionMode === 'LIVE' ? (
                               <select
@@ -402,7 +510,7 @@ export function BooksPage() {
                             <button
                               className="btn btn-sm btn-danger"
                               type="button"
-                              onClick={() => void onDelete(book.publicId)}
+                              onClick={() => void onDelete(book)}
                               disabled={pending}
                             >
                               删除
@@ -434,7 +542,7 @@ export function BooksPage() {
                 <p className="muted">加载中…</p>
               ) : signals.length === 0 ? (
                 <p className="muted">
-                  暂无融合信号。请确认 fusion_engine 在跑，且成员策略已有信号。
+                  暂无融合信号。开启组合执行后，成员策略的融合信号会显示在这里。
                 </p>
               ) : (
                 <div className="table-wrap">
@@ -457,7 +565,7 @@ export function BooksPage() {
                           <td className="mono small" data-label="标的">
                             {s.instrumentId}
                           </td>
-                          <td data-label="方向">{s.side}</td>
+                          <td data-label="方向">{enumLabel(SIDE_LABELS, s.side, lang)}</td>
                           <td data-label="周期">{s.interval}</td>
                           <td className="mono" data-label="强度">
                             {s.strength ?? '—'}
@@ -486,8 +594,8 @@ export function BooksPage() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="eyebrow">策略组合</div>
-            <h2>新建 Book</h2>
-            <p className="muted">成员必须属于当前账号，且与 Book 资产类别一致。</p>
+            <h2>新建组合</h2>
+            <p className="muted">成员须与组合的资产类别一致。</p>
             <form onSubmit={(e) => void onCreate(e)}>
               <div className="field">
                 <label htmlFor="book-name">名称</label>
@@ -523,8 +631,8 @@ export function BooksPage() {
                   onChange={(e) => setFusionPolicy(e.target.value as FusionPolicy)}
                 >
                   {POLICIES.map((p) => (
-                    <option key={p.value} value={p.value}>
-                      {p.label}
+                    <option key={p} value={p}>
+                      {enumLabel(FUSION_POLICY_LABELS, p, lang)}
                     </option>
                   ))}
                 </select>
@@ -545,7 +653,8 @@ export function BooksPage() {
                         <span>
                           {s.name}{' '}
                           <span className="muted small">
-                            {s.assetClass} · {s.status}
+                            {enumLabel(ASSET_CLASS_LABELS, s.assetClass, lang)} ·{' '}
+                            {enumLabel(STRATEGY_STATUS_LABELS, s.status, lang)}
                           </span>
                         </span>
                       </label>
@@ -601,6 +710,9 @@ export function BooksPage() {
                   </div>
                 )}
               </div>
+              <p className="small muted" style={{ margin: '0 0 8px' }}>
+                取消勾选后保存即可移除成员；也可以在列表中点成员旁的「移除」单独移除。
+              </p>
               <div className="modal-actions">
                 <button
                   className="btn"

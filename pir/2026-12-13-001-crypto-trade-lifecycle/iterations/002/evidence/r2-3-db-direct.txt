@@ -1,0 +1,26 @@
+# 隔离库内直证（绿灯运行创建的 task 1 / strategy 7）
+# 命令: docker exec -i tradepulse-paper-e2e-pg psql -U tradepulse -d tradepulse_e2e -v task_id=1 -v strategy_id=7 -f - < db-evidence.sql（脚本随证据保存于 r2-3-db-evidence.sql）
+# 时间: 2026-12-14T05:16:23Z
+
+Output format is unaligned.
+## A. 交易、订阅、资金桶、执行模式（AC-1 回归）
+trade_task: id=1 enabled=true execution_mode=AUTO subscription_id=1 allocation_id=1 account_id=1 strategy_id=7 instrument=BINANCE:SPOT:PIRYID2XUSDT interval=5m amount=1000.000000000000000000 created_at=2026-12-14 05:00:08.97003+00
+subscription: id=1 status=ACTIVE strategy_id=7 instrument=BINANCE:SPOT:PIRYID2XUSDT interval=5m execution_json.mode=PAPER execution_json.keys=accountPublicId,allocationPublicId,mode
+allocation: id=1 status=ACTIVE allocated_amount=1000.000000000000000000 account_id=1 strategy_id=7 origin=MANUAL
+execution_modes: mode=AUTO max_auto_orders_per_day=3 acknowledged_risk=true
+trade_task_log: 2026-12-14 05:00:08.974246+00 CREATED 创建交易：PIRYID2XUSDT e2e task（金额 1000）
+trade_task_log: 2026-12-14 05:05:02.044739+00 ENABLED 开启交易：订阅已启用并绑定资金桶
+
+## B. 本交易的信号、计划、订单、成交、持仓与资金桶归因（AC-3）
+signal: id=1 bar_time=2026-12-14 05:00:00+00 side=BUY interval=5m subscription_id=1 runner=paper-e2e-runner created_at=2026-12-14 05:05:02.220502+00
+signal: id=2 bar_time=2026-12-14 05:05:00+00 side=BUY interval=5m subscription_id=1 runner=paper-e2e-runner created_at=2026-12-14 05:15:20.057263+00
+signal: id=3 bar_time=2026-12-14 05:10:00+00 side=BUY interval=5m subscription_id=1 runner=paper-e2e-runner created_at=2026-12-14 05:15:33.190298+00
+plan: id=1 status=EXECUTED mode=PAPER signal_id=3 trade_task_id=1 allocation_id=1 order_public_id=3b93d708-61e0-4afc-839a-45a496f9cb6c computed={"rr": "3.0", "qty": "1.2755102", "fees": "0.16", "margin": "71.43", "riskPct": "1.0", "stopPct": "7.0", "notional": "142.86", "converged": false, "riskBudget": "10.0", "stopDistance": "7.84", "marginUsagePct": "7.14", "exposureMultiple": "0.1429"}
+order: id=1 side=BUY status=FILLED quantity=1.275510200000000000 price=112.000000000000000000 auto_executed=true order_source=PLAN allocation_id=1 trade_task_id=1 margin=71.428571200000000000 leverage=2 created_at=2026-12-14 05:15:34.361114+00
+fill: order_id=1 quantity=1.275510200000000000 price=112.000000000000000000 fee=0.000000000000000000 leverage=2 created_at=2026-12-14 05:15:34.665229+00
+position: id=1 instrument=BINANCE:SPOT:PIRYID2XUSDT direction=LONG quantity=1.275510200000000000 avg_price=112.000000000000000000 margin=71.428571200000000000 leverage=2 allocation_id=1 strategy_id=7
+account: id=1 mode=PAPER category=CRYPTO cash=9928.571428800000000000 fee_rate=null
+bucket check: order.allocation_id == task.allocation_id => true; plan.allocation_id == task.allocation_id => true; position.allocation_id == task.allocation_id => true; order.trade_task_id == task.id => true; plan.trade_task_id == task.id => true; plan.signal_id == signal of order plan => true
+
+## C. 按本交易统计（零单→一单→仍一单，及重启回补后不变）
+counts: signals(strategy 7)=3 plans=1 orders=1 fills=1 positions=1 shadow_orders=0 | sum(fills.quantity)=1.275510200000000000 sum(fills.fee)=0.000000000000000000 | cash=9928.571428800000000000

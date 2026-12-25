@@ -1,0 +1,17 @@
+# r29 clean-tree evidence: final state
+# finished 2026-12-23T02:51:43+08:00
+# git rev-parse HEAD: 3036322e619f3a6ec0eb1f7fe1a4ce140f2fd14d
+# git status --porcelain: []
+# EXIT codes:
+grep: /tmp/r29/evidence/r29-clean-99-final.txt: input file is also the output
+/tmp/r29/evidence/r29-clean-ac7-plan.txt:# EXIT=0
+/tmp/r29/evidence/r29-clean-ac7-preflight-testenv.txt:# EXIT=0
+/tmp/r29/evidence/r29-clean-ac7-preflight-unconfigured.txt:# EXIT=1
+/tmp/r29/evidence/r29-clean-ac7-rehearsal.txt:# EXIT=0
+/tmp/r29/evidence/r29-clean-ac7-verify-sample.txt:# EXIT=0
+/tmp/r29/evidence/r29-clean-java-full.txt:# EXIT=0
+/tmp/r29/evidence/r29-clean-java-targeted.txt:# EXIT=0
+/tmp/r29/evidence/r29-clean-pg-migrate.txt:# EXIT=0
+/tmp/r29/evidence/r29-clean-python-full.txt:# EXIT=0
+/tmp/r29/evidence/r29-clean-python-integration.txt:# EXIT=0
+/tmp/r29/evidence/r29-clean-python-unit.txt:# EXIT=0

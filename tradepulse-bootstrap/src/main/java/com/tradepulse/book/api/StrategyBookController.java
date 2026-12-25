@@ -77,6 +77,16 @@ public class StrategyBookController {
         return ResponseEntity.ok(strategyBookService.replaceMembers(principal, publicId, request));
     }
 
+    /** 单独移除一个组合成员（需求 Q2 / R6 / D2）；成功 204，成员不在组合里 404。 */
+    @DeleteMapping("/{publicId}/members/{strategyPublicId}")
+    public ResponseEntity<Void> removeMember(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @PathVariable String publicId,
+            @PathVariable String strategyPublicId) {
+        strategyBookService.removeMember(principal, publicId, strategyPublicId);
+        return ResponseEntity.noContent().build();
+    }
+
     @DeleteMapping("/{publicId}")
     public ResponseEntity<Void> delete(
             @AuthenticationPrincipal AuthUserPrincipal principal, @PathVariable String publicId) {

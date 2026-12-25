@@ -1,0 +1,13 @@
+# r38 final clean tree: python macd runner test
+# started 2026-12-25T09:18:04+08:00
+# git rev-parse HEAD: 1a2aba7d3fba6e8255899d289f795911d42a32d5
+# expected source commit S_new: 1a2aba7d3fba6e8255899d289f795911d42a32d5
+# worktree: /tmp/r38-clean
+# git status --porcelain (before): []
+# cmd: cd /tmp/r38-clean/runtime/python && .venv/bin/python -m pytest -q -rs -p no:cacheprovider tests/test_macd_cross_template.py
+# worktree venv python: 3.12.3 from /tmp/r38-clean/runtime/python/tradepulse_runtime/__init__.py
+.....                                                                    [100%]
+5 passed in 7.55s
+# EXIT=0
+# git status --porcelain (after): []
+# finished 2026-12-25T09:18:12+08:00

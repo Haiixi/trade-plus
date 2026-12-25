@@ -205,6 +205,8 @@ def handle_user_stream_event(conn: Any, payload: Any) -> bool:
     order = db.find_submitted_live_order_by_venue_order_id(conn, event.venue_order_id)
     if order is None:
         return False
+    if str(order.get("venue") or "").upper() == "DEEPCOIN":
+        return False
     return apply_venue_decision(
         conn,
         order,

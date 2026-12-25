@@ -1,0 +1,131 @@
+# F-04 真实库验证：runtime_sandbox 对 signals 的权限收窄（补充项，活动派工之外）
+#
+# 环境：隔离容器 tradepulse-paper-e2e-pg（postgres:16-alpine，127.0.0.1:55432，库 tradepulse_e2e）。
+#       表结构由仓库外新 jar 启动时经 Flyway 迁移建立；角色脚本由 scripts/e2e/paper_lifecycle_env.sh up 执行。
+# 时间：2026-12-14T04:59:37Z    口令经环境注入，未记录。
+
+## 0. 运行进程实际使用的数据库角色
+
+$ docker exec -i tradepulse-paper-e2e-pg psql -U tradepulse -d tradepulse_e2e -tAc "SELECT usename || ' | backend_start ' || backend_start FROM pg_stat_activity WHERE usename LIKE 'runtime_%' ORDER BY usename;"
+runtime_executor | backend_start 2026-12-14 04:58:26.040372+00
+runtime_sandbox | backend_start 2026-12-14 04:58:26.031705+00
+
+## 权限读数命令（下文三处相同，记作 <PRIV>）
+
+$ docker exec -i tradepulse-paper-e2e-pg psql -U tradepulse -d tradepulse_e2e -tAc "<PRIV>"
+
+<PRIV> =
+SELECT 'signals 整表: SELECT=' || has_table_privilege('runtime_sandbox','signals','SELECT')
+    || ' INSERT=' || has_table_privilege('runtime_sandbox','signals','INSERT')
+    || ' UPDATE=' || has_table_privilege('runtime_sandbox','signals','UPDATE')
+    || ' DELETE=' || has_table_privilege('runtime_sandbox','signals','DELETE') || chr(10)
+    || '冲突键列 SELECT: strategy_id=' || has_column_privilege('runtime_sandbox','signals','strategy_id','SELECT')
+    || ' instrument_id=' || has_column_privilege('runtime_sandbox','signals','instrument_id','SELECT')
+    || ' interval=' || has_column_privilege('runtime_sandbox','signals','interval','SELECT')
+    || ' bar_time=' || has_column_privilege('runtime_sandbox','signals','bar_time','SELECT') || chr(10)
+    || '非冲突键列 SELECT: payload=' || has_column_privilege('runtime_sandbox','signals','payload','SELECT')
+    || ' side=' || has_column_privilege('runtime_sandbox','signals','side','SELECT')
+    || ' strength=' || has_column_privilege('runtime_sandbox','signals','strength','SELECT')
+    || ' subscription_id=' || has_column_privilege('runtime_sandbox','signals','subscription_id','SELECT') || chr(10)
+    || 'runtime_executor 对 risk_states 的 SELECT=' || has_table_privilege('runtime_executor','risk_states','SELECT');
+
+## 以 runtime_sandbox 实际登录（记作 <SANDBOX>）
+
+$ docker exec -e PGPASSWORD=<sandbox 口令，环境注入> -i tradepulse-paper-e2e-pg psql -h 127.0.0.1 -U runtime_sandbox -d tradepulse_e2e -tAc "<SQL>"
+
+## 1. 全新安装状态（先清掉 signals 上的全部授权，再执行仓库角色脚本）
+
+$ ... psql -U tradepulse -d tradepulse_e2e -c "REVOKE ALL ON TABLE signals FROM runtime_sandbox;"
+REVOKE
+
+$ ... psql -U tradepulse -d tradepulse_e2e -tAc "SELECT '脚本执行前 整表 SELECT=' || has_table_privilege('runtime_sandbox','signals','SELECT') || ' INSERT=' || has_table_privilege('runtime_sandbox','signals','INSERT');"
+脚本执行前 整表 SELECT=false INSERT=false
+
+$ docker exec -i tradepulse-paper-e2e-pg psql -U tradepulse -d tradepulse_e2e -v ON_ERROR_STOP=1 -v db_name=tradepulse_e2e -v sandbox_password=<环境注入> -f - < tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+REVOKE
+GRANT
+GRANT
+GRANT
+GRANT
+psql exit=0
+
+<PRIV>
+signals 整表: SELECT=false INSERT=true UPDATE=false DELETE=false
+冲突键列 SELECT: strategy_id=true instrument_id=true interval=true bar_time=true
+非冲突键列 SELECT: payload=false side=false strength=false subscription_id=false
+runtime_executor 对 risk_states 的 SELECT=false
+
+<SANDBOX> "SELECT strategy_id, instrument_id, interval, bar_time FROM signals LIMIT 1;"
+（空表，查询成功）
+
+<SANDBOX> "SELECT payload FROM signals LIMIT 1;"
+ERROR:  permission denied for table signals
+
+<SANDBOX> "SELECT * FROM signals LIMIT 1;"
+ERROR:  permission denied for table signals
+
+## 2. 模拟历史遗留的宽授权（旧部署曾执行 GRANT SELECT ON TABLE signals）
+
+$ ... psql -U tradepulse -d tradepulse_e2e -c "GRANT SELECT ON TABLE signals TO runtime_sandbox;"
+GRANT
+
+<PRIV>
+signals 整表: SELECT=true INSERT=true UPDATE=false DELETE=false
+冲突键列 SELECT: strategy_id=true instrument_id=true interval=true bar_time=true
+非冲突键列 SELECT: payload=true side=true strength=true subscription_id=true
+runtime_executor 对 risk_states 的 SELECT=false
+
+<SANDBOX> "SELECT payload FROM signals LIMIT 1;"
+（空表，查询成功：宽授权下信号正文可读）
+
+## 3. 旧库重跑仓库角色脚本后（REVOKE 先于列级 GRANT）
+
+$ docker exec -i tradepulse-paper-e2e-pg psql -U tradepulse -d tradepulse_e2e -v ON_ERROR_STOP=1 -v db_name=tradepulse_e2e -v sandbox_password=<环境注入> -f - < tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql
+GRANT
+GRANT
+GRANT
+GRANT
+GRANT
+REVOKE
+GRANT
+GRANT
+GRANT
+GRANT
+psql exit=0
+
+<PRIV>
+signals 整表: SELECT=false INSERT=true UPDATE=false DELETE=false
+冲突键列 SELECT: strategy_id=true instrument_id=true interval=true bar_time=true
+非冲突键列 SELECT: payload=false side=false strength=false subscription_id=false
+runtime_executor 对 risk_states 的 SELECT=false
+
+<SANDBOX> "SELECT strategy_id, instrument_id, interval, bar_time FROM signals LIMIT 1;"
+（空表，查询成功）
+
+<SANDBOX> "SELECT payload FROM signals LIMIT 1;"
+ERROR:  permission denied for table signals
+
+<SANDBOX> "SELECT * FROM signals LIMIT 1;"
+ERROR:  permission denied for table signals
+
+## 4. 角色脚本指纹与 signals 相关语句
+
+ac6c90f3a988c091b6fcb7b9cdf0cc27bd6086d4964e6f4cb86af74d166c0db8  tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql
+
+-- signals: INSERT ... ON CONFLICT DO NOTHING 的冲突判定只需冲突键列的读权，
+-- 因此只授列级 SELECT（strategy_id, instrument_id, interval, bar_time），
+-- 信号正文 payload 等其余列对 runner 不可读。先 REVOKE 收回旧版本可能已授予的整表读权
+-- （首次安装时为空操作），保持脚本幂等且最小权限。
+REVOKE SELECT ON TABLE signals FROM runtime_sandbox;
+GRANT SELECT (strategy_id, instrument_id, interval, bar_time), INSERT ON TABLE signals TO runtime_sandbox;
+GRANT USAGE, SELECT ON SEQUENCE signals_id_seq TO runtime_sandbox;
+
+## 5. runner 在该权限下实际写入信号
+
+runner 以 runtime_sandbox 运行并在绿灯端到端运行中写出 3 条信号（P / S / F），复投 F 未重复写入：
+见同目录 r2-3-green-console.txt 的阶段表（signals 1 → 2 → 3 → 3）。

@@ -11,9 +11,18 @@ Contract (see docs/superpowers/specs/2026-10-10-custom-indicators-design.md):
 
     def compute(ctx): ...          # ctx = {"params": {...}, "bars": [...]}
 
-Sandbox: whitelisted builtins + math module, no imports, wall-clock timeout via a
-single-worker ThreadPoolExecutor (same trade-off as the strategy runner: the
-runaway thread is abandoned, container limits are the backstop).
+Sandbox: whitelisted builtins + math module, no imports.
+
+Two execution boundaries, both bounded:
+
+- ``compute_series`` / ``validate_source`` run user code **in this process**
+  (single-worker daemon thread, wall-clock timeout). A Python thread cannot be
+  killed, so they are only for the CLI worker and for tests.
+- ``compute_series_isolated`` / ``validate_source_isolated`` spawn one fresh
+  worker process per request with the worker environment allowlist, POSIX
+  address-space rlimit, output caps and a hard kill on timeout. The FastAPI
+  routes use these: a chart study's v1 snapshot/increment reaches them over
+  HTTP, and the process must be terminable (review E2).
 """
 
 from __future__ import annotations
@@ -24,9 +33,10 @@ import json
 import math
 import os
 import random
+import subprocess
 import sys
-from concurrent.futures import ThreadPoolExecutor
-from concurrent.futures import TimeoutError as FuturesTimeoutError
+import threading
+from pathlib import Path
 from typing import Any
 
 DEFAULT_TIMEOUT = float(os.environ.get("INDICATOR_EXEC_TIMEOUT", "5"))
@@ -36,6 +46,12 @@ MAX_PARAMS = 8
 MAX_SERIES = 6
 MAX_SOURCE_BYTES = 256 * 1024
 MAX_DRY_RUN_BARS = 300
+# Isolated worker: request/response cap, parent-side wall clock margin over the
+# child's own timeout (so the child's precise message wins), and concurrency.
+MAX_IO_BYTES = 32 * 1024 * 1024
+ISOLATED_TIMEOUT_MARGIN = 5.0
+MAX_CONCURRENT_WORKERS = max(1, int(os.environ.get("INDICATOR_MAX_WORKERS", "4")))
+_PACKAGE_PARENT = Path(__file__).resolve().parent.parent
 
 _ALLOWED_BUILTINS = frozenset(
     {
@@ -61,6 +77,14 @@ _MAX_VALUE_CHARS = 64
 
 class IndicatorError(Exception):
     """Validation or execution failure with a user-facing message."""
+
+
+class IndicatorRuntimeUnavailable(IndicatorError):
+    """基础设施故障（worker 起不来 / 输出非法 / 并发耗尽）：不是用户代码错误。
+
+    HTTP 层映射为非 4xx，让 Java 端的子进程兜底通道接手；用户代码的
+    语法/运行/超时错误仍然是普通 ``IndicatorError``。
+    """
 
 
 # ---------------------------------------------------------------------------
@@ -212,16 +236,31 @@ def _parse_and_guard(source: str) -> ast.Module:
 
 
 def _run_with_timeout(fn, *args, timeout: float = DEFAULT_TIMEOUT) -> Any:
-    pool = ThreadPoolExecutor(max_workers=1)
-    try:
-        future = pool.submit(fn, *args)
+    """Run ``fn`` in a daemon thread and give up after ``timeout`` seconds.
+
+    A Python thread cannot be killed, so the runaway thread keeps spinning
+    after this call. It is daemon-only on purpose: ``concurrent.futures``
+    worker threads are joined by the executor's atexit hook, which made the
+    CLI worker hang forever after a timeout (the parent then had to kill it at
+    its own, later deadline — a slow chart request). Process isolation in
+    ``_run_isolated`` is the real termination path.
+    """
+    outcome: dict[str, Any] = {}
+
+    def _target() -> None:
         try:
-            return future.result(timeout=timeout)
-        except FuturesTimeoutError as exc:
-            # Do not wait for the runaway thread; container limits are the backstop.
-            raise IndicatorError(f"indicator execution exceeded timeout of {timeout}s") from exc
-    finally:
-        pool.shutdown(wait=False, cancel_futures=True)
+            outcome["value"] = fn(*args)
+        except BaseException as exc:  # noqa: BLE001 — re-raised on the caller's thread
+            outcome["error"] = exc
+
+    worker = threading.Thread(target=_target, daemon=True)
+    worker.start()
+    worker.join(timeout)
+    if worker.is_alive():
+        raise IndicatorError(f"indicator execution exceeded timeout of {timeout}s")
+    if "error" in outcome:
+        raise outcome["error"]
+    return outcome.get("value")
 
 
 def _exec_and_call(source: str, namespace: dict[str, Any], ctx: dict[str, Any]) -> Any:
@@ -392,14 +431,164 @@ def compute_series(
 
 
 # ---------------------------------------------------------------------------
+# Process-isolated execution (what the FastAPI routes use)
+#
+# 图表 v1 快照/增量走 HTTP 到本服务；如果在这里用线程执行用户代码，超时后线程
+# 无法终止，计算与 HTTP 服务同 PID、同环境（评审 E2 实测 3/3 合成标志可见）。
+# 因此每条请求都在新 worker 进程里跑：环境白名单、地址空间上限、I/O 上限、
+# 超时硬杀并回收。worker 进程不继承父进程的数据库口令与 TRADEPULSE_* 配置。
+
+
+_worker_slots = threading.BoundedSemaphore(MAX_CONCURRENT_WORKERS)
+
+
+def _worker_command() -> list[str]:
+    return [sys.executable, "-X", "utf8", "-m", "tradepulse_runtime.indicator_compute"]
+
+
+def _worker_environment() -> dict[str, str]:
+    """与 v2 图表 worker 同一份白名单（chart_compute.worker_environment）。"""
+    from tradepulse_runtime.chart_compute import worker_environment
+
+    return worker_environment()
+
+
+def _run_isolated(payload: dict[str, Any], timeout: float) -> dict[str, Any]:
+    """在一个新的 worker 进程里执行一次请求，返回其 JSON 输出。"""
+    try:
+        body = json.dumps(payload, allow_nan=False).encode("utf-8")
+    except (TypeError, ValueError) as ex:
+        raise IndicatorError(f"indicator request is not JSON-serialisable: {type(ex).__name__}") from ex
+    if len(body) > MAX_IO_BYTES:
+        raise IndicatorError("indicator request exceeds the 32MB stdin cap")
+    if not _worker_slots.acquire(timeout=max(1.0, min(timeout, 30.0))):
+        raise IndicatorRuntimeUnavailable("indicator runtime is at capacity")
+    try:
+        try:
+            proc = subprocess.Popen(  # noqa: S603 — fixed argv, no shell
+                _worker_command(),
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                env=_worker_environment(),
+                cwd=str(_PACKAGE_PARENT),
+            )
+        except OSError as ex:
+            raise IndicatorRuntimeUnavailable(
+                f"indicator worker failed to start: {type(ex).__name__}"
+            ) from ex
+        try:
+            stdout, stderr = proc.communicate(body, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            # 用户代码超时：worker 必须真的退出（不留孤儿进程）
+            proc.kill()
+            proc.wait()
+            raise IndicatorError(
+                f"indicator execution exceeded timeout of {timeout:.0f}s"
+            ) from None
+        except BaseException:
+            proc.kill()
+            proc.wait()
+            raise
+        finally:
+            if proc.poll() is None:  # 防御性回收：worker 不派生子进程
+                proc.kill()
+                proc.wait()
+    finally:
+        _worker_slots.release()
+
+    if len(stdout) > MAX_IO_BYTES:
+        raise IndicatorRuntimeUnavailable("indicator worker output exceeds the 32MB cap")
+    if proc.returncode == 0:
+        try:
+            return json.loads(stdout.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as ex:
+            raise IndicatorRuntimeUnavailable(
+                f"indicator worker returned invalid JSON: {type(ex).__name__}"
+            ) from ex
+    message = None
+    try:
+        message = json.loads(stderr.decode("utf-8")).get("message")
+    except (UnicodeDecodeError, json.JSONDecodeError, AttributeError):
+        message = None
+    if proc.returncode == 1 and isinstance(message, str):
+        # worker 里的 IndicatorError：语法/运行/超时/输出校验，都是用户侧问题
+        raise IndicatorError(message)
+    raise IndicatorRuntimeUnavailable(
+        f"indicator worker failed: WorkerExit({proc.returncode})"
+    )
+
+
+def compute_series_isolated(
+    source: str,
+    bars: list[dict[str, str]],
+    params: dict[str, Any],
+    limit: int | None,
+    series_keys: set[str],
+    timeout: float = DEFAULT_TIMEOUT,
+) -> list[dict[str, Any]]:
+    """在可终止的 worker 进程里执行 compute(ctx)，语义同 ``compute_series``。"""
+    if not bars:
+        return []
+    payload: dict[str, Any] = {
+        "mode": "compute",
+        "sourceText": source,
+        "bars": bars,
+        "params": params,
+        "seriesKeys": sorted(series_keys),
+        "timeout": timeout,
+    }
+    if limit is not None:
+        payload["limit"] = limit
+    result = _run_isolated(payload, timeout + ISOLATED_TIMEOUT_MARGIN)
+    points = result.get("points")
+    if not isinstance(points, list):
+        raise IndicatorRuntimeUnavailable("indicator worker returned no points")
+    return points
+
+
+def validate_source_isolated(source: str) -> dict[str, Any]:
+    """在 worker 进程里做结构校验 + 合成试跑；永不抛出用户错误。"""
+    try:
+        result = _run_isolated(
+            {"mode": "validate", "sourceText": source},
+            DEFAULT_TIMEOUT + ISOLATED_TIMEOUT_MARGIN,
+        )
+    except IndicatorError as ex:
+        # 基础设施故障也以 FAILED 返回：保存指标时给出确定结论，绝不在本进程试跑
+        return {"status": "FAILED", "error": str(ex), "meta": None}
+    if not isinstance(result, dict) or "status" not in result:
+        return {
+            "status": "FAILED",
+            "error": "indicator worker returned an unexpected result",
+            "meta": None,
+        }
+    return result
+
+
+# ---------------------------------------------------------------------------
 # CLI fallback (mirrors tradepulse_runtime.transpile __main__)
 
 
 def _cli() -> int:
+    from tradepulse_runtime.chart_compute import apply_worker_rlimits
+
+    apply_worker_rlimits()
     try:
-        payload = json.loads(sys.stdin.read())
-    except json.JSONDecodeError as ex:
-        print(json.dumps({"error": f"invalid JSON payload: {ex}"}), file=sys.stderr)
+        raw = sys.stdin.buffer.read(MAX_IO_BYTES + 1)
+    except OSError as ex:
+        print(json.dumps({"message": f"invalid JSON payload: {ex}"}), file=sys.stderr)
+        return 2
+    if len(raw) > MAX_IO_BYTES:
+        print(json.dumps({"message": "stdin exceeds the 32MB cap"}), file=sys.stderr)
+        return 2
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as ex:
+        print(json.dumps({"message": f"invalid JSON payload: {ex}"}), file=sys.stderr)
+        return 2
+    if not isinstance(payload, dict):
+        print(json.dumps({"message": "payload must be a JSON object"}), file=sys.stderr)
         return 2
 
     mode = payload.get("mode", "validate")
@@ -412,6 +601,18 @@ def _cli() -> int:
             from tradepulse_runtime.indicator_transpile import transpile
 
             result = transpile(payload.get("sourceText", ""), payload.get("dialect", "AUTO"))
+            print(json.dumps(result, ensure_ascii=False))
+            return 0
+        if mode == "strategy_signals":
+            from tradepulse_runtime.strategy_signals import compute_strategy_signals
+
+            result = compute_strategy_signals(
+                payload["sourceText"],
+                payload["bars"],
+                payload.get("params") or {},
+                warmup=int(payload.get("warmup", 0)),
+                timeout=float(payload.get("timeout", DEFAULT_TIMEOUT)),
+            )
             print(json.dumps(result, ensure_ascii=False))
             return 0
         if mode == "compute":

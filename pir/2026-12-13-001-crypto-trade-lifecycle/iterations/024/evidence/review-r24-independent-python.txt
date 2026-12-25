@@ -1,0 +1,10 @@
+# r24 A independent: Python focused unit regression on 9efd8dc (A)
+# date: 2026-12-22T06:58:58.9693218+08:00
+# cmd: runtime/python/.venv/Scripts/python.exe -m pytest -q -rs tests/test_real_execution_state_machine.py tests/test_deepcoin_adapter.py tests/test_admission_api.py tests/test_deepcoin_fake_server.py tests/test_real_execution_legacy_isolation.py tests/test_perp_ledger.py
+........................................................................ [ 30%]
+........................................................................ [ 60%]
+........................................................................ [ 90%]
+........................                                                 [100%]
+240 passed in 34.21s
+
+exit=0

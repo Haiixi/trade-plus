@@ -1,0 +1,505 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.1.1, pluggy-1.6.0 -- /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /tmp/r25-oldpy/runtime/python
+configfile: pyproject.toml
+plugins: anyio-4.14.2
+collecting ... collected 85 items / 80 deselected / 5 selected
+
+tests/test_real_execution_integration.py::test_booking_held_cas_race_preserves_manual_and_terminal_states_pg[MANUAL_REVIEW-HELD_CONFLICT-MANUAL_REVIEW] FAILED [ 20%]
+tests/test_real_execution_integration.py::test_booking_held_cas_race_preserves_manual_and_terminal_states_pg[REJECTED-HELD_CONFLICT-REJECTED] FAILED [ 40%]
+tests/test_real_execution_integration.py::test_booking_held_cas_race_preserves_manual_and_terminal_states_pg[FILLED-HELD_CONFLICT-FILLED] FAILED [ 60%]
+tests/test_real_execution_integration.py::test_booking_held_cas_race_preserves_manual_and_terminal_states_pg[CANCELED-HELD_CONFLICT-CANCELED] FAILED [ 80%]
+tests/test_real_execution_integration.py::test_booking_held_cas_race_preserves_manual_and_terminal_states_pg[None-HELD-BOOKING_HELD] PASSED [100%]
+
+=================================== FAILURES ===================================
+_ test_booking_held_cas_race_preserves_manual_and_terminal_states_pg[MANUAL_REVIEW-HELD_CONFLICT-MANUAL_REVIEW] _
+
+fx = <test_real_execution_integration._Fixture object at 0x7a4448c49250>
+stack = <test_real_execution_integration._Stack object at 0x7a4448965e80>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7a4448964ef0>
+target_state = 'MANUAL_REVIEW', expect_result = 'HELD_CONFLICT'
+expect_state = 'MANUAL_REVIEW'
+
+    @pytest.mark.parametrize(
+        "target_state,expect_result,expect_state",
+        [
+            ("MANUAL_REVIEW", "HELD_CONFLICT", "MANUAL_REVIEW"),
+            ("REJECTED", "HELD_CONFLICT", "REJECTED"),
+            ("FILLED", "HELD_CONFLICT", "FILLED"),
+            ("CANCELED", "HELD_CONFLICT", "CANCELED"),
+            (None, "HELD", "BOOKING_HELD"),
+        ],
+    )
+    def test_booking_held_cas_race_preserves_manual_and_terminal_states_pg(
+        fx: _Fixture,
+        stack: _Stack,
+        monkeypatch,
+        target_state,
+        expect_result,
+        expect_state,
+    ):
+        """F-40：BookingError 回滚后、_mark_intent_booking_held 写入前另一事务推进
+        人工/终态，新实现条件 CAS 0 行/仅条件审计，绝不覆盖；普通非终态仍进入
+        BOOKING_HELD 并保留原始回执。"""
+        conn = fx.conn
+        order_id, intent_id, cl_id = fx.insert_order_intent(
+            conn,
+            state="OPEN",
+            order_status="SUBMITTED",
+            venue_order_id="ord-f40",
+        )
+        fill = {
+            "tradeId": f"{fx.suffix}-f40",
+            "ordId": "ord-f40",
+            "clOrdId": cl_id,
+            "fillPx": "100000",
+            "fillSz": "3",
+            "feeCcy": "BTC",
+            "fee": "0.000001",
+            "side": "buy",
+            "posSide": "long",
+            "instId": DEEPCOIN_INST,
+        }
+        original_mark = db._mark_intent_booking_held
+        paused = threading.Event()
+        release = threading.Event()
+    
+        def paused_mark(conn_, intent_id_, code_, detail_, raw_fill_, **kwargs):
+            paused.set()
+            assert release.wait(timeout=10.0)
+            return original_mark(conn_, intent_id_, code_, detail_, raw_fill_, **kwargs)
+    
+        monkeypatch.setattr(db, "_mark_intent_booking_held", paused_mark)
+        worker_conn = _pg_connect()
+        done = threading.Event()
+        outcome: dict[str, Any] = {}
+        thread: threading.Thread | None = None
+        try:
+            with worker_conn.cursor() as cur:
+                cur.execute("SET statement_timeout = '15s'")
+            worker_conn.commit()
+    
+            def run_apply() -> None:
+                try:
+                    outcome["result"] = db.apply_perp_fill(worker_conn, intent_id, fill)
+                except BaseException as ex:  # noqa: BLE001
+                    outcome["error"] = ex
+                finally:
+                    done.set()
+    
+            thread = threading.Thread(target=run_apply, daemon=True)
+            thread.start()
+            assert paused.wait(timeout=5.0)
+            # 此时 apply_perp_fill 已回滚原事务（无锁/无门），另一事务提交人工终态。
+            if target_state is not None:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        UPDATE order_submit_intents
+                        SET state = %s,
+                            last_reason = 'CONCURRENT_EVENT',
+                            last_detail = 'concurrent advancement',
+                            updated_at = NOW()
+                        WHERE id = %s
+                        """,
+                        (target_state, intent_id),
+                    )
+                    assert cur.rowcount == 1
+                conn.commit()
+            release.set()
+            assert done.wait(timeout=10.0)
+            thread.join(timeout=5.0)
+            assert not thread.is_alive()
+            assert "error" not in outcome, outcome.get("error")
+        finally:
+            release.set()
+            if not worker_conn.closed:
+                try:
+                    worker_conn.rollback()
+                except Exception:  # noqa: BLE001
+                    pass
+                worker_conn.close()
+            if thread is not None:
+                thread.join(timeout=5.0)
+    
+        # 先断言落库的最终状态与原始审计字段，再做 result 断言：旧实现覆盖
+        # MANUAL_REVIEW/REJECTED/FILLED/CANCELED 时这里直接暴露状态被改成
+        # BOOKING_HELD，而不是只看到 HELD vs HELD_CONFLICT。
+        intent = _fetch_intent(conn, intent_id)
+>       assert intent["state"] == expect_state
+E       AssertionError: assert 'BOOKING_HELD' == 'MANUAL_REVIEW'
+E         
+E         - MANUAL_REVIEW
+E         + BOOKING_HELD
+
+tests/test_real_execution_integration.py:5262: AssertionError
+_ test_booking_held_cas_race_preserves_manual_and_terminal_states_pg[REJECTED-HELD_CONFLICT-REJECTED] _
+
+fx = <test_real_execution_integration._Fixture object at 0x7a44489368a0>
+stack = <test_real_execution_integration._Stack object at 0x7a4448936780>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7a4448937da0>
+target_state = 'REJECTED', expect_result = 'HELD_CONFLICT'
+expect_state = 'REJECTED'
+
+    @pytest.mark.parametrize(
+        "target_state,expect_result,expect_state",
+        [
+            ("MANUAL_REVIEW", "HELD_CONFLICT", "MANUAL_REVIEW"),
+            ("REJECTED", "HELD_CONFLICT", "REJECTED"),
+            ("FILLED", "HELD_CONFLICT", "FILLED"),
+            ("CANCELED", "HELD_CONFLICT", "CANCELED"),
+            (None, "HELD", "BOOKING_HELD"),
+        ],
+    )
+    def test_booking_held_cas_race_preserves_manual_and_terminal_states_pg(
+        fx: _Fixture,
+        stack: _Stack,
+        monkeypatch,
+        target_state,
+        expect_result,
+        expect_state,
+    ):
+        """F-40：BookingError 回滚后、_mark_intent_booking_held 写入前另一事务推进
+        人工/终态，新实现条件 CAS 0 行/仅条件审计，绝不覆盖；普通非终态仍进入
+        BOOKING_HELD 并保留原始回执。"""
+        conn = fx.conn
+        order_id, intent_id, cl_id = fx.insert_order_intent(
+            conn,
+            state="OPEN",
+            order_status="SUBMITTED",
+            venue_order_id="ord-f40",
+        )
+        fill = {
+            "tradeId": f"{fx.suffix}-f40",
+            "ordId": "ord-f40",
+            "clOrdId": cl_id,
+            "fillPx": "100000",
+            "fillSz": "3",
+            "feeCcy": "BTC",
+            "fee": "0.000001",
+            "side": "buy",
+            "posSide": "long",
+            "instId": DEEPCOIN_INST,
+        }
+        original_mark = db._mark_intent_booking_held
+        paused = threading.Event()
+        release = threading.Event()
+    
+        def paused_mark(conn_, intent_id_, code_, detail_, raw_fill_, **kwargs):
+            paused.set()
+            assert release.wait(timeout=10.0)
+            return original_mark(conn_, intent_id_, code_, detail_, raw_fill_, **kwargs)
+    
+        monkeypatch.setattr(db, "_mark_intent_booking_held", paused_mark)
+        worker_conn = _pg_connect()
+        done = threading.Event()
+        outcome: dict[str, Any] = {}
+        thread: threading.Thread | None = None
+        try:
+            with worker_conn.cursor() as cur:
+                cur.execute("SET statement_timeout = '15s'")
+            worker_conn.commit()
+    
+            def run_apply() -> None:
+                try:
+                    outcome["result"] = db.apply_perp_fill(worker_conn, intent_id, fill)
+                except BaseException as ex:  # noqa: BLE001
+                    outcome["error"] = ex
+                finally:
+                    done.set()
+    
+            thread = threading.Thread(target=run_apply, daemon=True)
+            thread.start()
+            assert paused.wait(timeout=5.0)
+            # 此时 apply_perp_fill 已回滚原事务（无锁/无门），另一事务提交人工终态。
+            if target_state is not None:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        UPDATE order_submit_intents
+                        SET state = %s,
+                            last_reason = 'CONCURRENT_EVENT',
+                            last_detail = 'concurrent advancement',
+                            updated_at = NOW()
+                        WHERE id = %s
+                        """,
+                        (target_state, intent_id),
+                    )
+                    assert cur.rowcount == 1
+                conn.commit()
+            release.set()
+            assert done.wait(timeout=10.0)
+            thread.join(timeout=5.0)
+            assert not thread.is_alive()
+            assert "error" not in outcome, outcome.get("error")
+        finally:
+            release.set()
+            if not worker_conn.closed:
+                try:
+                    worker_conn.rollback()
+                except Exception:  # noqa: BLE001
+                    pass
+                worker_conn.close()
+            if thread is not None:
+                thread.join(timeout=5.0)
+    
+        # 先断言落库的最终状态与原始审计字段，再做 result 断言：旧实现覆盖
+        # MANUAL_REVIEW/REJECTED/FILLED/CANCELED 时这里直接暴露状态被改成
+        # BOOKING_HELD，而不是只看到 HELD vs HELD_CONFLICT。
+        intent = _fetch_intent(conn, intent_id)
+>       assert intent["state"] == expect_state
+E       AssertionError: assert 'BOOKING_HELD' == 'REJECTED'
+E         
+E         - REJECTED
+E         + BOOKING_HELD
+
+tests/test_real_execution_integration.py:5262: AssertionError
+_ test_booking_held_cas_race_preserves_manual_and_terminal_states_pg[FILLED-HELD_CONFLICT-FILLED] _
+
+fx = <test_real_execution_integration._Fixture object at 0x7a44489365d0>
+stack = <test_real_execution_integration._Stack object at 0x7a4448964f20>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7a4448936840>
+target_state = 'FILLED', expect_result = 'HELD_CONFLICT'
+expect_state = 'FILLED'
+
+    @pytest.mark.parametrize(
+        "target_state,expect_result,expect_state",
+        [
+            ("MANUAL_REVIEW", "HELD_CONFLICT", "MANUAL_REVIEW"),
+            ("REJECTED", "HELD_CONFLICT", "REJECTED"),
+            ("FILLED", "HELD_CONFLICT", "FILLED"),
+            ("CANCELED", "HELD_CONFLICT", "CANCELED"),
+            (None, "HELD", "BOOKING_HELD"),
+        ],
+    )
+    def test_booking_held_cas_race_preserves_manual_and_terminal_states_pg(
+        fx: _Fixture,
+        stack: _Stack,
+        monkeypatch,
+        target_state,
+        expect_result,
+        expect_state,
+    ):
+        """F-40：BookingError 回滚后、_mark_intent_booking_held 写入前另一事务推进
+        人工/终态，新实现条件 CAS 0 行/仅条件审计，绝不覆盖；普通非终态仍进入
+        BOOKING_HELD 并保留原始回执。"""
+        conn = fx.conn
+        order_id, intent_id, cl_id = fx.insert_order_intent(
+            conn,
+            state="OPEN",
+            order_status="SUBMITTED",
+            venue_order_id="ord-f40",
+        )
+        fill = {
+            "tradeId": f"{fx.suffix}-f40",
+            "ordId": "ord-f40",
+            "clOrdId": cl_id,
+            "fillPx": "100000",
+            "fillSz": "3",
+            "feeCcy": "BTC",
+            "fee": "0.000001",
+            "side": "buy",
+            "posSide": "long",
+            "instId": DEEPCOIN_INST,
+        }
+        original_mark = db._mark_intent_booking_held
+        paused = threading.Event()
+        release = threading.Event()
+    
+        def paused_mark(conn_, intent_id_, code_, detail_, raw_fill_, **kwargs):
+            paused.set()
+            assert release.wait(timeout=10.0)
+            return original_mark(conn_, intent_id_, code_, detail_, raw_fill_, **kwargs)
+    
+        monkeypatch.setattr(db, "_mark_intent_booking_held", paused_mark)
+        worker_conn = _pg_connect()
+        done = threading.Event()
+        outcome: dict[str, Any] = {}
+        thread: threading.Thread | None = None
+        try:
+            with worker_conn.cursor() as cur:
+                cur.execute("SET statement_timeout = '15s'")
+            worker_conn.commit()
+    
+            def run_apply() -> None:
+                try:
+                    outcome["result"] = db.apply_perp_fill(worker_conn, intent_id, fill)
+                except BaseException as ex:  # noqa: BLE001
+                    outcome["error"] = ex
+                finally:
+                    done.set()
+    
+            thread = threading.Thread(target=run_apply, daemon=True)
+            thread.start()
+            assert paused.wait(timeout=5.0)
+            # 此时 apply_perp_fill 已回滚原事务（无锁/无门），另一事务提交人工终态。
+            if target_state is not None:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        UPDATE order_submit_intents
+                        SET state = %s,
+                            last_reason = 'CONCURRENT_EVENT',
+                            last_detail = 'concurrent advancement',
+                            updated_at = NOW()
+                        WHERE id = %s
+                        """,
+                        (target_state, intent_id),
+                    )
+                    assert cur.rowcount == 1
+                conn.commit()
+            release.set()
+            assert done.wait(timeout=10.0)
+            thread.join(timeout=5.0)
+            assert not thread.is_alive()
+            assert "error" not in outcome, outcome.get("error")
+        finally:
+            release.set()
+            if not worker_conn.closed:
+                try:
+                    worker_conn.rollback()
+                except Exception:  # noqa: BLE001
+                    pass
+                worker_conn.close()
+            if thread is not None:
+                thread.join(timeout=5.0)
+    
+        # 先断言落库的最终状态与原始审计字段，再做 result 断言：旧实现覆盖
+        # MANUAL_REVIEW/REJECTED/FILLED/CANCELED 时这里直接暴露状态被改成
+        # BOOKING_HELD，而不是只看到 HELD vs HELD_CONFLICT。
+        intent = _fetch_intent(conn, intent_id)
+>       assert intent["state"] == expect_state
+E       AssertionError: assert 'BOOKING_HELD' == 'FILLED'
+E         
+E         - FILLED
+E         + BOOKING_HELD
+
+tests/test_real_execution_integration.py:5262: AssertionError
+_ test_booking_held_cas_race_preserves_manual_and_terminal_states_pg[CANCELED-HELD_CONFLICT-CANCELED] _
+
+fx = <test_real_execution_integration._Fixture object at 0x7a4448936360>
+stack = <test_real_execution_integration._Stack object at 0x7a4446ad2090>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7a4448936870>
+target_state = 'CANCELED', expect_result = 'HELD_CONFLICT'
+expect_state = 'CANCELED'
+
+    @pytest.mark.parametrize(
+        "target_state,expect_result,expect_state",
+        [
+            ("MANUAL_REVIEW", "HELD_CONFLICT", "MANUAL_REVIEW"),
+            ("REJECTED", "HELD_CONFLICT", "REJECTED"),
+            ("FILLED", "HELD_CONFLICT", "FILLED"),
+            ("CANCELED", "HELD_CONFLICT", "CANCELED"),
+            (None, "HELD", "BOOKING_HELD"),
+        ],
+    )
+    def test_booking_held_cas_race_preserves_manual_and_terminal_states_pg(
+        fx: _Fixture,
+        stack: _Stack,
+        monkeypatch,
+        target_state,
+        expect_result,
+        expect_state,
+    ):
+        """F-40：BookingError 回滚后、_mark_intent_booking_held 写入前另一事务推进
+        人工/终态，新实现条件 CAS 0 行/仅条件审计，绝不覆盖；普通非终态仍进入
+        BOOKING_HELD 并保留原始回执。"""
+        conn = fx.conn
+        order_id, intent_id, cl_id = fx.insert_order_intent(
+            conn,
+            state="OPEN",
+            order_status="SUBMITTED",
+            venue_order_id="ord-f40",
+        )
+        fill = {
+            "tradeId": f"{fx.suffix}-f40",
+            "ordId": "ord-f40",
+            "clOrdId": cl_id,
+            "fillPx": "100000",
+            "fillSz": "3",
+            "feeCcy": "BTC",
+            "fee": "0.000001",
+            "side": "buy",
+            "posSide": "long",
+            "instId": DEEPCOIN_INST,
+        }
+        original_mark = db._mark_intent_booking_held
+        paused = threading.Event()
+        release = threading.Event()
+    
+        def paused_mark(conn_, intent_id_, code_, detail_, raw_fill_, **kwargs):
+            paused.set()
+            assert release.wait(timeout=10.0)
+            return original_mark(conn_, intent_id_, code_, detail_, raw_fill_, **kwargs)
+    
+        monkeypatch.setattr(db, "_mark_intent_booking_held", paused_mark)
+        worker_conn = _pg_connect()
+        done = threading.Event()
+        outcome: dict[str, Any] = {}
+        thread: threading.Thread | None = None
+        try:
+            with worker_conn.cursor() as cur:
+                cur.execute("SET statement_timeout = '15s'")
+            worker_conn.commit()
+    
+            def run_apply() -> None:
+                try:
+                    outcome["result"] = db.apply_perp_fill(worker_conn, intent_id, fill)
+                except BaseException as ex:  # noqa: BLE001
+                    outcome["error"] = ex
+                finally:
+                    done.set()
+    
+            thread = threading.Thread(target=run_apply, daemon=True)
+            thread.start()
+            assert paused.wait(timeout=5.0)
+            # 此时 apply_perp_fill 已回滚原事务（无锁/无门），另一事务提交人工终态。
+            if target_state is not None:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        UPDATE order_submit_intents
+                        SET state = %s,
+                            last_reason = 'CONCURRENT_EVENT',
+                            last_detail = 'concurrent advancement',
+                            updated_at = NOW()
+                        WHERE id = %s
+                        """,
+                        (target_state, intent_id),
+                    )
+                    assert cur.rowcount == 1
+                conn.commit()
+            release.set()
+            assert done.wait(timeout=10.0)
+            thread.join(timeout=5.0)
+            assert not thread.is_alive()
+            assert "error" not in outcome, outcome.get("error")
+        finally:
+            release.set()
+            if not worker_conn.closed:
+                try:
+                    worker_conn.rollback()
+                except Exception:  # noqa: BLE001
+                    pass
+                worker_conn.close()
+            if thread is not None:
+                thread.join(timeout=5.0)
+    
+        # 先断言落库的最终状态与原始审计字段，再做 result 断言：旧实现覆盖
+        # MANUAL_REVIEW/REJECTED/FILLED/CANCELED 时这里直接暴露状态被改成
+        # BOOKING_HELD，而不是只看到 HELD vs HELD_CONFLICT。
+        intent = _fetch_intent(conn, intent_id)
+>       assert intent["state"] == expect_state
+E       AssertionError: assert 'BOOKING_HELD' == 'CANCELED'
+E         
+E         - CANCELED
+E         + BOOKING_HELD
+
+tests/test_real_execution_integration.py:5262: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_real_execution_integration.py::test_booking_held_cas_race_preserves_manual_and_terminal_states_pg[MANUAL_REVIEW-HELD_CONFLICT-MANUAL_REVIEW]
+FAILED tests/test_real_execution_integration.py::test_booking_held_cas_race_preserves_manual_and_terminal_states_pg[REJECTED-HELD_CONFLICT-REJECTED]
+FAILED tests/test_real_execution_integration.py::test_booking_held_cas_race_preserves_manual_and_terminal_states_pg[FILLED-HELD_CONFLICT-FILLED]
+FAILED tests/test_real_execution_integration.py::test_booking_held_cas_race_preserves_manual_and_terminal_states_pg[CANCELED-HELD_CONFLICT-CANCELED]
+================== 4 failed, 1 passed, 80 deselected in 5.93s ==================

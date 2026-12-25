@@ -1,0 +1,48 @@
+E3 corrected run vs archived round-1 run (reference_run.csv)
+  r1 : C:\Users\13673\Documents\WorkSpace\dilco\haiixi\trade-pulse\pir\2026-11-27-001-indicator-strategy-chart\evidence\r1\reference_run.csv (1500 bars)
+  e3 : C:\Users\13673\Documents\WorkSpace\dilco\haiixi\trade-pulse\pir\2026-11-27-001-indicator-strategy-chart\evidence\iter-002\e3\reference_run.csv (1500 bars)
+
+Per-column bars changed (of 1500 common bars):
+  open                     0
+  high                     0
+  low                      0
+  close                    0
+  volume                   0
+  atr                      0
+  upperBand                8  first at 2026-01-01T00:05:00Z
+  lowerBand                0
+  direction                0
+  bull                     0
+  bear                     8  first at 2026-01-01T00:05:00Z
+  hl2                      0
+  setupCount               0
+  buyCd                    0
+  sellCd                   0
+  long_count               0
+  short_count              0
+  long_stop_profit         0
+  short_stop_profit        0
+  events                   0
+
+Event counts by kind (r1 -> corrected):
+  reversalUp     30 -> 30   (0)
+  reversalDown   31 -> 31   (0)
+  openLong       30 -> 30   (0)
+  openShort      31 -> 31   (0)
+  closeLong      30 -> 30   (0)
+  closeShort     31 -> 31   (0)
+  total         183 -> 183  (0)
+
+Added events (0): kind @ openTime
+Removed events (0): kind @ openTime
+
+Summary differences (r1 -> corrected):
+  eventCounts     same: {'reversalDown': 31, 'openShort': 31, 'closeShort': 31, 'reversalUp': 30, 'openLong': 30, 'closeLong': 30} -> {'reversalDown': 31, 'openShort': 31, 'closeShort': 31, 'reversalUp': 30, 'openLong': 30, 'closeLong': 30}
+  firstBar        same: '2026-01-01T00:00:00Z' -> '2026-01-01T00:00:00Z'
+  lastBar         same: '2026-01-06T04:55:00Z' -> '2026-01-06T04:55:00Z'
+  firstAtrIndex   same: 9 -> 9
+  longestBuyERun  same: 41 -> 41
+  longestSellERun same: 44 -> 44
+  consumedCount   same: 1500 -> 1500
+  buyE            0 bar(s) differ (true count 720 -> 720)
+  sellE           0 bar(s) differ (true count 726 -> 726)

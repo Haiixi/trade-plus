@@ -1,0 +1,13 @@
+# r33 clean tree: Python protection + R33 integration (real isolated PostgreSQL V1..V72 + loopback fake exchange); cwd=/tmp/r33-clean/runtime/python
+# started 2026-12-23T23:00:51+08:00
+# git rev-parse HEAD: ad8ce71ccb03c9718458b16e4f8488434309c45c
+# expected source commit S: ad8ce71ccb03c9718458b16e4f8488434309c45c
+# worktree: /tmp/r33-clean (detached; created with: git worktree add --detach /tmp/r33-clean ad8ce71ccb03c9718458b16e4f8488434309c45c)
+# git status --porcelain (before): []
+# cmd: env PG_DSN=postgresql://postgres:<redacted throwaway DB password>@127.0.0.1:32792/tradepulse /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -m pytest -q -p no:cacheprovider -m integration tests/test_protection_integration.py tests/test_r33_ac7_evidence_export.py (cwd /tmp/r33-clean/runtime/python)
+........................................................................ [ 69%]
+...............................                                          [100%]
+103 passed, 5 deselected in 129.50s (0:02:09)
+# EXIT=0
+# git status --porcelain (after): []
+# finished 2026-12-23T23:03:01+08:00

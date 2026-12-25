@@ -23,6 +23,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import com.tradepulse.marketdata.adapter.BinanceRestAdapter;
+import com.tradepulse.marketdata.adapter.CryptoExchangeInfoClient;
 import com.tradepulse.marketdata.adapter.FetchedCandle;
 import com.tradepulse.marketdata.adapter.OkxRestAdapter;
 import com.tradepulse.marketdata.domain.AssetClass;
@@ -50,6 +51,10 @@ class CryptoSyncApiTest {
 
     @MockitoBean
     private OkxRestAdapter okxRestAdapter;
+
+    /** A08：sync 后的交易规则兜底刷新不得在测试里访问外网。 */
+    @MockitoBean
+    private CryptoExchangeInfoClient cryptoExchangeInfoClient;
 
     @Test
     void syncCrypto_binance_upsertsInstrumentAndCandles() throws Exception {

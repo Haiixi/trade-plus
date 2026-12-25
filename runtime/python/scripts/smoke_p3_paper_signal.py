@@ -4,6 +4,15 @@
   export PG_DSN='postgresql://tradepulse:tradepulse@HOST:5432/tradepulse'
   export API_BASE='http://127.0.0.1:8080'
   python scripts/smoke_p3_paper_signal.py
+
+Risk-limit gate: before placing an order the execution engine asks the Java
+backend's internal risk API, so the Java process AND this smoke script's
+environment must share the same TRADEPULSE_INTERNAL_TOKEN (set
+TRADEPULSE_RISK_API_BASE_URL too when the Java address is not the default
+http://127.0.0.1:8080). Without the token the gate fails closed and no
+signal order is created. Signal orders are also bound by the risk-limit
+matrix (satellite-layer quota, orders-per-day caps, …); when a limit blocks
+the order, no order row is created and the script reports SMOKE FAIL: no order.
 """
 
 from __future__ import annotations
@@ -116,8 +125,11 @@ def main() -> int:
 
     qty = _env("SMOKE_ORDER_QTY", "0.01")
     assert qty is not None
-    # Enough cash for one BUY at close
-    cash = str((Decimal(qty) * close * Decimal("2")).quantize(Decimal("0.01")))
+    # Signal orders have no period tier, so the risk-limit matrix defaults
+    # them to the SATELLITE layer quota (~24% of total); a 2x multiplier
+    # makes the order 50% of equity and deterministically trips
+    # POSITION_CAP / LAYER_CAP_EXCEEDED. 10x keeps notional at ~10%.
+    cash = str((Decimal(qty) * close * Decimal("10")).quantize(Decimal("0.01")))
     account = _api(
         "POST",
         f"{api}/api/v1/paper/accounts",

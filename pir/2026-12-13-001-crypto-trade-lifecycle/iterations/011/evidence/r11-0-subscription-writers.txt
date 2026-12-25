@@ -1,0 +1,49 @@
+== r11-0 主代码写入 strategy_subscriptions 的 status / execution_json 位置 ==
+生成时间: 2026-12-17 00:15:07 CST
+命令: grep -rn -E 'setExecutionJson\(|setStatus\(' tradepulse-bootstrap/src/main/java | 过滤 StrategySubscription 相关写入点
+
+---- 1. StrategySubscriptionService（旧入口，PATCH / PUT execution） ----
+149:            subscription.setStatus(status);
+153:            subscription.setExecutionJson(
+185:        subscription.setExecutionJson(executionJson);
+
+---- 2. TradeTaskService（交易管理） ----
+334:                    subscription.setExecutionJson(buildExecutionJson(
+512:        subscription.setExecutionJson(executionJson);
+513:        subscription.setStatus(SUBSCRIPTION_STATUS_ACTIVE);
+583:        subscription.setExecutionJson(ExecutionConfigFactory.defaultOff());
+584:        subscription.setStatus(SUBSCRIPTION_STATUS_PAUSED);
+706:        subscription.setExecutionJson(ExecutionConfigFactory.defaultOff());
+707:        subscription.setStatus(SUBSCRIPTION_STATUS_PAUSED);
+
+---- 3. ExchangeConnectionService（连接删除，复位 OFF） ----
+165-            if (subscription == null) {
+166-                continue;
+167-            }
+168:            subscription.setExecutionJson(ExecutionConfigFactory.defaultOff());
+169-            subscription.setUpdatedAt(Instant.now());
+
+---- 4. PaperService（账户删除，复位 OFF） ----
+224-            if (subscription == null) {
+225-                continue;
+226-            }
+227:            subscription.setExecutionJson(ExecutionConfigFactory.defaultOff());
+228-            subscription.setUpdatedAt(Instant.now());
+
+---- 上下文确认：哪些写入方在账户咨询锁/交易行锁内，或写为 PAUSED/OFF ----
+[StrategySubscriptionService.patch L135-175] 无账户锁；本方案第 3 部分计划对写入后为 ACTIVE+PAPER/LIVE+accountPublicId 的请求按账户取 AccountMembershipLock 并检查 FROZEN（返回 422 ACCOUNT_FROZEN）。
+[StrategySubscriptionService.updateExecution L178-189] 同上，无账户锁；第 3 部分计划覆盖。
+[TradeTaskService.doEnable L509-513] 在 @Transactional enable / 批量 / 定时 / resume 的逐笔事务内：先 AccountMembershipLock.lock(accountId) → TradeTaskLock.lock(task) → refresh(account) → 校验账户未冻结，再写 subscription ACTIVE + executionJson。
+[TradeTaskService.patch L331-334] 先 tradeTaskLock.lock(task)；仅在 task.isEnabled() 时同步执行配置（已开启交易，开启时已过账户冻结校验与账户锁，但此处本身不再取账户咨询锁）。写入仅在交易已开启时发生。
+[TradeTaskService.acquireSubscription L987-1002] 新建订阅固定 status=PAUSED、executionJson=OFF；复用时仅存在已被交易占用 409，不改 status/executionJson。
+[TradeTaskService.disable L581-584] 在 tradeTaskLock.lock(task) 之后写 executionJson=OFF、status=PAUSED。
+[TradeTaskService.delete L704-707] 在 tradeTaskLock.lock(task) 之后写 executionJson=OFF、status=PAUSED。
+[ExchangeConnectionService.deleteConnection L164-168] 删除连接时把引用该连接的订阅 executionJson 重置为 OFF；不改 status（仍可能 ACTIVE 但 mode=OFF，不是运行中的 PAPER/LIVE 订阅）。
+[PaperService.deleteAccount L223-227] 删除账户时把引用该账户的订阅 executionJson 重置为 OFF；不改 status（mode=OFF 不再运行）。
+
+---- 结论 ----
+在当前实现中，会把订阅写成『ACTIVE 且 execution_json.mode ∈ {PAPER,LIVE} 且带 accountPublicId』（即正在自动运行的存量订阅）的只有 3 个入口：
+  1) StrategySubscriptionService.patch（mode=PAPER/LIVE + ACTIVE）
+  2) StrategySubscriptionService.updateExecution
+  3) TradeTaskService.doEnable（开启/恢复交易，已在账户咨询锁 + 交易行锁内并校验账户冻结）
+其余写入方均写为 PAUSED 或 execution_json=OFF，或者只改已开启交易的同步配置（task 已开启，处于既有交易集合）。

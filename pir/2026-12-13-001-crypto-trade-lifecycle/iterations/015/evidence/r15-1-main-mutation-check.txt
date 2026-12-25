@@ -1,0 +1,14 @@
+== 第 15 轮 Java 变异检查（主会话；一次性副本；串行 Maven） ==
+生成时间（UTC）: 2026-12-18T08:10:45Z
+副本: /root/.cache/pir-acceptance/r15/mutcopy（仅复制 pom/.mvn/tradepulse-bootstrap pom/src main/test；工作区源码全程未改）
+变异 m1: TradeTaskDiagnosisService 的 strategyEvaluatedLatestBar 在 evaluationFact 缺失时退回旧口径（true，即缺失事实仍称已评估/无触发）
+命令: cd mutcopy && mvn -o -B -pl tradepulse-bootstrap -Dtest=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest test
+MVN_EXIT=1
+[ERROR] Tests run: 11, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 31.76 s <<< FAILURE! -- in com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest
+[ERROR] com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest.r15a_resumedStrategyBeforeNextBarExplainsPendingEvaluationUntilFactArrives -- Time elapsed: 0.273 s <<< FAILURE!
+[ERROR] Tests run: 27, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 2.662 s <<< FAILURE! -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+[ERROR] com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest.activeStrategyWithoutEvaluationFactExplainsPendingEvaluation -- Time elapsed: 0.006 s <<< FAILURE!
+[ERROR] Tests run: 38, Failures: 2, Errors: 0, Skipped: 0
+[INFO] BUILD FAILURE
+判定: DETECTED（缺失事实 → 旧口径被 2 个用例检出：服务单测 activeStrategyWithoutEvaluationFactExplainsPendingEvaluation、接口层 r15a_resumedStrategyBeforeNextBarExplainsPendingEvaluationUntilFactArrives）
+工作区 TradeTaskDiagnosisService.java SHA-256（与 diffstat 一致）: 9334a4d729c4f908bee967169e58e0549f7d046affbff0d5c8e7f86635f8a603

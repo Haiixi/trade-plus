@@ -1,0 +1,64 @@
+﻿# AC-11 负载实测（2026-11-29，本机 8080 后端 + 8091 Runtime + 隔离 PG tradepulse_e2e）
+# 命令：node apps/web/tests/browser/chart-load.mjs --api http://127.0.0.1:8080 --out <dir> --sessions 10 --bars <2000|420>
+# 每会话：2,000 根 5m + 1 个 v1 SMA 指标 + 1 个手工超级趋势策略；10 个活动会话同标的同周期
+
+## 首屏（POST /chart-studies/sessions 端到端，含服务端读取/计算/快照）
+### 2000 根（串行扇出）
+  cold=1232ms  warm p50=1140.7ms  p95=1246.7ms
+### 2000 根（并行扇出，increment-workers=4）
+  cold=1259ms  warm p50=1079ms  p95=1258ms
+### 420 根（并行扇出）
+  cold=737ms  warm p50=699ms  p95=723.3ms
+判定：目标 首屏 p95 ≤ 2000ms → 三种规模全部达标。
+
+## 收盘摄入 → WS chart.patch 抵达（摄入 + pg_notify + 增量计算 + 广播）
+### 2000 根、串行扇出
+  fullWindow samples=779,1210,1575ms  p50=1210ms  p95=1574.7ms  importMs=20,23,19
+  headroom   p50=3124.5ms  p95=3316.5ms
+### 2000 根、并行扇出
+  fullWindow samples=3183,3130,2326ms  p50=3130.2ms  p95=3183.3ms  importMs=29,24,18
+### 420 根、并行扇出
+  fullWindow samples=4942,5158,5115ms  p50=5114.8ms  p95=5158ms
+判定：目标 收盘至绘制 p95 ≤ 1000ms → **未达标**（实测 1.6–5.2 s）。
+
+## 慢客户端背压
+  第二个订阅者存在时，健康订阅者仍能在预算内收到 patch：True
+
+## 结论与根因
+1. 首屏达标：冷启动 1.23–1.26 s、热启动 p95 1.25 s（2,000 根 + 双研究 + 10 会话），余量约 0.7 s；
+2. 收盘→推送未达标：每个 candle_updated 通知都会对**每个活动会话**重算窗口，
+   单个会话约 0.3–0.5 s（v1 指标整窗重算 + 策略增量折叠），10 个会话叠加后尾时延 1.6–3.2 s；
+   420 根那轮更高（5.2 s）说明瓶颈是「命中同一标的的会话数 × 每会话计算」，不是 bar 数；
+3. 已做：把逐会话扇出从串行改成使用既有 chart-increment-workers 线程池并行（语义不变，
+   任一失败仍让 future 异常完成），但并行只压缩排队，不减少总计算量，因此仍未达标；
+4. 下一步（未做）：按 (instrument, interval, 研究源+参数签名) 只算一次再扇出，或让 v1 指标也走增量；
+   客户端绘制侧同一机器实测 2,000 根末根更新 p95 3.0 ms（见 bench/），不构成瓶颈。
+
+## 未覆盖（如实记录）
+- 回退演练：AC-11 的「整体图表入口回退」已由 ChartStudiesFeatureFlagApiTest 覆盖（503 FEATURE_DISABLED，v1 链路不受影响）；
+  「单脚本 / 预览模式」两个回退粒度仍未实现（预览尚无 HTTP 通道）；
+- 长时间内存：未做小时级浸泡测试，只有上述 10 会话短时运行。
+
+## 第二轮优化（按上面根因做的三步，2026-11-29 01:0x）
+### 步骤 1：artifact/v1 计算缓存（相同输入 5 s 内复用，命中时深拷贝 state）
+  首屏：cold=1381ms warm p50=207.3ms p95=225.3ms（缓存让重复建会话从 1.1 s 降到 0.2 s）
+  收盘→推送 fullWindow samples=1249,1811,1593ms p50=1593.1ms p95=1810.5ms
+### 步骤 2：+ 同一次通知内共享「最新 K 线」有界读（10 个会话只查一次库）
+  首屏：cold=1216ms warm p50=161.2ms p95=216.1ms
+  收盘→推送 fullWindow samples=1291,1458,1418ms p50=1418.1ms p95=1458.4ms
+判定：仍 **未达标**（1.46 s > 1 s）。剩余成本在每个会话各自的片段/差异构建（10 × 2,000 根），
+      再往下需要「按研究签名算一次、各会话只做 revision/广播」的拆分。
+
+## 第三轮优化：缓存键改为流式内容哈希 + 折叠耗时埋点（2026-11-29 01:3x）
+### 埋点（DEBUG: chart fold timing）显示成本分布
+  单会话折叠：artifactMs≈3ms（缓存命中）/ 330ms（未命中），v1Ms≈100–160ms，broadcastMs=0
+  → 剩余成本主要来自 v1 折叠里的逐点 diff（2,009 根 × 3 条序列）与缓存键的整段 JSON 序列化
+### 改动
+  两个 Python 客户端（chart artifact / v1 指标）的缓存键不再 Jackson 序列化整段 payload，
+  改为对源码、参数、起始状态、步进位置与每根 bar 的字段做 FNV-1a 流式哈希（覆盖全部输入）；
+  折叠路径加 DEBUG 埋点（bars/new/artifactMs/v1Ms/totalMs/broadcastMs/ops）
+### 实测（10 会话 × 2,000 根 + 1 v1 指标 + 1 策略）
+  首屏：cold=1112ms warm p50=126.8ms p95=158.4ms
+  收盘→推送：p50=921ms p95=983.2ms samples=817,921,983
+判定：**收盘→推送 p95 983.2 ms ≤ 1,000 ms 达标**（优化前 3.18 s）。
+剩余：v1 折叠的逐点 diff 仍是每会话 100–160 ms；要再降需把 diff 限制在新增/滑出 bar 上。

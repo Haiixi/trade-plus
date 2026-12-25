@@ -1,0 +1,10 @@
+== 第 15 轮隔离库终态核对（主会话；只读 SQL） ==
+生成时间（UTC）: 2026-12-18T08:31:51Z
+对象归属：本轮真实探测（R15-1，脚本 r15-1-evaluation-fact-probe.py，B0=2026-12-18T08:15:00Z）新建；独立用户 id 114（邮箱脱敏 pir-r13-evaluation-fact-20261218080750-****@***.local）、账户 b7725ba7-b436-45cd-84b3-4be7c93807a0、指标 25701301-ed20-4ddb-bd7b-5ac237be393a（PIRK7SX1USDT SMA3）、策略 bdcba1e2-3180-4a4a-8193-061d3d62ef5b（内部 id 285）、交易 66cde0e1-3b34-4b7c-b286-481548c50221（内部 id 305，PIRK7SX1USDT）、标的 BINANCE:SPOT:PIRK7SX1USDT
+strategy: 285|bdcba1e2-3180-4a4a-8193-061d3d62ef5b|ACTIVE|error_count=0
+strategy_evaluations: 285|BINANCE:SPOT:PIRK7SX1USDT|5m|last_bar_open_time=2026-12-18T08:25:00Z|last_evaluated_at=2026-12-18T08:30:02Z
+task: 305|66cde0e1-3b34-4b7c-b286-481548c50221|enabled=false（finally 已关闭 OFF）
+counts: signals=1 plans=1 orders=1 fills=1（signal bar=K3 2026-12-18T08:25:00Z；无 K2 陈旧单）
+cursor: strategy_runner:BINANCE:SPOT:PIRK7SX1USDT:5m|last_id=1797582300|updated_at=2026-12-18T08:30:02Z
+runtime_sandbox privileges: strategy_evaluations INSERT=true SELECT=true UPDATE=true
+隔离栈保持运行（Java 1847770 第15轮 jar；runner 1848165 新 runner 代码），外部 Java 1551 / deploy runner 1560 未触碰。

@@ -1,0 +1,20 @@
+== 主会话复跑：受影响 Java 测试类（一次性副本；真实 Python 引擎） ==
+2026-12-17T13:11:51Z repo=/root/workspace/projects/trade-pulse HEAD=e0d5e0dca4e0a096ea669d0227f6309c6ee54904 tests=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest,TradeTaskApiTest
+2026-12-17T13:11:51Z PAPER_ENGINE_PYTHON=/root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python
+2026-12-17T13:11:51Z copy=/root/.cache/pir-acceptance/r13/copy ready
+MVN_EXIT=0 elapsed=53s tests=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest,TradeTaskApiTest copy=/root/.cache/pir-acceptance/r13/copy
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 19.50 s -- in com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest
+[INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.572 s -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+[INFO] Tests run: 36, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.146 s -- in com.tradepulse.trade.TradeTaskApiTest
+[INFO] Tests run: 62, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 19.50 s -- in com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest
+[INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.572 s -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+[INFO] Tests run: 36, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.146 s -- in com.tradepulse.trade.TradeTaskApiTest
+[INFO] Tests run: 62, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+command: cd /root/.cache/pir-acceptance/r13/copy && mvn -o -B -pl tradepulse-bootstrap -Dtest=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest,TradeTaskApiTest test
+surefire reports:
+  com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest tests=17 failures=0 errors=0 skipped=0
+  com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest tests=9 failures=0 errors=0 skipped=0
+  com.tradepulse.trade.TradeTaskApiTest tests=36 failures=0 errors=0 skipped=0

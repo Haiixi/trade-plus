@@ -1,0 +1,11 @@
+生成方式：bash r19-1-main-stack-switch.sh restart（静默窗口内重启 r19-java）（主会话编排脚本 r19-1-main-s8-run.sh，2026-12-20T08:33:25Z 落盘）
+[2026-12-20T08:33:09Z] == restart（仅重启 r19-java，用于静默窗口内重启验证）==
+上一次的启动日志另存为 r19-java.attempt-1.log（56 行）
+Running as unit: r19-java.service; invocation ID: 786f7274cfda4199a7cf2463bef6d54f
+started r19-java: working_directory=/root/workspace/projects/trade-pulse environment_keys=['SPRING_DATASOURCE_URL', 'SPRING_DATASOURCE_USERNAME', 'SPRING_DATASOURCE_PASSWORD', 'SERVER_PORT', 'SERVER_ADDRESS', 'TRADEPULSE_CRYPTO_MARKETDATA_INGEST_SECRET', 'TRADEPULSE_INTERNAL_TOKEN', 'TRADEPULSE_CANDLE_NOTIFY_LISTENER_ENABLED', 'TRADEPULSE_RISK_API_BASE_URL'] log=/tmp/tradepulse-paper-e2e/r19-java.log
+r19-java: ActiveState=active MainPID=1315074 starttime=28037448
+health 18080: UP (after 16s)
+同步后：java.pid=1315074（ownership.env 的 java_pid / java_starttime / java_cmd 同步为第 19 轮 Java）
+常驻服务在重启前后保持不变
+RESTART_OK=1
+EXIT=0

@@ -1,0 +1,9 @@
+# r38 final lightweight regression summary (S_new=1a2aba7d3fba6e8255899d289f795911d42a32d5)
+# generated 2026-12-25T09:18:40+08:00
+# guide sha256: 6f3675b8e915d0295a99763b1d9e294b412197b5654637889dbc741ba16988bd
+worktree=/tmp/r38-clean HEAD=1a2aba7d3fba6e8255899d289f795911d42a32d5 porcelain=0
+web_tests=476 tests / 475 pass / 0 fail / 1 skipped (EXIT=0)
+web_tsc=EXIT=0
+python_runner=5 passed in 7.55s (EXIT=0)
+SUMMARY web_test=0 tsc=0 python_runner=0
+# Not rerun (documentation-only change; source identical to 7d5e84f code content): Java full/targeted, Python full, PG migrate, isolated-stack E2E.

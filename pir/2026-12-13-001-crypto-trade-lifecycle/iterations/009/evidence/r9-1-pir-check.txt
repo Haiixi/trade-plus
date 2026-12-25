@@ -1,0 +1,10 @@
+== R9-1 PIR 校验器（主会话验收；只读，不执行包内命令） ==
+生成时间（UTC）: 2026-12-16T05:28:02Z
+解释器: Python 3.12.3；PyYAML: 6.0.1
+校验器: /root/.zcode/skills/pir/scripts/pir_check.py
+校验器 SHA-256: 69cd97b0da4e100a9c01e53c7b1bb494f9f509ff16899c81a45d7a49b883ef06
+命令: python3 -B pir_check.py check pir/2026-12-13-001-crypto-trade-lifecycle --root /root/workspace/projects/trade-pulse
+批次 pir_version: 2.3.0
+--- 输出 ---
+{"valid": false, "legacy": true, "error": "legacy batch: use original manual checks"}
+退出码: 1

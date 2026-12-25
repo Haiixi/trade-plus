@@ -1,6 +1,9 @@
 import { useEffect, useId, useState } from 'react';
-import { Link, NavLink, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation, useParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { useI18n, type Bilingual } from '../../shared/i18n';
+import { lastMarket, rememberMarket } from '../markets/recentInstruments';
+import { RecentInstrumentsBar } from '../markets/components/RecentInstrumentsBar';
 
 type NavKey =
   | 'market'
@@ -9,18 +12,22 @@ type NavKey =
   | 'indicator'
   | 'books'
   | 'paper'
+  | 'trades'
+  | 'position'
+  | 'alerts'
   | 'tasks'
   | 'account';
 
 type AppShellProps = {
   children: React.ReactNode;
   activeNav: NavKey;
-  marketId: string;
+  marketId?: string;
 };
 
 type NavItem = {
   key: NavKey;
   to: string;
+  /** 已是 `t('nav_*')` 取好的单语文案；桌面侧栏与抽屉共用。 */
   label: string;
   icon: string;
   section?: 'research' | 'run';
@@ -28,24 +35,37 @@ type NavItem = {
 
 export function AppShell({ children, activeNav, marketId }: AppShellProps) {
   const { user } = useAuth();
+  const { lang, toggleLang, t } = useI18n();
   const location = useLocation();
+  const params = useParams();
+  const routeMarket = params.marketId;
+  const effectiveMarket = routeMarket ?? marketId ?? lastMarket();
   const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    rememberMarket(effectiveMarket);
+  }, [effectiveMarket]);
   const drawerId = useId();
   const avatar = user?.email?.slice(0, 1)?.toUpperCase() || '研';
-  const paperAc = marketId === 'crypto' ? 'CRYPTO' : 'CN_STOCK';
+  const paperAc = effectiveMarket === 'crypto' ? 'CRYPTO' : 'CN_STOCK';
   const marketLink = (target: 'cn-stock' | 'crypto') =>
     activeNav === 'paper'
       ? `/paper?ac=${target === 'crypto' ? 'CRYPTO' : 'CN_STOCK'}`
       : `/markets/${target}`;
 
   const navItems: NavItem[] = [
-    { key: 'market', to: `/markets/${marketId}`, label: '行情', icon: '⌁', section: 'research' },
-    { key: 'watchlists', to: '/watchlists', label: '自选', icon: '☆', section: 'research' },
-    { key: 'indicator', to: '/indicators', label: '指标', icon: '∿', section: 'research' },
-    { key: 'strategy', to: '/strategies', label: '策略', icon: 'ƒ', section: 'research' },
-    { key: 'books', to: '/books', label: '策略组合', icon: '∑', section: 'research' },
-    { key: 'paper', to: `/paper?ac=${paperAc}`, label: '模拟盘', icon: '◈', section: 'run' },
-    { key: 'account', to: '/account', label: '账户', icon: '◎', section: 'run' },
+    { key: 'market', to: `/markets/${effectiveMarket}`, label: t('nav_market'), icon: '⌁', section: 'research' },
+    { key: 'watchlists', to: '/watchlists', label: t('nav_watchlists'), icon: '☆', section: 'research' },
+    { key: 'indicator', to: '/indicators', label: t('nav_indicators'), icon: '∿', section: 'research' },
+    { key: 'strategy', to: '/strategies', label: t('nav_strategies'), icon: 'ƒ', section: 'research' },
+    { key: 'books', to: '/books', label: t('nav_books'), icon: '∑', section: 'research' },
+    { key: 'paper', to: `/paper?ac=${paperAc}`, label: t('nav_paper'), icon: '◈', section: 'run' },
+    // 需求 §5.1（Q-10）：交易管理放「运行」分组、「账户」之后
+    { key: 'trades', to: '/trades', label: t('nav_trades'), icon: '⇄', section: 'run' },
+    { key: 'position', to: '/position', label: t('nav_position'), icon: '▤', section: 'run' },
+    { key: 'alerts', to: '/alerts', label: t('nav_alerts'), icon: '✉', section: 'run' },
+    { key: 'tasks', to: '/tasks', label: t('nav_tasks'), icon: '◷', section: 'run' },
+    { key: 'account', to: '/account', label: t('nav_account'), icon: '◎', section: 'run' },
   ];
 
   useEffect(() => {
@@ -89,14 +109,14 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
           <button
             type="button"
             className="icon-btn menu-toggle"
-            aria-label={menuOpen ? '关闭菜单' : '打开菜单'}
+            aria-label={menuOpen ? t('close_menu') : t('open_menu')}
             aria-expanded={menuOpen}
             aria-controls={drawerId}
             onClick={() => setMenuOpen((v) => !v)}
           >
             {menuOpen ? '✕' : '☰'}
           </button>
-          <Link className="brand" to={`/markets/${marketId}`}>
+          <Link className="brand" to={`/markets/${effectiveMarket}`}>
             <span className="brand-mark">QS</span>
             <span>Quant Studio</span>
           </Link>
@@ -105,34 +125,44 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
           <div className="market-switch" aria-label="市场切换">
             <Link
               to={marketLink('cn-stock')}
-              className={marketId === 'cn-stock' ? 'is-active' : undefined}
+              className={effectiveMarket === 'cn-stock' ? 'is-active' : undefined}
             >
-              A 股
+              {t('market_cn')}
             </Link>
             <Link
               to={marketLink('crypto')}
-              className={marketId === 'crypto' ? 'is-active' : undefined}
+              className={effectiveMarket === 'crypto' ? 'is-active' : undefined}
             >
-              加密货币
+              {t('market_crypto')}
             </Link>
           </div>
         </div>
         <div className="topbar-actions">
-          <Link className="avatar-btn user-chip" to="/account" aria-label="账户">
+          <button
+            type="button"
+            className="lang-switch"
+            data-testid="lang-switch"
+            aria-label={t('lang_switch_aria')}
+            title={t('lang_switch_aria')}
+            onClick={toggleLang}
+          >
+            {lang === 'zh' ? '中 / EN' : '中 / EN'}
+          </button>
+          <Link className="avatar-btn user-chip" to="/account" aria-label={t('nav_account')}>
             {avatar}
           </Link>
         </div>
       </header>
 
       <aside className="sidebar desktop-sidebar">
-        <div className="nav-label">研究</div>
+        <div className="nav-label">{t('nav_research')}</div>
         {renderNavLinks(research)}
         <div className="nav-spacer" />
-        <div className="nav-label">运行</div>
+        <div className="nav-label">{t('nav_run')}</div>
         {renderNavLinks(run)}
         <div className="sidebar-foot">
-          <strong>P1–P4 · 交易与 Agent</strong>
-          <div className="small muted">策略组合、LIVE 与 AI 助手已接入。</div>
+          <strong>{t('sidebar_foot_title')}</strong>
+          <div className="small muted">{t('sidebar_foot_note')}</div>
         </div>
       </aside>
 
@@ -146,24 +176,36 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
         className={`nav-drawer${menuOpen ? ' is-open' : ''}`}
         aria-hidden={!menuOpen}
       >
-        <div className="nav-label">研究</div>
+        <div className="nav-label">{t('nav_research')}</div>
         {renderNavLinks(research, () => setMenuOpen(false))}
         <div className="nav-spacer" />
-        <div className="nav-label">运行</div>
+        <div className="nav-label">{t('nav_run')}</div>
         {renderNavLinks(run, () => setMenuOpen(false))}
       </aside>
 
-      <main className="main">{children}</main>
+      <main className="main">
+        <div className="main-recent">
+          <RecentInstrumentsBar
+            currentMarketId={effectiveMarket}
+            currentInstrumentId={
+              params.instrumentId ? decodeURIComponent(params.instrumentId) : undefined
+            }
+          />
+        </div>
+        {children}
+      </main>
 
-      <nav className="mobile-tabbar" aria-label="主导航">
+      <nav className="mobile-tabbar" aria-label={t('nav_research')}>
         {(
           [
-            { ...navItems.find((i) => i.key === 'market')!, short: '行情' },
-            { ...navItems.find((i) => i.key === 'watchlists')!, short: '自选' },
-            { ...navItems.find((i) => i.key === 'strategy')!, short: '策略' },
-            { ...navItems.find((i) => i.key === 'paper')!, short: '模拟' },
-            { ...navItems.find((i) => i.key === 'account')!, short: '账户' },
-          ] as (NavItem & { short: string })[]
+            { ...navItems.find((i) => i.key === 'market')!, short: { zh: '行情', en: 'Markets' } },
+            { ...navItems.find((i) => i.key === 'watchlists')!, short: { zh: '自选', en: 'Lists' } },
+            { ...navItems.find((i) => i.key === 'strategy')!, short: { zh: '策略', en: 'Strat' } },
+            // 需求 §4.5：移动端标签统一为「账户」（与 i18n tab_paper 同步）
+            { ...navItems.find((i) => i.key === 'paper')!, short: { zh: '账户', en: 'Accounts' } },
+            // 设置页短标签让出「账户」二字，避免底部两个同名标签
+            { ...navItems.find((i) => i.key === 'account')!, short: { zh: '设置', en: 'Settings' } },
+          ] as (NavItem & { short: Bilingual })[]
         ).map((item) => (
           <NavLink
             key={item.key}
@@ -171,7 +213,7 @@ export function AppShell({ children, activeNav, marketId }: AppShellProps) {
             to={item.to}
           >
             <span className="mobile-tab-icon">{item.icon}</span>
-            <span>{item.short}</span>
+            <span>{item.short[lang]}</span>
           </NavLink>
         ))}
       </nav>

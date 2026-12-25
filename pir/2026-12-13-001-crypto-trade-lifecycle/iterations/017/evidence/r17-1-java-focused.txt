@@ -1,0 +1,58 @@
+UTC: 2026-12-18T20:15:37Z
+Command: mvn -o -B -pl tradepulse-bootstrap -Dtest=<49 affected test classes incl. PaperMarginEngineContractTest> test
+Exit code: 0
+Summary: Tests run: 679, Failures: 0, Errors: 0, Skipped: 0; BUILD SUCCESS; Total time: 02:47 min
+--- key output ---
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 21.58 s -- in com.tradepulse.exchange.ExchangeConnectionApiTest
+[INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 13.31 s -- in com.tradepulse.trade.TradeTaskImportResumeRemovalInterleaveApiTest
+[INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.613 s -- in com.tradepulse.trade.TradeTaskLegacyPlanOpeningApiTest
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.144 s -- in com.tradepulse.trade.TradePlanOpeningGuardApiTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.969 s -- in com.tradepulse.trade.service.TradeTaskScheduleJobTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.444 s -- in com.tradepulse.trade.service.TradeTaskCopyServiceTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.456 s -- in com.tradepulse.trade.service.TradeTaskExportServiceTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.267 s -- in com.tradepulse.trade.service.TradeTaskBacktestServiceTest
+[INFO] Tests run: 105, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.204 s -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.012 s -- in com.tradepulse.trade.service.TradeTaskBatchServiceTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.629 s -- in com.tradepulse.trade.service.TradeTaskQueryServiceListCacheTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 22.57 s -- in com.tradepulse.trade.TradeTaskOpeningInterleaveApiTest
+[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.957 s -- in com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest
+[INFO] Tests run: 39, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.495 s -- in com.tradepulse.trade.TradeTaskApiTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 5.491 s -- in com.tradepulse.trade.TradeTaskFreezeMembershipInterleaveApiTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.316 s -- in com.tradepulse.alert.service.OrderAlertPollerTest
+[INFO] Tests run: 22, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.642 s -- in com.tradepulse.alert.service.AlertEventFilterApiTest
+[INFO] Tests run: 18, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 5.576 s -- in com.tradepulse.book.StrategyBookApiTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.003 s -- in com.tradepulse.position.domain.PositionPlanMatcherTest
+[INFO] Tests run: 19, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.226 s -- in com.tradepulse.position.service.PositionOrderRiskEvaluatorTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.043 s -- in com.tradepulse.position.service.SignalPlanPollerDeriveStopTargetTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.021 s -- in com.tradepulse.position.service.RiskPrecheckServiceTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.143 s -- in com.tradepulse.position.service.PositionTagReconcilerTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.010 s -- in com.tradepulse.position.service.DailyReportJobTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.069 s -- in com.tradepulse.position.service.PositionOwnershipAttributionTimingTest
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.373 s -- in com.tradepulse.position.service.SignalPlanPollerTradeBoundaryTest
+[INFO] Tests run: 34, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.145 s -- in com.tradepulse.position.service.SignalPlanPollerTest
+[INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.023 s -- in com.tradepulse.position.service.RiskBreachDetectorTest
+[INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.009 s -- in com.tradepulse.position.service.KillSwitchOrderOpeningGateTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.120 s -- in com.tradepulse.position.service.StrategyAllocationFeeRateTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.101 s -- in com.tradepulse.position.service.AccountValuationServiceTest
+[INFO] Tests run: 35, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.089 s -- in com.tradepulse.position.service.PositionRiskMonitorTest
+[INFO] Tests run: 34, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.970 s -- in com.tradepulse.position.service.PositionPlanServiceTest
+[INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.017 s -- in com.tradepulse.position.service.PositionPlanReconcilerTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.428 s -- in com.tradepulse.position.api.ShadowOrderTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.726 s -- in com.tradepulse.position.api.ExecutionModeLinkageApiTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.597 s -- in com.tradepulse.position.api.PositionPlanLifecycleApiTest
+[INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.736 s -- in com.tradepulse.position.api.InternalRiskEvaluateTokenApiTest
+[INFO] Tests run: 27, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.061 s -- in com.tradepulse.account.AccountManagementApiTest
+[INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.045 s -- in com.tradepulse.strategy.ladder.StrategyLadderCheckServiceTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.744 s -- in com.tradepulse.strategy.StrategyDeletionApiTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 17.61 s -- in com.tradepulse.chart.ChartStudiesNoTradeSideEffectsApiTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.067 s -- in com.tradepulse.chart.ChartPackageIsolationTest
+[INFO] Tests run: 18, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.005 s -- in com.tradepulse.paper.PaperPositionDirectionApiTest
+[INFO] Tests run: 27, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.955 s -- in com.tradepulse.paper.PaperApiTest
+[INFO] Tests run: 18, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.748 s -- in com.tradepulse.paper.PaperOrderSemanticsApiTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.424 s -- in com.tradepulse.paper.PaperMarginEngineContractTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.006 s -- in com.tradepulse.paper.service.PaperStatsTest
+[INFO] Tests run: 25, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.252 s -- in com.tradepulse.paper.PaperPositionCleanupApiTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.005 s -- in com.tradepulse.paper.support.FrozenAccountOrderOpeningGateTest
+[INFO] Tests run: 679, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Total time:  02:47 min

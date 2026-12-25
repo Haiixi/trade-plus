@@ -29,6 +29,7 @@ class JwtServiceTest {
                 new TradePulseProperties.Cors(List.of("http://localhost:5173")),
                 new TradePulseProperties.Marketdata(null, null, null, null, null),
                 new TradePulseProperties.CnPostMarket(false, null),
+                null,
                 null);
         jwtService = new JwtService(properties);
         userPublicId = UUID.fromString("550e8400-e29b-41d4-a716-446655440000");

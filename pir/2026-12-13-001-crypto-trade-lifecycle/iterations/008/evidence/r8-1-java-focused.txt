@@ -1,0 +1,57 @@
+# R8-1 聚焦测试记录（最终一次性副本 /tmp/pir-r8-final-build）
+REPO=/root/workspace/projects/trade-pulse
+HEAD=be198625602b82572dfd27949afd4f08a233f338
+
+## 1. 新增测试类单跑（7 项）
+UTC_START=2026-12-15T16:38:53Z
+COMMAND=cd /tmp/pir-r8-final-build && mvn -o -pl tradepulse-bootstrap -Dtest=TradeTaskOpeningInterleaveApiTest test
+EXIT=0
+UTC_END=2026-12-15T16:39:53Z
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 38.87 s -- in com.tradepulse.trade.TradeTaskOpeningInterleaveApiTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0
+
+R8 输出行（7 项单跑）：
+R8 a: disable waiting for execution lock (must-still-wait 3s)
+R8 a: execute HTTP=200 disable HTTP=200 final enabled=false orders=[CANCELLED] plan=EXECUTED orderMatches=true fills=0 cash=10000
+R8 e: freeze completed before guard HTTP=200 account=FROZEN taskSuspended=ACCOUNT_FROZEN orders=0
+R8 e: execute HTTP=409 message=交易已暂停（原因 ACCOUNT_FROZEN），未执行计划：请先解冻账户并恢复交易，恢复前的信号计划不再开仓 plan=APPROVED note=交易已暂停（原因 ACCOUNT_FROZEN），未执行计划：请先解冻账户并恢复交易，恢复前的信号计划不再开仓 orders=0 fills=0
+R8 c: disable waiting for auto-execute lock (must-still-wait 3s)
+R8 c: auto-execute HTTP=200 disable HTTP=200 final enabled=false orders=[CANCELLED] autoExecuted=true plan=EXECUTED orderMatches=true fills=0 cash=10000
+R8 f: disable waiting for execution lock (must-still-wait 3s)
+R8 f: enable waiting for execution lock (must-still-wait 3s)
+R8 f: execute HTTP=200 disable HTTP=200 enable HTTP=200 enable.ok=true last=enable final enabled=true orders=[CANCELLED] fills=0
+R8 g: patch waiting for execution lock (must-still-wait 3s)
+R8 g: execute HTTP=200 patch HTTP=200 final enabled=true amount=900 plan=EXECUTED orders=[NEW] fills=0
+R8 b: disable completed before guard enabled=false orders=0
+R8 b: execute HTTP=409 message=交易已关闭，未执行计划：关闭前的信号计划不再开仓 plan=APPROVED note=交易已关闭，未执行计划：关闭前的信号计划不再开仓 orders=0 fills=0
+R8 d: freeze waiting for execution lock (must-still-wait 3s)
+R8 d: execute HTTP=200 freeze HTTP=200 freeze.cancelledOrders=1 account=FROZEN task=PAUSED enabled=true suspendedReason=ACCOUNT_FROZEN orders=[CANCELLED] fills=0
+
+## 2. 13 类聚焦集合（199 项）
+UTC_START=2026-12-15T16:40:00Z
+COMMAND=cd /tmp/pir-r8-final-build && mvn -o -pl tradepulse-bootstrap -Dtest=TradeTaskOpeningInterleaveApiTest,TradePlanOpeningGuardApiTest,PositionPlanReconcilerTest,TradeTaskDiagnosisServiceTest,TradeTaskApiTest,PositionPlanServiceTest,AccountManagementApiTest,SignalPlanPollerTest,SignalPlanPollerTradeBoundaryTest,PositionPlanLifecycleApiTest,ExecutionModeLinkageApiTest,OrderTokenStoreTest,FrozenAccountOrderOpeningGateTest test
+EXIT=0
+UTC_END=2026-12-15T16:41:12Z
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 21.37 s -- in com.tradepulse.trade.TradePlanOpeningGuardApiTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.244 s -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 24.21 s -- in com.tradepulse.trade.TradeTaskOpeningInterleaveApiTest
+[INFO] Tests run: 36, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.880 s -- in com.tradepulse.trade.TradeTaskApiTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.021 s -- in com.tradepulse.position.service.OrderTokenStoreTest
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.210 s -- in com.tradepulse.position.service.SignalPlanPollerTradeBoundaryTest
+[INFO] Tests run: 31, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.979 s -- in com.tradepulse.position.service.SignalPlanPollerTest
+[INFO] Tests run: 30, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.041 s -- in com.tradepulse.position.service.PositionPlanServiceTest
+[INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.062 s -- in com.tradepulse.position.service.PositionPlanReconcilerTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.805 s -- in com.tradepulse.position.api.ExecutionModeLinkageApiTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.573 s -- in com.tradepulse.position.api.PositionPlanLifecycleApiTest
+[INFO] Tests run: 27, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.272 s -- in com.tradepulse.account.AccountManagementApiTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.008 s -- in com.tradepulse.paper.support.FrozenAccountOrderOpeningGateTest
+[INFO] Tests run: 199, Failures: 0, Errors: 0, Skipped: 0
+
+## 3. 打包（最终副本）
+COMMAND=cd /tmp/pir-r8-final-build && mvn -o -q -pl tradepulse-bootstrap -DskipTests package
+EXIT=0
+JAR=/tmp/pir-r8-final-build/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
+JAR_SHA256=869c4ae0e5776bd4f6eb1e7ab038372abb3d9b80b257b4c5c8f6da8cdf2e465a
+
+## 4. 评审脚本复跑
+见 r8-1-review-interleave-after.txt（UTC_START=2026-12-15T16:41:32Z，EXIT=0）

@@ -1,0 +1,37 @@
+== R8-1 反向检查：把 TradeTaskLock.lock 改成空操作后运行交错测试（主会话最终验收） ==
+目的: 证明 TradeTaskOpeningInterleaveApiTest 的 7 个场景能分辨「是否真的锁了交易行」，且失败信息清晰。
+副本: /tmp/pir-r8-accept-build（同上，一次性；仓库与 /tmp/pir-r8-final-build 未改动）
+变异: tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskLock.java 中 refresh(...PESSIMISTIC_WRITE) 一行替换为空操作，变异退出码=0
+diff（工作区 vs 变异副本）:
+28c28
+<         entityManager.refresh(task, LockModeType.PESSIMISTIC_WRITE);
+---
+>         // MUTATION CHECK: lock removed (no-op)
+cmd: mvn -o -pl tradepulse-bootstrap -Dtest=TradeTaskOpeningInterleaveApiTest test
+start 2026-12-15T16:46:25Z
+end 2026-12-15T16:47:06Z
+mvn exit=1
+R8 e: freeze completed before guard HTTP=200 account=FROZEN taskSuspended=ACCOUNT_FROZEN orders=0
+R8 b: disable completed before guard enabled=false orders=0
+Tests run: 7, Failures: 7, Errors: 0, Skipped: 0, Time elapsed: 21.57 s <<< FAILURE! -- in com.tradepulse.trade.TradeTaskOpeningInterleaveApiTest
+com.tradepulse.trade.TradeTaskOpeningInterleaveApiTest.interleaveManualExecuteAfterGuardDisableWaitsThenCancelsOrder -- Time elapsed: 1.112 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskOpeningInterleaveApiTest.interleaveManualExecuteBeforeGuardFreezeCommitsRejectsExecution -- Time elapsed: 0.501 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskOpeningInterleaveApiTest.interleaveAutoExecuteAfterGuardDisableWaitsThenCancelsOrder -- Time elapsed: 0.440 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskOpeningInterleaveApiTest.interleaveDisableAndEnableBothWaitForExecutionWithoutDeadlock -- Time elapsed: 0.342 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskOpeningInterleaveApiTest.interleavePatchWaitsForExecutionAndBothSucceed -- Time elapsed: 0.311 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskOpeningInterleaveApiTest.interleaveManualExecuteBeforeGuardDisableCommitsRejectsExecution -- Time elapsed: 0.331 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskOpeningInterleaveApiTest.interleaveManualExecuteAfterGuardFreezeWaitsThenCancelsOrder -- Time elapsed: 0.287 s <<< FAILURE!
+  TradeTaskOpeningInterleaveApiTest.interleaveAutoExecuteAfterGuardDisableWaitsThenCancelsOrder:326->assertStillWaiting:709 c-disable completed while execution held the trade row lock
+  TradeTaskOpeningInterleaveApiTest.interleaveDisableAndEnableBothWaitForExecutionWithoutDeadlock:559->assertStillWaiting:709 f-disable completed while execution held the trade row lock
+  TradeTaskOpeningInterleaveApiTest.interleaveManualExecuteAfterGuardDisableWaitsThenCancelsOrder:176->assertStillWaiting:709 a-disable completed while execution held the trade row lock
+  TradeTaskOpeningInterleaveApiTest.interleaveManualExecuteAfterGuardFreezeWaitsThenCancelsOrder:402->assertStillWaiting:709 d-freeze completed while execution held the trade row lock
+  TradeTaskOpeningInterleaveApiTest.interleaveManualExecuteBeforeGuardDisableCommitsRejectsExecution:262 [执行应被守卫以 409 拦截] 
+  expected: 409
+  but was: 200
+  TradeTaskOpeningInterleaveApiTest.interleaveManualExecuteBeforeGuardFreezeCommitsRejectsExecution:495 [执行应被守卫以 409 拦截] 
+  expected: 409
+  but was: 200
+  TradeTaskOpeningInterleaveApiTest.interleavePatchWaitsForExecutionAndBothSucceed:640->assertStillWaiting:709 g-patch completed while execution held the trade row lock
+Tests run: 7, Failures: 7, Errors: 0, Skipped: 0
+BUILD FAILURE
+MUTATION_DETECTED=7/7

@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { ApiError } from '../../../shared/http';
+import { apiErrorText } from '../../../shared/http/errors';
+import { enumLabel, STRATEGY_STATUS_LABELS } from '../../../shared/enumLabels';
+import { useI18n } from '../../../shared/i18n';
 import {
   cancelBacktest,
   createBacktest,
+  createBacktestComparison,
   fetchBacktest,
   fetchBacktestEquity,
   fetchBacktestResult,
@@ -13,7 +18,7 @@ import type { BacktestJob, BacktestResult, EquityPoint } from '../backtestTypes'
 import type { StrategyDetail, StrategyInterval } from '../types';
 import { EquityChart } from './EquityChart';
 
-const INTERVALS: StrategyInterval[] = ['1d', '1w', '1M', '1y', '1h'];
+const INTERVALS: StrategyInterval[] = ['1m', '5m', '15m', '1h', '4h', '1d', '1w', '1M', '1y'];
 
 type BacktestPanelProps = {
   strategy: StrategyDetail;
@@ -39,6 +44,8 @@ function defaultRange(): { start: string; end: string } {
 }
 
 export function BacktestPanel({ strategy }: BacktestPanelProps) {
+  const { lang, t } = useI18n();
+  const navigate = useNavigate();
   const defaults = defaultRange();
   const [startLocal, setStartLocal] = useState(defaults.start);
   const [endLocal, setEndLocal] = useState(defaults.end);
@@ -59,6 +66,11 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
   const [equity, setEquity] = useState<EquityPoint[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [comparison, setComparison] = useState<
+    { label: string; job: BacktestJob; result: BacktestResult | null }[]
+  >([]);
+  const [comparisonBusy, setComparisonBusy] = useState(false);
+  const [comparisonError, setComparisonError] = useState<string | null>(null);
 
   const canRun = strategy.status === 'ACTIVE';
 
@@ -73,10 +85,10 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
       setHistoryLoaded(true);
       setHistoryError(null);
     } catch (err) {
-      if (err instanceof ApiError) setHistoryError(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setHistoryError(apiErrorText(err, lang));
       else setHistoryError('加载回测历史失败');
     }
-  }, [strategy.publicId]);
+  }, [strategy.publicId, lang]);
 
   useEffect(() => {
     void loadHistory();
@@ -96,7 +108,7 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
           if (err instanceof ApiError && err.status === 404) {
             // historical still replaying
           } else if (err instanceof ApiError) {
-            setError(`${err.code}: ${err.message}`);
+            setError(apiErrorText(err, lang));
           }
         }
       } else if (status !== 'RUNNING') {
@@ -104,7 +116,7 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
         setEquity([]);
       }
     },
-    [],
+    [lang],
   );
 
   useEffect(() => {
@@ -123,7 +135,7 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
         }
       } catch (err) {
         if (cancelled) return;
-        if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+        if (err instanceof ApiError) setError(apiErrorText(err, lang));
       }
     };
     const id = window.setInterval(() => void tick(), 2000);
@@ -131,7 +143,7 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
       cancelled = true;
       window.clearInterval(id);
     };
-  }, [job, loadOutcome, loadHistory]);
+  }, [job, loadOutcome, loadHistory, lang]);
 
   async function selectJob(j: BacktestJob) {
     setError(null);
@@ -147,7 +159,9 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
     e.preventDefault();
     setError(null);
     if (!canRun) {
-      setError(`仅 ACTIVE 可创建回测；当前：${strategy.status}`);
+      setError(
+        `${t('backtest_requires_active')}${enumLabel(STRATEGY_STATUS_LABELS, strategy.status, lang)}`,
+      );
       return;
     }
     if (!instrumentId.trim()) {
@@ -175,7 +189,7 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
       setEquity([]);
       void loadHistory();
     } catch (err) {
-      if (err instanceof ApiError) setError(`${err.code}: ${err.message}`);
+      if (err instanceof ApiError) setError(apiErrorText(err, lang));
       else setError('创建回测失败');
     } finally {
       setPending(false);
@@ -191,12 +205,69 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
       setJob(updated);
       void loadHistory();
     } catch (err) {
-      if (err instanceof ApiError) setError(err.message);
+      if (err instanceof ApiError) setError(apiErrorText(err, lang));
       else setError('取消失败');
     } finally {
       setPending(false);
     }
   }
+
+  const runComparison = async () => {
+    setComparisonBusy(true);
+    setComparisonError(null);
+    try {
+      const created = await createBacktestComparison({
+        instrumentId,
+        interval,
+        startTime: localInputToIso(startLocal),
+        endTime: localInputToIso(endLocal),
+        initialCash,
+        allowGaps,
+      });
+      const labels = ['纯趋势', '纯 SMC', '趋势 + SMC'];
+      setComparison(
+        (created.items ?? []).slice(0, 3).map((item, index) => ({
+          label: labels[index] ?? `对照 ${index + 1}`,
+          job: item,
+          result: null,
+        })),
+      );
+    } catch (err) {
+      setComparisonError(
+        err instanceof ApiError ? apiErrorText(err, lang) : '三组对照创建失败',
+      );
+    } finally {
+      setComparisonBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (comparison.length === 0) return;
+    if (comparison.every((row) => TERMINAL.has(row.job.status))) return;
+    let cancelled = false;
+    const tick = async () => {
+      const next = await Promise.all(
+        comparison.map(async (row) => {
+          try {
+            const nextJob = await fetchBacktest(row.job.publicId);
+            let nextResult = row.result;
+            if (nextJob.status === 'SUCCEEDED') {
+              nextResult = await fetchBacktestResult(nextJob.publicId).catch(() => null);
+            }
+            return { ...row, job: nextJob, result: nextResult };
+          } catch {
+            return row;
+          }
+        }),
+      );
+      if (!cancelled) setComparison(next);
+    };
+    const id = window.setInterval(() => void tick(), 2000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [comparison]);
 
   const waitingWorker =
     job != null &&
@@ -212,13 +283,14 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
 
       {!canRun && (
         <p className="muted" role="status">
-          仅 ACTIVE 可创建回测；当前：{strategy.status}
+          {t('backtest_requires_active')}
+          {enumLabel(STRATEGY_STATUS_LABELS, strategy.status, lang)}
         </p>
       )}
 
       <form className="form-grid" onSubmit={(e) => void onSubmit(e)}>
         <div className="field">
-          <label htmlFor="bt-inst">instrumentId</label>
+          <label htmlFor="bt-inst">{t('bt_label_instrument')}</label>
           <input
             id="bt-inst"
             className="input mono"
@@ -312,6 +384,75 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
         </p>
       )}
 
+      <div
+        style={{
+          marginTop: 20,
+          padding: 12,
+          border: '1px dashed var(--border)',
+          borderRadius: 8,
+        }}
+        data-testid="backtest-comparison"
+      >
+        <div className="toolbar" style={{ marginBottom: 8 }}>
+          <strong style={{ fontSize: 13 }}>三组对照（B42）</strong>
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={comparisonBusy}
+            onClick={() => void runComparison()}
+            data-testid="backtest-comparison-run"
+          >
+            {comparisonBusy ? '创建中…' : '运行三组对照'}
+          </button>
+        </div>
+        <p className="small muted" style={{ marginTop: 0 }}>
+          用当前标的、周期、区间和初始资金，分别跑纯趋势、纯 SMC、趋势 + SMC 三个平台基线。
+        </p>
+        {comparisonError ? (
+          <p className="field-error small" role="alert">
+            {comparisonError}
+          </p>
+        ) : null}
+        {comparison.length > 0 ? (
+          <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
+            <thead>
+              <tr style={{ opacity: 0.7 }}>
+                <th align="left">基线</th>
+                <th align="left">状态</th>
+                <th align="right">信号</th>
+                <th align="right">胜率</th>
+                <th align="right">平均 R</th>
+                <th align="right">期望值</th>
+                <th align="right">拒单率</th>
+                <th align="right">交易</th>
+              </tr>
+            </thead>
+            <tbody>
+              {comparison.map((row) => (
+                <tr key={row.job.publicId} style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                  <td>{row.label}</td>
+                  <td>{formatJobStatus(row.job.status, row.job.followLive, lang)}</td>
+                  <td align="right">{row.result?.signalCount ?? '—'}</td>
+                  <td align="right">
+                    {row.result?.winRate != null
+                      ? `${(Number(row.result.winRate) * 100).toFixed(1)}%`
+                      : '—'}
+                  </td>
+                  <td align="right">{row.result?.averageR ?? '—'}</td>
+                  <td align="right">{row.result?.expectancy ?? '—'}</td>
+                  <td align="right">
+                    {row.result?.rejectionRate != null
+                      ? `${(Number(row.result.rejectionRate) * 100).toFixed(1)}%`
+                      : '—'}
+                  </td>
+                  <td align="right">{row.result?.tradeCount ?? '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : null}
+      </div>
+
       <h3 className="panel-subtitle" style={{ marginTop: 24 }}>
         最近任务
       </h3>
@@ -331,8 +472,8 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
               onClick={() => void selectJob(h)}
             >
               <strong>
-                {formatJobStatus(h.status, h.followLive)} · {h.startTime.slice(0, 10)} →{' '}
-                {h.endTime.slice(0, 10)} · {h.barCount ?? '—'} bars
+                {formatJobStatus(h.status, h.followLive, lang)} · {h.startTime.slice(0, 10)} →{' '}
+                {h.endTime.slice(0, 10)} · {h.barCount ?? '—'} {t('unit_bars')}
               </strong>
               <span className="small muted mono">{shortPublicId(h.publicId)}</span>
             </button>
@@ -347,7 +488,7 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
         <div className="snapshot-list">
           <div className="snapshot-row">
             <span>状态</span>
-            <span className="badge">{formatJobStatus(job.status, job.followLive)}</span>
+            <span className="badge">{formatJobStatus(job.status, job.followLive, lang)}</span>
           </div>
           <div className="snapshot-row">
             <span>增量跟踪</span>
@@ -374,6 +515,7 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
       )}
       {job?.status === 'FAILED' && job.errorMessage && (
         <p className="field-error" role="alert" style={{ marginTop: 12 }}>
+          {t('backtest_error_prefix')}
           {job.errorMessage}
         </p>
       )}
@@ -409,6 +551,57 @@ export function BacktestPanel({ strategy }: BacktestPanelProps) {
             <div className="metric-label">交易次数</div>
             <div className="metric-value">{result.tradeCount}</div>
           </div>
+          <div className="metric">
+            <div className="metric-label">信号数</div>
+            <div className="metric-value">{result.signalCount ?? 0}</div>
+            <div className="metric-context">
+              跳过 {result.skippedSignals ?? 0} · 拒单 {result.rejectionCount ?? 0}
+            </div>
+          </div>
+          <div className="metric">
+            <div className="metric-label">平均 R</div>
+            <div className="metric-value mono">{result.averageR ?? '—'}</div>
+            <div className="metric-context">总 R {result.totalR ?? '—'}</div>
+          </div>
+          <div className="metric">
+            <div className="metric-label">期望值</div>
+            <div className="metric-value mono">{result.expectancy ?? '—'}</div>
+          </div>
+          <div className="metric">
+            <div className="metric-label">拒单率</div>
+            <div className="metric-value mono">
+              {result.rejectionRate != null
+                ? `${(Number(result.rejectionRate) * 100).toFixed(1)}%`
+                : '—'}
+            </div>
+            <div className="metric-context">
+              利润因子 {result.profitFactor ?? '—'}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {result && job && (
+        <div className="toolbar" style={{ marginTop: 16 }}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              const q = new URLSearchParams({
+                new: '1',
+                strategyPublicId: strategy.publicId,
+                instrumentId: job.instrumentId,
+                interval: job.interval,
+                amount: job.initialCash,
+              });
+              navigate(`/trades?${q.toString()}`);
+            }}
+          >
+            用此参数建交易
+          </button>
+          <span className="small muted">
+            交易金额默认取回测初始资金，可在新建弹窗中调整并选择账户
+          </span>
         </div>
       )}
 

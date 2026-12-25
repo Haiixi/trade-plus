@@ -80,23 +80,28 @@ export async function fetchIndicators(opts: {
   interval: CandleInterval;
   indicators: IndicatorKind[];
   limit?: number;
+  /** 基础指标可配置参数（需求 #8）：非空时序列化为 `params=` query 参数（JSON）。 */
+  params?: Record<string, Record<string, number>>;
 }): Promise<IndicatorsResponse> {
+  const params = opts.params && Object.keys(opts.params).length > 0 ? JSON.stringify(opts.params) : undefined;
   return apiFetch(
     `/api/v1/marketdata/indicators${qs({
       instrumentId: opts.instrumentId,
       interval: opts.interval,
       indicators: opts.indicators.join(','),
       limit: opts.limit ?? 300,
+      params,
     })}`,
   );
 }
 
-/** 我的自定义指标（仅 ACTIVE 可上图表）。 */
+/** 我的自定义指标（仅 ACTIVE 可上图表）；平台内置指标（isPlatform）不在此列，
+ *  它经由图表产物的「平台内置」区块（fetchChartArtifacts）上图表。 */
 export async function fetchCustomIndicatorList(): Promise<CustomIndicatorSummary[]> {
   const items = await apiFetch<
-    (CustomIndicatorSummary & { status: 'ACTIVE' | 'ERROR' })[]
+    (CustomIndicatorSummary & { status: 'ACTIVE' | 'ERROR'; isPlatform?: boolean })[]
   >('/api/v1/custom-indicators');
-  return items.filter((i) => i.status === 'ACTIVE');
+  return items.filter((i) => i.status === 'ACTIVE' && i.isPlatform !== true);
 }
 
 export async function fetchCustomIndicatorSeries(opts: {

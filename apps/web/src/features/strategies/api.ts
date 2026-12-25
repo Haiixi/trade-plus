@@ -1,5 +1,11 @@
 import { apiFetch } from '../../shared/http';
-import type { CreateStrategyBody, Signal, StrategyDetail, StrategySummary } from './types';
+import type {
+  CreateStrategyBody,
+  LadderState,
+  Signal,
+  StrategyDetail,
+  StrategySummary,
+} from './types';
 
 export async function fetchStrategies(): Promise<StrategySummary[]> {
   const res = await apiFetch<{ items: StrategySummary[] }>('/api/v1/strategies');
@@ -39,10 +45,27 @@ export async function resumeStrategy(publicId: string): Promise<StrategyDetail> 
   });
 }
 
+export async function fetchStrategyLadder(publicId: string): Promise<LadderState> {
+  return apiFetch(`/api/v1/strategies/${encodeURIComponent(publicId)}/ladder`);
+}
+
+/** 人工确认风险进入 L1；必须 acknowledgedRisk=true，否则后端 400。 */
+export async function confirmStrategyLadder(publicId: string): Promise<LadderState> {
+  return apiFetch(`/api/v1/strategies/${encodeURIComponent(publicId)}/ladder/confirm`, {
+    method: 'POST',
+    body: JSON.stringify({ acknowledgedRisk: true }),
+  });
+}
+
 export async function fetchSignals(publicId: string, limit = 100): Promise<Signal[]> {
   const q = new URLSearchParams({ limit: String(limit) });
   const res = await apiFetch<{ items: Signal[] }>(
     `/api/v1/strategies/${encodeURIComponent(publicId)}/signals?${q}`,
   );
   return res.items;
+}
+
+/** 删除策略（级联清理版本/订阅/回测/组合成员/阶梯/信号）。 */
+export async function deleteStrategy(publicId: string): Promise<void> {
+  await apiFetch(`/api/v1/strategies/${encodeURIComponent(publicId)}`, { method: 'DELETE' });
 }

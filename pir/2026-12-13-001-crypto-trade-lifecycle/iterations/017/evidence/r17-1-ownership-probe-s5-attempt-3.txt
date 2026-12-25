@@ -1,0 +1,44 @@
+== R17-1 持仓按交易归属真实链路探测 scenario=S5 ==
+repo=/root/workspace/projects/trade-pulse
+run_dir=/tmp/tradepulse-paper-e2e
+output=/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/017/evidence/r17-1-ownership-probe-s5.txt
+started_utc=2026-12-19T15:13:05Z
+2026-12-19T15:13:05Z 场景 S5：B0=2026-12-19T15:30:00Z，A 周期 5m，B 周期 15m（由 3 根 5m 聚合），标的 PIR3ZY25USDT
+2026-12-19T15:13:05Z [PASS] S5 准备 POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）: status=201 body={"publicId": "fed4bfb7-b938-4f7e-a719-422aa4a59edf", "category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE", "status": "ACTIVE", "cash": "10000"}
+2026-12-19T15:13:05Z [PASS] S5 预热 5m K 线 6 根（十字星 100，覆盖最近两个完整的 15m 桶）：签名摄入返回 200（received=6）: status=200 raw={"received": 6, "changed": 6, "unchanged": 0, "checkpoints": [{"symbol": "PIR3ZY25USDT", "instrumentId": "BINANCE:SPOT:PIR3ZY25USDT", "interval": "5m", "latestOpenTime": "2026-12-19T14:55:00Z", "missingBarsIn72h": 858, "lagSeconds": 785}]}
+2026-12-19T15:13:05Z [PASS] 预热响应带回 instrumentId: {"received": 6, "changed": 6, "unchanged": 0, "checkpoints": [{"symbol": "PIR3ZY25USDT", "instrumentId": "BINANCE:SPOT:PIR3ZY25USDT", "interval": "5m", "latestOpenTime": "2026-12-19T14:55:00Z", "missingBarsIn72h": 858, "lagSeconds": 785}]}
+2026-12-19T15:13:06Z [PASS] 预热后服务端已聚合出 2 根 15m K 线（未直接摄入 15m）: 15m rows=2
+2026-12-19T15:13:06Z [PASS] S5 准备 POST /api/v1/strategies 返回 201（r17-s5-two-PIR3ZY25USDT）: status=201 body={"publicId": "a34738d2-86a1-4818-bf15-7a522164323d", "name": "r17-s5-two-PIR3ZY25USDT", "assetClass": "CRYPTO", "instrumentId": null, "interval": null, "status": "ACTIVE", "errorCount": 0, "lastError": null, "latestVersion": {"versionNo": 1, "dialect": "PYTHON", "sourceText": "\ndef on_bar(ctx):\n  
+2026-12-19T15:13:06Z [NOTE] S5 准备 策略 r17-s5-two-PIR3ZY25USDT status=ACTIVE
+2026-12-19T15:13:06Z [PASS] 账户已入库: fed4bfb7-b938-4f7e-a719-422aa4a59edf
+2026-12-19T15:13:06Z [PASS] A POST /api/v1/trade-tasks 返回 201（interval=5m amount=1000）: status=201 body={"publicId": "ec5c0dce-2eca-4f90-bb52-138f543d67df", "name": "r17 S5 A", "origin": "MANUAL", "archived": false, "accountPublicId": "fed4bfb7-b938-4f7e-a719-422aa4a59edf", "accountName": "r17 S5 PIR3ZY25USDT", "accountCategory": "CRYPTO", "accountMode": "PAPER", "accountStatus": "ACTIVE", "strategyPu
+2026-12-19T15:13:06Z [PASS] A POST /enable POST /enable 返回 200（ok=true、RUNNING、allocationPublicId 非空）: status=200 body={"ok": true, "failures": [], "task": {"status": "RUNNING", "enabled": true, "pauseReason": null, "allocationPublicId": "80e81a5c-a4f6-4c1a-84a7-1e9abd407513"}}
+2026-12-19T15:13:06Z [wait] 等待 1315s 到 2026-12-19T15:35:02Z（5m#1）
+2026-12-19T15:35:02Z [PASS] 5m#1 上涨 → A 买入（2026-12-19T15:30:00Z → 2026-12-19T15:35:00Z，o=100 c=104）：签名摄入返回 200（received=1）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIR3ZY25USDT", "instrumentId": "BINANCE:SPOT:PIR3ZY25USDT", "interval": "5m", "latestOpenTime": "2026-12-19T15:30:00Z", "missingBarsIn72h": 857, "lagSeconds": 2}]}
+2026-12-19T15:35:08Z [PASS] A 的开仓单成交: 订单 0e5baefd side=BUY dir=LONG effect=OPEN qty=0.686813180000000000 price=104.000000000000000000 alloc=325 task=332
+2026-12-19T15:35:08Z [PASS] A 持仓恰好一行: [{"id": "105", "task": "332", "alloc": "325", "dir": "LONG", "qty": "0.686813180000000000", "avg": "104.000000000000000000", "margin": "35.714285360000000000"}]
+  … access token 已刷新
+2026-12-19T15:35:08Z [PASS] A 的份额 LIMIT 平仓单返回 201: status=201 body={"publicId": "84999db7-42e2-429b-9f22-6e3efed37049", "accountPublicId": "fed4bfb7-b938-4f7e-a719-422aa4a59edf", "instrumentId": "BINANCE:SPOT:PIR3ZY25USDT", "side": "SELL", "quantity": "0.68681318", "price": "160", "orderType": "LIMIT", "limitPrice": "160", "status": "NEW", "mode": "PAPER", "autoExe
+2026-12-19T15:35:20Z [PASS] A 的 LIMIT 平仓单保持 NEW 且归因 A: {"id": "152", "public_id": "84999db7-42e2-429b-9f22-6e3efed37049", "side": "SELL", "dir": "LONG", "effect": "CLOSE", "status": "NEW", "qty": "0.686813180000000000", "price": "160.000000000000000000", "otype": "LIMIT", "limit": "160.000000000000000000", "alloc": "325", "task": "332", "reason": ""}
+2026-12-19T15:35:20Z [wait] 等待 281s 到 2026-12-19T15:40:02Z（5m#2）
+2026-12-19T15:40:02Z [PASS] 5m#2 下跌 → A 收到 SELL（2026-12-19T15:35:00Z → 2026-12-19T15:40:00Z，o=104 c=100）：签名摄入返回 200（received=1）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIR3ZY25USDT", "instrumentId": "BINANCE:SPOT:PIR3ZY25USDT", "interval": "5m", "latestOpenTime": "2026-12-19T15:35:00Z", "missingBarsIn72h": 856, "lagSeconds": 2}]}
+2026-12-19T15:41:02Z [PASS] 本交易已有待成交平仓单：不重复下单: []
+2026-12-19T15:41:02Z [PASS] 信号按原有规则以 REVERSAL_CLOSE_FAILED 结束: [{"reason": "PLAN_REJECTED", "reasonDetail": "REVERSAL_CLOSE_FAILED: 反向旧仓平仓失败，已跳过开新仓"}]
+2026-12-19T15:41:02Z [PASS] 没有为这条信号生成计划
+2026-12-19T15:41:02Z [PASS] A 的份额行不变: [{"id": "105", "task": "332", "alloc": "325", "dir": "LONG", "qty": "0.686813180000000000", "avg": "104.000000000000000000", "margin": "35.714285360000000000"}]
+2026-12-19T15:41:02Z [PASS] A 的 LIMIT 平仓单不变: {"id": "152", "public_id": "84999db7-42e2-429b-9f22-6e3efed37049", "side": "SELL", "dir": "LONG", "effect": "CLOSE", "status": "NEW", "qty": "0.686813180000000000", "price": "160.000000000000000000", "otype": "LIMIT", "limit": "160.000000000000000000", "alloc": "325", "task": "332", "reason": ""}
+2026-12-19T15:41:02Z [wait] 等待 240s 到 2026-12-19T15:45:02Z（5m#3）
+2026-12-19T15:45:02Z [PASS] 5m#3 十字星（2026-12-19T15:40:00Z → 2026-12-19T15:45:00Z，o=100 c=100）：签名摄入返回 200（received=1）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIR3ZY25USDT", "instrumentId": "BINANCE:SPOT:PIR3ZY25USDT", "interval": "5m", "latestOpenTime": "2026-12-19T15:40:00Z", "missingBarsIn72h": 855, "lagSeconds": 2}]}
+2026-12-19T15:45:22Z [PASS] finally 撤销订单 84999db7 返回 200: status=200 body={"publicId": "84999db7-42e2-429b-9f22-6e3efed37049", "accountPublicId": "fed4bfb7-b938-4f7e-a719-422aa4a59edf", "instrumentId": "BINANCE:SPOT:PIR3ZY25USDT", "side": "SELL", "quantity": "0.68681318", "
+2026-12-19T15:45:22Z [PASS] finally 停用交易 ec5c0dce 并平仓返回 200: status=200 body={"publicId": "ec5c0dce-2eca-4f90-bb52-138f543d67df", "name": "r17 S5 A", "origin": "MANUAL", "archived": false, "accountPublicId": "fed4bfb7-b938-4f7e-a719-422aa4a59edf", "accountName": "r17 S5 PIR3ZY
+2026-12-19T15:46:07Z 结果 JSON：/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/017/evidence/r17-1-ownership-probe-s5-20261219T151305Z.json
+2026-12-19T15:46:07Z RESIDUAL_SECRET_SCAN(json)=clean
+
+[NOTE] S5 准备 策略 r17-s5-two-PIR3ZY25USDT status=ACTIVE
+UTC_END=2026-12-19T15:46:07Z
+checksSummary: total=22 pass=22 fail=0 skipped=0
+22 PASS / 0 FAIL
+RESULT: PASS
+RESIDUAL_SECRET_SCAN: clean
+JSON_SCAN=RESIDUAL_SECRET_SCAN: clean
+WRAPPER_EXIT=0

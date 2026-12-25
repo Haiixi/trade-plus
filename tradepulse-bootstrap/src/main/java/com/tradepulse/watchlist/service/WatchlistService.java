@@ -63,7 +63,8 @@ public class WatchlistService {
         if (watchlistGroupRepository.existsByUserIdAndName(
                 principal.getUserId(), request.name())) {
             throw new ApiException(
-                    ErrorCode.CONFLICT, HttpStatus.CONFLICT, "Watchlist group name already exists");
+                    ErrorCode.CONFLICT, HttpStatus.CONFLICT, "Watchlist group name already exists")
+                    .withMessageZh("自选分组名称已存在");
         }
 
         Instant now = Instant.now();
@@ -78,7 +79,8 @@ public class WatchlistService {
             watchlistGroupRepository.save(group);
         } catch (DataIntegrityViolationException ex) {
             throw new ApiException(
-                    ErrorCode.CONFLICT, HttpStatus.CONFLICT, "Watchlist group name already exists");
+                    ErrorCode.CONFLICT, HttpStatus.CONFLICT, "Watchlist group name already exists")
+                    .withMessageZh("自选分组名称已存在");
         }
         return WatchlistGroupResponse.from(group);
     }
@@ -94,7 +96,8 @@ public class WatchlistService {
                 throw new ApiException(
                         ErrorCode.CONFLICT,
                         HttpStatus.CONFLICT,
-                        "Watchlist group name already exists");
+                        "Watchlist group name already exists")
+                        .withMessageZh("自选分组名称已存在");
             }
             group.setName(request.name());
         }
@@ -106,7 +109,8 @@ public class WatchlistService {
             watchlistGroupRepository.save(group);
         } catch (DataIntegrityViolationException ex) {
             throw new ApiException(
-                    ErrorCode.CONFLICT, HttpStatus.CONFLICT, "Watchlist group name already exists");
+                    ErrorCode.CONFLICT, HttpStatus.CONFLICT, "Watchlist group name already exists")
+                    .withMessageZh("自选分组名称已存在");
         }
         return WatchlistGroupResponse.from(group);
     }
@@ -151,7 +155,8 @@ public class WatchlistService {
         WatchlistGroup group = requireOwnedGroup(principal.getUserId(), groupId);
         if (!instrumentRepository.existsByInstrumentId(request.instrumentId())) {
             throw new ApiException(
-                    ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Instrument not found");
+                    ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Instrument not found")
+                    .withMessageZh("标的不存在");
         }
 
         if (watchlistItemRepository.existsByGroupIdAndInstrumentId(
@@ -174,7 +179,8 @@ public class WatchlistService {
         WatchlistGroup group = requireOwnedGroup(principal.getUserId(), groupId);
         if (!watchlistItemRepository.existsByGroupIdAndInstrumentId(group.getId(), instrumentId)) {
             throw new ApiException(
-                    ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Watchlist item not found");
+                    ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Watchlist item not found")
+                    .withMessageZh("自选标的不存在");
         }
         watchlistItemRepository.deleteByGroupIdAndInstrumentId(group.getId(), instrumentId);
     }
@@ -201,7 +207,8 @@ public class WatchlistService {
                                 new ApiException(
                                         ErrorCode.NOT_FOUND,
                                         HttpStatus.NOT_FOUND,
-                                        "Watchlist group not found"));
+                                        "Watchlist group not found")
+                                        .withMessageZh("自选分组不存在"));
     }
 
     private static Long parseGroupId(String groupId) {
@@ -209,7 +216,8 @@ public class WatchlistService {
             return Long.parseLong(groupId);
         } catch (NumberFormatException ex) {
             throw new ApiException(
-                    ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Watchlist group not found");
+                    ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "Watchlist group not found")
+                    .withMessageZh("自选分组不存在");
         }
     }
 
@@ -218,7 +226,8 @@ public class WatchlistService {
             throw new ApiException(
                     ErrorCode.DEFAULT_GROUP_IMMUTABLE,
                     HttpStatus.BAD_REQUEST,
-                    "Default watchlist group cannot be renamed");
+                    "Default watchlist group cannot be renamed")
+                    .withMessageZh("默认自选分组不能重命名");
         }
     }
 
@@ -227,7 +236,8 @@ public class WatchlistService {
             throw new ApiException(
                     ErrorCode.DEFAULT_GROUP_IMMUTABLE,
                     HttpStatus.BAD_REQUEST,
-                    "Default watchlist group cannot be deleted");
+                    "Default watchlist group cannot be deleted")
+                    .withMessageZh("默认自选分组不能删除");
         }
     }
 

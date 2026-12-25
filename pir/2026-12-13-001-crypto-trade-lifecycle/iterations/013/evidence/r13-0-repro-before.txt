@@ -1,0 +1,50 @@
+== 第 13 轮修复前现状实测（主会话；隔离栈 18080 / 第 12 轮 jar / 当前 runner） ==
+开始（UTC）: 2026-12-17T11:51:07Z
+[ok] 注册用户：pir-r13-before-20261217115107-****@tradepulse.local
+本次标的：BINANCE:SPOT:PIR56RGOUSDT
+[ok] 预热 K 线投递 status=200 received=6 changed=6
+[ok] 指标 PIR56RGOUSDT SMA3 publicId=23e5c410-176f-41bd-9f4e-886f91f70a04 status=ACTIVE
+[ok] 策略 publicId=1a7ae001-54eb-4102-8ea7-be483f8ca2c3 status=ACTIVE transpile=OK
+[ok] 交易 publicId=3ea3bf43-9ef7-46e4-85b3-b4e9b4626e54 enable status=200 ok=True status=RUNNING
+[R1 修复前：无新 K 线] diagnosis.status=WARNING checkedAt=2026-12-17T11:51:09.844008693Z
+    ENABLED        OK    交易已开启
+    ACCOUNT        OK    账户状态正常
+    RISK           OK    风控状态正常
+    STRATEGY       OK    策略运行中
+    CANDLE         OK    K 线数据已就绪
+    SIGNAL         WARN  还没有产生信号，交易自然不会下单 ｜提示：策略只在 K 线收盘后判断；确认策略运行、周期内有新 K 线
+    BUCKET         OK    整桶型交易，额度上限为资金桶金额
+    TODAY_ORDERS   INFO  今日订单 0 笔
+    recentFlow=None
+    只读 SQL（最近一根 K 线与距其收盘的秒数）: 2026-12-17T11:40:00Z|370
+    现状判定：K 线已停更 2026-12-17T11:40:00Z|370 秒，CANDLE 检查 = OK「K 线数据已就绪」 → 缺口：仍显示数据就绪，识别不出等待行情
+[ok] 指标改名 status=200 新名称=PIR56RGOUSDT SMA3 renamed status=ACTIVE
+[ok] 触发行情投递 open=2026-12-17T11:45:00Z close=110 status=200 changed=1
+    只读 SQL（策略状态 / 连续报错 / 最近报错）: 235|ACTIVE|1|KeyError: "indicator 'PIR56RGOUSDT SMA3' not found among 1 ACTIVE custom indicators (available: PIR56RGOUSDT SMA3 renamed)"
+    只读 SQL（该策略信号数）: 0
+[R2 修复前：指标改名后收盘处理报错] diagnosis.status=WARNING checkedAt=2026-12-17T11:51:20.057158351Z
+    ENABLED        OK    交易已开启
+    ACCOUNT        OK    账户状态正常
+    RISK           OK    风控状态正常
+    STRATEGY       OK    策略运行中
+    CANDLE         OK    K 线数据已就绪
+    SIGNAL         WARN  还没有产生信号，交易自然不会下单 ｜提示：策略只在 K 线收盘后判断；确认策略运行、周期内有新 K 线
+    BUCKET         OK    整桶型交易，额度上限为资金桶金额
+    TODAY_ORDERS   INFO  今日订单 0 笔
+    recentFlow=None
+    明细计数: {'signals': 0, 'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0, 'shadow-orders': 0}
+    现状判定：策略已报错 1 次，诊断 STRATEGY = OK「策略运行中」，SIGNAL = WARN「还没有产生信号，交易自然不会下单」 → 缺口：报错被显示成正常等待 / 无信号
+[cleanup] 关闭交易 status=200 enabled=False status=OFF
+[R3 修复前：只读证据]
+    runner.log：启动标记 1 行；sweep catch-up 共 32 行，其中「after None」（冷启动从头回放）32 行
+    2026-12-17 14:14:20,634 INFO strategy_runner strategy_runner started runner_id=paper-e2e-runner bars_window=300 exec_timeout=2.0
+    2026-12-17 14:14:23,654 INFO strategy_runner sweep catch-up BINANCE:SPOT:PIROHPRZUSDT 5m: 10 bar(s) after None
+    2026-12-17 14:14:24,053 INFO strategy_runner sweep catch-up BINANCE:SPOT:PIRLOS5AUSDT 5m: 6 bar(s) after None
+    2026-12-17 14:14:24,292 INFO strategy_runner sweep catch-up BINANCE:SPOT:PIRLOS5BUSDT 5m: 6 bar(s) after None
+    2026-12-17 14:14:24,537 INFO strategy_runner sweep catch-up BINANCE:SPOT:PIR5G03HUSDT 5m: 10 bar(s) after None
+    2026-12-17 14:14:24,947 INFO strategy_runner sweep catch-up BINANCE:SPOT:PIRFEKDWUSDT 5m: 10 bar(s) after None
+    2026-12-17 14:14:25,367 INFO strategy_runner sweep catch-up BINANCE:SPOT:PIRQGGCORDEREDUSDT 5m: 1 bar(s) after None
+    execution_task_cursors 现有行（只读）:
+    signals_plan.last_id|452|2026-12-17T09:35:05Z
+    代码事实：SignalPlanPoller 第 253–259 行 SIGNAL_STALE 直接 return null，不写影子 / 计划备注 / 日志；db.fetch_open_times_after(cursor=None) 无时间下界。
+RESULT: DONE（现状实测完成，未断言）

@@ -1,0 +1,72 @@
+# r23 main: Python old implementation check (source d954376 + current r23 test files) (B)
+# date: 2026-12-21T19:30+08:00
+# db: cloned isolated tradepulse_r23old on 127.0.0.1:55433; old runtime archive git d954376 runtime/python scripts/e2e overlaid with current two test files
+# cmd: PG_DSN=postgresql://postgres:***@127.0.0.1:55433/tradepulse_r23old PYTHONPATH=/tmp/r23-oldpy/runtime/python .venv/bin/python -m pytest -q -rf --tb=line -m integration tests/test_real_execution_integration.py -k r23_
+FFFFFFFFFF.FF.FF.F.                                                      [100%]
+=================================== FAILURES ===================================
+E   AttributeError: module 'tradepulse_runtime.execution_engine.db' has no attribute 'mark_submit_started'. Did you mean: 'mark_submitted'?
+/tmp/r23-oldpy/runtime/python/tests/test_real_execution_integration.py:2886: AttributeError: module 'tradepulse_runtime.execution_engine.db' has no attribute 'mark_submit_started'. Did you mean: 'mark_submitted'?
+E   AssertionError: assert 'SENDING' == 'UNKNOWN'
+      
+      - UNKNOWN
+      + SENDING
+/tmp/r23-oldpy/runtime/python/tests/test_real_execution_integration.py:2960: AssertionError: assert 'SENDING' == 'UNKNOWN'
+E   assert None is not None
+/tmp/r23-oldpy/runtime/python/tests/test_real_execution_integration.py:3052: assert None is not None
+E   assert None is not None
+/tmp/r23-oldpy/runtime/python/tests/test_real_execution_integration.py:3096: assert None is not None
+E   AssertionError: assert 'SENDING' == 'UNKNOWN'
+      
+      - UNKNOWN
+      + SENDING
+/tmp/r23-oldpy/runtime/python/tests/test_real_execution_integration.py:3166: AssertionError: assert 'SENDING' == 'UNKNOWN'
+E   assert None is not None
+/tmp/r23-oldpy/runtime/python/tests/test_real_execution_integration.py:3219: assert None is not None
+E   TypeError: unsupported operand type(s) for +: 'NoneType' and 'datetime.timedelta'
+/tmp/r23-oldpy/runtime/python/tests/test_real_execution_integration.py:3260: TypeError: unsupported operand type(s) for +: 'NoneType' and 'datetime.timedelta'
+E   AttributeError: module 'tradepulse_runtime.execution_engine.real_execution' has no attribute 'resolve_manual_review_intent'
+/tmp/r23-oldpy/runtime/python/tests/test_real_execution_integration.py:3361: AttributeError: module 'tradepulse_runtime.execution_engine.real_execution' has no attribute 'resolve_manual_review_intent'
+E   assert 0 == 1
+     +  where 0 = <function reconcile_real_intents at 0x7b6503b44860>(<psycopg.Connection [IDLE] (host=127.0.0.1 port=55433 user=postgres database=tradepulse_r23old) at 0x7b6503c8fe30>, now=datetime.datetime(2026, 12, 20, 12, 0, 10, tzinfo=datetime.timezone.utc))
+     +    where <function reconcile_real_intents at 0x7b6503b44860> = real_execution.reconcile_real_intents
+/tmp/r23-oldpy/runtime/python/tests/test_real_execution_integration.py:3520: assert 0 == 1
+E   assert 0 == 1
+/tmp/r23-oldpy/runtime/python/tests/test_real_execution_integration.py:3595: assert 0 == 1
+E   assert 950 == 350
+     +  where 950 = max(<generator object test_r23_large_fills_budgeted_resumable_bounded_pg.<locals>.<genexpr> at 0x7b6503b6c1e0>)
+/tmp/r23-oldpy/runtime/python/tests/test_real_execution_integration.py:3765: assert 950 == 350
+E   assert 0 == 1
+     +  where 0 = <function reconcile_real_intents at 0x7b6503b44860>(<psycopg.Connection [IDLE] (host=127.0.0.1 port=55433 user=postgres database=tradepulse_r23old) at 0x7b6503c94110>, now=datetime.datetime(2026, 12, 20, 12, 0, 10, tzinfo=datetime.timezone.utc))
+     +    where <function reconcile_real_intents at 0x7b6503b44860> = real_execution.reconcile_real_intents
+/tmp/r23-oldpy/runtime/python/tests/test_real_execution_integration.py:3829: assert 0 == 1
+E   assert 0 == 1
+     +  where 0 = <function reconcile_real_intents at 0x7b6503b44860>(<psycopg.Connection [IDLE] (host=127.0.0.1 port=55433 user=postgres database=tradepulse_r23old) at 0x7b6503c95d90>, now=datetime.datetime(2026, 12, 20, 12, 0, 10, tzinfo=datetime.timezone.utc))
+     +    where <function reconcile_real_intents at 0x7b6503b44860> = real_execution.reconcile_real_intents
+/tmp/r23-oldpy/runtime/python/tests/test_real_execution_integration.py:3829: assert 0 == 1
+E   assert 0 == 1
+     +  where 0 = <function reconcile_real_intents at 0x7b6503b44860>(<psycopg.Connection [IDLE] (host=127.0.0.1 port=55433 user=postgres database=tradepulse_r23old) at 0x7b6503c88da0>, now=datetime.datetime(2026, 12, 20, 12, 0, 10, tzinfo=datetime.timezone.utc))
+     +    where <function reconcile_real_intents at 0x7b6503b44860> = real_execution.reconcile_real_intents
+/tmp/r23-oldpy/runtime/python/tests/test_real_execution_integration.py:3829: assert 0 == 1
+E   assert 0 == 1
+     +  where 0 = <function reconcile_real_intents at 0x7b6503b44860>(<psycopg.Connection [IDLE] (host=127.0.0.1 port=55433 user=postgres database=tradepulse_r23old) at 0x7b6503c94560>, now=(datetime.datetime(2026, 12, 21, 11, 31, 24, 874725, tzinfo=datetime.timezone.utc) + datetime.timedelta(seconds=20)))
+     +    where <function reconcile_real_intents at 0x7b6503b44860> = real_execution.reconcile_real_intents
+     +    and   datetime.timedelta(seconds=20) = timedelta(seconds=20)
+/tmp/r23-oldpy/runtime/python/tests/test_real_execution_integration.py:3968: assert 0 == 1
+=========================== short test summary info ============================
+FAILED tests/test_real_execution_integration.py::test_r23_prepared_commit_crash_before_start_converges_rejected_zero_post_pg
+FAILED tests/test_real_execution_integration.py::test_r23_start_crash_before_post_escalates_manual_review_and_not_submitted_pg
+FAILED tests/test_real_execution_integration.py::test_r23_post_timeout_accepted_then_filled_recovers_once_pg
+FAILED tests/test_real_execution_integration.py::test_r23_post_disconnect_unaccepted_manual_review_blocks_new_open_pg
+FAILED tests/test_real_execution_integration.py::test_r23_accepted_crash_before_persist_recovers_via_scan_once_pg
+FAILED tests/test_real_execution_integration.py::test_r23_accepted_crash_after_persist_syncs_fill_once_pg
+FAILED tests/test_real_execution_integration.py::test_r23_manual_review_bind_success_reconcile_fills_no_new_post_pg
+FAILED tests/test_real_execution_integration.py::test_r23_manual_review_actions_failures_conflicts_and_exclusion_pg
+FAILED tests/test_real_execution_integration.py::test_r23_legacy_scan_version_resets_rows_scanned_and_recovers_pg
+FAILED tests/test_real_execution_integration.py::test_r23_duplicate_parent_fills_not_counted_toward_limit_pg
+FAILED tests/test_real_execution_integration.py::test_r23_large_fills_budgeted_resumable_bounded_pg
+FAILED tests/test_real_execution_integration.py::test_r23_history_bad_c_time_or_skew_continues_to_next_page_pg[zero]
+FAILED tests/test_real_execution_integration.py::test_r23_history_bad_c_time_or_skew_continues_to_next_page_pg[unsorted]
+FAILED tests/test_real_execution_integration.py::test_r23_history_bad_c_time_or_skew_continues_to_next_page_pg[skew]
+FAILED tests/test_real_execution_integration.py::test_r23_unknown_read_failures_backoff_then_deadline_manual_review_pg
+15 failed, 4 passed, 36 deselected in 15.85s
+# exit=1 (expected on old implementation: 15 failed / 4 passed)

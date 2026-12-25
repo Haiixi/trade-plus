@@ -1,0 +1,59 @@
+UTC=2026-12-16T05:12:23Z
+QUERY=select t.id, t.enabled, t.suspended_reason, t.execution_mode, t.instrument_id, a.status as account_status, a.frozen_at from trade_tasks t join accounts a on a.id=t.account_id where t.id>111 order by t.id
+NOTE=成员探测断言修正重跑后的最终只读查询（id>111 含首轮探测 118-143 与重跑探测 145-157，以及真实链路 144）
+
+ id  | enabled | suspended_reason | execution_mode |       instrument_id        | account_status | frozen_at 
+-----+---------+------------------+----------------+----------------------------+----------------+-----------
+ 112 | f       |                  | MANUAL         | BINANCE:SPOT:PIR9MK1W5USDT | ACTIVE         | 
+ 113 | f       |                  | AUTO           | BINANCE:SPOT:PIR94E82VUSDT | ACTIVE         | 
+ 114 | f       |                  | AUTO           | BINANCE:SPOT:PIR95N6I4USDT | ACTIVE         | 
+ 115 | f       |                  | MANUAL         | BINANCE:SPOT:PIR921R7UUSDT | ACTIVE         | 
+ 116 | f       |                  | AUTO           | BINANCE:SPOT:PIR9IT43NUSDT | ACTIVE         | 
+ 117 | f       |                  | AUTO           | BINANCE:SPOT:PIR9KYVVSUSDT | ACTIVE         | 
+ 118 | f       |                  | AUTO           | BINANCE:SPOT:PIR99F2LZUSDT | ACTIVE         | 
+ 119 | f       |                  | AUTO           | BINANCE:SPOT:PIR9XPS2WUSDT | ACTIVE         | 
+ 120 | f       |                  | AUTO           | BINANCE:SPOT:PIR9V8X4RUSDT | ACTIVE         | 
+ 121 | f       |                  | AUTO           | BINANCE:SPOT:PIR99P6R7USDT | ACTIVE         | 
+ 122 | f       |                  | AUTO           | BINANCE:SPOT:PIR9ZWXFPUSDT | ACTIVE         | 
+ 123 | f       |                  | AUTO           | BINANCE:SPOT:PIR94O9LJUSDT | ACTIVE         | 
+ 124 | f       |                  | AUTO           | BINANCE:SPOT:PIR9GTNY9USDT | ACTIVE         | 
+ 125 | f       |                  | AUTO           | BINANCE:SPOT:PIR9R3JJWUSDT | ACTIVE         | 
+ 126 | f       |                  | AUTO           | BINANCE:SPOT:PIR9E1HLQUSDT | ACTIVE         | 
+ 127 | f       |                  | AUTO           | BINANCE:SPOT:PIR9KBME9USDT | ACTIVE         | 
+ 128 | f       |                  | AUTO           | BINANCE:SPOT:PIR9YRS8LUSDT | ACTIVE         | 
+ 129 | f       |                  | AUTO           | BINANCE:SPOT:PIR91R88RUSDT | ACTIVE         | 
+ 130 | f       |                  | AUTO           | BINANCE:SPOT:PIR9FDZGNUSDT | ACTIVE         | 
+ 131 | f       |                  | AUTO           | BINANCE:SPOT:PIR99UBESUSDT | ACTIVE         | 
+ 132 | f       |                  | AUTO           | BINANCE:SPOT:PIR9C1D8NUSDT | ACTIVE         | 
+ 133 | f       |                  | AUTO           | BINANCE:SPOT:PIR9IRPKBUSDT | ACTIVE         | 
+ 134 | f       |                  | AUTO           | BINANCE:SPOT:PIR9TA6TJUSDT | ACTIVE         | 
+ 135 | f       |                  | AUTO           | BINANCE:SPOT:PIR977MC5USDT | ACTIVE         | 
+ 136 | f       |                  | AUTO           | BINANCE:SPOT:PIR9F3NMOUSDT | ACTIVE         | 
+ 137 | f       |                  | AUTO           | BINANCE:SPOT:PIR9ZM9VOUSDT | ACTIVE         | 
+ 138 | f       |                  | AUTO           | BINANCE:SPOT:PIR94SN9VUSDT | ACTIVE         | 
+ 139 | f       |                  | AUTO           | BINANCE:SPOT:PIR99MAIVUSDT | ACTIVE         | 
+ 140 | f       |                  | AUTO           | BINANCE:SPOT:PIR90P50KUSDT | ACTIVE         | 
+ 141 | f       |                  | AUTO           | BINANCE:SPOT:PIR9BQPLKUSDT | ACTIVE         | 
+ 142 | f       |                  | AUTO           | BINANCE:SPOT:PIR9YKYO2USDT | ACTIVE         | 
+ 143 | f       |                  | AUTO           | BINANCE:SPOT:PIR9KB9C2USDT | ACTIVE         | 
+ 144 | t       |                  | AUTO           | BINANCE:SPOT:PIRP0J6IUSDT  | ACTIVE         | 
+ 145 | f       |                  | AUTO           | BINANCE:SPOT:PIR9FMESZUSDT | ACTIVE         | 
+ 146 | f       |                  | AUTO           | BINANCE:SPOT:PIR9SA25IUSDT | ACTIVE         | 
+ 147 | f       |                  | AUTO           | BINANCE:SPOT:PIR9R9RRYUSDT | ACTIVE         | 
+ 148 | f       |                  | AUTO           | BINANCE:SPOT:PIR9UA2NPUSDT | ACTIVE         | 
+ 149 | f       |                  | AUTO           | BINANCE:SPOT:PIR95Y5KSUSDT | ACTIVE         | 
+ 150 | f       |                  | AUTO           | BINANCE:SPOT:PIR9DFSTNUSDT | ACTIVE         | 
+ 151 | f       |                  | AUTO           | BINANCE:SPOT:PIR9L1T56USDT | ACTIVE         | 
+ 152 | f       |                  | AUTO           | BINANCE:SPOT:PIR90BZGAUSDT | ACTIVE         | 
+ 153 | f       |                  | AUTO           | BINANCE:SPOT:PIR933NJQUSDT | ACTIVE         | 
+ 154 | f       |                  | AUTO           | BINANCE:SPOT:PIR9YRX5DUSDT | ACTIVE         | 
+ 155 | f       |                  | AUTO           | BINANCE:SPOT:PIR9JN0KYUSDT | ACTIVE         | 
+ 156 | f       |                  | AUTO           | BINANCE:SPOT:PIR9IFS1BUSDT | ACTIVE         | 
+ 157 | f       |                  | AUTO           | BINANCE:SPOT:PIR9BTSEVUSDT | ACTIVE         | 
+(46 rows)
+
+PSQL_EXIT=0
+
+--- summary ---
+trade_tasks id>111 total=46 enabled=1
+accounts id>83 total=34 non_active=0 frozen_at_not_null=0

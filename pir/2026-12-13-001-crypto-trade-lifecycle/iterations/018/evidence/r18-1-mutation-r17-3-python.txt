@@ -1,0 +1,50 @@
+R18 mutation check r18-1-mutation-r17-3-python: round-17 mutation 3 redone on final code: apply_margin_fill loses trade attribution (legacy 4-key merge)
+date_utc: 2026-12-19T22:24:33Z
+files: runtime/python/tradepulse_runtime/execution_engine/db.py
+
+--- diff (before -> mutated): runtime/python/tradepulse_runtime/execution_engine/db.py ---
+--- a/runtime/python/tradepulse_runtime/execution_engine/db.py
++++ b/runtime/python/tradepulse_runtime/execution_engine/db.py
+@@ -966,7 +966,4 @@
+     """
+-    if trade_task_id is not None:
+-        trade_scoped = _require_trade_scope_schema(conn)
+-    else:
+-        trade_scoped = position_trade_task_schema_ready(conn)
+-    scope_sql = f"\n                  AND {_TRADE_TASK_PREDICATE}" if trade_scoped else ""
++    trade_scoped = False  # MUTATION R17-3: legacy 4-key merge, trade attribution dropped
++    scope_sql = ""  # MUTATION R17-3
+     with conn.cursor() as cur:
+sha256 before mutation: 8e11a88dbbf67c3caaf4590e52ebd1b2b553add97681a297fd06dcce8a60a9e8
+
+command: pytest -q tests/test_execution_margin.py tests/test_execution_liquidation.py tests/test_execution_limit_orders.py (PG_DSN unset)
+PYTEST_EXIT=1 (expected non-zero)
+  FAILED tests/test_execution_margin.py::test_cached_not_ready_ttl_fresh_probe_ready_apply_margin_fill_writes_trade_share
+  FAILED tests/test_execution_margin.py::test_trade_attributed_db_calls_refuse_when_schema_confirmed_absent[columns0-apply_margin_fill]
+  FAILED tests/test_execution_margin.py::test_trade_attributed_db_calls_refuse_when_schema_confirmed_absent[columns1-apply_margin_fill]
+  FAILED tests/test_execution_margin.py::test_trade_attributed_db_calls_refuse_when_probe_raises[apply_margin_fill]
+  FAILED tests/test_execution_margin.py::test_ready_cache_apply_margin_fill_uses_trade_key_without_probe
+  5 failed, 134 passed in 0.81s
+unit failing tests: 5
+UNIT_MUTATION_CAUGHT=True
+
+command: mvn -o -B -pl tradepulse-bootstrap -Dtest=PaperMarginEngineContractTest test (real PostgreSQL)
+MVN_EXIT=1 (expected non-zero)
+Tests run 1, Failures 1, Errors 0, Skipped 0
+real-SQL failing tests (12):
+  FAILED tests/test_execution_liquidation_integration.py::test_liquidation_of_null_attributed_share_keeps_other_trades_intact
+  FAILED tests/test_execution_liquidation_integration.py::test_liquidation_of_one_trade_only_closes_its_share_and_attributes_order
+  FAILED tests/test_execution_liquidation_integration.py::test_liquidation_when_both_trades_trigger_closes_each_share_separately
+  FAILED tests/test_execution_margin_integration.py::test_catalog_probe_error_blocks_attributed_fill_then_retry_succeeds
+  FAILED tests/test_execution_margin_integration.py::test_close_attributed_to_trade_without_share_is_rejected
+  FAILED tests/test_execution_margin_integration.py::test_null_trade_task_close_only_touches_null_share
+  FAILED tests/test_execution_margin_integration.py::test_same_trade_add_position_keeps_weighted_cost_on_its_share
+  FAILED tests/test_execution_margin_integration.py::test_spot_engine_path_without_trade_task_does_not_rewrite_trade_shares
+  FAILED tests/test_execution_margin_integration.py::test_spot_position_statements_are_scoped_to_long_and_trade_share
+  FAILED tests/test_execution_margin_integration.py::test_stale_not_ready_cache_reconfirms_and_attributes_new_share_to_trade
+  FAILED tests/test_execution_margin_integration.py::test_two_trades_same_bucket_keep_separate_shares_through_partial_and_full_close
+  FAILED tests/test_execution_margin_integration.py::test_unmigrated_schema_drops_trade_task_column_and_falls_back
+INTEGRATION_MUTATION_CAUGHT=True
+--- restore check ---
+after restore sha256: 8e11a88dbbf67c3caaf4590e52ebd1b2b553add97681a297fd06dcce8a60a9e8  runtime/python/tradepulse_runtime/execution_engine/db.py
+restored_byte_identical=yes

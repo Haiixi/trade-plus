@@ -1,0 +1,48 @@
+E2 探针结果（2026-11-28，本机 Windows / Git Bash，JDK 25，隔离本地测试环境）
+========================================================================
+
+方法：受控子 JVM（环境只含平台基础项 + 全部合成标志 + TRADEPULSE_PYTHON_PATH）直接调用
+生产 IndicatorRuntimeClient（HTTP 关闭）与 ChartPythonClient；本地计算入口指向临时目录中
+的假 tradepulse_runtime 包（可信探针），探针只把「哪些环境键存在」写成布尔值并输出最小
+合法响应。探针与断言只输出键是否存在，未读取或打印任何真实凭据值；全部标志值为合成假串。
+
+合成标志：PG_DSN / SPRING_DATASOURCE_PASSWORD / PGPASSWORD / TRADEPULSE_LIVE_TRADING /
+TRADEPULSE_REVIEW_CANARY
+
+结果表（是否存在于 worker 进程环境）
+--------------------------------------------------------------
+合成标志                       v1 既有指标 worker   v2 策略 worker   阳性对照(继承环境)
+PG_DSN                         false               false            true
+SPRING_DATASOURCE_PASSWORD     false               false            true
+PGPASSWORD                     false               false            true
+TRADEPULSE_LIVE_TRADING        false               false            true
+TRADEPULSE_REVIEW_CANARY       false               false            true
+--------------------------------------------------------------
+隔离后两个 worker 全 false；阳性对照（子 JVM 用继承环境、只补 PYTHONPATH 的旧式启动，
+同一解释器同一假模块）全 true，证明探针能检出这些键。
+
+原始报告（布尔值，机器输出）随附于本目录 probe-raw/：
+  probe/indicator-local.json      v1 本地 worker，全 false
+  probe/chart-local.json          v2 策略 worker，全 false
+  probe/positive-control.json     阳性对照，全 true
+
+HTTP 配置（baseUrl 指向子 JVM 内起的本地桩服务 com.sun.net.httpserver.HttpServer）：
+  - 捕获到的请求：2 条，均为 POST /v1/indicators/compute（第 1 条成功响应，第 2 条桩返回 500）；
+    方法/路径/头/体中合成标志值出现次数 = 0（对每个合成值逐串断言不出现）。
+  - 桩返回 500 → 回退本地 worker，探针 http-fallback-500.json 全 false，计算成功。
+  - 桩服务停止（不可达）→ 回退本地 worker，探针 http-fallback-dead.json 全 false，计算成功。
+
+计算可终止（假模块永不退出，进程超时经构造参数设为 2s，生产默认 30s 不变）：
+  - 结果按不可用返回："indicator process timed out"（upstream=true），耗时 2137ms。
+  - 终止证据：假模块挂起前写入自身 pid，超时强杀后该 pid 不再存活（pidTerminated=true）。
+  - 强杀后再次调用成功（afterTimeout_ok=true），且回归调用的探针 after-timeout.json 全 false。
+
+验证载体（全部通过，见 mvn-summary.txt）：
+  com.tradepulse.chart.service.ChartComputeWorkerIsolationProbeTest
+    - bothWorkers_runIsolated_andPositiveControlDetectsTheFlags
+    - httpConfigured_requestCarriesNoFlagValues_andBothFallbacksStayIsolated
+    - hangingIndicatorWorker_timesOut_isForcefullyTerminated_andClientStaysUsable
+  com.tradepulse.chart.service.ChartV1IndicatorNumericContractTest
+    - isolatedLocalCompute_matchesPreIsolationBaselineValueByValue（v1 数值契约，逐值相同）
+
+未访问实盘；未使用任何真实凭据；子 JVM 与探针环境只有合成值。

@@ -1,0 +1,65 @@
+UTC: 2026-12-18T20:24:20Z
+Mutation 2: 去掉 PositionPlanService.pendingCloseOrder 与 PaperPositionService.hasPendingCloseOrder 里的 trade_task_id 条件
+--- diff ---
+--- /tmp/r17-mut-backup/PositionPlanService.java	2026-12-19 04:21:55.272287135 +0800
++++ tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/PositionPlanService.java	2026-12-19 04:24:11.706567612 +0800
+@@ -396,8 +396,7 @@
+         List<Order> news = orderRepository.findByAccountIdAndInstrumentIdAndDirectionAndStatus(
+                 account.getId(), plan.getInstrumentId(), direction, "NEW");
+         for (Order order : news) {
+-            if (!Objects.equals(plan.getAllocationId(), order.getAllocationId())
+-                    || !Objects.equals(plan.getTradeTaskId(), order.getTradeTaskId())) {
++            if (!Objects.equals(plan.getAllocationId(), order.getAllocationId())) {
+                 continue;
+             }
+             String effect = order.getPositionEffect();
+--- /tmp/r17-mut-backup/PaperPositionService.java	2026-12-19 04:21:55.274287183 +0800
++++ tradepulse-bootstrap/src/main/java/com/tradepulse/paper/service/PaperPositionService.java	2026-12-19 04:24:11.707567636 +0800
+@@ -288,8 +288,7 @@
+         List<Order> news = orderRepository.findByAccountIdAndInstrumentIdAndDirectionAndStatus(
+                 account.getId(), position.getInstrumentId(), direction, STATUS_NEW);
+         for (Order order : news) {
+-            if (!Objects.equals(position.getAllocationId(), order.getAllocationId())
+-                    || !Objects.equals(position.getTradeTaskId(), order.getTradeTaskId())) {
++            if (!Objects.equals(position.getAllocationId(), order.getAllocationId())) {
+                 continue;
+             }
+             String effect = order.getPositionEffect();
+--- command ---
+mvn -o -B -pl tradepulse-bootstrap -Dtest=PositionPlanServiceTest,PaperPositionDirectionApiTest,PaperPositionCleanupApiTest test
+Exit code: 1
+[ERROR] Tests run: 34, Failures: 0, Errors: 1, Skipped: 0, Time elapsed: 2.714 s <<< FAILURE! -- in com.tradepulse.position.service.PositionPlanServiceTest
+[ERROR] com.tradepulse.position.service.PositionPlanServiceTest.executeReverseSignalIgnoresOtherTradePendingCloseOrder -- Time elapsed: 0.010 s <<< ERROR!
+[ERROR] Tests run: 18, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 20.41 s <<< FAILURE! -- in com.tradepulse.paper.PaperPositionDirectionApiTest
+[ERROR] com.tradepulse.paper.PaperPositionDirectionApiTest.otherTradePendingCloseDoesNotBlockOwnShareClose -- Time elapsed: 0.148 s <<< FAILURE!
+java.lang.AssertionError: Status expected:<201> but was:<409>
+	at org.springframework.test.util.AssertionErrors.fail(AssertionErrors.java:62)
+	at org.springframework.test.util.AssertionErrors.assertEquals(AssertionErrors.java:129)
+[INFO] Tests run: 25, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.544 s -- in com.tradepulse.paper.PaperPositionCleanupApiTest
+[ERROR] Failures: 
+[ERROR]   PaperPositionDirectionApiTest.otherTradePendingCloseDoesNotBlockOwnShareClose:503 Status expected:<201> but was:<409>
+[ERROR] Errors: 
+[ERROR]   PositionPlanServiceTest.executeReverseSignalIgnoresOtherTradePendingCloseOrder:544 » NullPointer Cannot invoke "com.tradepulse.paper.dto.response.OrderResponse.publicId()" because "order" is null
+[ERROR] Tests run: 77, Failures: 1, Errors: 1, Skipped: 0
+[INFO] BUILD FAILURE
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project tradepulse-bootstrap: There are test failures.
+[ERROR] 
+[ERROR] See /root/workspace/projects/trade-pulse/tradepulse-bootstrap/target/surefire-reports for the individual test results.
+[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException
+Restore check (sha256sum):
+4f13c9104bbf24d7342cb6bc604cda7f3d4262ffc3f8fe84d8a9babfcaf5f717  PositionPlanService.java (backup == restored)
+a9ad683308d778e5b3e974582b0469376c8ce7ef2cde477157420e9b19ed7605  PaperPositionService.java (backup == restored)
+--- post-restore rerun ---
+Exit code: 0
+[INFO] Tests run: 34, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.858 s -- in com.tradepulse.position.service.PositionPlanServiceTest
+[INFO] Tests run: 18, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 20.43 s -- in com.tradepulse.paper.PaperPositionDirectionApiTest
+[INFO] Tests run: 25, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.840 s -- in com.tradepulse.paper.PaperPositionCleanupApiTest
+[INFO] Tests run: 77, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS

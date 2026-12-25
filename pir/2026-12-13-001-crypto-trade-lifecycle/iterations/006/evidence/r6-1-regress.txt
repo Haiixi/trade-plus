@@ -1,0 +1,118 @@
+== R6-1 回归证据 ==
+UTC start: 2026-12-15T00:15:51Z
+repo: /root/workspace/projects/trade-pulse
+branch: features/261213-trend-smc-full-chain
+HEAD: be198625602b82572dfd27949afd4f08a233f338
+
+== Step 1: Stack preflight ==
+cmd: bash scripts/e2e/paper_lifecycle_env.sh status > r6-1-stack-status-before.txt 2>&1
+exit: 0
+summary: postgres running, pg-ownership OK, java-api 18080 HTTP 200, python-runtime 18091 HTTP 200, strategy-runner 2075975, execution-engine 1725454, 结论：healthy
+full output: r6-1-stack-status-before.txt
+
+== Step 2: Java focused tests (isolated copy /tmp/pir-r3-build) ==
+cmd: diff -rq /tmp/pir-r3-build/tradepulse-bootstrap/src tradepulse-bootstrap/src
+exit: 0 (no differences)
+cmd: cmp -s /tmp/pir-r3-build/tradepulse-bootstrap/pom.xml tradepulse-bootstrap/pom.xml
+exit: 0 (identical)
+test classes found:
+- /tmp/pir-r3-build/tradepulse-bootstrap/src/test/java/com/tradepulse/account/AccountManagementApiTest.java
+- /tmp/pir-r3-build/tradepulse-bootstrap/src/test/java/com/tradepulse/paper/support/FrozenAccountOrderOpeningGateTest.java
+- /tmp/pir-r3-build/tradepulse-bootstrap/src/test/java/com/tradepulse/position/api/PositionPlanLifecycleApiTest.java
+- /tmp/pir-r3-build/tradepulse-bootstrap/src/test/java/com/tradepulse/position/service/OrderTokenStoreTest.java
+- /tmp/pir-r3-build/tradepulse-bootstrap/src/test/java/com/tradepulse/position/service/SignalPlanPollerTest.java
+- /tmp/pir-r3-build/tradepulse-bootstrap/src/test/java/com/tradepulse/position/service/SignalPlanPollerTradeBoundaryTest.java
+- /tmp/pir-r3-build/tradepulse-bootstrap/src/test/java/com/tradepulse/trade/service/TradeTaskDiagnosisServiceTest.java
+- /tmp/pir-r3-build/tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeTaskApiTest.java
+
+== Step 3: Web tests ==
+cmd: cd apps/web && node --experimental-strip-types --test tests/tradeFilters.test.ts tests/tradeFormat.test.ts tests/accountFilters.test.ts
+exit: 0
+summary: tests 33 / pass 33 / fail 0 / skipped 0
+
+== Step 4: Python reviewer reproductions ==
+cmd: runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/evidence/review-r1-ordering.py
+exit: 0 (output: ordered [] delayed [])
+cmd: runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/002/evidence/review-ordering.py
+exit: 0 (output: simulated insert failure before commit; ordered/delayed/retry each [(4, 'SELL', 13.0, 11.666...)] )
+cmd: runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/003/evidence/review-sweep.py
+exit: 0 (sweep-first/notify-first/skipped all rows [(4, 'SELL')])
+cmd: runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/004/evidence/review-first-write.py
+exit: 0 (sweep-first/notify-first/late final all bar 4 calls: 2 rows [(2026-12-14 09:15 UTC, 'SELL')])
+cmd: runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/005/evidence/r5-1-sweep-cases.py
+exit: 0 (RESULT: PASS all 6 cases)
+
+== Step 5: F-06 cleanup regression with stubs ==
+cmd: bash pir/2026-12-13-001-crypto-trade-lifecycle/iterations/004/evidence/r4-2-stub-test.sh
+exit: 0
+summary: == 结果：PASS=107 FAIL=0 ==
+cmd: bash pir/2026-12-13-001-crypto-trade-lifecycle/iterations/003/evidence/review-container.sh
+exit: 0
+summary: 跳过删除容器 review-paper-db：归属记录的 ID 不是完整的不可变容器 ID，不按名称删除 / down 完成
+
+== Step 2 run details ==
+cmd: cd /tmp/pir-r3-build && mvn -o -q -pl tradepulse-bootstrap '-Dtest=SignalPlanPollerTest,SignalPlanPollerTradeBoundaryTest,TradeTaskApiTest,PositionPlanLifecycleApiTest,AccountManagementApiTest,OrderTokenStoreTest,TradeTaskDiagnosisServiceTest,FrozenAccountOrderOpeningGateTest' test
+exit: 0
+mvn start (UTC): 2026-12-15T00:16:02Z
+mvn end   (UTC): 2026-12-15T00:16:46Z
+surefire reports (mtime + Tests run lines):
+  2026-12-15 08:16:45.605330449 +0800 | com.tradepulse.account.AccountManagementApiTest.txt | Tests run: 27, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.439 s -- in com.tradepulse.account.AccountManagementApiTest
+  2026-12-15 08:16:45.771334403 +0800 | com.tradepulse.paper.support.FrozenAccountOrderOpeningGateTest.txt | Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.169 s -- in com.tradepulse.paper.support.FrozenAccountOrderOpeningGateTest
+  2026-12-15 08:16:42.161248409 +0800 | com.tradepulse.position.api.PositionPlanLifecycleApiTest.txt | Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.671 s -- in com.tradepulse.position.api.PositionPlanLifecycleApiTest
+  2026-12-15 08:16:35.250083783 +0800 | com.tradepulse.position.service.OrderTokenStoreTest.txt | Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.013 s -- in com.tradepulse.position.service.OrderTokenStoreTest
+  2026-12-14 19:56:17.744822473 +0800 | com.tradepulse.position.service.SignalPlanPollerDeriveStopTargetTest.txt | Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.060 s -- in com.tradepulse.position.service.SignalPlanPollerDeriveStopTargetTest
+  2026-12-15 08:16:41.491232449 +0800 | com.tradepulse.position.service.SignalPlanPollerTest.txt | Tests run: 31, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.842 s -- in com.tradepulse.position.service.SignalPlanPollerTest
+  2026-12-15 08:16:38.644164631 +0800 | com.tradepulse.position.service.SignalPlanPollerTradeBoundaryTest.txt | Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.443 s -- in com.tradepulse.position.service.SignalPlanPollerTradeBoundaryTest
+  2026-12-15 08:16:07.985434328 +0800 | com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest.txt | Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.447 s -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+  2026-12-15 08:16:35.194082449 +0800 | com.tradepulse.trade.TradeTaskApiTest.txt | Tests run: 36, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 27.19 s -- in com.tradepulse.trade.TradeTaskApiTest
+surefire XML testsuite attrs:
+  2026-12-15 08:16:45.610330568 +0800 | TEST-com.tradepulse.account.AccountManagementApiTest.xml | <testsuite xsi:noNamespaceSchemaLocation="https://maven.apache.org/surefire/maven-surefire-plugin/xsd/surefire-test-report.xsd" version="3.0.2" name="com.tradepulse.account.AccountManagementApiTest" time="3.439" tests="27" errors="0" skipped="0" failures="0" flakes="0"
+  2026-12-15 08:16:45.776334522 +0800 | TEST-com.tradepulse.paper.support.FrozenAccountOrderOpeningGateTest.xml | <testsuite xsi:noNamespaceSchemaLocation="https://maven.apache.org/surefire/maven-surefire-plugin/xsd/surefire-test-report.xsd" version="3.0.2" name="com.tradepulse.paper.support.FrozenAccountOrderOpeningGateTest" time="0.169" tests="8" errors="0" skipped="0" failures="0" flakes="0"
+  2026-12-15 08:16:42.166248528 +0800 | TEST-com.tradepulse.position.api.PositionPlanLifecycleApiTest.xml | <testsuite xsi:noNamespaceSchemaLocation="https://maven.apache.org/surefire/maven-surefire-plugin/xsd/surefire-test-report.xsd" version="3.0.2" name="com.tradepulse.position.api.PositionPlanLifecycleApiTest" time="0.671" tests="7" errors="0" skipped="0" failures="0" flakes="0"
+  2026-12-15 08:16:35.269084235 +0800 | TEST-com.tradepulse.position.service.OrderTokenStoreTest.xml | <testsuite xsi:noNamespaceSchemaLocation="https://maven.apache.org/surefire/maven-surefire-plugin/xsd/surefire-test-report.xsd" version="3.0.2" name="com.tradepulse.position.service.OrderTokenStoreTest" time="0.013" tests="7" errors="0" skipped="0" failures="0" flakes="0"
+  2026-12-14 19:56:17.767823022 +0800 | TEST-com.tradepulse.position.service.SignalPlanPollerDeriveStopTargetTest.xml | <testsuite xsi:noNamespaceSchemaLocation="https://maven.apache.org/surefire/maven-surefire-plugin/xsd/surefire-test-report.xsd" version="3.0.2" name="com.tradepulse.position.service.SignalPlanPollerDeriveStopTargetTest" time="0.06" tests="5" errors="0" skipped="0" failures="0" flakes="0"
+  2026-12-15 08:16:41.502232711 +0800 | TEST-com.tradepulse.position.service.SignalPlanPollerTest.xml | <testsuite xsi:noNamespaceSchemaLocation="https://maven.apache.org/surefire/maven-surefire-plugin/xsd/surefire-test-report.xsd" version="3.0.2" name="com.tradepulse.position.service.SignalPlanPollerTest" time="2.842" tests="31" errors="0" skipped="0" failures="0" flakes="0"
+  2026-12-15 08:16:38.687165655 +0800 | TEST-com.tradepulse.position.service.SignalPlanPollerTradeBoundaryTest.xml | <testsuite xsi:noNamespaceSchemaLocation="https://maven.apache.org/surefire/maven-surefire-plugin/xsd/surefire-test-report.xsd" version="3.0.2" name="com.tradepulse.position.service.SignalPlanPollerTradeBoundaryTest" time="3.443" tests="9" errors="0" skipped="0" failures="0" flakes="0"
+  2026-12-15 08:16:08.060436115 +0800 | TEST-com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest.xml | <testsuite xsi:noNamespaceSchemaLocation="https://maven.apache.org/surefire/maven-surefire-plugin/xsd/surefire-test-report.xsd" version="3.0.2" name="com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest" time="2.447" tests="3" errors="0" skipped="0" failures="0" flakes="0"
+  2026-12-15 08:16:35.242083592 +0800 | TEST-com.tradepulse.trade.TradeTaskApiTest.xml | <testsuite xsi:noNamespaceSchemaLocation="https://maven.apache.org/surefire/maven-surefire-plugin/xsd/surefire-test-report.xsd" version="3.0.2" name="com.tradepulse.trade.TradeTaskApiTest" time="27.191" tests="36" errors="0" skipped="0" failures="0" flakes="0"
+
+== Step 6: Python full suite ==
+cmd: cd runtime/python && env -u PG_DSN .venv/bin/python -B -m pytest -q -p no:cacheprovider tests
+exit: 0
+summary: 804 passed, 20 skipped, 35 warnings in 143.16s (0:02:23)
+last 15 lines saved: r6-1-python-full.txt
+
+== Step 7: End-to-end chain check (attempt 1) ==
+cmd: set -a; source /tmp/tradepulse-paper-e2e/env.sh; set +a; runtime/python/.venv/bin/python -B scripts/e2e/paper_lifecycle_check.py --out pir/2026-12-13-001-crypto-trade-lifecycle/iterations/006/evidence/r6-1-real-chain 2>&1 | tee pir/2026-12-13-001-crypto-trade-lifecycle/iterations/006/evidence/r6-1-real-chain-console.txt
+start (UTC): 2026-12-15T00:18:57Z
+end (UTC): 2026-12-15T00:18:58Z
+exit: 1 (PIPESTATUS[0])
+result: RESULT: FAIL, checksSummary total=3 failed=1
+failure: [FAIL] 预热 K 线投递返回 200: status=400 body={"code": "VALIDATION_ERROR", "message": "candles[5] is not a closed 5m candle", "messageZh": "candles[5] 不是已收盘的 5m K 线"}
+cause: script started 00:18:57Z, 63s before 00:20Z boundary; paper_lifecycle_check.py shifted B from 00:20 to 00:25 because (B-now)<90s, making last warmup candle open 00:15 close 00:20 (future at start). Timing edge in check script, not product behavior. Retrying after 00:20Z.
+failed attempt JSON retained: r6-1-real-chain/paper_lifecycle_20261215T001857Z.json
+
+== Step 7: End-to-end chain check (retry after 00:20Z, attempt 2) ==
+cmd: set -a; source /tmp/tradepulse-paper-e2e/env.sh; set +a; runtime/python/.venv/bin/python -B scripts/e2e/paper_lifecycle_check.py --out pir/2026-12-13-001-crypto-trade-lifecycle/iterations/006/evidence/r6-1-real-chain 2>&1 | tee pir/2026-12-13-001-crypto-trade-lifecycle/iterations/006/evidence/r6-1-real-chain-console.txt
+start (UTC): 2026-12-15T00:20:07Z
+end (UTC): 2026-12-15T00:40:36Z
+duration: ~20m29s
+exit: 0 (PIPESTATUS[0])
+summary: checksSummary total=144 failed=0; RESULT: PASS（复位后首次有效上穿唯一成交，复投仍一单，金额核对全部通过）
+evidence JSON: r6-1-real-chain/paper_lifecycle_20261215T002007Z.json (plus failed attempt-1 JSON retained)
+
+== Step 8: Secret scan of iterations/006/evidence/ ==
+cmd: source env.sh in subshell; python scan literals of TRADEPULSE_CRYPTO_MARKETDATA_INGEST_SECRET, TRADEPULSE_INTERNAL_TOKEN, PG_DSN password; regex for @tradepulse.local without ****
+first scan: UNMASKED_EMAIL in r6-1-real-chain-console.txt line 9: pir-r2-20261215002007-****@tradepulse.local
+action: masked line 9 to pir-r2-20261215002007-****@tradepulse.local (line 190 already masked by script)
+re-scan exit: 0, result: clean
+
+== Step 9: Stack status after ==
+cmd: bash scripts/e2e/paper_lifecycle_env.sh status > r6-1-stack-status-after.txt 2>&1
+exit: 0
+summary: 结论：healthy; strategy-runner pid 2075975, execution-engine pid 1725454; diff before vs after identical
+
+== Post-run trade_tasks query (read-only) ==
+query: select id, enabled, execution_mode, instrument_id, created_at from trade_tasks where id > 51 order by id
+rows:
+  52 | enabled=True | AUTO | BINANCE:SPOT:PIRO0EXQUSDT | 2026-12-15 00:20:08.379938+00:00

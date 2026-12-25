@@ -1,0 +1,8 @@
+first T1 SUCCESS: (datetime.datetime(2026, 12, 19, 0, 0, tzinfo=datetime.timezone.utc), 'SUCCESS')
+same-bar replay T1 ERROR: (datetime.datetime(2026, 12, 19, 0, 0, tzinfo=datetime.timezone.utc), 'ERROR')
+older T0 SUCCESS must keep T1 ERROR: (datetime.datetime(2026, 12, 19, 0, 0, tzinfo=datetime.timezone.utc), 'ERROR')
+newer T2 SUCCESS: (datetime.datetime(2026, 12, 19, 0, 5, tzinfo=datetime.timezone.utc), 'SUCCESS')
+older T1 ERROR must keep T2 SUCCESS: (datetime.datetime(2026, 12, 19, 0, 5, tzinfo=datetime.timezone.utc), 'SUCCESS')
+invalid rejected: unsupported strategy evaluation result: 'WHATEVER'
+after invalid still T2 SUCCESS: (datetime.datetime(2026, 12, 19, 0, 5, tzinfo=datetime.timezone.utc), 'SUCCESS')
+DB_SEMANTICS: PASS; rollback clean; sentinel absent

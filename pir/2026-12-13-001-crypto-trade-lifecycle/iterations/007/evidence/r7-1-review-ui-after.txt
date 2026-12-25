@@ -1,0 +1,38 @@
+UTC_START=2026-12-15T13:11:42Z
+
+  ...to-trade-lifecycle/iterations/007/evidence/r7-ui-nm3ow7we/app.js  921.5kb
+  ...o-trade-lifecycle/iterations/007/evidence/r7-ui-nm3ow7we/app.css    7.9kb
+
+⚡ Done in 71ms
+JSON=/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/007/evidence/r7-1-trade-control-20261215T123219Z.json
+COMMAND=python3 -B /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/007/evidence/r7-1-review-ui-after.py
+[case] T1-running-manualWaiting task=T1 snapshot=manualWaiting
+  button='关闭' clicked='yes'
+  diagnosisHeader='运行诊断正常 刷新'
+  LAST_REJECTION rendered: level='说明' message='执行方式为人工确认，信号生成计划后等待人工执行' hint=None
+[case] T2-paused-duringFreeze task=T2 snapshot=duringFreeze
+  button='恢复' clicked='yes'
+  diagnosisHeader='运行诊断不会下单 刷新'
+  LAST_REJECTION rendered: level='注意' message='账户冻结，信号计划未自动执行：账户已冻结，未自动执行' hint='解冻账户后点「恢复」；冻结期间的信号不会补单'
+[case] T2-paused-afterUnfreeze task=T2 snapshot=afterUnfreeze
+  button='恢复' clicked='yes'
+  diagnosisHeader='运行诊断不会下单 刷新'
+  LAST_REJECTION rendered: level='注意' message='账户冻结，信号计划未自动执行：账户已冻结，未自动执行' hint='账户已解冻，点「恢复」后交易继续运行；冻结期间的信号不会补单'
+[case] T3-off-afterDisable task=T3 snapshot=afterDisable
+  button='开启' clicked='yes'
+  diagnosisHeader='运行诊断不会下单 刷新'
+  LAST_REJECTION rendered: level='阻断' message='交易未开启' hint='打开交易开关后才会自动下单'
+
+[PASS] T1-running-manualWaiting: 按钮=关闭，LAST_REJECTION=说明/执行方式为人工确认…
+[PASS] T1-running-manualWaiting:dom-no-freeze-wording: T1 页面文本不含冻结说明
+[PASS] T2-paused-duringFreeze: 按钮=恢复，LAST_REJECTION=注意/账户冻结文案，无人工确认文案
+[PASS] T2-paused-duringFreeze:hint-wording: 冻结期提示词含“解冻”“恢复”
+[PASS] T2-paused-duringFreeze:hint-no-manual: 页面文本不含“执行方式为人工确认”
+[PASS] T2-paused-afterUnfreeze: 按钮=恢复，LAST_REJECTION=注意/账户冻结文案，无人工确认文案
+[PASS] T2-paused-afterUnfreeze:hint-wording: 解冻后提示词含“账户已解冻”“恢复”
+[PASS] T2-paused-afterUnfreeze:hint-no-manual: 页面文本不含“执行方式为人工确认”
+[PASS] T3-off-afterDisable: 按钮=开启（T3 OFF）
+[PASS] T3-off-afterDisable:no-freeze-or-manual-wording: T3 关闭后页面不含冻结/人工确认文案
+10 PASS / 0 FAIL
+RESULT: PASS
+EXIT=0

@@ -1,0 +1,251 @@
+
+======================== R20 Deepcoin real-chain offline evidence ========================
+selected scenarios=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+jar=/root/.cache/pir-acceptance/r20/deploy/tradepulse-bootstrap-r20.jar out=/tmp/pir-r20/main-chain keep_on_failure=False
+[note] 真实链路里的挂单态由假服务保持订单未成交来模拟；REAL 限价单没有正式入口，限价映射与 tick 取整由引擎集成测试 test_limit_order_submits_rounded_px_and_rests_open 覆盖
+[PASS] [SETUP] prerequisite: docker / java / Python venv 均可用: docker=True java=True venv=True
+[PASS] [SETUP] prerequisite: 隔离 jar 存在: jar=/root/.cache/pir-acceptance/r20/deploy/tradepulse-bootstrap-r20.jar
+[PASS] [SETUP] prerequisite: 容器 tradepulse-r20-chain 尚不存在（拒绝接管/删除未知容器）: docker inspect rc=1
+[PASS] [SETUP] prerequisite: 端口 127.0.0.1:55434 未被占用: port_in_use=False
+[PASS] [SETUP] prerequisite: 端口 127.0.0.1:18096 未被占用: port_in_use=False
+[PASS] [SETUP] prerequisite: 本地假 Deepcoin 仅绑定回环: base_url=http://127.0.0.1:37321
+[PASS] [SETUP] 假服务 HMAC 校验/测试凭据已就绪（test key/secret/passphrase 仅内存使用）: fake credentials=test constants
+[PASS] [SETUP] 隔离 PostgreSQL 已启动（一次性容器，空库）: container=tradepulse-r20-chain port=127.0.0.1:55434 db=tradepulse_r20_chain
+[PASS] [SETUP] Python Runtime 就绪（127.0.0.1:51401）: pid=2077058
+[PASS] [SETUP] Java 隔离实例就绪（127.0.0.1:18096，armed=true）: pid=2077061 jar=/root/.cache/pir-acceptance/r20/deploy/tradepulse-bootstrap-r20.jar
+[PASS] [SETUP] Flyway 迁移 V1..V68 已应用（V67/V68 success）: rows=['67:true', '68:true']
+[PASS] [SETUP] V67/V68 结构列存在（intents / execution_channel / fills.venue_trade_id）: actual=t|t|t
+[PASS] [SETUP] prerequisite: 角色脚本存在 create_runtime_sandbox_role.sql: /root/workspace/projects/trade-pulse/tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql
+[PASS] [SETUP] prerequisite: 角色脚本存在 create_runtime_executor_role.sql: /root/workspace/projects/trade-pulse/tradepulse-bootstrap/scripts/create_runtime_executor_role.sql
+[PASS] [SETUP] runtime_sandbox 角色脚本执行成功（严格模式）: rc=0 err=
+[PASS] [SETUP] 执行引擎运行角色与 V67/V68 补授权限就绪: executor_script_rc=0 supp_rc=0 err=
+[PASS] [SETUP] 运行角色权限探针通过（trade_tasks/order_submit_intents/orders/signals/risk_states）: actual=t|t|t|t|t|t
+[PASS] [SETUP] strategy runner 已就绪（runtime_sandbox，LISTEN candle_updated）: pid=2077622
+[PASS] [SETUP] POST /api/v1/auth/register 返回 201 并取得令牌: status=201 email=r20-chain-1797789605-m2mjgb5n@tradepulse.local body={"accessToken": "***", "refreshToken": "***", "tokenType": "Bearer", "expiresIn": 900, "user": {"publicId": "cea0cc4b-86d8-427c-a5a7-26730b2a4907", "email": "r20-chain-1797789605-m2mjgb5n@tradepulse.l
+[PASS] [SETUP] POST /api/v1/exchange/connections 返回 201（DEEPCOIN/MAINNET/PENDING，c1）: status=201 body={"publicId": "adccbe94-f4ad-4e43-be33-54aa893e9c5b", "venue": "DEEPCOIN", "network": "MAINNET", "label": "r20-chain-c1", "permissions": "SPOT_READ,SPOT_TRADE", "status": "PENDING", "statusReason": null, "lastVerifiedAt": null, "lastError": null, "createdAt": "2026-12-20T18:00:05.981046715Z", "verifi
+[PASS] [SETUP] POST /api/v1/accounts 创建 LIVE CRYPTO 账户（A1）: status=201 body={"publicId": "f49f21a4-50da-4810-b936-6ee46816b9d0", "category": "CRYPTO", "mode": "LIVE", "assetClass": "CRYPTO", "venue": "DEEPCOIN", "network": null, "cash": "100000", "status": "ACTIVE"}
+[PASS] [SETUP] POST /api/v1/exchange/connections 返回 201（DEEPCOIN/MAINNET/PENDING，c2）: status=201 body={"publicId": "8cd8d95b-8b5a-4ae2-8314-fada9e376660", "venue": "DEEPCOIN", "network": "MAINNET", "label": "r20-chain-c2", "permissions": "SPOT_READ,SPOT_TRADE", "status": "PENDING", "statusReason": null, "lastVerifiedAt": null, "lastError": null, "createdAt": "2026-12-20T18:00:06.200947410Z", "verifi
+[PASS] [SETUP] POST /api/v1/accounts 创建 LIVE CRYPTO 账户（A2）: status=201 body={"publicId": "f99ed98d-6014-4deb-be45-8c6e2011035f", "category": "CRYPTO", "mode": "LIVE", "assetClass": "CRYPTO", "venue": "DEEPCOIN", "network": null, "cash": "100000", "status": "ACTIVE"}
+[PASS] [SETUP] POST /api/v1/exchange/connections 返回 201（DEEPCOIN/MAINNET/PENDING，c3）: status=201 body={"publicId": "3f73ac8d-452f-4f05-a605-6bc23d81a009", "venue": "DEEPCOIN", "network": "MAINNET", "label": "r20-chain-c3", "permissions": "SPOT_READ,SPOT_TRADE", "status": "PENDING", "statusReason": null, "lastVerifiedAt": null, "lastError": null, "createdAt": "2026-12-20T18:00:06.241735673Z", "verifi
+[PASS] [SETUP] POST /api/v1/accounts 创建 LIVE CRYPTO 账户（A3）: status=201 body={"publicId": "9ebf21d7-ef62-432b-aee0-409ade4f651f", "category": "CRYPTO", "mode": "LIVE", "assetClass": "CRYPTO", "venue": "DEEPCOIN", "network": null, "cash": "100000", "status": "ACTIVE"}
+[PASS] [SETUP] POST /api/v1/exchange/connections 返回 201（DEEPCOIN/MAINNET/PENDING，c5）: status=201 body={"publicId": "a5f59455-0128-41e1-878e-493d85bf7bad", "venue": "DEEPCOIN", "network": "MAINNET", "label": "r20-chain-c5", "permissions": "SPOT_READ,SPOT_TRADE", "status": "PENDING", "statusReason": null, "lastVerifiedAt": null, "lastError": null, "createdAt": "2026-12-20T18:00:06.278599767Z", "verifi
+[PASS] [SETUP] POST /api/v1/accounts 创建 LIVE CRYPTO 账户（A5）: status=201 body={"publicId": "f2cd5200-7616-40f1-b375-35a3820c85d1", "category": "CRYPTO", "mode": "LIVE", "assetClass": "CRYPTO", "venue": "DEEPCOIN", "network": null, "cash": "100000", "status": "ACTIVE"}
+[PASS] [SETUP] 连接 A1 签名只读校验返回 ACTIVE（认为 uid+balances 成功）: status=200 body={"publicId": "adccbe94-f4ad-4e43-be33-54aa893e9c5b", "venue": "DEEPCOIN", "network": "MAINNET", "label": "r20-chain-c1", "permissions": "SPOT_READ,SPOT_TRADE", "status": "ACTIVE", "statusReason": null, "lastVerifiedAt": "2026-12-20T18:00:06.358159323Z", "lastError": null, "createdAt": "2026-12-20T18
+[PASS] [SETUP] 连接 A1 校验实际调用假服务签名只读接口（uid/balances 计数增加）: uid 0->1 balances 0->1
+[PASS] [SETUP] 账户 A1 绑定连接校验后 verified/ACTIVE: status=200 body={"authStatus": "ACTIVE", "verified": true, "statusReason": null}
+[PASS] [SETUP] 连接 A2 签名只读校验返回 ACTIVE（认为 uid+balances 成功）: status=200 body={"publicId": "8cd8d95b-8b5a-4ae2-8314-fada9e376660", "venue": "DEEPCOIN", "network": "MAINNET", "label": "r20-chain-c2", "permissions": "SPOT_READ,SPOT_TRADE", "status": "ACTIVE", "statusReason": null, "lastVerifiedAt": "2026-12-20T18:00:06.399886770Z", "lastError": null, "createdAt": "2026-12-20T18
+[PASS] [SETUP] 连接 A2 校验实际调用假服务签名只读接口（uid/balances 计数增加）: uid 1->2 balances 1->2
+[PASS] [SETUP] 账户 A2 绑定连接校验后 verified/ACTIVE: status=200 body={"authStatus": "ACTIVE", "verified": true, "statusReason": null}
+[PASS] [SETUP] 连接 A3 签名只读校验返回 ACTIVE（认为 uid+balances 成功）: status=200 body={"publicId": "3f73ac8d-452f-4f05-a605-6bc23d81a009", "venue": "DEEPCOIN", "network": "MAINNET", "label": "r20-chain-c3", "permissions": "SPOT_READ,SPOT_TRADE", "status": "ACTIVE", "statusReason": null, "lastVerifiedAt": "2026-12-20T18:00:06.449576473Z", "lastError": null, "createdAt": "2026-12-20T18
+[PASS] [SETUP] 连接 A3 校验实际调用假服务签名只读接口（uid/balances 计数增加）: uid 2->3 balances 2->3
+[PASS] [SETUP] 账户 A3 绑定连接校验后 verified/ACTIVE: status=200 body={"authStatus": "ACTIVE", "verified": true, "statusReason": null}
+[PASS] [SETUP] 连接 A5 签名只读校验返回 ACTIVE（认为 uid+balances 成功）: status=200 body={"publicId": "a5f59455-0128-41e1-878e-493d85bf7bad", "venue": "DEEPCOIN", "network": "MAINNET", "label": "r20-chain-c5", "permissions": "SPOT_READ,SPOT_TRADE", "status": "ACTIVE", "statusReason": null, "lastVerifiedAt": "2026-12-20T18:00:06.495252666Z", "lastError": null, "createdAt": "2026-12-20T18
+[PASS] [SETUP] 连接 A5 校验实际调用假服务签名只读接口（uid/balances 计数增加）: uid 3->4 balances 3->4
+[PASS] [SETUP] 账户 A5 绑定连接校验后 verified/ACTIVE: status=200 body={"authStatus": "ACTIVE", "verified": true, "statusReason": null}
+[PASS] [SETUP] 预热 K 线：签名 5m K 线摄入成功（openTime=2026-12-20T17:55:00.000Z close=99000）: status=200 body={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "BTCUSDT", "instrumentId": "BINANCE:SWAP:BTC-USDT", "interval": "5m", "latestOpenTime": "2026-12-20T17:55:00Z", "missingBarsIn7
+[PASS] [SETUP] 签名 SWAP K 线摄入自动建立行情标的 BINANCE:SWAP:BTC-USDT: row={"instrument_id": "BINANCE:SWAP:BTC-USDT", "asset_class": "CRYPTO", "venue": "BINANCE", "product_type": "SWAP", "status": "ACTIVE"}
+[PASS] [SETUP] 预热 ETH K 线：签名 5m K 线摄入成功（openTime=2026-12-20T17:55:00.000Z close=2900）: status=200 body={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "ETHUSDT", "instrumentId": "BINANCE:SWAP:ETH-USDT", "interval": "5m", "latestOpenTime": "2026-12-20T17:55:00Z", "missingBarsIn7
+[PASS] [SETUP] 签名 SWAP K 线摄入自动建立行情标的 BINANCE:SWAP:ETH-USDT: row={"instrument_id": "BINANCE:SWAP:ETH-USDT", "asset_class": "CRYPTO", "venue": "BINANCE", "product_type": "SWAP", "status": "ACTIVE"}
+[PASS] [SETUP] POST /api/v1/strategies 创建策略 T1（ACTIVE）: status=201 body={"publicId": "b70c5446-3088-4fc9-aec0-a135f0f9088e", "status": "ACTIVE", "name": "r20-chain-T1"}
+[PASS] [SETUP] POST /api/v1/trade-tasks 创建交易 T1（REAL）: status=201 body={"publicId": "42b5e83e-8051-4cbc-a6f2-cec11a3832e7", "enabled": false, "status": "OFF", "executionChannel": "REAL", "executionConnection": {"publicId": "adccbe94-f4ad-4e43-be33-54aa893e9c5b", "venue": "DEEPCOIN", "network": "MAINNET", "label": "r20-chain-c1", "status": "ACTIVE", "statusReason": null}, "allocationPublicId": null}
+[PASS] [SETUP] POST /api/v1/strategies 创建策略 T11（ACTIVE）: status=201 body={"publicId": "7c0d48d9-f6b2-47ab-a11a-94ad402932e1", "status": "ACTIVE", "name": "r20-chain-T11"}
+[PASS] [SETUP] POST /api/v1/trade-tasks 创建交易 T11（SHADOW）: status=201 body={"publicId": "d91a4f16-18fa-4c17-ac19-827273870136", "enabled": false, "status": "OFF", "executionChannel": "SHADOW", "executionConnection": null, "allocationPublicId": null}
+[PASS] [SETUP] POST /api/v1/strategies 创建策略 T2（ACTIVE）: status=201 body={"publicId": "60386583-51df-4603-a53a-6be45e48a8c1", "status": "ACTIVE", "name": "r20-chain-T2"}
+[PASS] [SETUP] POST /api/v1/trade-tasks 创建交易 T2（REAL）: status=201 body={"publicId": "444f9767-5fd1-4848-a4ee-2b9e2d7117da", "enabled": false, "status": "OFF", "executionChannel": "REAL", "executionConnection": {"publicId": "adccbe94-f4ad-4e43-be33-54aa893e9c5b", "venue": "DEEPCOIN", "network": "MAINNET", "label": "r20-chain-c1", "status": "ACTIVE", "statusReason": null}, "allocationPublicId": null}
+[PASS] [SETUP] POST /api/v1/strategies 创建策略 T3（ACTIVE）: status=201 body={"publicId": "bd2e4103-1809-40ac-a8ed-073a05edcde3", "status": "ACTIVE", "name": "r20-chain-T3"}
+[PASS] [SETUP] POST /api/v1/trade-tasks 创建交易 T3（REAL）: status=201 body={"publicId": "83b2808d-1a70-4f2b-a5cd-6049de61b725", "enabled": false, "status": "OFF", "executionChannel": "REAL", "executionConnection": {"publicId": "8cd8d95b-8b5a-4ae2-8314-fada9e376660", "venue": "DEEPCOIN", "network": "MAINNET", "label": "r20-chain-c2", "status": "ACTIVE", "statusReason": null}, "allocationPublicId": null}
+[PASS] [SETUP] POST /api/v1/strategies 创建策略 T4（ACTIVE）: status=201 body={"publicId": "dfb91699-f03d-4fe3-8794-93c97711e31d", "status": "ACTIVE", "name": "r20-chain-T4"}
+[PASS] [SETUP] POST /api/v1/trade-tasks 创建交易 T4（REAL）: status=201 body={"publicId": "054606fa-8f3a-4d32-b7b9-59199c241c4a", "enabled": false, "status": "OFF", "executionChannel": "REAL", "executionConnection": {"publicId": "3f73ac8d-452f-4f05-a605-6bc23d81a009", "venue": "DEEPCOIN", "network": "MAINNET", "label": "r20-chain-c3", "status": "ACTIVE", "statusReason": null}, "allocationPublicId": null}
+[PASS] [SETUP] POST /api/v1/strategies 创建策略 T5（ACTIVE）: status=201 body={"publicId": "75d0eaf9-b91c-49f2-9303-74a4e017d362", "status": "ACTIVE", "name": "r20-chain-T5"}
+[PASS] [SETUP] POST /api/v1/trade-tasks 创建交易 T5（REAL）: status=201 body={"publicId": "ec44862b-0543-442c-a17d-0b335a7e9497", "enabled": false, "status": "OFF", "executionChannel": "REAL", "executionConnection": {"publicId": "a5f59455-0128-41e1-878e-493d85bf7bad", "venue": "DEEPCOIN", "network": "MAINNET", "label": "r20-chain-c5", "status": "ACTIVE", "statusReason": null}, "allocationPublicId": null}
+[PASS] [SETUP] GET /api/v1/execution/eligibility（账户+标的+连接）返回 REAL/armed/allowed: status=200 body={"executionChannel": "REAL", "realSubmitArmed": true, "allowed": true, "blockedCodes": [], "connection": {"publicId": "adccbe94-f4ad-4e43-be33-54aa893e9c5b", "venue": "DEEPCOIN", "network": "MAINNET", "label": "r20-chain-c1", "status": "ACTIVE", "statusReason": null}}
+[PASS] [SETUP] POST /enable 成功开启 T4（enabled=true、status=RUNNING、分配资金桶）: status=200 body={"ok": true, "realNoticeZh": "真实执行已开启：订单将发送到 Deepcoin USDT 永续（全仓/合并仓位）", "failures": [], "task": {"status": "RUNNING", "enabled": true, "allocationPublicId": "cf82ead8-9dd9-4057-93ad-1d888f96cb31", "executionChannel": "REAL"}}
+[PASS] [SETUP] POST /enable 成功开启 T1（enabled=true、status=RUNNING、分配资金桶）: status=200 body={"ok": true, "realNoticeZh": "真实执行已开启：订单将发送到 Deepcoin USDT 永续（全仓/合并仓位）", "failures": [], "task": {"status": "RUNNING", "enabled": true, "allocationPublicId": "69714494-01fd-4a0d-b31d-5d331b155fc2", "executionChannel": "REAL"}}
+[PASS] [SETUP] 开启后 GET /api/v1/execution/eligibility?tradeTaskPublicId=T1 返回 allowed=true: status=200 body={"executionChannel": "REAL", "realSubmitArmed": true, "allowed": true, "blockedCodes": []}
+[PASS] [SETUP] T1 落库为 execution_channel=REAL 且绑定连接: channel=REAL connection_id=1
+[PASS] [SETUP] POST /enable 成功开启 T5（enabled=true、status=RUNNING、分配资金桶）: status=200 body={"ok": true, "realNoticeZh": "真实执行已开启：订单将发送到 Deepcoin USDT 永续（全仓/合并仓位）", "failures": [], "task": {"status": "RUNNING", "enabled": true, "allocationPublicId": "a7ccc338-becd-4c83-8a15-568310126688", "executionChannel": "REAL"}}
+[PASS] [SETUP] T5 落库为 execution_channel=REAL、绑定 A5 连接且标的为 ETH 永续: channel=REAL connection_id=4 instrument=BINANCE:SWAP:ETH-USDT
+[PASS] [SETUP] POST /enable 成功开启 T11（enabled=true、status=SHADOW、分配资金桶）: status=200 body={"ok": true, "realNoticeZh": null, "failures": [], "task": {"status": "SHADOW", "enabled": true, "allocationPublicId": "88067d11-21d1-4739-9870-b8ebf5c1cf30", "executionChannel": "SHADOW"}}
+[PASS] [SETUP] SHADOW 交易资格返回 SHADOW（非 REAL、不返回连接）: status=200 body={"executionChannel": "SHADOW", "allowed": false, "connection": null, "blockedCodes": []}
+[note] 边界 1（UTC 5m）计划：2026-12-20T18:05:00.000Z（等待最多约 5 分钟）
+[PASS] [SETUP] 边界 1 触发行情：签名 5m K 线摄入成功（openTime=2026-12-20T18:00:00.000Z close=100000）: status=200 body={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "BTCUSDT", "instrumentId": "BINANCE:SWAP:BTC-USDT", "interval": "5m", "latestOpenTime": "2026-12-20T18:00:00Z", "missingBarsIn7
+[PASS] [SETUP] 边界 1 ETH 触发行情：签名 5m K 线摄入成功（openTime=2026-12-20T18:00:00.000Z close=3000）: status=200 body={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "ETHUSDT", "instrumentId": "BINANCE:SWAP:ETH-USDT", "interval": "5m", "latestOpenTime": "2026-12-20T18:00:00Z", "missingBarsIn7
+
+======================== Scenario 1: 开仓受理未成 → 查询 → 部分成交 → 最终成交（独立账务） ========================
+[PASS] [S1] 自动建单：orders.mode=LIVE / venue=DEEPCOIN / connection_id 绑定 / order_source=PLAN: order=feaf7e59-f21b-463e-bcdc-6d03d067f68d mode=LIVE venue=DEEPCOIN conn=1 task=1 source=PLAN side=BUY dir=LONG effect=OPEN lev=2
+[PASS] [S1] 意图：state=PENDING、clientOrderId ^TP[A-Z0-9]{18}$、contracts/ctVal/leverage 合法: intent=1 state=PENDING clOrdId=TP0MXW5OUYO000000001 contracts=14.000000000000000000 ctVal=0.001000000000000000 lev=2 plannedBase=0.014285710000000000 send_attempts=0
+[PASS] [S1] 引擎提交后意图 OPEN、订单 SUBMITTED、venue_order_id 绑定: order=feaf7e59-f21b-463e-bcdc-6d03d067f68d status=SUBMITTED venue_order_id=1001 send_attempts=1
+[PASS] [S1] 假服务收到且仅收到 1 次 POST /deepcoin/trade/order: clOrdId=TP0MXW5OUYO000000001 count=1
+[PASS] [S1] 下单请求体符合固定映射（market/cross/merge/buy/long/sz=contracts/clOrdId，无 px/reduceOnly）: body={"clOrdId": "TP0MXW5OUYO000000001", "instId": "BTC-USDT-SWAP", "mrgPosition": "merge", "ordType": "market", "posSide": "long", "side": "buy", "sz": "14", "tdMode": "cross"}
+[PASS] [S1] 假交易所订单已受理 live（accFillSz=0）: fake_order={"ordId": "1001", "clOrdId": "TP0MXW5OUYO000000001", "state": "live", "sz": "14", "px": "0"}
+[PASS] [S1] GET /trade-tasks/{id}/submit-intents 可查询意图（OPEN、绑定 venueOrderId、无 raw 字段）: status=200 view={"orderPublicId": "feaf7e59-f21b-463e-bcdc-6d03d067f68d", "clientOrderId": "TP0MXW5OUYO000000001", "venueOrderId": "1001", "instId": "BTC-USDT-SWAP", "marketInstrumentId": "BINANCE:SWAP:BTC-USDT", "direction": "LONG", "positionEffect": "OPEN", "orderType": "MARKET", "contracts": "14", "filledContracts": "0", "avgFillPx": null, "feeTotal": "0", "fee
+[PASS] [S1] OPEN 期间对账发起只读查询（GET /deepcoin/trade/orderByID 计数增加）: before=0 after=1
+[PASS] [S1] 部分成交：意图 PARTIAL、filled_contracts/avg/fee/fills 行一致: state=PARTIAL filled=4.000000000000000000 avg=101000.000000000000000000 fee_total=0.100000000000000000 order_status=SUBMITTED order_margin=202.000000000000000000 fills=1
+[PASS] [S1] 部分成交后持仓/现金/保证金符合规格 §5.4: pos={"quantity": "0.004000000000000000", "avg_price": "101000.000000000000000000", "margin": "202.000000000000000000", "leverage": 2, "direction": "LONG"} cash=99797.900000000000000000
+[PASS] [S1] S1-partial 独立账务 base_qty: formula=contracts×ctVal expected=0.004000000000000000 actual=0.004000000000000000
+[PASS] [S1] S1-partial 独立账务 margin_add: formula=base×101000/L expected=202.000000000000000000 actual=202.000000000000000000
+[PASS] [S1] S1-partial 独立账务 cash: formula=100000-(margin_add+fee) expected=99797.900000000000000000 actual=99797.900000000000000000
+[PASS] [S1] S1-partial 独立账务 intent_avg_px: formula=fill avg=101000 expected=101000 actual=101000.000000000000000000
+[PASS] [S1] S1-partial 独立账务 intent_fee: formula=fee_total=0.10 expected=0.10 actual=0.100000000000000000
+[PASS] [S1] 最终成交：intent/order FILLED、filled_contracts==contracts、2 笔 fills: state=FILLED order_status=FILLED filled_contracts=14.000000000000000000 contracts=14.000000000000000000 avg=101714.285714285714285714 fee_total=0.350000000000000000 fills=2
+[PASS] [S1] 最终成交后持仓/现金/order.margin/fills 字段符合规格 §5.4: pos={"quantity": "0.014000000000000000", "avg_price": "101714.285714285714285714", "margin": "712.000000000000000000", "leverage": 2, "direction": "LONG", "trade_task_id": 1} cash=99287.650000000000000000 order_margin=712.000000000000000000
+[PASS] [S1] S1-final 独立账务 contracts_total: formula=C1+C2=K expected=14.000000000000000000 actual=14.000000000000000000
+[PASS] [S1] S1-final 独立账务 avg_fill_px: formula=(C1×101000+C2×102000)/K expected=101714.285714285714285714 actual=101714.285714285714285714
+[PASS] [S1] S1-final 独立账务 position_qty: formula=K×0.001 expected=0.01400000000000000000000000000 actual=0.014000000000000000
+[PASS] [S1] S1-final 独立账务 position_avg: formula=weighted avg expected=101714.285714285714285714 actual=101714.285714285714285714
+[PASS] [S1] S1-final 独立账务 position_margin: formula=margin1+margin2 expected=712.000000000000000000 actual=712.000000000000000000
+[PASS] [S1] S1-final 独立账务 order_margin: formula=sum marginAdd expected=712.000000000000000000 actual=712.000000000000000000
+[PASS] [S1] S1-final 独立账务 cash: formula=100000-(margin1+f1)-(margin2+f2) expected=99287.650000000000000000 actual=99287.650000000000000000
+[PASS] [S1] S1-final 独立账务 fee_total: formula=f1+f2=0.35 expected=0.35 actual=0.350000000000000000
+
+======================== Scenario 11: 旧 SHADOW 路径不回归（SHADOW -> shadow_orders LIVE_NOT_SUPPORTED，零真实单） ========================
+[PASS] [S11] 场景 11 影子交易视图 status=SHADOW、enabled=true（LIVE 账户上只有 SHADOW 交易显示 SHADOW）: status=SHADOW enabled=True channel=SHADOW
+[PASS] [S11] SHADOW 交易仅写 shadow_orders：reason=LIVE_NOT_SUPPORTED 且绑定 trade_task_id: shadow={"id": 1, "public_id": "a57a555e-386f-40ec-ad6c-0e4f289b8542", "trade_task_id": 2, "strategy_id": 8, "signal_id": 2, "reason": "LIVE_NOT_SUPPORTED", "status": "OPEN", "instrument_id": "BINANCE:SWAP:BTC-USDT", "side": "LONG", "entry_price": "100000.000000000000000000", "opened_at": "2026-12-20 18:05:
+[PASS] [S11] SHADOW 交易不产生 orders / order_submit_intents（零真实单）: orders=0 intents=0
+[PASS] [S11] SHADOW 交易资格返回 executionChannel=SHADOW、allowed=false（即使部署开关 armed）: status=200 body={"executionChannel": "SHADOW", "realSubmitArmed": true, "allowed": false}
+
+======================== Scenario 4: 重复成交推送（同 tradeId）不重复入账 ========================
+[PASS] [S4] 重复 tradeId 推送后 fills 仍为 2 行（唯一索引/去重生效）: db_before=2 db_after=2 fake_fills_after_inject=3 tradeIds=['1', '2']
+[PASS] [S4] 重复推送后意图累计成交/均价/手续费/已实现盈亏不翻倍: before={"filled_contracts": "14.000000000000000000", "avg_fill_px": "101714.285714285714285714", "fee_total": "0.350000000000000000", "realized_pnl": "0E-18"} after={"filled_contracts": "14.000000000000000000", "avg_fill_px": "101714.285714285714285714", "fee_total": "0.350000000000000000", "realized_pnl": "0E-18"}
+[PASS] [S4] 重复推送后持仓与现金不变: pos_before={"quantity": "0.014000000000000000", "avg_price": "101714.285714285714285714", "margin": "712.000000000000000000"} pos_after={"quantity": "0.014000000000000000", "avg_price": "101714.285714285714285714", "margin": "712.000000000000000000"} cash=99287.650000000000000000
+
+======================== Scenario 6: D3 冲突零写请求（同账户同合约第二笔 REAL 交易） ========================
+[PASS] [S6] 账户级资格检查在 T1 占用时返回 D3_TRADE_OCCUPIED（REAL/armed）: status=200 allowed=False blocked=['D3_TRADE_OCCUPIED']
+[PASS] [S6] T2 enable（同账户同合约第二笔 REAL）返回 422 且 failures 含 D3_TRADE_OCCUPIED: status=422 codes=['D3_TRADE_OCCUPIED'] body={"ok": false, "task": {"publicId": "444f9767-5fd1-4848-a4ee-2b9e2d7117da", "name": "r20-chain-T2", "origin": "MANUAL", "archived": false, "accountPublicId": "f49f21a4-50da-4810-b936-6ee46816b9d0", "accountName": "r20-chain-A1", "accountCategory": "CRYPTO", "accountMode": "LIVE", "accountStatus": "ACTIVE", "strategyPublicId": "60386583-51df-4603-a53a-6be45e48a8c1", "strategyName": "r20-chain-T2", "
+[PASS] [S6] T2 保持未开启且无任何订单/意图: enabled=False orders=0
+[PASS] [S6] D3 冲突：假服务写请求数不变: before writes=2 order=2 cancel=0 other=0 | after writes=2 order=2 cancel=0 other=0
+
+======================== Scenario 8: 交易所杠杆不符 / 余额不足 → 零写请求 ========================
+[PASS] [S8] 交易所杠杆 7 ≠ 订单杠杆 2：建单准入 422 REAL_ADMISSION_FAILED: LEVERAGE_MISMATCH: status=422 body={"code": "VALIDATION_ERROR", "message": "REAL_ADMISSION_FAILED: LEVERAGE_MISMATCH", "messageZh": "交易所当前杠杆 7 与订单杠杆 2 不一致（不自动修改杠杆）"}
+[PASS] [S8] 杠杆不符零写请求、无新订单/意图、持仓与现金不变: writes=2 orders=1 intents=1
+[PASS] [S8] 交易所可用余额 1 USDT：enable 返回 422 且 failures 含 MARGIN_INSUFFICIENT: status=422 codes=['MARGIN_INSUFFICIENT'] body={"ok": false, "task": {"publicId": "444f9767-5fd1-4848-a4ee-2b9e2d7117da", "name": "r20-chain-T2", "origin": "MANUAL", "archived": false, "accountPublicId": "f49f21a4-50da-4810-b936-6ee46816b9d0", "accountName": "r20-chain-A1", "accountCategory": "CRYPTO", "accountMode": "LIVE", "accountStatus": "ACTIVE", "strategyPublicId": "60386583-51df-4603-a53a-6be45e48a8c1", "strategyName": "r20-chain-T2", "
+[PASS] [S8] 余额不足零写请求、T2 仍未开启且无订单/意图: writes=2 enabled=False
+
+======================== Scenario 2: 明确拒绝（sCode≠0）→ REJECTED、零成交、持仓不变 ========================
+[PASS] [SETUP] 平仓接口创建 T1 平仓单成功（qty=0.001 base）: status=201 body={"publicId": "cd20cf9e-5edd-4f88-b9e8-778eebe85167", "accountPublicId": "f49f21a4-50da-4810-b936-6ee46816b9d0", "instrumentId": "BINANCE:SWAP:BTC-USDT", "side": "SELL", "quantity": "0.001", "price": "100000", "orderType": "MARKET", "limitPrice": null, "status": "NEW", "mode": "LIVE", "autoExecuted": false, "clientOrderId": "eaa8aee5-c97c-4d15-9666-
+[PASS] [S2] 显式拒绝单已创建（LIVE/DEEPCOIN/CLOSE/1 张）: order=cd20cf9e-5edd-4f88-b9e8-778eebe85167 clOrdId=TP0MXW5P2MU000000003 order_status=NEW state=PENDING contracts=1.000000000000000000
+[PASS] [S2] 订单与意图均 REJECTED，reject_reason 以 VENUE_REJECTED: 开头: order_status=REJECTED intent_state=REJECTED reject_reason=VENUE_REJECTED:51008:Insufficient balance last_reason=VENUE_REJECTED:51008
+[PASS] [S2] 明确拒绝：零 fills、持仓/现金不变、该单仅 1 次下单 POST: fills=0 send_attempts=1 posts=1 fake_order_posts 2->3
+
+======================== Scenario 3: 超时/断连保持 UNKNOWN、零重发、重启恢复；断连变体保持 UNKNOWN ========================
+[PASS] [SETUP] 平仓接口创建 T1 平仓单成功（qty=0.001 base）: status=201 body={"publicId": "eda4be3b-8b85-45ec-963c-41b191de3693", "accountPublicId": "f49f21a4-50da-4810-b936-6ee46816b9d0", "instrumentId": "BINANCE:SWAP:BTC-USDT", "side": "SELL", "quantity": "0.001", "price": "100000", "orderType": "MARKET", "limitPrice": null, "status": "NEW", "mode": "LIVE", "autoExecuted": false, "clientOrderId": "4e120dea-be83-4f97-a66e-
+[PASS] [S3] 超时单以 PENDING 意图建立（引擎运行中，即将发送唯一一次）: order=eda4be3b-8b85-45ec-963c-41b191de3693 clOrdId=TP0MXW5P2ZH000000004 state=PENDING
+[PASS] [S3] 假服务 timeout 行为已创建内部订单但响应挂起（隐藏供恢复断言）: fake_body={"clOrdId": "TP0MXW5P2ZH000000004", "instId": "BTC-USDT-SWAP", "mrgPosition": "merge", "ordType": "market", "posSide": "long", "side": "sell", "sz": "1", "tdMode": "cross"} hidden_ordId=1003
+[PASS] [S3] 超时后意图 UNKNOWN、未绑定 venue_order_id、POST 计数=1、send_attempts=1: state=UNKNOWN venue_order_id=None order_status=SUBMITTED send_attempts=1 posts=1
+[PASS] [S3] 超时 UNKNOWN 在重启前未记录恢复搜索失败（保留 pending 恢复路径）: raw={"unknown_reason": "TRANSPORT_ERROR", "unknown_search_attempted": []}
+[PASS] [S3] 重启恢复：绑定 fake ordId、保持 send_attempts=1、POST 计数仍=1（不重发）: state=OPEN venue_order_id=1003 send_attempts=1 posts=1
+[PASS] [S3] 恢复后成交：FILLED、fills 1 行、持仓/现金/已实现盈亏按平仓公式: state=FILLED realized_pnl=0.785714285714285714 pos_qty=0.013000000000000000 pos_margin=661.142857142857142858 cash=99339.242857142857142856
+[PASS] [S3] S3-close 独立账务 position_qty: formula=old_qty-0.001 expected=0.013000000000000000 actual=0.013000000000000000
+[PASS] [S3] S3-close 独立账务 margin_release: formula=pos_margin×0.001/old_qty expected=50.857142857142857142 actual=50.857142857142857142
+[PASS] [S3] S3-close 独立账务 realized_pnl: formula=(102500-avg)×0.001 expected=0.7857142857142857142860000000 actual=0.785714285714285714
+[PASS] [S3] S3-close 独立账务 cash: formula=old_cash+release+pnl-fee expected=99339.24285714285714285628600 actual=99339.242857142857142856
+[PASS] [SETUP] 平仓接口创建 T1 平仓单成功（qty=0.001 base）: status=201 body={"publicId": "8be2ec16-15ff-4293-b376-bee674bb3948", "accountPublicId": "f49f21a4-50da-4810-b936-6ee46816b9d0", "instrumentId": "BINANCE:SWAP:BTC-USDT", "side": "SELL", "quantity": "0.001", "price": "100000", "orderType": "MARKET", "limitPrice": null, "status": "NEW", "mode": "LIVE", "autoExecuted": false, "clientOrderId": "89eefe4d-17b6-40f4-b212-
+[PASS] [S3] 断连变体保持 UNKNOWN、未绑定 ordId、零重发（POST=1、send_attempts=1）: state=UNKNOWN venue_order_id=None send_attempts=1 posts=1 raw={"unknown_reason": "TRANSPORT_ERROR", "unknown_search_attempted": ["list_pending", "list_fills", "list_history"]}
+[PASS] [S3] 断连 UNKNOWN 已尝试 pending/fills/history 只读查询且仍保持 UNKNOWN: attempted=['list_pending', 'list_fills', 'list_history'] reads 25->39
+[PASS] [S3] 断连变体未产生额外写请求: order_posts 4->5 cancel_posts 0->0
+
+======================== Scenario 5: 市价平仓挂单/部分成交撤单 + 停用并平仓剩余持仓（正式平仓入口、假服务模拟挂单态） ========================
+[PASS] [S5] T5 计划开仓单：LIVE/DEEPCOIN/A5 连接/ETH 映射/contracts>=3、意图 OPEN、恰好 1 次下单 POST: order=6960447b-ecd2-4736-9e04-bd7900881a5b clOrdId=TP0MXW5OV4X000000002 contracts=4.000000000000000000 ctVal=0.100000000000000000 leverage=2 instId=ETH-USDT-SWAP market=BINANCE:SWAP:ETH-USDT conn=4 posts=1
+[PASS] [S5] T5 计划开仓单 fake 状态 live、ordId 绑定一致、market/cross/merge/buy/long/ETH sz=contracts: fake={"ordId": "1002", "clOrdId": "TP0MXW5OV4X000000002", "instId": "ETH-USDT-SWAP", "ordType": "market", "side": "buy", "posSide": "long", "sz": "4", "state": "live", "accFillSz": "0"}
+[PASS] [S5] T5 开仓请求体符合固定映射（market/cross/merge/buy/long/sz=contracts/clOrdId，无 px/reduceOnly）: body={"clOrdId": "TP0MXW5OV4X000000002", "instId": "ETH-USDT-SWAP", "mrgPosition": "merge", "ordType": "market", "posSide": "long", "side": "buy", "sz": "4", "tdMode": "cross"}
+[PASS] [S5] T5 开仓全成：FILLED、1 笔 fill、持仓/现金/order.margin 符合开仓账务公式: state=FILLED fills=1 pos_qty=0.400000000000000000 pos_margin=600.000000000000000000 cash=99399.900000000000000000 order_margin=600.000000000000000000
+[PASS] [S5] S5-open 独立账务 base_qty: formula=contracts×ctVal expected=0.4000000000000000000000000000 actual=0.400000000000000000
+[PASS] [S5] S5-open 独立账务 margin_add: formula=base×3000/L expected=600.000000000000000000 actual=600.000000000000000000
+[PASS] [S5] S5-open 独立账务 cash: formula=old_cash-(margin_add+fee) expected=99399.900000000000000000 actual=99399.900000000000000000
+[PASS] [S5] S5-open 独立账务 intent_avg_px: formula=fill avg=3000 expected=3000 actual=3000.000000000000000000
+[PASS] [S5] S5-open 独立账务 intent_fee: formula=fee_total=0.10 expected=0.10 actual=0.100000000000000000
+[PASS] [S5] S5-open 独立账务 order_margin: formula=sum marginAdd expected=600.000000000000000000 actual=600.000000000000000000
+[PASS] [S5] S5 前置：T5 已有本交易 REAL 持仓（quantity/margin 与开仓账务一致），可走正式平仓份额行入口: pos={"id": 2, "instrument_id": "BINANCE:SWAP:ETH-USDT", "quantity": "0.400000000000000000", "margin": "600.000000000000000000", "trade_task_id": 6}
+[PASS] [SETUP] 平仓接口创建 T5 平仓单成功（qty=0.2 base）: status=201 body={"publicId": "f47fbadb-6b3b-446b-a1fb-933e1e48894a", "accountPublicId": "f2cd5200-7616-40f1-b375-35a3820c85d1", "instrumentId": "BINANCE:SWAP:ETH-USDT", "side": "SELL", "quantity": "0.2", "price": "3000", "orderType": "MARKET", "limitPrice": null, "status": "NEW", "mode": "LIVE", "autoExecuted": false, "clientOrderId": "bb7bfdbb-abc0-4d07-8ecc-9424
+[PASS] [S5] 正式平仓入口市价单：order_type=MARKET/CLOSE/SELL、trade_task_id=T5、contracts=部分数量、意图 OPEN、POST=1: order=f47fbadb-6b3b-446b-a1fb-933e1e48894a clOrdId=TP0MXW5PKSW000000006 status=SUBMITTED state=OPEN contracts=2.000000000000000000 qty=0.200000000000000000 posts=1
+[PASS] [S5] 部分平仓单在假服务保持 live（accFillSz=0）→ 意图 OPEN，符合挂单态模拟: state=OPEN order_status=SUBMITTED fake={"ordId": "1004", "state": "live", "accFillSz": "0", "sz": "2", "side": "sell", "posSide": "long", "instId": "ETH-USDT-SWAP"}
+[PASS] [S5] 部分成交 1 张：PARTIAL、订单仍 SUBMITTED、fills 1 行、持仓/现金按平仓公式更新: state=PARTIAL filled=1.000000000000000000 pos_qty=0.300000000000000000 margin=450.000000000000000000 cash=99552.850000000000000000 fills=1
+[PASS] [S5] S5-partial 独立账务 position_qty: formula=old_qty-0.1 expected=0.3000000000000000000000000000 actual=0.300000000000000000
+[PASS] [S5] S5-partial 独立账务 margin_release: formula=pos_margin×0.1/old_qty expected=150 actual=150.000000000000000000
+[PASS] [S5] S5-partial 独立账务 realized_pnl: formula=(3030-3000)×0.1 expected=3.000000000000000000 actual=3.000000000000000000
+[PASS] [S5] S5-partial 独立账务 cash: formula=old_cash+release+pnl-fee expected=99552.850000000000000000 actual=99552.850000000000000000
+[PASS] [S5] S5-partial 独立账务 intent_avg_px: formula=fill avg=3030 expected=3030 actual=3030.000000000000000000
+[PASS] [S5] S5-partial 独立账务 intent_fee: formula=fee_total=0.05 expected=0.05 actual=0.050000000000000000
+[PASS] [S5] 挂单未终态时 disable(closePositions=true) 返回 409 RESTING_ORDER_PENDING；任务仍开启、意图保持 PARTIAL: status=409 body={"code": "CONFLICT", "message": "RESTING_ORDER_PENDING", "messageZh": "本交易仍有 1 笔挂单或撤单处理中的真实执行订单，请先停用（不勾平仓）并等待撤单确认后再平仓（RESTING_ORDER_PENDING）"} task_enabled=True view_status=RUNNING intent_state=PARTIAL
+[PASS] [S5] 挂单未终态时 disable(closePositions=true) 被 409 拒绝：假服务写请求数不变: before writes=6 order=6 cancel=0 other=0 | after writes=6 order=6 cancel=0 other=0
+[PASS] [SETUP] POST /disable 关闭 T5（enabled=false / OFF）: status=200 body={"status": "OFF", "enabled": false, "pauseReason": null}
+[PASS] [S5] 停用 T5（closePositions=false）：假服务写请求数不变: before writes=6 order=6 cancel=0 other=0 | after writes=6 order=6 cancel=0 other=0
+[PASS] [S5] 停用 T5（不勾平仓）后部分成交平仓单意图 CANCEL_PENDING、订单仍 SUBMITTED、cancel_requested_at 已记录: state=CANCEL_PENDING order_status=SUBMITTED cancel_requested_at=2026-12-20 18:05:41.895307+00:00 cancel_sent_at=None
+[PASS] [S5] 撤单完成：意图 CANCELED、orders.status=CANCELLED、fake 仅 1 次 cancel POST、已成交 1 张保留: state=CANCELED order=CANCELLED cancels=1 fills=1 pos_qty=0.300000000000000000 cash=99552.850000000000000000
+[PASS] [S5] 撤单后假服务订单 canceled 且 accFillSz=1（部分成交保留证据）: fake={"ordId": "1004", "state": "canceled", "accFillSz": "1", "avgPx": "3030"}
+[PASS] [S5] S5-cancel 独立账务 position_qty_retained: formula=after_open-0.1 expected=0.3000000000000000000000000000 actual=0.300000000000000000
+[PASS] [S5] S5-cancel 独立账务 cash_retained: formula=old_cash+release+pnl-fee expected=99552.850000000000000000 actual=99552.850000000000000000
+[PASS] [S5] 停用并平仓前 T5 挂单/撤单处理中意图均已终态（无 OPEN/PARTIAL/CANCEL_PENDING/CANCEL_SENDING）: resting_states=[]
+[PASS] [SETUP] POST /disable 关闭 T5（enabled=false / OFF）: status=200 body={"status": "OFF", "enabled": false, "pauseReason": null}
+[PASS] [S5] 停用并平仓生成剩余持仓市价单：order_type=MARKET/CLOSE、contracts=剩余数量、意图 OPEN、fake 受理 live、POST=1: order=3e8436f1-3fbe-4512-949c-c25d18ba12f3 clOrdId=TP0MXW5PUPF000000007 contracts=3.000000000000000000 remaining=3 state=OPEN posts=1 fake={"ordId": "1005", "state": "live", "sz": "3", "accFillSz": "0", "side": "sell", "posSide": "long"}
+[PASS] [S5] 剩余持仓全成：FILLED、fills 1 行、持仓清零、现金/已实现盈亏/费用按平仓公式对账: state=FILLED fills=1 pos=None cash=100020.650000000000000000 realized_pnl=18.000000000000000000 fake={"state": "filled", "accFillSz": "3", "sz": "3"}
+[PASS] [S5] S5-final 独立账务 position_qty: formula=old_qty-remaining=0 expected=0 actual=0
+[PASS] [S5] S5-final 独立账务 margin_release: formula=pos_margin×remaining/old_qty expected=450 actual=450.000000000000000000
+[PASS] [S5] S5-final 独立账务 realized_pnl: formula=(3060-3000)×remaining expected=18.000000000000000000 actual=18.000000000000000000
+[PASS] [S5] S5-final 独立账务 cash: formula=old_cash+release+pnl-fee expected=100020.650000000000000000 actual=100020.650000000000000000
+[PASS] [S5] S5-final 独立账务 intent_avg_px: formula=fill avg=3060 expected=3060 actual=3060.000000000000000000
+[PASS] [S5] S5-final 独立账务 intent_fee: formula=fee_total=0.20 expected=0.20 actual=0.200000000000000000
+
+======================== Scenario 7: 来源不明交易所持仓/挂单拒绝，清理后恢复启用 ========================
+[PASS] [S7] 场景 7 开始时 T3 未开启（避免真实持仓干扰）: enabled=False
+[PASS] [S7] 交易所存在来源不明 LONG 持仓 9 张：enable T3 返回 422 VENUE_POSITION_UNATTRIBUTED: status=422 codes=['VENUE_POSITION_UNATTRIBUTED'] body={"ok": false, "task": {"publicId": "83b2808d-1a70-4f2b-a5cd-6049de61b725", "name": "r20-chain-T3", "origin": "MANUAL", "archived": false, "accountPublicId": "f99ed98d-6014-4deb-be45-8c6e2011035f", "accountName": "r20-chain-A2", "accountCategory": "CRYPTO", "accountMode": "LIVE", "accountStatus": "ACTIVE", "strategyPublicId": "bd2e4103-1809-40ac-a8ed-073a05edcde3", "strategyName": "r20-chain-T3", "
+[PASS] [S7] 外部持仓拒绝：假服务写请求数不变: before writes=8 order=7 cancel=1 other=0 | after writes=8 order=7 cancel=1 other=0
+[PASS] [S7] 假服务已注入外部 live 挂单（未记录为业务写请求）: foreign_cl=FOREIGNORD0000000001 ord=1006 writes=8
+[PASS] [S7] 交易所存在来源不明挂单：enable T3 返回 422 VENUE_ORDER_UNATTRIBUTED: status=422 codes=['VENUE_ORDER_UNATTRIBUTED'] body={"ok": false, "task": {"publicId": "83b2808d-1a70-4f2b-a5cd-6049de61b725", "name": "r20-chain-T3", "origin": "MANUAL", "archived": false, "accountPublicId": "f99ed98d-6014-4deb-be45-8c6e2011035f", "accountName": "r20-chain-A2", "accountCategory": "CRYPTO", "accountMode": "LIVE", "accountStatus": "ACTIVE", "strategyPublicId": "bd2e4103-1809-40ac-a8ed-073a05edcde3", "strategyName": "r20-chain-T3", "
+[PASS] [S7] 外部挂单拒绝：假服务写请求数不变: before writes=8 order=7 cancel=1 other=0 | after writes=8 order=7 cancel=1 other=0
+[PASS] [SETUP] POST /enable 成功开启 T3（enabled=true、status=RUNNING、分配资金桶）: status=200 body={"ok": true, "realNoticeZh": "真实执行已开启：订单将发送到 Deepcoin USDT 永续（全仓/合并仓位）", "failures": [], "task": {"status": "RUNNING", "enabled": true, "allocationPublicId": "7684bce2-e602-429a-8681-29c1522f72e1", "executionChannel": "REAL"}}
+[PASS] [S7] 清理外部持仓/挂单后 enable T3 成功且零写请求: enabled=True channel=REAL connection=2 writes=8
+
+======================== Scenario 9: 关闭真实提交武装开关：未发意图本地拒绝，既有订单继续只读对账；重新打开后恢复 ========================
+[PASS] [SETUP] 平仓接口创建 T1 平仓单成功（qty=0.001 base）: status=201 body={"publicId": "fe2857b9-eae4-4fa5-b6dc-8dfcb4fc5fdf", "accountPublicId": "f49f21a4-50da-4810-b936-6ee46816b9d0", "instrumentId": "BINANCE:SWAP:BTC-USDT", "side": "SELL", "quantity": "0.001", "price": "100000", "orderType": "MARKET", "limitPrice": null, "status": "NEW", "mode": "LIVE", "autoExecuted": false, "clientOrderId": "201fba4a-e8ea-4fc6-aae9-
+[PASS] [S9] 9.1 基准 OPEN 意图建立且 fake 下单一次: order=fe2857b9-eae4-4fa5-b6dc-8dfcb4fc5fdf clOrdId=TP0MXW5PZ74000000008 venue=1007 posts=1
+[PASS] [SETUP] 平仓接口创建 T1 平仓单成功（qty=0.001 base）: status=201 body={"publicId": "943ac0f9-5cff-44a8-b81c-d12472bfc5da", "accountPublicId": "f49f21a4-50da-4810-b936-6ee46816b9d0", "instrumentId": "BINANCE:SWAP:BTC-USDT", "side": "SELL", "quantity": "0.001", "price": "100000", "orderType": "MARKET", "limitPrice": null, "status": "NEW", "mode": "LIVE", "autoExecuted": false, "clientOrderId": "08ab8bb4-30fb-4432-96f9-
+[PASS] [S9] 9.2 引擎停止期间创建 PENDING 意图（NEW/PENDING）: order=943ac0f9-5cff-44a8-b81c-d12472bfc5da clOrdId=TP0MXW5PZJK000000009 state=PENDING status=NEW
+[PASS] [SETUP] Java 隔离实例就绪（127.0.0.1:18096，armed=false）: pid=2085126 jar=/root/.cache/pir-acceptance/r20/deploy/tradepulse-bootstrap-r20.jar
+[PASS] [S9] 9.3 关闭武装后 eligibility 返回 realSubmitArmed=false、blockedCodes 含 REAL_SUBMIT_DISARMED: status=200 armed=False blocked=['REAL_SUBMIT_DISARMED']
+[PASS] [S9] 9.4 未发意图本地 REJECTED：reason 含 disarm/REAL_SUBMIT_DISARMED、send_attempts=0、零下单 POST: state=REJECTED order_status=REJECTED last_reason=REAL_SUBMIT_DISARMED reject_reason=ADMISSION_DENIED:REAL_SUBMIT_DISARMED send_attempts=0 posts=0
+[PASS] [S9] 9.4 关闭武装期间：only read 计数增加、写请求计数不变（既有仓位/订单可查不对账丢状态）: reads 195->202 writes 9->9 order_posts 8->8
+[PASS] [S9] 9.4 基准 OPEN 意图保持 OPEN（未被取消/改写）: state=OPEN venue_order_id=1007
+[PASS] [SETUP] Java 隔离实例就绪（127.0.0.1:18096，armed=true）: pid=2085589 jar=/root/.cache/pir-acceptance/r20/deploy/tradepulse-bootstrap-r20.jar
+[PASS] [SETUP] 平仓接口创建 T1 平仓单成功（qty=0.001 base）: status=201 body={"publicId": "26404c5a-6482-430b-9ea5-670131542d00", "accountPublicId": "f49f21a4-50da-4810-b936-6ee46816b9d0", "instrumentId": "BINANCE:SWAP:BTC-USDT", "side": "SELL", "quantity": "0.001", "price": "100000", "orderType": "MARKET", "limitPrice": null, "status": "NEW", "mode": "LIVE", "autoExecuted": false, "clientOrderId": "594099ee-ab3a-47d7-b54c-
+[PASS] [S9] 9.5 重新武装后订单被 fake 受理：OPEN、POST=1、send_attempts=1: order=26404c5a-6482-430b-9ea5-670131542d00 state=OPEN venue=1008 posts=1 send_attempts=1
+[PASS] [SETUP] 边界 2 前 T3 处于开启状态（enabled=true）: enabled=True channel=REAL conn=2
+[PASS] [SETUP] 边界 2 前 T4 处于开启状态（enabled=true）: enabled=True channel=REAL conn=3
+[note] 边界 2（UTC 5m）计划：2026-12-20T18:10:00.000Z（等待最多约 5 分钟）
+[PASS] [SETUP] 边界 2 触发行情：签名 5m K 线摄入成功（openTime=2026-12-20T18:05:00.000Z close=100500）: status=200 body={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "BTCUSDT", "instrumentId": "BINANCE:SWAP:BTC-USDT", "interval": "5m", "latestOpenTime": "2026-12-20T18:05:00Z", "missingBarsIn7
+[PASS] [S10] 边界 2 信号生成 T3 计划订单+意图（NEW/PENDING，引擎停止）: order=e4954233-bd4f-4bc4-825c-5a8a2c57a1b2 clOrdId=TP0MXW5VAZ700000000C contracts=14.000000000000000000
+
+======================== Scenario 10: 停用交易阻止新单发送（引擎停止期间生成 PENDING → 本地取消，零外写） ========================
+[PASS] [SETUP] POST /disable 关闭 T3（enabled=false / OFF）: status=200 body={"status": "OFF", "enabled": false, "pauseReason": null}
+[PASS] [S10] 停用交易阻止新单：order=CANCELLED、intent=CANCELED、last_reason=TASK_DISABLED、send_attempts=0: order=e4954233-bd4f-4bc4-825c-5a8a2c57a1b2 status=CANCELLED state=CANCELED last_reason=TASK_DISABLED send_attempts=0
+[PASS] [S10] 停用 T3 本地取消：假服务写请求数不变: before writes=10 order=9 cancel=1 other=0 | after writes=10 order=9 cancel=1 other=0
+[PASS] [S10] T3 计划单从未发送到假交易所（POST 计数=0）: clOrdId=TP0MXW5VAZ700000000C posts=0
+[PASS] [S13] 边界 2 信号生成 T4 计划订单+意图（NEW/PENDING，引擎停止）: order=40650efd-1d4a-43ad-9979-68cebcc5db8b clOrdId=TP0MXW5VATR00000000B contracts=14.000000000000000000
+
+======================== Scenario 13: 并发 worker 不重复下单（双引擎竞争 + 重复驱动 autoExecute 不增单） ========================
+[PASS] [S13] 并发前：T4 订单 NEW、意图 PENDING、fake 下单 POST=0（此前仅预期订单）: order=40650efd-1d4a-43ad-9979-68cebcc5db8b clOrdId=TP0MXW5VATR00000000B state=PENDING posts=0 fake_order_posts=9 expected_so_far=9
+[PASS] [S13] 双引擎竞争：假服务 POST /deepcoin/trade/order 恰好 1 次、send_attempts==1: clOrdId=TP0MXW5VATR00000000B order_posts=1 send_attempts=1 state=OPEN venue=1009
+[PASS] [S13] 只有一个引擎日志出现该订单的 claim/提交记录（合计 claim=1）: a(claim=False,submit=False,claims=0) b(claim=True,submit=True,claims=1)
+[PASS] [S13] 另一个引擎（r20-chain-a）未认领/未提交该订单（SKIP LOCKED 或 CAS skip），无重复下单: loser=r20-chain-a claims=0 submits=0 explicit_skip_log=False
+[PASS] [S13] 双引擎均未异常退出（进程存活，无 crashed/Traceback）: a_alive=True b_alive=True a_crash=False b_crash=False
+[PASS] [S13] 已停掉其中一个引擎（r20-chain-b），另一引擎继续运行: a_rc=None b_rc=-15
+[PASS] [S13] 重复驱动同一计划：不新建订单/意图（plan clientOrderId、intent clOrdId 各仍 1 行）、fake 下单计数不变: autoExecute_status=409 body={"code": "CONFLICT", "message": "计划状态不允许自动执行：EXECUTED", "messageZh": "计划状态不允许自动执行：EXECUTED"} orders 1->1 intents 1->1 planOrderRows 1->1 posts=1
+
+======================== Scenario 10 (cont.): 启动/保持引擎不补发停用意图 ========================
+[PASS] [S10] 启动/保持引擎运行后陈旧意图不补发：仍 CANCELED、T3 POST=0、无新增写请求: state=CANCELED posts=0 writes 11->11
+
+======================== Scenario 12: 零外部写聚合审计（全部写请求与预期订单映射、回环基址、日志无 api.deepcoin.com、脱敏） ========================
+[PASS] [S12] 假服务全部 POST /deepcoin/trade/order 对应预期订单，每个 clOrdId 恰好 1 次（无泄漏/重发/重复驱动下单）: expected=10 actual_clords=10 unexpected=[] missing=[] duplicates=[]
+[PASS] [S12] 零外部写场景的 clOrdId 从未出现在下单 POST（D3/来源不明/杠杆/余额/撤武装/停用）: zero_expected=['TP0MXW5PZJK000000009', 'TP0MXW5VAZ700000000C'] unexpectedly_sent=[]
+[PASS] [S12] 假服务全部 cancel-order POST 只作用于场景 5 的挂单，且每笔仅 1 次: expected=['1004'] actual={'1004': 1} missing=[]
+[PASS] [S12] 假服务无预期外的非 GET 写请求（无改杠杆/保证金/划转/条件单等）: other_writes=[]
+[PASS] [S12] 所有 order_submit_intents.send_attempts 符合预期（已发=1、零写场景=0、绝无 >1）: violations=[] total_intents=12
+[PASS] [S12] 所有意图关联订单均为 LIVE / DEEPCOIN 且绑定 connection_id: violations=[]
+[PASS] [S12] Java/执行引擎启动环境中的 Deepcoin 基址全部为回环地址: records=[{"name": "java", "pid": 2077061, "TRADEPULSE_DEEPCOIN_BASE_URL": "http://127.0.0.1:37321", "TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED": "true"}, {"name": "engine:main", "pid": 2083731, "TRADEPULSE_DEEPCOIN_BASE_URL": "http://127.0.0.1:37321", "TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED": "true"}, {"name": "engine:after-timeout", "pid": 2084208, "TRADEPULSE_DEEPCOIN_BASE_URL": "http://127.0.0.1:37321", "TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED": "true"}, {"name": "engine:after-cancel", "pid": 2084806, "TRAD
+[PASS] [S12] 当前 Java 进程环境基址指向本地假服务（回环）: expected=http://127.0.0.1:37321
+[PASS] [S12] Java / Python Runtime / runner / 各执行引擎日志均无 api.deepcoin.com 连接尝试: log_files=['java.log', 'runtime.log', 'runner.log', 'engine-main.log', 'engine-after-timeout.log', 'engine-after-cancel.log', 'engine-disarmed.log', 'engine-rearmed.log', 'engine-race-a.log', 'engine-race-b.log'] hits=[]
+[PASS] [S12] 全部进程日志不含测试凭据、角色口令、AES/JWT/token 或签名请求头原文: hits=[]
+[PASS] [S12] fake-requests 记录仅含 time/method/path/body（无请求头）: sample_keys=['body', 'method', 'path', 'time']
+
+SUMMARY total=213 pass=213 fail=0 exit=0
+chain exit=0

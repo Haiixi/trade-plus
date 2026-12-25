@@ -1,0 +1,67 @@
+# R13-3 包装脚本 helper 修复的主会话验收（2026-12-17T15:40:16Z）：先停 Java 再 __restart_java；runner 停机时 __start_execution
+外部 Java 1551 starttime（验证前）: Thu Dec 17 10:40:45 2026
+## 1. __stop_java
+OLD_PID=778718
+OLD_PID=778718
+[e2e-env] 停止 Java（pid 778718，starttime 与命令行归属已核对）
+STOP_OK=1
+rc=0
+## 2. __restart_java（Java 已停止）
+旧 java_cmd=missing
+[INFO] Java 已停止（pid 文件与归属记录均已清除），跳过停止步骤
+RESTART_JAR=/root/.cache/pir-acceptance/r13/deploy/tradepulse-bootstrap-r13.jar
+RESTART_JAR_SHA256=87dfe00cb709a9c6d9eb113d2bf4ddeaf35b4d54165d9b1b618e4f5037367045
+NEW_PID=781301
+java_pid=781301
+java_cmd=/root/.cache/pir-acceptance/r13/deploy/tradepulse-bootstrap-r13.jar
+HEALTH_UP=1
+EXT_1551_STARTTIME=3059
+RESTART_JAVA=PASS
+WRAPPER_EXIT=0
+rc=0
+health=200
+## 3. __stop_runner
+OLD_PID=779281
+OLD_PID=779281
+[e2e-env] 停止 strategy runner（pid 779281，starttime 与命令行归属已核对）
+STOP_OK=1
+rc=0
+## 4. __stop_execution
+OLD_PID=779221
+OLD_PID=779221
+[e2e-env] 停止 execution engine（pid 779221，starttime 与命令行归属已核对）
+STOP_OK=1
+rc=0
+## 5. __start_execution（runner 停机）
+[e2e-env] 启动 execution engine（runtime_executor，RUNNER_ID=paper-e2e-exec）
+[e2e-env] execution engine pid 781847，日志 /tmp/tradepulse-paper-e2e/execution.log
+[INFO] strategy runner 已停止（pid 文件与归属记录均已清除），跳过 check_workers，仅等待 execution engine 就绪
+NEW_PID=781847
+execution_pid=781847
+CHECK_WORKERS_RC=0
+START_OK=1
+rc=0
+## 6. __start_runner
+[e2e-env] 启动 strategy runner（runtime_sandbox，RUNNER_ID=paper-e2e-runner）
+[e2e-env] strategy runner pid 781901，日志 /tmp/tradepulse-paper-e2e/runner.log
+OLD_PID=missing
+NEW_PID=781901
+ALREADY_RUNNING=0
+runner_pid=781901
+LISTEN_CANDLE_UPDATED=1
+START_OK=1
+rc=0
+## 7. __start_execution（runner 运行）
+[e2e-env] execution engine 已在运行（pid 781847），跳过启动
+[e2e-env] strategy runner / execution engine 已就绪（LISTEN 已注册）
+NEW_PID=781847
+execution_pid=781847
+CHECK_WORKERS_RC=0
+START_OK=1
+rc=0
+## 8. 终态
+health 18080=200 18091=200
+java_pid=781301 alive=yes cmd=java -jar /root/.cache/pir-acceptance/r13/deploy/tradepulse-bootstrap-r13.jar --tradepulse.python-runtime.base
+runner_pid=781901 alive=yes cmd=/root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -m tradepulse_runtime.strategy_runner.mai
+execution_pid=781847 alive=yes cmd=/root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -m tradepulse_runtime.execution_engine.ma
+外部 Java 1551 starttime（验证后）: Thu Dec 17 10:40:45 2026

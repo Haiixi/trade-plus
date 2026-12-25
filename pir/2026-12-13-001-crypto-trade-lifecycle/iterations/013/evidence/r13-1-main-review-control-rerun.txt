@@ -1,0 +1,19 @@
+== 主会话复跑评审者脚本：iterations/006/evidence/review-control.py ==
+2026-12-17T13:09:52Z cwd=/root/workspace/projects/trade-pulse HEAD=e0d5e0dca4e0a096ea669d0227f6309c6ee54904
+command: python3 -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/006/evidence/review-control.py
+REVIEW disabled initial=EXECUTED note=null
+REVIEW disabled enabled=false pause=null before=REJECTED http=409 after=REJECTED orders=[CANCELLED]
+REVIEW reopened initial=EXECUTED note=null
+REVIEW reopened enabled=true pause=null before=REJECTED http=409 after=REJECTED orders=[CANCELLED]
+REVIEW freeze-paused initial=DRAFT note=账户已冻结，未自动执行
+REVIEW freeze-paused enabled=true pause=ACCOUNT_FROZEN before=APPROVED http=409 after=APPROVED orders=[]
+REVIEW freeze-resumed initial=DRAFT note=账户已冻结，未自动执行
+REVIEW freeze-resumed enabled=true pause=null before=APPROVED http=409 after=APPROVED orders=[]
+REVIEW freeze-auto initial=DRAFT note=账户已冻结，未自动执行
+REVIEW freeze-auto enabled=true pause=ACCOUNT_FROZEN before=DRAFT http=409 after=DRAFT orders=[]
+REVIEW manual-off initial=DRAFT note=null
+REVIEW manual-off enabled=false pause=null before=APPROVED http=409 after=APPROVED orders=[]
+REVIEW manual-reopened initial=DRAFT note=null
+REVIEW manual-reopened enabled=true pause=null before=APPROVED http=409 after=APPROVED orders=[]
+EXIT=0
+porcelain(001-012, 应为 0): 0

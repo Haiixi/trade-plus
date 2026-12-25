@@ -1,0 +1,54 @@
+== 第 12 轮隔离库基线（主会话；只读查询；本轮探测前取） ==
+生成时间（本地）: 2026-12-17 12:09:57 CST
+container: tradepulse-paper-e2e-pg id=1f590221b9fa1fcfe7e94d66f2fbaa6b42b433157d923fa54cf906b7cec0a2c4
+before: status=exited exit=255 finished=2026-12-17T02:40:43.658655303Z
+docker start: ok
+after: status=running started=2026-12-17T04:09:57.302828615Z
+port mapping: 127.0.0.1:55432
+host listeners on 55432: 1
+-- 最大编号（本轮取证只看大于这些编号的新建对象）
+  item  | accounts | trade_tasks | orders | position_plans | signals | users 
+--------+----------+-------------+--------+----------------+---------+-------
+ max_id |      173 |         219 |     72 |            134 |     380 |    58
+(1 row)
+
+-- 第 11 轮评审提到的遗留交易 187–194（只读核对，不改）
+ id  |  origin  | enabled |     pause      | acct | sub_id |       instrument_id        |    user_email_masked     |   created   
+-----+----------+---------+----------------+------+--------+----------------------------+--------------------------+-------------
+ 187 | MANUAL   | t       |                |  149 |    192 | BINANCE:SPOT:PIRL4FVDPUSDT | pir****@tradepulse.local | 12-17 08:02
+ 188 | MANUAL   | t       | ACCOUNT_FROZEN |  150 |    194 | BINANCE:SPOT:PIRLTUOWJUSDT | pir****@tradepulse.local | 12-17 08:02
+ 189 | IMPORTED | t       |                |  148 |    191 | BINANCE:SPOT:PIRLSSYUEUSDT | pir****@tradepulse.local | 12-17 08:02
+ 190 | IMPORTED | t       | ACCOUNT_FROZEN |  150 |    193 | BINANCE:SPOT:PIRLTJX71USDT | pir****@tradepulse.local | 12-17 08:03
+ 191 | IMPORTED | t       | ACCOUNT_FROZEN |  144 |    187 | BINANCE:SPOT:PIRLMPL18USDT | pir****@tradepulse.local | 12-17 08:03
+ 192 | IMPORTED | t       | ACCOUNT_FROZEN |  145 |    188 | BINANCE:SPOT:PIRL9II1YUSDT | pir****@tradepulse.local | 12-17 08:03
+ 193 | IMPORTED | t       | ACCOUNT_FROZEN |  146 |    189 | BINANCE:SPOT:PIRLH2AKYUSDT | pir****@tradepulse.local | 12-17 08:03
+ 194 | IMPORTED | t       | ACCOUNT_FROZEN |  147 |    190 | BINANCE:SPOT:PIRLYIPIQUSDT | pir****@tradepulse.local | 12-17 08:03
+(8 rows)
+
+-- 全库开启中的交易编号
+                            enabled_task_ids                             
+-------------------------------------------------------------------------
+ 1,2,3,4,5,6,32,51,52,80,111,144,180,187,188,189,190,191,192,193,194,219
+(1 row)
+
+-- 账户与订单概况
+ accounts | frozen_accounts | new_orders | null_task_orders_acct_gt_137 | draft_plans | draft_null_task_with_sub 
+----------+-----------------+------------+------------------------------+-------------+--------------------------
+      173 |               0 |          0 |                            3 |          16 |                        0
+(1 row)
+
+-- 账户编号大于 137 的空交易 ID 订单
+ id | acct |  status   | side | auto |   created   
+----+------+-----------+------+------+-------------
+ 64 |  172 | CANCELLED | BUY  | f    | 12-17 08:20
+ 65 |  170 | CANCELLED | BUY  | f    | 12-17 08:20
+ 66 |  171 | CANCELLED | BUY  | f    | 12-17 08:20
+(3 rows)
+
+-- 会话与锁
+ other_sessions | idle_in_tx | advisory_locks 
+----------------+------------+----------------
+              0 |          0 |              0
+(1 row)
+
+exit=0

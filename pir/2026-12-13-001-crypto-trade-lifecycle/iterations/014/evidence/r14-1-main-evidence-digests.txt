@@ -1,0 +1,34 @@
+== 第 14 轮证据文件清单与 SHA-256（主会话；命令生成；相对 iterations/014/） ==
+生成时间（本地）: 2026-12-18 12:45:36 CST
+范围：evidence/ 目录下截至此刻的全部文件，不含本文件。晚于本文件生成的 r14-1-main-pir-check.txt 与 r14-1-main-secret-scan-final.txt 不在清单内。
+说明：实施报告 implementation-report.md 与 state.yaml、本目录全部证据随实施报告的提交（批次文档提交）入库，不进源码提交。
+文件数: 28
+
+e873424a4feaab7e2ea0bdbc07e4032211e1c2261ccc60d002e9b4f6d7f44fb4  9693  evidence/r14-0-main-takeover.txt
+8484fe2a6a840f234845a54a3fc60a390bf3168f1d2de2ba5c9afb64d97786cf  4923  evidence/r14-0-repro-before-attempt-1.txt
+f7175c732825e5c6365f9655a07fee8e31cc1525b29a27c18ddc53a00c78e892  9411  evidence/r14-0-repro-before.json
+3c89d226209a8852df00c58ed553446227063f0868814ff52b1bdd74297bf526  5023  evidence/r14-0-repro-before.txt
+8833fa74dba3cbb39b0fe99957cb63a82b181b515b678dd68b9fdae37fc5d124  170656  evidence/r14-1-auto-pause-diagnosis-20261218T034404Z.json
+c4e37f85c341dd991e47393efcdb1d00daa62dfc4063775d1f1b7de6042b5ae6  18394  evidence/r14-1-auto-pause-diagnosis-smoke-20261218T032414Z.json
+a062c31d4586570bb77d5eee123955ee2da736b81309df0e715bf222ad4a7ec0  8318  evidence/r14-1-auto-pause-diagnosis-smoke.txt
+6ddbf27c966a5ef10a94c5607d1f014ee1055dc4f2c6eefc2f543c8e73ba595e  52771  evidence/r14-1-auto-pause-diagnosis.py
+e527797ff33ec12b4e863b2aec4a7527cd36a592b3a9c016b23dec74a36c52d7  8594  evidence/r14-1-auto-pause-diagnosis.sh
+b61cc9def1f68ce9d51514d504d453bbc1ae1c99e3aa78dbb4118530eae475ad  65752  evidence/r14-1-auto-pause-diagnosis.txt
+51e808b4a2987d9b76c10675fffbba9320dc7f5b4f9ff551486b7c34b0255e40  645  evidence/r14-1-java-focused.txt
+5b6c3639365900385ca9c0ce1e9dd5b23b366865ed533deacfc7b81babc3415f  2815  evidence/r14-1-java-red.txt
+43db93b60849d48d7cbc5fda007a70f7d15660a7119725ec3f9c7bdc46811ad1  2127  evidence/r14-1-main-build.txt
+a6b04cf2df01d0c92ac49ea55f13c7e8cf20d3794cf55f6d443c13ffa1d8d287  19985  evidence/r14-1-main-db-final-state.txt
+5b03b10762fec3fba598956ea632dad345e0465e660bed46d0648deb6c868e16  10862  evidence/r14-1-main-diffstat-attempt-1.txt
+e65c5da44bb20a1df5f364f76049583f22579b3a19341bceb6310572c72f56d8  9816  evidence/r14-1-main-diffstat.txt
+0a1033ca85079c53ab875acee60772a0263eb7519ea969484a16b1b6156984c3  1103  evidence/r14-1-main-java-focused-attempt-1.txt
+60cfbe36421b5908ee3d2215e9a58888412825b68caedcc10e031e0a414ddceb  1376  evidence/r14-1-main-java-focused.txt
+51e23f283f34f34eb1efbacfeeb3bf9b14c710c53b94fc71648acdbef6c2c87f  11153  evidence/r14-1-main-mutation-check.txt
+1955898852f73fb4b66cf06eaa36597dbb4aab1e8d593d659a680cc6e0258922  2388  evidence/r14-1-main-post-commit.txt
+e52f64e1f1dcbaa2d487f5e25be5078793a2f029b2bcf5033927e011dfde363c  4991  evidence/r14-1-main-protected-check-attempt-1.txt
+7d0d62f9be9813ccba61c0e2305eb93bb7b55c4bd8b74045589a7cde502e63da  4638  evidence/r14-1-main-protected-check.txt
+eb11f6d577dc2f6702fcb3cab3a871ef20549ea016dbb2aa9e0cac7bc1f8ce56  1311  evidence/r14-1-main-secret-scan.txt
+e140f2473b36f9eff52570fabb96fca5f7f414bde69560a46d858960312c5610  9599  evidence/r14-1-repro-after.json
+1a449d1a12160264cd3477d1b8b145e6079eeddd183375c3f7fadd0ef1c3c631  5347  evidence/r14-1-repro-after.txt
+ebd781914f91e855adb056436799d30feb1783467f18c9d4999f8aea2c8f3664  1398  evidence/r14-1-stack-deploy.txt
+5e95e590f72c42a89aa2ac1b25ee45e5a783b6390fcf138892369db15e024f8d  30671  evidence/r14-1-ui-diagnosis.py
+8416e6129121c65b757e6d4bb0b9b3b2cc16997796b454fb839c95aa086746c1  5219  evidence/r14-1-ui-diagnosis.txt

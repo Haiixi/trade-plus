@@ -5,6 +5,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -49,6 +50,13 @@ public class StrategyController {
     public ResponseEntity<StrategyDetailResponse> get(
             @AuthenticationPrincipal AuthUserPrincipal principal, @PathVariable String publicId) {
         return ResponseEntity.ok(strategyService.get(principal, publicId));
+    }
+
+    @DeleteMapping("/{publicId}")
+    public ResponseEntity<Void> delete(
+            @AuthenticationPrincipal AuthUserPrincipal principal, @PathVariable String publicId) {
+        strategyService.delete(principal, publicId);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/{publicId}/pause")

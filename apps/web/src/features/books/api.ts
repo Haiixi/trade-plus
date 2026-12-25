@@ -36,6 +36,19 @@ export async function deleteBook(publicId: string): Promise<void> {
   });
 }
 
+/** 从组合中单独移除一个成员策略：DELETE /api/v1/strategy-books/{publicId}/members/{strategyPublicId}。 */
+export async function removeBookMember(
+  bookPublicId: string,
+  strategyPublicId: string,
+): Promise<void> {
+  await apiFetch(
+    `/api/v1/strategy-books/${encodeURIComponent(bookPublicId)}/members/${encodeURIComponent(strategyPublicId)}`,
+    {
+      method: 'DELETE',
+    },
+  );
+}
+
 export type BookSignal = {
   instrumentId: string;
   interval: string;

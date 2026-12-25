@@ -41,6 +41,7 @@ public class CryptoSyncService {
     private final CandleRepository candleRepository;
     private final CandlePushService candlePushService;
     private final CandleNotifyPublisher candleNotifyPublisher;
+    private final InstrumentTradingFilterService tradingFilterService;
 
     @Transactional
     public CryptoSyncResponse sync(
@@ -51,17 +52,24 @@ public class CryptoSyncService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "productType must be SPOT or SWAP");
+                    "productType must be SPOT or SWAP")
+                    .withMessageZh("productType 仅支持 SPOT 或 SWAP");
         }
 
         String canonicalSymbol = canonicalSymbol(venue, productType, symbol);
         if (canonicalSymbol == null || canonicalSymbol.isBlank()) {
             throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "symbol is required");
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "symbol is required")
+                    .withMessageZh("symbol 不能为空");
         }
 
         String instrumentId = venue.name() + ":" + productType + ":" + canonicalSymbol;
         upsertInstrument(venue, productType, canonicalSymbol, instrumentId);
+        // A08：加密现货标的 upsert 后兜底补齐交易规则（没有规则行才刷新所在交易所；
+        // 事务提交后执行，失败只记日志并跳过，绝不阻断行情同步）
+        if (PRODUCT_TYPE_SPOT.equals(productType)) {
+            tradingFilterService.ensureForInstrumentAfterCommit(instrumentId, venue.name());
+        }
 
         MarketDataAdapter adapter = resolveAdapter(venue);
         String source = venue == CryptoVenue.BINANCE ? "BINANCE_REST" : "OKX_REST";

@@ -1,0 +1,6 @@
+[e2e-env] 停止 execution engine（pid 749999，starttime 与命令行归属已核对）
+[e2e-env] 停止 strategy runner（pid 749980，starttime 与命令行归属已核对）
+[e2e-env] 停止 Java（pid 749174，starttime 与命令行归属已核对）
+[e2e-env] 停止 Python Runtime（pid 749718，starttime 与命令行归属已核对）
+[e2e-env] 删除容器 tradepulse-r35-e2e-pg（ID d93fa304727080cf6bf34695f8ca4951a94b42e16196ce0baa988a2233ca2a6e，归属已核对）
+[e2e-env] down 完成

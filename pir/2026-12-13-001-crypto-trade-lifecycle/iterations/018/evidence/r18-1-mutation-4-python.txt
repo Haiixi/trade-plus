@@ -1,0 +1,58 @@
+R18 mutation check r18-1-mutation-4-python: trade-attributed fill degrades to the legacy 4-key write when V66 is not confirmed (F-19 pattern)
+date_utc: 2026-12-19T22:24:16Z
+files: runtime/python/tradepulse_runtime/execution_engine/db.py
+
+--- diff (before -> mutated): runtime/python/tradepulse_runtime/execution_engine/db.py ---
+--- a/runtime/python/tradepulse_runtime/execution_engine/db.py
++++ b/runtime/python/tradepulse_runtime/execution_engine/db.py
+@@ -215,8 +215,4 @@
+         return True
+-    if confirm_position_trade_task_schema(conn) is not True:
+-        raise TradeScopeSchemaNotReady(
+-            "positions.trade_task_id schema not confirmed; "
+-            "refusing legacy write for trade-attributed fill"
+-        )
+-    return True
++    # MUTATION R18-4: stale not-ready cache degrades to the legacy 4-key write again
++    return position_trade_task_schema_ready(conn)
+ 
+sha256 before mutation: 8e11a88dbbf67c3caaf4590e52ebd1b2b553add97681a297fd06dcce8a60a9e8
+
+command: pytest -q tests/test_execution_margin.py tests/test_execution_liquidation.py tests/test_execution_limit_orders.py (PG_DSN unset)
+PYTEST_EXIT=1 (expected non-zero)
+  FAILED tests/test_execution_margin.py::test_cached_not_ready_ttl_fresh_probe_ready_loads_margin_position_by_trade
+  FAILED tests/test_execution_margin.py::test_cached_not_ready_ttl_fresh_probe_ready_loads_account_position_by_trade
+  FAILED tests/test_execution_margin.py::test_cached_not_ready_ttl_fresh_probe_ready_apply_fill_writes_trade_share
+  FAILED tests/test_execution_margin.py::test_cached_not_ready_ttl_fresh_probe_ready_apply_margin_fill_writes_trade_share
+  FAILED tests/test_execution_margin.py::test_cached_not_ready_ttl_fresh_probe_ready_insert_liquidation_order_writes_task
+  FAILED tests/test_execution_margin.py::test_trade_attributed_db_calls_refuse_when_schema_confirmed_absent[columns0-load_account_position]
+  FAILED tests/test_execution_margin.py::test_trade_attributed_db_calls_refuse_when_schema_confirmed_absent[columns0-load_margin_position]
+  FAILED tests/test_execution_margin.py::test_trade_attributed_db_calls_refuse_when_schema_confirmed_absent[columns0-apply_fill]
+  FAILED tests/test_execution_margin.py::test_trade_attributed_db_calls_refuse_when_schema_confirmed_absent[columns0-apply_margin_fill]
+  FAILED tests/test_execution_margin.py::test_trade_attributed_db_calls_refuse_when_schema_confirmed_absent[columns0-insert_liquidation_order]
+  FAILED tests/test_execution_margin.py::test_trade_attributed_db_calls_refuse_when_schema_confirmed_absent[columns1-load_account_position]
+  FAILED tests/test_execution_margin.py::test_trade_attributed_db_calls_refuse_when_schema_confirmed_absent[columns1-load_margin_position]
+  FAILED tests/test_execution_margin.py::test_trade_attributed_db_calls_refuse_when_schema_confirmed_absent[columns1-apply_fill]
+  FAILED tests/test_execution_margin.py::test_trade_attributed_db_calls_refuse_when_schema_confirmed_absent[columns1-apply_margin_fill]
+  FAILED tests/test_execution_margin.py::test_trade_attributed_db_calls_refuse_when_schema_confirmed_absent[columns1-insert_liquidation_order]
+  FAILED tests/test_execution_margin.py::test_trade_attributed_db_calls_refuse_when_probe_raises[load_account_position]
+  FAILED tests/test_execution_margin.py::test_trade_attributed_db_calls_refuse_when_probe_raises[load_margin_position]
+  FAILED tests/test_execution_margin.py::test_trade_attributed_db_calls_refuse_when_probe_raises[apply_fill]
+  FAILED tests/test_execution_margin.py::test_trade_attributed_db_calls_refuse_when_probe_raises[apply_margin_fill]
+  FAILED tests/test_execution_margin.py::test_trade_attributed_db_calls_refuse_when_probe_raises[insert_liquidation_order]
+  20 failed, 119 passed in 1.48s
+unit failing tests: 20
+UNIT_MUTATION_CAUGHT=True
+
+command: mvn -o -B -pl tradepulse-bootstrap -Dtest=PaperMarginEngineContractTest test (real PostgreSQL)
+MVN_EXIT=1 (expected non-zero)
+Tests run 1, Failures 1, Errors 0, Skipped 0
+real-SQL failing tests (4):
+  FAILED tests/test_execution_margin_integration.py::test_catalog_probe_error_blocks_attributed_fill_then_retry_succeeds
+  FAILED tests/test_execution_margin_integration.py::test_spot_path_blocks_attributed_order_before_v66_confirmed
+  FAILED tests/test_execution_margin_integration.py::test_stale_not_ready_cache_reconfirms_and_attributes_new_share_to_trade
+  FAILED tests/test_execution_margin_integration.py::test_unmigrated_schema_drops_trade_task_column_and_falls_back
+INTEGRATION_MUTATION_CAUGHT=True
+--- restore check ---
+after restore sha256: 8e11a88dbbf67c3caaf4590e52ebd1b2b553add97681a297fd06dcce8a60a9e8  runtime/python/tradepulse_runtime/execution_engine/db.py
+restored_byte_identical=yes

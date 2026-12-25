@@ -1,0 +1,7 @@
+# r36 final clean tree: cleanup
+# started 2026-12-24T23:39:13+08:00
+# docker rm -f tradepulse-r36-final-pg EXIT=0
+# docker ps names:
+tradepulse-paper-e2e-pg
+# worktree porcelain: []
+# finished 2026-12-24T23:39:13+08:00

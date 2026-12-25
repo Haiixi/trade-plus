@@ -1,0 +1,458 @@
+# r28-0: CCXT deepcoin.js trigger-order source evidence (re-verified, supersedes the missing r20 evidence)
+# source: https://raw.githubusercontent.com/ccxt/ccxt/master/js/src/deepcoin.js
+# latest commit touching js/src/deepcoin.js (GitHub API): e6fea73192069540770c977f4e4e883d51feda39 2026-12-15T19:35:15Z "[Automated changes] JS files"
+# fetched: 2026-12-22T20:29:12+08:00
+# sha256(deepcoin.js): 777cfc44645a039537a8cc5ca455070a798c1ffddf191742854affafd52a8865
+# lines: 3151
+# note: downloaded file is untrusted reference data, read-only, never executed. Evidence level = CCXT source inference; real Deepcoin trigger-order behaviour is UNVERIFIED before AC-7.
+
+
+===== deepcoin.js lines 186,220 =====
+186	                        'deepcoin/trade/finishOrderByID': { 'cost': 5 },
+187	                        'deepcoin/trade/orders-history': { 'cost': 5 },
+188	                        'deepcoin/trade/v2/orders-pending': { 'cost': 5 },
+189	                        'deepcoin/trade/trigger-orders-pending': { 'cost': 5 },
+190	                        'deepcoin/trade/trigger-orders-history': { 'cost': 5 },
+191	                        'deepcoin/copytrading/support-contracts': { 'cost': 5 },
+192	                        'deepcoin/copytrading/leader-position': { 'cost': 5 },
+193	                        'deepcoin/copytrading/estimate-profit': { 'cost': 5 },
+194	                        'deepcoin/copytrading/history-profit': { 'cost': 5 },
+195	                        'deepcoin/copytrading/follower-rank': { 'cost': 5 },
+196	                        'deepcoin/internal-transfer/support': { 'cost': 5 },
+197	                        'deepcoin/internal-transfer/history-order': { 'cost': 5 },
+198	                        'deepcoin/rebate/config': { 'cost': 5 },
+199	                        'deepcoin/agents/users': { 'cost': 5 },
+200	                        'deepcoin/agents/users/rebate-list': { 'cost': 5 },
+201	                        'deepcoin/agents/users/rebates': { 'cost': 5 },
+202	                        'deepcoin/asset/deposit-list': { 'cost': 5 },
+203	                        'deepcoin/asset/withdraw-list': { 'cost': 5 },
+204	                        'deepcoin/asset/recharge-chain-list': { 'cost': 5 },
+205	                        'deepcoin/listenkey/acquire': { 'cost': 5 },
+206	                        'deepcoin/listenkey/extend': { 'cost': 5 },
+207	                        'deepcoin/sub-account/sub-account-apikey': { 'cost': 5 },
+208	                    },
+209	                    'post': {
+210	                        'deepcoin/account/set-leverage': { 'cost': 5 },
+211	                        'deepcoin/trade/order': { 'cost': 5 },
+212	                        'deepcoin/trade/replace-order': { 'cost': 5 },
+213	                        'deepcoin/trade/cancel-order': { 'cost': 5 },
+214	                        'deepcoin/trade/batch-cancel-order': { 'cost': 5 },
+215	                        'deepcoin/trade/cancel-trigger-order': { 'cost': 1 / 6 },
+216	                        'deepcoin/trade/swap/cancel-all': { 'cost': 5 },
+217	                        'deepcoin/trade/trigger-order': { 'cost': 5 },
+218	                        'deepcoin/trade/amend-trigger-order': { 'cost': 5 },
+219	                        'deepcoin/trade/batch-close-position': { 'cost': 5 },
+220	                        'deepcoin/trade/replace-order-sltp': { 'cost': 5 },
+
+===== deepcoin.js lines 358,370 =====
+358	            },
+359	            'commonCurrencies': {},
+360	            'exceptions': {
+361	                'exact': {
+362	                    '24': OrderNotFound, // {"code":"0","msg":"","data":{"ordId":"","clOrdId":"","sCode":"24","sMsg":"OrderNotFound:1"}}
+363	                    '31': InsufficientFunds, // {"code":"0","msg":"","data":{"ordId":"","clOrdId":"","tag":"","sCode":"31","sMsg":"NotEnoughPositionToClose:Position=0"}}
+364	                    '36': InsufficientFunds, // {"code":"0","msg":"","data":{"ordId":"","clOrdId":"","tag":"","sCode":"36","sMsg":"InsufficientMoney:-0.000004"}}
+365	                    '44': BadRequest, // {"code":"0","msg":"","data":{"ordId":"","clOrdId":"","tag":"","sCode":"44","sMsg":"VolumeNotOnTick"}}
+366	                    '49': InvalidOrder, // {"code":"0","msg":"","data":{"ordId":"","clOrdId":"","tag":"","sCode":"49","sMsg":"PriceOutOfUpperLimit:Price\u003eUpperLimitPrice[0.28422]"}}
+367	                    '194': InvalidOrder, // {"code":"0","msg":"","data":{"ordId":"","clOrdId":"","tag":"","sCode":"194","sMsg":"LessThanMinVolume"}}
+368	                    '195': InvalidOrder, // {"code":"0","msg":"","data":{"ordId":"","clOrdId":"","tag":"","sCode":"195","sMsg":"PositionLessThanMinVolume"}}
+369	                    '199': BadRequest, // {"code":"0","msg":"","data":{"instId":"","lever":"","mgnMode":"","mrgPosition":"","sCode":"199","sMsg":"LeverageTooHigh:Amount[10000.0]\u003eLeverage[75.1880]"}}
+370	                    '100010': InsufficientFunds, // {"code":"0","msg":"","data":{"retCode":100010,"retMsg":"Balance is insufficient, please deposit first.","retData":{}}}
+
+===== deepcoin.js lines 1494,1526 =====
+1494	     * @see https://www.deepcoin.com/docs/DeepCoinTrade/triggerOrder
+1495	     * @param {string} symbol unified symbol of the market to create an order in
+1496	     * @param {string} type 'market' or 'limit'
+1497	     * @param {string} side 'buy' or 'sell'
+1498	     * @param {float} amount how much of currency you want to trade in units of base currency
+1499	     * @param {float} [price] the price at which the order is to be fulfilled, in units of the quote currency, ignored in market orders
+1500	     * @param {object} [params] extra parameters specific to the exchange API endpoint
+1501	     * @param {string} [params.clientOrderId] a unique id for the order
+1502	     * @param {string} [params.timeInForce] *non trigger orders only* 'GTC' (Good Till Cancel), 'IOC' (Immediate Or Cancel) or 'PO' (Post Only)
+1503	     * @param {bool} [params.postOnly] *non trigger orders only* true to place a post only order
+1504	     * @param {bool} [params.reduceOnly] *non trigger orders only* a mark to reduce the position size for margin, swap and future orders
+1505	     * @param {float} [params.triggerPrice] the price a trigger order is triggered at
+1506	     * @param {float} [params.stopLoss.triggerPrice] the price that a stop loss order is triggered at
+1507	     * @param {float} [params.takeProfit.triggerPrice] the price that a take profit order is triggered at
+1508	     * @param {string} [params.positionSide] if position mode is one-way: set to 'net', if position mode is hedge-mode: set to 'long' or 'short'
+1509	     * @param {bool} [params.hedged] *swap only* true for hedged mode, false for one way mode
+1510	     * @param {string} [params.marginMode] *swap only*'cross' or 'isolated', the default is 'cash' for spot and 'cross' for swap
+1511	     * @returns {object} an [order structure]{@link https://docs.ccxt.com/?id=order-structure}
+1512	     */
+1513	    async createOrder(symbol, type, side, amount, price = undefined, params = {}) {
+1514	        if (this.markets === undefined) {
+1515	            await this.loadMarkets();
+1516	        }
+1517	        const market = this.market(symbol);
+1518	        const triggerPrice = this.safeString(params, 'triggerPrice');
+1519	        const request = this.createOrderRequest(symbol, type, side, amount, price, params);
+1520	        if (triggerPrice !== undefined) {
+1521	            // trigger orders
+1522	            const triggerResponse = await this.privatePostDeepcoinTradeTriggerOrder(request);
+1523	            const triggerData = this.safeDict(triggerResponse, 'data', {});
+1524	            return this.parseOrder(this.extend({}, triggerData), market);
+1525	        }
+1526	        else {
+
+===== deepcoin.js lines 1556,1576 =====
+1556	        if (side === undefined) {
+1557	            throw new ArgumentsRequired(this.id + ' requires a side argument');
+1558	        }
+1559	        const market = this.market(symbol);
+1560	        const triggerPrice = this.safeString(params, 'triggerPrice');
+1561	        // const isTriggerOrder = (triggerPrice !== undefined) || this.safeString2 (params, 'stopLossPrice', 'takeProfitPrice') !== undefined;
+1562	        const isTriggerOrder = (triggerPrice !== undefined);
+1563	        const cost = this.safeString(params, 'cost');
+1564	        if (cost !== undefined) {
+1565	            if ((!market['spot']) || (triggerPrice !== undefined)) {
+1566	                throw new BadRequest(this.id + ' createOrder() accepts a cost parameter for spot non-trigger market orders only');
+1567	            }
+1568	        }
+1569	        if (isTriggerOrder) {
+1570	            return this.createTriggerOrderRequest(symbol, type, side, amount, price, params);
+1571	        }
+1572	        else {
+1573	            return this.createRegularOrderRequest(symbol, type, side, amount, price, params);
+1574	        }
+1575	    }
+1576	    createRegularOrderRequest(symbol, type, side, amount, price = undefined, params = {}) {
+
+===== deepcoin.js lines 1698,1782 =====
+1698	        return this.extend(request, paramsRequest);
+1699	    }
+1700	    createTriggerOrderRequest(symbol, type, side, amount, price = undefined, params = {}) {
+1701	        /**
+1702	         * @method
+1703	         * @ignore
+1704	         * @name deepcoin#createTriggerOrderRequest
+1705	         * @description helper function to build request
+1706	         * @param {string} symbol unified symbol of the market to create an order in
+1707	         * @param {string} type 'market' or 'limit'
+1708	         * @param {string} side 'buy' or 'sell'
+1709	         * @param {float} amount how much you want to trade in units of the base currency
+1710	         * @param {float} [price] the price at which the order is to be fulfilled, in units of the quote currency, ignored in market orders
+1711	         * @param {object} [params] extra parameters specific to the exchange API endpoint
+1712	         * @param {bool} [params.reduceOnly] a mark to reduce the position size for margin orders
+1713	         * @param {string} [params.marginMode] *swap only* 'cross' or 'isolated', the default is 'cash' for spot and 'cross' for swap
+1714	         */
+1715	        if (type === undefined) {
+1716	            throw new ArgumentsRequired(this.id + ' requires a type argument');
+1717	        }
+1718	        if (side === undefined) {
+1719	            throw new ArgumentsRequired(this.id + ' requires a side argument');
+1720	        }
+1721	        const market = this.market(symbol);
+1722	        const request = {
+1723	            'instId': market['id'],
+1724	            'productGroup': this.capitalize(market['type']),
+1725	            'sz': this.amountToPrecision(symbol, amount),
+1726	            'side': side,
+1727	            // 'posSide': 'long', // 'long' or 'short' - required when product type is SWAP
+1728	            // 'price': price,
+1729	            // 'isCrossMargin': 1, // 1 for cross margin, 0 for isolated margin
+1730	            'orderType': type,
+1731	            // 'triggerPrice': triggerPrice,
+1732	            // 'mrgPosition': 'merge', // 'merge' or 'split', the default is 'merge' - required when product type is SWAP
+1733	            // 'tdMode': 'cash', // 'cash' for spot, 'cross' or 'isolated' for swap
+1734	        };
+1735	        const triggerPrice = this.safeString(params, 'triggerPrice');
+1736	        // const takeProfitPrice = this.safeString (params, 'takeProfitPrice');
+1737	        // const stopLossPrice = this.safeString (params, 'stopLossPrice');
+1738	        // const isTpOrSlOrder = (takeProfitPrice !== undefined) || (stopLossPrice !== undefined);
+1739	        // if (isTpOrSlOrder) {
+1740	        //     if (takeProfitPrice !== undefined) {
+1741	        //         request['triggerPrice'] = this.priceToPrecision (symbol, takeProfitPrice);
+1742	        //     } else {
+1743	        //         request['triggerPrice'] = this.priceToPrecision (symbol, stopLossPrice);
+1744	        //     }
+1745	        // } else {
+1746	        request['triggerPrice'] = this.priceToPrecision(symbol, triggerPrice);
+1747	        // }
+1748	        if (price !== undefined) {
+1749	            request['price'] = this.priceToPrecision(symbol, price);
+1750	        }
+1751	        else if (type === 'limit') {
+1752	            throw new ArgumentsRequired(this.id + ' createOrder() requires a price argument for limit trigger orders');
+1753	        }
+1754	        const marginMode = 'cross';
+1755	        const [marginModeOption, paramsMarginMode] = this.handleMarginModeAndParams('createOrder', params, marginMode);
+1756	        let isCrossMargin = 1;
+1757	        if (marginModeOption === 'isolated') {
+1758	            isCrossMargin = 0;
+1759	        }
+1760	        const reduceOnly = this.safeBool(paramsMarginMode, 'reduceOnly', false);
+1761	        const paramsOmitted = this.omit(paramsMarginMode, 'reduceOnly');
+1762	        request['isCrossMargin'] = isCrossMargin;
+1763	        request['tdMode'] = marginModeOption;
+1764	        if (market['swap']) {
+1765	            if (reduceOnly) {
+1766	                if (side === 'buy') {
+1767	                    request['posSide'] = 'short';
+1768	                }
+1769	                else if (side === 'sell') {
+1770	                    request['posSide'] = 'long';
+1771	                }
+1772	            }
+1773	            else {
+1774	                if (side === 'buy') {
+1775	                    request['posSide'] = 'long';
+1776	                }
+1777	                else if (side === 'sell') {
+1778	                    request['posSide'] = 'short';
+1779	                }
+1780	            }
+1781	        }
+1782	        const mrgPosition = 'merge';
+
+===== deepcoin.js lines 1962,2020 =====
+1962	            await this.loadMarkets();
+1963	        }
+1964	        const [paginate, paramsPaginate] = this.handleOptionBoolAndParams(params, 'fetchCanceledAndClosedOrders', 'paginate', false);
+1965	        if (paginate) {
+1966	            return await this.fetchPaginatedCallDynamic('fetchCanceledAndClosedOrders', symbol, since, limit, paramsPaginate);
+1967	        }
+1968	        const trigger = this.safeBool(paramsPaginate, 'trigger', false);
+1969	        const methodName = this.safeString(paramsPaginate, 'methodName', 'fetchCanceledAndClosedOrders');
+1970	        const paramsMethodName = this.omit(paramsPaginate, 'methodName');
+1971	        let market = undefined;
+1972	        const request = {};
+1973	        if (symbol !== undefined) {
+1974	            market = this.market(symbol);
+1975	            request['instId'] = market['id'];
+1976	        }
+1977	        const [marketType, paramsMarketType] = this.handleMarketTypeAndParams(methodName, market, paramsMethodName, 'spot');
+1978	        request['instType'] = this.convertToInstrumentType(marketType);
+1979	        if (limit !== undefined) {
+1980	            request['limit'] = limit; // default 100
+1981	        }
+1982	        // todo handle with since, until and pagination
+1983	        if (trigger) {
+1984	            if (methodName !== 'fetchCanceledAndClosedOrders') {
+1985	                throw new BadRequest(this.id + ' ' + methodName + '() does not support trigger orders');
+1986	            }
+1987	            if (market === undefined) {
+1988	                throw new ArgumentsRequired(this.id + ' fetchCanceledAndClosedOrders() requires a symbol argument for trigger orders');
+1989	            }
+1990	            const paramsOmitted = this.omit(paramsMarketType, 'trigger');
+1991	            //
+1992	            //     {
+1993	            //         "code": "0",
+1994	            //         "msg": "",
+1995	            //         "data": [
+1996	            //             {
+1997	            //                 "instType": "SWAP",
+1998	            //                 "instId": "DOGE-USDT-SWAP",
+1999	            //                 "ordId": "1001110510915416",
+2000	            //                 "px": "0",
+2001	            //                 "sz": "76",
+2002	            //                 "triggerPx": "0",
+2003	            //                 "triggerPxType": "last",
+2004	            //                 "ordType": "TPSL",
+2005	            //                 "side": "sell",
+2006	            //                 "posSide": "long",
+2007	            //                 "tdMode": "cross",
+2008	            //                 "lever": "2",
+2009	            //                 "triggerTime": "0",
+2010	            //                 "uTime": "1761059366000",
+2011	            //                 "cTime": "1761059218",
+2012	            //                 "errorCode": "0",
+2013	            //                 "errorMsg": ""
+2014	            //             }
+2015	            //         ]
+2016	            //     }
+2017	            //
+2018	            const triggerResponse = await this.privateGetDeepcoinTradeTriggerOrdersHistory(this.extend(request, paramsOmitted));
+2019	            return this.parseOrders(this.safeList(triggerResponse, 'data', []), market, since, limit);
+2020	        }
+
+===== deepcoin.js lines 2108,2176 =====
+2108	    /**
+2109	     * @method
+2110	     * @name deepcoin#fetchOpenOrders
+2111	     * @description fetch all unfilled currently open orders
+2112	     * @see https://www.deepcoin.com/docs/DeepCoinTrade/ordersPendingV2
+2113	     * @see https://www.deepcoin.com/docs/DeepCoinTrade/triggerOrdersPending
+2114	     * @param {string} symbol unified market symbol of the market orders were made in
+2115	     * @param {int} [since] the earliest time in ms to fetch orders for
+2116	     * @param {int} [limit] the maximum number of order structures to retrieve
+2117	     * @param {object} [params] extra parameters specific to the exchange API endpoint
+2118	     * @param {bool} [params.trigger] whether to fetch trigger/algo orders (default false)
+2119	     * @param {int} [params.index] *non trigger orders only* pagination index, default is 1
+2120	     * @param {string} [params.orderType] *trigger orders only* 'limit' or 'market'
+2121	     * @returns {Order[]} a list of [order structures]{@link https://docs.ccxt.com/?id=order-structure}
+2122	     */
+2123	    async fetchOpenOrders(symbol = undefined, since = undefined, limit = undefined, params = {}) {
+2124	        if (this.markets === undefined) {
+2125	            await this.loadMarkets();
+2126	        }
+2127	        if (symbol === undefined) {
+2128	            throw new ArgumentsRequired(this.id + ' fetchOpenOrders() requires a symbol argument');
+2129	        }
+2130	        const market = this.market(symbol);
+2131	        const index = this.safeInteger(params, 'index', 1); // todo add pagination handling
+2132	        const request = {
+2133	            'instId': market['id'],
+2134	        };
+2135	        if (limit !== undefined) {
+2136	            request['limit'] = limit;
+2137	        }
+2138	        const trigger = this.safeBool(params, 'trigger', false);
+2139	        const paramsOmitted = this.omit(params, 'trigger');
+2140	        if (trigger) {
+2141	            request['instType'] = this.convertToInstrumentType(market['type']);
+2142	            //
+2143	            //     {
+2144	            //         "code": "0",
+2145	            //         "msg": "",
+2146	            //         "data": [
+2147	            //             {
+2148	            //                 "instType": "SPOT",
+2149	            //                 "instId": "DOGE-USDT",
+2150	            //                 "ordId": "1001442305797142",
+2151	            //                 "triggerPx": "0.01",
+2152	            //                 "ordPx": "0.01",
+2153	            //                 "sz": "20",
+2154	            //                 "ordType": "",
+2155	            //                 "side": "buy",
+2156	            //                 "posSide": "",
+2157	            //                 "tdMode": "cash",
+2158	            //                 "triggerOrderType": "Conditional",
+2159	            //                 "triggerPxType": "last",
+2160	            //                 "lever": "",
+2161	            //                 "slPrice": "",
+2162	            //                 "slTriggerPrice": "",
+2163	            //                 "tpPrice": "",
+2164	            //                 "tpTriggerPrice": "",
+2165	            //                 "closeSLTriggerPrice": "",
+2166	            //                 "closeTPTriggerPrice": "",
+2167	            //                 "cTime": "1761814167000",
+2168	            //                 "uTime": "1761814167000"
+2169	            //             }
+2170	            //         ]
+2171	            //     }
+2172	            //
+2173	            const triggerResponse = await this.privateGetDeepcoinTradeTriggerOrdersPending(this.extend(request, paramsOmitted));
+2174	            return this.parseOrders(this.safeList(triggerResponse, 'data', []), market, since, limit, { 'status': 'open' });
+2175	        }
+2176	        else {
+
+===== deepcoin.js lines 2228,2260 =====
+2228	    /**
+2229	     * @method
+2230	     * @name deepcoin#cancelOrder
+2231	     * @description cancels an open order
+2232	     * @see https://www.deepcoin.com/docs/DeepCoinTrade/cancelOrder
+2233	     * @param {string} id order id
+2234	     * @param {string} symbol unified symbol of the market the order was made in
+2235	     * @param {object} [params] extra parameters specific to the exchange API endpoint
+2236	     * @param {bool} [params.trigger] whether the order is a trigger/algo order (default false)
+2237	     * @returns {object} An [order structure]{@link https://docs.ccxt.com/?id=order-structure}
+2238	     */
+2239	    async cancelOrder(id, symbol = undefined, params = {}) {
+2240	        if (this.markets === undefined) {
+2241	            await this.loadMarkets();
+2242	        }
+2243	        if (symbol === undefined) {
+2244	            throw new ArgumentsRequired(this.id + ' cancelOrder() requires a symbol argument');
+2245	        }
+2246	        const market = this.market(symbol);
+2247	        const request = {
+2248	            'instId': market['id'],
+2249	            'ordId': id,
+2250	        };
+2251	        const trigger = this.safeBool(params, 'trigger', false);
+2252	        if (trigger) {
+2253	            const paramsOmitted = this.omit(params, 'trigger');
+2254	            const triggerResponse = await this.privatePostDeepcoinTradeCancelTriggerOrder(this.extend(request, paramsOmitted));
+2255	            const triggerData = this.safeDict(triggerResponse, 'data', {});
+2256	            return this.parseOrder(this.extend({}, triggerData), market);
+2257	        }
+2258	        const response = await this.privatePostDeepcoinTradeCancelOrder(this.extend(request, params));
+2259	        const data = this.safeDict(response, 'data', {});
+2260	        return this.parseOrder(this.extend({}, data), market);
+
+===== deepcoin.js lines 2436,2462 =====
+2436	        //     }
+2437	        //
+2438	        // trigger order
+2439	        //     {
+2440	        //         "instType": "SPOT",
+2441	        //         "instId": "DOGE-USDT",
+2442	        //         "ordId": "1001442305797142",
+2443	        //         "triggerPx": "0.01",
+2444	        //         "ordPx": "0.01",
+2445	        //         "sz": "20",
+2446	        //         "ordType": "",
+2447	        //         "side": "buy",
+2448	        //         "posSide": "",
+2449	        //         "tdMode": "cash",
+2450	        //         "triggerOrderType": "Conditional",
+2451	        //         "triggerPxType": "last",
+2452	        //         "lever": "",
+2453	        //         "slPrice": "",
+2454	        //         "slTriggerPrice": "",
+2455	        //         "tpPrice": "",
+2456	        //         "tpTriggerPrice": "",
+2457	        //         "closeSLTriggerPrice": "",
+2458	        //         "closeTPTriggerPrice": "",
+2459	        //         "cTime": "1761814167000",
+2460	        //         "uTime": "1761814167000"
+2461	        //     }
+2462	        //
+
+===== deepcoin.js lines 2482,2536 =====
+2482	            };
+2483	        }
+2484	        const postOnly = (orderType !== undefined && orderType !== '') ? (orderType === 'post_only') : undefined;
+2485	        return this.safeOrder({
+2486	            'id': this.safeString(order, 'ordId'),
+2487	            'clientOrderId': this.safeString(order, 'clOrdId'),
+2488	            'datetime': this.iso8601(timestamp),
+2489	            'timestamp': timestamp,
+2490	            'lastTradeTimestamp': undefined,
+2491	            'lastUpdateTimestamp': this.safeInteger(order, 'uTime'),
+2492	            'status': this.parseOrderStatus(state),
+2493	            'symbol': marketResolved['symbol'],
+2494	            'type': this.parseOrderType(orderType),
+2495	            'timeInForce': this.parseOrderTimeInForce(orderType),
+2496	            'side': this.safeString(order, 'side'),
+2497	            'price': this.safeString2(order, 'px', 'ordPx'),
+2498	            'average': average,
+2499	            'amount': this.safeString(order, 'sz'),
+2500	            'filled': this.safeString(order, 'accFillSz'),
+2501	            'remaining': undefined,
+2502	            'triggerPrice': this.omitZero(this.safeString(order, 'triggerPx')),
+2503	            'takeProfitPrice': this.safeString2(order, 'tpTriggerPx', 'tpTriggerPrice'),
+2504	            'stopLossPrice': this.safeString2(order, 'slTriggerPx', 'slTriggerPrice'),
+2505	            'cost': undefined,
+2506	            'trades': undefined,
+2507	            'fee': fee,
+2508	            'reduceOnly': undefined,
+2509	            'postOnly': postOnly,
+2510	            'info': order,
+2511	        }, marketResolved);
+2512	    }
+2513	    parseOrderStatus(status) {
+2514	        const statuses = {
+2515	            'live': 'open',
+2516	            'filled': 'closed',
+2517	            'canceled': 'canceled',
+2518	            'partially_filled': 'open',
+2519	        };
+2520	        return this.safeString(statuses, status, status);
+2521	    }
+2522	    parseOrderType(type) {
+2523	        const types = {
+2524	            'limit': 'limit',
+2525	            'market': 'market',
+2526	            'post_only': 'limit',
+2527	            'ioc': 'market',
+2528	            'TPSL': 'market',
+2529	        };
+2530	        return this.safeString(types, type, type);
+2531	    }
+2532	    parseOrderTimeInForce(type) {
+2533	        const timeInForces = {
+2534	            'post_only': 'PO',
+2535	            'ioc': 'IOC',
+2536	            'limit': 'GTC',

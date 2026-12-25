@@ -24,4 +24,19 @@
     <properties>
         <java.version>25</java.version>
     </properties>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <!-- 测试 JVM 限堆：本机内存与常驻服务共用，JDK 默认上限（物理内存的 1/4）过大 -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-surefire-plugin</artifactId>
+                    <configuration>
+                        <argLine>-Xmx1g</argLine>
+                    </configuration>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+    </build>
 </project>

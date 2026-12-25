@@ -1,0 +1,17 @@
+== 一次性副本 /tmp/pir-r11-conflict：应用第 1+2 部分后运行受保护类 TradeTaskImportResumeRemovalInterleaveApiTest ==
+命令: mvn -o -B -pl tradepulse-bootstrap -Dtest=TradeTaskImportResumeRemovalInterleaveApiTest test
+受保护文件 SHA-256: 1e4ad1bec535828e22bd5d1afae33c17e8d48ec37a1b45e03b3c2513f326f15f
+---- 输出节选 ----
+[ERROR] Tests run: 17, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 27.72 s <<< FAILURE! -- in com.tradepulse.trade.TradeTaskImportResumeRemovalInterleaveApiTest
+[ERROR] com.tradepulse.trade.TradeTaskImportResumeRemovalInterleaveApiTest.r10c_freezeCommitsFirstThenWaitingImportBecomesPaused -- Time elapsed: 0.178 s <<< FAILURE!
+Expecting empty but was: [com.tradepulse.trade.domain.TradeTask@2efbd6b1]
+[ERROR]   TradeTaskImportResumeRemovalInterleaveApiTest.r10c_freezeCommitsFirstThenWaitingImportBecomesPaused:426 
+Expecting empty but was: [com.tradepulse.trade.domain.TradeTask@2efbd6b1]
+[ERROR] Tests run: 17, Failures: 1, Errors: 0, Skipped: 0
+---- 说明 ----
+仅 r10c_freezeCommitsFirstThenWaitingImportBecomesPaused 失败，失败点在 L426：
+            MvcResult freezeResult = freezeRequest(ctx.token(), accountPublicId);
+            assertThat(freezeResult.getResponse().getStatus()).isEqualTo(200);
+            assertThat(accountByPublicId(accountPublicId).getStatus()).isEqualTo("FROZEN");
+            assertThat(tradeTaskRepository.findByUserId(ctx.userId())).isEmpty();
+其余 16 个用例通过。

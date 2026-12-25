@@ -1,0 +1,31 @@
+# r32 clean-tree evidence: final state (written BEFORE the zero-external-network scan and included in it)
+# started 2026-12-23T21:43:10+08:00
+# git rev-parse HEAD: f6700248736cf2458c143d867fabd454375d1db9
+# expected source commit S: f6700248736cf2458c143d867fabd454375d1db9
+# worktree: /tmp/r32-clean (detached; created with: git worktree add --detach /tmp/r32-clean f6700248736cf2458c143d867fabd454375d1db9)
+# git status --porcelain (before): []
+# cmd: git rev-parse HEAD; git status --porcelain; git log -1 --format='%H %cI %s'; git log -1 --format='%P'; docker rm -f tradepulse-r32-clean-pg; for each r32-clean-*.txt except r32-clean-98-final.txt and r32-clean-99-zero-external-network.txt: grep -H '^# EXIT=' <file>; ls /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/032/evidence/r32-clean-*.txt
+# commit: f6700248736cf2458c143d867fabd454375d1db9 2026-12-23T21:17:35+08:00 fix(execution): 持仓保护第32轮返修：周期令牌守卫恢复同周期ATTACHING合法升级与并发REARM防覆盖(PIR 2026-12-13-001 r32 实施)
+# parent: 428cdd09404a69d18c5024621c2f4df10465ce07
+# connection sampler process exit code: 0
+# cleanup: docker rm -f tradepulse-r32-clean-pg -> exit 0 (temporary PostgreSQL container removed before this file was written)
+# EXIT codes of every log written before this file (this file and r32-clean-99-zero-external-network.txt excluded):
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/032/evidence/r32-clean-00-worktree.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/032/evidence/r32-clean-ac7-plan.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/032/evidence/r32-clean-ac7-preflight-testenv.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/032/evidence/r32-clean-ac7-preflight-unconfigured.txt:# EXIT=1
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/032/evidence/r32-clean-ac7-rehearsal.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/032/evidence/r32-clean-ac7-verify-sample.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/032/evidence/r32-clean-connections-observed.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/032/evidence/r32-clean-executor-role.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/032/evidence/r32-clean-java-full.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/032/evidence/r32-clean-java-targeted.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/032/evidence/r32-clean-pg-migrate.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/032/evidence/r32-clean-python-full.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/032/evidence/r32-clean-python-integration.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/032/evidence/r32-clean-python-unit.txt:# EXIT=0
+# logs present at this point: r32-clean-00-worktree.txt r32-clean-98-final.txt r32-clean-ac7-plan.txt r32-clean-ac7-preflight-testenv.txt r32-clean-ac7-preflight-unconfigured.txt r32-clean-ac7-rehearsal.txt r32-clean-ac7-verify-sample.txt r32-clean-connections-observed.txt r32-clean-executor-role.txt r32-clean-java-full.txt r32-clean-java-targeted.txt r32-clean-pg-migrate.txt r32-clean-python-full.txt r32-clean-python-integration.txt r32-clean-python-unit.txt 
+# temporary worktree /tmp/r32-clean will be removed immediately after the zero-external-network scan is written; no log file is generated after that scan.
+# EXIT=0
+# git status --porcelain (after): []
+# finished 2026-12-23T21:43:10+08:00

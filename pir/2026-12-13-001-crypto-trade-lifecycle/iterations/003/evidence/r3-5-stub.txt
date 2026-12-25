@@ -1,0 +1,218 @@
+# R3-5 / F-06 归属核验与替身负例证据
+# 时间：2026-12-14T16:24:20+08:00
+# 仓库：/root/workspace/projects/trade-pulse  分支：features/261213-trend-smc-full-chain
+
+## 1) bash -n scripts/e2e/paper_lifecycle_env.sh
+exit=0
+
+## 2) scripts/e2e/paper_lifecycle_env.sh --help
+=============================================================================
+PAPER 验收隔离环境一键启停（本机隔离专用）
+
+用法：
+  scripts/e2e/paper_lifecycle_env.sh up       启动隔离环境（幂等，已存在的组件跳过）
+  scripts/e2e/paper_lifecycle_env.sh down     停止本脚本启动的进程并删除本脚本创建的容器（归属可确认时）
+  scripts/e2e/paper_lifecycle_env.sh status   列出端口监听、健康检查结果与容器归属信息
+  scripts/e2e/paper_lifecycle_env.sh --help   同本说明
+
+组成：
+  PostgreSQL 16（docker，默认 127.0.0.1:55432，库 tradepulse_e2e）
+  Java 后端（默认 127.0.0.1:18080，/actuator/health 为 UP 才算就绪）
+  Python Runtime（默认 127.0.0.1:18091，/health）
+  strategy runner（runtime_sandbox 角色，PG_DSN，日志 $E2E_RUN_DIR/runner.log）
+  execution engine（runtime_executor 角色，日志 $E2E_RUN_DIR/execution.log）
+
+环境变量（均有开发缺省值，见下）：
+  E2E_PG_PORT=55432             宿主 PostgreSQL 端口
+  E2E_PG_DB=tradepulse_e2e      数据库名
+  E2E_PG_CONTAINER=tradepulse-paper-e2e-pg
+  E2E_API_PORT=18080            Java 端口
+  E2E_RUNTIME_PORT=18091        Python Runtime 端口
+  E2E_RUN_DIR=/tmp/tradepulse-paper-e2e   PID / 日志 / env.sh / ownership.env 目录
+  E2E_INGEST_SECRET            行情摄入 HMAC 密钥（默认本地开发值）
+  E2E_INTERNAL_TOKEN           内部接口 token（默认本地开发值）
+  E2E_JAR                      后端 jar；缺省取 tradepulse-bootstrap/target/*.jar 第一个匹配
+  E2E_SANDBOX_PASSWORD         runtime_sandbox 口令（默认 tradepulse_sandbox）
+  E2E_EXECUTOR_PASSWORD        runtime_executor 口令（默认 tradepulse_executor）
+
+安全提示：
+  1. 本文的口令 / token 缺省值只用于本机隔离验收，禁止用于任何共享或生产环境。
+  2. 不要在用户有服务正从仓库 jar 运行时重建该 jar（mvn package 会覆盖正在运行的文件）。
+     需要新构建时，先在别处构建，再用 E2E_JAR 指向那份 jar。
+  3. down 只终止同时具备 pid 文件、归属记录（pid + starttime + 命令行片段）且全部吻合的进程；
+     pid 文件指向他人进程、PID 复用或记录缺失时一律不停止。up 前发现端口被其他进程占用会直接报错。
+  4. down 只删除本脚本创建且当前容器 ID 与归属记录一致的 E2E_PG_CONTAINER；复用（up 时已存在）
+     或无归属记录的容器保留。匿名数据卷默认保留，不影响其它容器。
+
+启动后的自检入口（完整链路需等后端修复合入后运行）：
+  source "$E2E_RUN_DIR/env.sh"
+  python3 scripts/e2e/paper_lifecycle_check.py --out "$E2E_RUN_DIR/evidence"
+=============================================================================
+exit=0
+
+## 3) bash pir/2026-12-13-001-crypto-trade-lifecycle/iterations/003/evidence/r3-5-stub-test.sh
+== R3-5 替身负例测试 ==
+repo   : /root/workspace/projects/trade-pulse
+script : /root/workspace/projects/trade-pulse/scripts/e2e/paper_lifecycle_env.sh
+work   : /tmp/tradepulse-r35.vvsnWi
+
+-- case 1：无 ownership 记录 + 同名容器存在 → 不 rm --
+[e2e-env] 跳过删除容器 tradepulse-paper-e2e-pg：无归属记录（非本脚本创建或记录缺失）
+[e2e-env] down 完成
+PASS  case1 cmd_down 退出 0
+PASS  case1 未调用 rm
+calls:
+  inspect tradepulse-paper-e2e-pg
+
+-- case 2：记录 created_by_script=0（借用的已有容器）→ 不 rm --
+[e2e-env] 跳过删除容器 tradepulse-paper-e2e-pg：记录为非本脚本创建（复用），保留
+[e2e-env] down 完成
+PASS  case2 cmd_down 退出 0
+PASS  case2 未调用 rm
+calls:
+  inspect tradepulse-paper-e2e-pg
+
+-- case 3：记录 created_by_script=1 但当前容器 ID 不同 → 不 rm --
+[e2e-env] 跳过删除容器 tradepulse-paper-e2e-pg：当前 ID stub-id-current 与归属记录 stub-id-recorded 不一致
+[e2e-env] down 完成
+PASS  case3 cmd_down 退出 0
+PASS  case3 未调用 rm
+calls:
+  inspect tradepulse-paper-e2e-pg
+  inspect -f {{.Id}} tradepulse-paper-e2e-pg
+
+-- case 4：归属记录与当前容器 ID 一致 → 恰好一次 rm -f <name> --
+[e2e-env] 删除容器 tradepulse-paper-e2e-pg（ID stub-id-created-by-script，归属已核对）
+[e2e-env] down 完成
+PASS  case4 cmd_down 退出 0
+PASS  case4 恰好一次 rm
+PASS  case4 rm 目标为受管容器名
+calls:
+  inspect tradepulse-paper-e2e-pg
+  inspect -f {{.Id}} tradepulse-paper-e2e-pg
+  rm -f tradepulse-paper-e2e-pg
+
+-- case 5：陈旧 PID（存活但 starttime 记录错误）→ 不 kill --
+[e2e-env] 跳过停止 execution engine（pid 1652770）：starttime 与归属记录不一致（记录 999999999，当前 1148733748），判定 PID 复用
+[e2e-env] 跳过删除容器 tradepulse-paper-e2e-pg：无归属记录（非本脚本创建或记录缺失）
+[e2e-env] down 完成
+PASS  case5 cmd_down 退出 0
+PASS  case5 陈旧 PID 对应的进程仍存活
+PASS  case5 未调用 rm
+
+-- case 6：starttime 正确但 cmdline 不含期望片段（PID 复用/命令不符）→ 不 kill --
+PASS  case6 已记录真实 starttime
+[e2e-env] 跳过停止 execution engine（pid 1652829）：命令行不含期望片段 'r3-5-fragment-not-in-cmdline'，不确认属于本脚本，保留 pid 文件与记录供核对
+[e2e-env] 跳过删除容器 tradepulse-paper-e2e-pg：无归属记录（非本脚本创建或记录缺失）
+[e2e-env] down 完成
+PASS  case6 cmd_down 退出 0
+PASS  case6 命令不符的进程仍存活
+PASS  case6 未调用 rm
+
+-- case 7：PID 归属完全匹配（starttime + cmdline 含 sleep）→ TERM 生效 --
+PASS  case7 归属记录 starttime 匹配
+[e2e-env] 停止 execution engine（pid 1652896，starttime 与命令行归属已核对）
+[e2e-env] 跳过删除容器 tradepulse-paper-e2e-pg：无归属记录（非本脚本创建或记录缺失）
+[e2e-env] down 完成
+PASS  case7 cmd_down 退出 0
+PASS  case7 自建进程已被停止
+PASS  case7 未调用 rm
+
+-- case 8：重复 cmd_down → 无报错、无额外 rm（幂等）--
+[e2e-env] 删除容器 tradepulse-paper-e2e-pg（ID stub-id-idempotent，归属已核对）
+[e2e-env] down 完成
+PASS  case8 第一次 cmd_down 退出 0
+PASS  case8 第一次恰好一次 rm
+PASS  case8 第二次 cmd_down 退出 0
+PASS  case8 第二次未新增 rm
+第二次 down 输出:
+  [e2e-env] 容器 tradepulse-paper-e2e-pg 不存在，无需删除（保留归属记录，供后续核对）
+  [e2e-env] down 完成
+
+-- case 9（补充）：up 时容器不存在 → 本脚本创建并记录 created_by_script=1 --
+PASS  case9 start_postgres 退出 0
+PASS  case9 记录名正确
+PASS  case9 记录创建 ID
+PASS  case9 记录 created_by_script=1
+PASS  case9 调用了 docker run
+[e2e-env] 删除容器 tradepulse-paper-e2e-pg（ID stub-id-newly-created，归属已核对）
+[e2e-env] down 完成
+PASS  case9 down 退出 0
+PASS  case9 自建容器恰好一次 rm
+start 输出:
+  [e2e-env] 创建容器 tradepulse-paper-e2e-pg（postgres:16-alpine，127.0.0.1:55432 -> 5432）
+  [e2e-env] 容器 tradepulse-paper-e2e-pg 由本脚本创建（ID stub-id-newly-created），记录归属
+  [e2e-env] 等待 PostgreSQL 就绪（pg_isready）…
+  [e2e-env] PostgreSQL 就绪：127.0.0.1:55432/tradepulse_e2e
+calls:
+  inspect tradepulse-paper-e2e-pg
+  run -d --name tradepulse-paper-e2e-pg -e POSTGRES_DB=tradepulse_e2e -e POSTGRES_USER=tradepulse -e POSTGRES_PASSWORD=tradepulse -p 127.0.0.1:55432:5432 postgres:16-alpine
+  inspect -f {{.Id}} tradepulse-paper-e2e-pg
+  exec tradepulse-paper-e2e-pg pg_isready -U tradepulse -d tradepulse_e2e
+  exec tradepulse-paper-e2e-pg psql -U tradepulse -d tradepulse_e2e -tAc SELECT 1 FROM pg_database WHERE datname = current_database();
+  inspect tradepulse-paper-e2e-pg
+  inspect -f {{.Id}} tradepulse-paper-e2e-pg
+  rm -f tradepulse-paper-e2e-pg
+
+-- case 10（补充）：up 时同名容器已存在且无记录 → 借用以 created_by_script=0 记录 --
+PASS  case10 start_postgres 退出 0
+PASS  case10 记录 created_by_script=0
+PASS  case10 未调用 docker run
+[e2e-env] 跳过删除容器 tradepulse-paper-e2e-pg：记录为非本脚本创建（复用），保留
+[e2e-env] down 完成
+PASS  case10 down 退出 0
+PASS  case10 借用容器未被 rm
+start 输出:
+  [e2e-env] 容器 tradepulse-paper-e2e-pg 已存在（复用，ID stub-current-id），记录为非本脚本创建，down 时保留
+  [e2e-env] 容器 tradepulse-paper-e2e-pg 已在运行，跳过创建
+  [e2e-env] 等待 PostgreSQL 就绪（pg_isready）…
+  [e2e-env] PostgreSQL 就绪：127.0.0.1:55432/tradepulse_e2e
+
+-- case 11（补充）：重复 up 不把已有自建归属覆盖为 0/新 ID --
+PASS  case11 重复 start_postgres 退出 0
+PASS  case11 归属仍为 created_by_script=1
+PASS  case11 归属 ID 未被覆盖
+[e2e-env] 删除容器 tradepulse-paper-e2e-pg（ID stub-id-first-owner，归属已核对）
+[e2e-env] down 完成
+PASS  case11 down 退出 0
+PASS  case11 自建容器被删除
+start 输出:
+  [e2e-env] 容器 tradepulse-paper-e2e-pg 为本脚本此前创建（ID stub-id-first-owner），沿用归属记录
+  [e2e-env] 容器 tradepulse-paper-e2e-pg 已在运行，跳过创建
+  [e2e-env] 等待 PostgreSQL 就绪（pg_isready）…
+  [e2e-env] PostgreSQL 就绪：127.0.0.1:55432/tradepulse_e2e
+
+-- case 12（补充）：up 时记录存在但当前 ID 已变化 → 不接管、不覆盖记录、down 不 rm --
+PASS  case12 start_postgres 退出 0
+PASS  case12 归属记录 ID 未被覆盖
+PASS  case12 归属仍为 created_by_script=1
+PASS  case12 日志说明不接管
+[e2e-env] 跳过删除容器 tradepulse-paper-e2e-pg：当前 ID stub-id-replaced 与归属记录 stub-id-original 不一致
+[e2e-env] down 完成
+PASS  case12 down 退出 0
+PASS  case12 不同 ID 容器未被 rm
+start 输出:
+  [e2e-env] 容器 tradepulse-paper-e2e-pg 已存在，但与归属记录不一致（记录名=tradepulse-paper-e2e-pg 记录ID=stub-id-original 当前ID=stub-id-replaced）；不接管，down 时保留
+  [e2e-env] 容器 tradepulse-paper-e2e-pg 已在运行，跳过创建
+  [e2e-env] 等待 PostgreSQL 就绪（pg_isready）…
+  [e2e-env] PostgreSQL 就绪：127.0.0.1:55432/tradepulse_e2e
+
+-- case 13（补充）：status 输出归属信息且不改变退出码语义 --
+PASS  case13 status 输出归属与 ID 匹配信息
+PASS  case13 status 仍输出结论行
+PASS  case13 status 退出码为既有 degraded 语义 1
+status 输出:
+  
+  == PAPER 验收隔离环境状态 ==
+  postgres        : 容器 tradepulse-paper-e2e-pg running
+  pg-ownership     : created_by_script=1，容器 ID 与记录一致（stub-id-status）
+  postgres        : 就绪（127.0.0.1:55432/tradepulse_e2e）
+  java-api         : 未监听 127.0.0.1:1
+  python-runtime   : 未监听 127.0.0.1:2
+  strategy-runner  : 未运行（/tmp/tradepulse-r35.vvsnWi/case13/runner.pid）
+  execution-engine : 未运行（/tmp/tradepulse-r35.vvsnWi/case13/execution.pid）
+  
+  结论：degraded（详见各组件行与 /tmp/tradepulse-r35.vvsnWi/case13/*.log）
+
+== 结果：PASS=50 FAIL=0 ==
+exit=0

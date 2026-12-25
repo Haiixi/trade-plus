@@ -1,0 +1,15 @@
+== R11 打包副本构建（一次性；已删除副本 V63 迁移文件） ==
+copy: /tmp/pir-r11-build
+V63 in copy before delete: present
+V63 in copy: absent
+cmd: mvn -o -B -DskipTests package
+start 2026-12-16T22:55:38Z
+end 2026-12-16T22:55:58Z
+mvn exit=0
+[INFO] BUILD SUCCESS
+[INFO] Total time:  19.481 s
+jar=/tmp/pir-r11-build/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
+sha256=22df25fe69af8625355981ea1ed6cc06d51a77f763c8f82fb5cb4f9f757eb41c
+-rw-r--r-- 1 root root 66652684 Dec 17 06:55 /tmp/pir-r11-build/tradepulse-bootstrap/target/tradepulse-bootstrap-0.1.0-SNAPSHOT.jar
+jar entries matching V63: 0
+打包副本不含 V63（不属于本任务的外部文件，不应用到隔离库）；测试用的副本（/tmp/pir-r11-test-build 等）照常保留它

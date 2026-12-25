@@ -1,13 +1,18 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { MainIndicatorKind, SubIndicatorKind } from '../types';
+import { useI18n } from '../../../shared/i18n';
+import type { Bilingual } from '../../../shared/i18n';
 
-function PickerShell({
+/** 下拉选择器外壳（主图/副图/信号策略共用）。 */
+export function PickerShell({
   label,
   summary,
+  menuClassName,
   children,
 }: {
   label: string;
   summary: string;
+  menuClassName?: string;
   children: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -45,7 +50,11 @@ function PickerShell({
         <span aria-hidden="true">▾</span>
       </button>
       {open ? (
-        <div className="picker-menu" id={menuId} role="menu">
+        <div
+          className={menuClassName ? `picker-menu ${menuClassName}` : 'picker-menu'}
+          id={menuId}
+          role="menu"
+        >
           {children(() => setOpen(false))}
         </div>
       ) : null}
@@ -53,10 +62,10 @@ function PickerShell({
   );
 }
 
-const MAIN_LABELS: Record<MainIndicatorKind, string> = {
-  MA: 'MA 均线',
-  EMA: 'EMA 指数均线',
-  BOLL: 'BOLL 布林带',
+const MAIN_LABELS: Record<MainIndicatorKind, Bilingual> = {
+  MA: { zh: 'MA 均线', en: 'MA' },
+  EMA: { zh: 'EMA 指数均线', en: 'EMA' },
+  BOLL: { zh: 'BOLL 布林带', en: 'BOLL' },
 };
 
 export type CustomPickerOption = { key: string; label: string };
@@ -75,12 +84,13 @@ export function MainIndicatorPicker({
   customValue?: string[];
   onCustomChange?: (next: string[]) => void;
 }) {
+  const { t, lang } = useI18n();
   const summary =
     value.length === 0 && customValue.length === 0
-      ? '无'
+      ? t('none')
       : [...value, ...customValue.map((id) => customOptions.find((o) => o.key === id)?.label ?? id)].join('+');
   return (
-    <PickerShell label="主图" summary={summary}>
+    <PickerShell label={t('pane_main')} summary={summary}>
       {(close) => (
         <>
           {(Object.keys(MAIN_LABELS) as MainIndicatorKind[]).map((kind) => {
@@ -96,13 +106,13 @@ export function MainIndicatorPicker({
                     );
                   }}
                 />
-                {MAIN_LABELS[kind]}
+                {MAIN_LABELS[kind][lang]}
               </label>
             );
           })}
           {customOptions.length > 0 && onCustomChange ? (
             <>
-              <div className="picker-section">自定义</div>
+              <div className="picker-section">{t('custom')}</div>
               {customOptions.map((opt) => {
                 const checked = customValue.includes(opt.key);
                 return (
@@ -128,7 +138,7 @@ export function MainIndicatorPicker({
               className="btn btn-sm btn-ghost"
               onClick={() => onChange(['MA', 'EMA', 'BOLL'])}
             >
-              全选内置
+              {t('select_all_builtin')}
             </button>
             <button
               type="button"
@@ -138,10 +148,10 @@ export function MainIndicatorPicker({
                 onCustomChange?.([]);
               }}
             >
-              清空
+              {t('clear')}
             </button>
             <button type="button" className="btn btn-sm" onClick={close}>
-              完成
+              {t('done')}
             </button>
           </div>
         </>
@@ -163,6 +173,7 @@ export function SubIndicatorPicker({
   /** 「自定义」分组中 overlay=false 的副图项（key 形如 custom:${publicId}）。 */
   customOptions?: CustomPickerOption[];
 }) {
+  const { t } = useI18n();
   const basicOptions: { key: SubIndicatorKind; label: string }[] = [
     { key: 'MACD', label: 'MACD' },
     ...(allowOscillators
@@ -174,15 +185,15 @@ export function SubIndicatorPicker({
   ];
   const summary =
     value === 'off'
-      ? '关闭'
+      ? t('off')
       : value.startsWith('custom:')
-        ? customOptions.find((o) => o.key === value)?.label ?? '自定义'
+        ? customOptions.find((o) => o.key === value)?.label ?? t('custom')
         : value;
   return (
-    <PickerShell label="副图" summary={summary}>
+    <PickerShell label={t('pane_sub')} summary={summary}>
       {(close) => (
         <>
-          <div className="picker-section">基础</div>
+          <div className="picker-section">{t('basic')}</div>
           {basicOptions.map((opt) => (
             <label key={opt.key} className="picker-option">
               <input
@@ -199,7 +210,7 @@ export function SubIndicatorPicker({
           ))}
           {customOptions.length > 0 ? (
             <>
-              <div className="picker-section">自定义</div>
+              <div className="picker-section">{t('custom')}</div>
               {customOptions.map((opt) => (
                 <label key={opt.key} className="picker-option">
                   <input
@@ -226,7 +237,7 @@ export function SubIndicatorPicker({
                 close();
               }}
             />
-            关闭
+            {t('off')}
           </label>
         </>
       )}

@@ -1,0 +1,30 @@
+[2026-12-20T08:27:47Z] == s8-baseline ==
+java_unit=r18-java pid=599733 jar=/root/.cache/pir-acceptance/r18/deploy/tradepulse-bootstrap-r18.jar
+before: 105 positions, 105 tags, 285 plans, 784 alert_events
+PASS  F-17 目标持仓 107（账户 297 / 标的 / 资金桶 327 / 多头 / 归属交易 333）: 107|297|BINANCE:SPOT:PIR7MDL3USDT|327|LONG|333
+PASS  F-17 目标标签的原值（id|层|周期|风险金额|riskPct）: 107|SATELLITE|SCALP|5.|<null>
+PASS  交易 333 的本交易 EXECUTED 计划恰好一份（SCALP / 风险预算 5.0 / riskPct 0.5 / 资金桶 327 / 多头）: 1
+PASS  该计划的派生值（id|周期|风险预算|riskPct|资金桶|方向）: 236|SCALP|5.0|0.5|327|LONG
+PASS  F-20 遗留账户（用户 / PAPER / ACTIVE）: 204|72|PAPER|ACTIVE
+PASS  F-20 该账户既有资金桶 241 归属正确: 1
+PASS  F-20 既有持仓 61：无归属、空资金桶、多头、数量非 0: 61||LONG|1
+PASS  F-20 既有计划 161：无归属、空资金桶、多头、EXECUTED、止损 93: 161||LONG|EXECUTED|93.0
+PASS  F-20 标的尚无 1d / 1h K 线（标记价为空，既有持仓 61 当前不会触发）: 0
+PASS  F-20 该账户此前没有止损止盈事件: 0
+PASS  填充标的尚不存在: 0
+S8_BASELINE_PASS=11 S8_BASELINE_FAIL=0
+[2026-12-20T08:27:48Z] == s8-seed ==
+java_unit=r18-java pid=599733 jar=/root/.cache/pir-acceptance/r18/deploy/tradepulse-bootstrap-r18.jar
+PASS  持仓 107 的标签恰好 1 行被改错: 1
+PASS  目标 T2（有归属已有错标）: 711|333|145|CORE|POSITION
+PASS  目标 T3（有归属未打标）: 712|333|0
+FAIL  两个目标都在第 201 行之后（按 id 升序的名次：T2 / T3）: expected [yes] actual [yes（T2 第 217 行，T3 第 218 行）]
+PASS  惰性持仓行数: 110
+PASS  F-20 两个无归属持仓分属不同资金桶（id|资金桶，按 id 升序）: 713|241|714|351
+PASS  F-20 标记价（最新 1h 收盘）: 100.
+PASS  F-20 两个持仓能匹配到的无归属 EXECUTED 计划只有计划 161 与新计划（按创建时间倒序：新计划在前）: 289|161
+PASS  新计划的止损高于标记价（多头立即触发）: hit
+after: 219 positions, 106 tags, 286 plans, 784 alert_events
+S8_SEED_PASS=8 S8_SEED_FAIL=1
+ABORT: seed 校验失败，种子已提交但未切换构建；需人工检查后 cleanup
+S8_RUN_EXIT=11

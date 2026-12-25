@@ -1,0 +1,12 @@
+R18 redaction record for round-18 Java logs before they are persisted as evidence
+date_utc: 2026-12-19T22:19:27Z
+r18-1-main-java-full.txt: jwt_replaced=23 opaque_replaced=9 lines_changed=27 sha256_source=467c8d042fa34141dbe45d351a5c78967e6b2fc34dda77d67e75b47e213172b3 sha256_evidence=2e71b9d1c7a62fc8c2df6bbb056c06ad77b097f0387d1c8999de913731e77736
+r18-1-main-java-baseline-network.txt: jwt_replaced=0 opaque_replaced=0 lines_changed=0 sha256_source=8d8c89b808cf272196c99b23523b976d38a4b6f567926f4bc6b6fb625bd45725 sha256_evidence=8d8c89b808cf272196c99b23523b976d38a4b6f567926f4bc6b6fb625bd45725
+r18-1-main-java-network-rerun.txt: jwt_replaced=0 opaque_replaced=0 lines_changed=0 sha256_source=2ca01e26387f0e700b50c66093cd66197f45e9d520d2f03142d6f2030a4411fc sha256_evidence=2ca01e26387f0e700b50c66093cd66197f45e9d520d2f03142d6f2030a4411fc
+r18-1-stack-build.txt: jwt_replaced=0 opaque_replaced=0 lines_changed=0 sha256_source=9dd529825869937fcfd9bb1285e2b3e6be562e9b856dd0accddc1a7fd95f3100 sha256_evidence=9dd529825869937fcfd9bb1285e2b3e6be562e9b856dd0accddc1a7fd95f3100
+
+R18 redaction second pass (2026-12-19T23:54Z): a whole-batch scan with narrower rules found values that the first pass (opaque values >= 16 chars) had left beside already-redacted keys.
+r18-1-main-java-full.txt: credential values replaced=7 ("apiSecret" x3, "password" x4: request bodies printed by ExchangeConnectionApiTest and a test registration body; all synthetic test strings), emails masked=8 (default seeded test account on the .local domain printed in MockMvc bodies) -> <REDACTED_TEST_SECRET> / <REDACTED_EMAIL>; lines_changed=11 [377, 404, 532, 646, 673, 797, 824, 912, 1962, 1989, 2077]; line count unchanged.
+  sha256_before: 2e71b9d1c7a62fc8c2df6bbb056c06ad77b097f0387d1c8999de913731e77736
+  sha256_after:  33430283a45b16906edea105129a215f617671d7a6d2b308859de1c9671fecbc
+Residual scan after the second pass over iterations/017, iterations/018 and state.yaml (133 files): bearer tokens, credential JSON values, JWT-shaped strings, e-mail addresses, order tokens, the two isolated-stack secret values and literal datasource password assignments = 0 hits. "Bearer <REDACTED_TEST_JWT>" markers and regex/mask expression text inside the wrapper scripts are not hits.

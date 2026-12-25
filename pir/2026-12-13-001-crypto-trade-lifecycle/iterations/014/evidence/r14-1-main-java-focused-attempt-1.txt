@@ -1,0 +1,7 @@
+# 主会话验收：在一次性副本复跑第 14 轮聚焦用例（修复后工作区，HEAD fcf22a73f8225dc29ea3749ebcb06a75612a95a3 + 未提交修改）
+# started 2026-12-18T02:43:52Z  copy=/root/.cache/pir-acceptance/r14/copy
+# command: bash /root/.cache/pir-acceptance/r14/run-focused.sh /root/.cache/pir-acceptance/r14/copy TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest,TradeTaskApiTest iterations/014/evidence/r14-1-main-java-focused.txt
+# 副本内执行: mvn -o -B -pl tradepulse-bootstrap -Dtest=... test（原始输出留在 /root/.cache/pir-acceptance/r14/raw/，不进仓库）
+# finished 2026-12-18T02:44:45Z WRAPPER_EXIT=0
+
+# [attempt-1 作废说明，由主会话命令追加] 本次调用给 run-focused.sh 传了相对路径的输出文件，而该脚本先 cd 到副本目录，摘要追加失败（No such file or directory）；Maven 实际已运行 4 行 Tests run，原始输出另存为 raw/r14-1-main-java-focused-attempt-1.raw。文件里的 WRAPPER_EXIT=0 是 echo 的返回值，不作数。以 r14-1-main-java-focused.txt（绝对路径重跑）为准。

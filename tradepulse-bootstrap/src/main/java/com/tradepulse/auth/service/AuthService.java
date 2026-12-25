@@ -52,7 +52,8 @@ public class AuthService {
         validateEmailFormat(request.email());
         String email = normalizeEmail(request.email());
         if (userRepository.findByEmailIgnoreCase(email).isPresent()) {
-            throw new ApiException(ErrorCode.EMAIL_TAKEN, HttpStatus.CONFLICT, "Email already registered");
+            throw new ApiException(ErrorCode.EMAIL_TAKEN, HttpStatus.CONFLICT, "Email already registered")
+                    .withMessageZh("该邮箱已注册");
         }
 
         Instant now = Instant.now();
@@ -122,7 +123,8 @@ public class AuthService {
     public void changePassword(AuthUserPrincipal principal, ChangePasswordRequest request) {
         User user = requireUser(principal.getUserId());
         if (!passwordEncoder.matches(request.oldPassword(), user.getPasswordHash())) {
-            throw new ApiException(ErrorCode.UNAUTHORIZED, HttpStatus.UNAUTHORIZED, "Invalid credentials");
+            throw new ApiException(ErrorCode.UNAUTHORIZED, HttpStatus.UNAUTHORIZED, "Invalid credentials")
+                    .withMessageZh("原密码不正确");
         }
         Instant now = Instant.now();
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
@@ -166,13 +168,16 @@ public class AuthService {
         String tokenHash = hashToken(refreshToken);
         RefreshSession session = refreshSessionRepository.findByTokenHash(tokenHash)
                 .orElseThrow(() -> new ApiException(
-                        ErrorCode.REFRESH_REVOKED, HttpStatus.UNAUTHORIZED, "Refresh token revoked"));
+                        ErrorCode.REFRESH_REVOKED, HttpStatus.UNAUTHORIZED, "Refresh token revoked")
+                        .withMessageZh("刷新令牌已被吊销"));
 
         if (session.getRevokedAt() != null) {
-            throw new ApiException(ErrorCode.REFRESH_REVOKED, HttpStatus.UNAUTHORIZED, "Refresh token revoked");
+            throw new ApiException(ErrorCode.REFRESH_REVOKED, HttpStatus.UNAUTHORIZED, "Refresh token revoked")
+                    .withMessageZh("刷新令牌已被吊销");
         }
         if (session.getExpiresAt().isBefore(Instant.now())) {
-            throw new ApiException(ErrorCode.REFRESH_EXPIRED, HttpStatus.UNAUTHORIZED, "Refresh token expired");
+            throw new ApiException(ErrorCode.REFRESH_EXPIRED, HttpStatus.UNAUTHORIZED, "Refresh token expired")
+                    .withMessageZh("刷新令牌已过期");
         }
         return session;
     }
@@ -192,18 +197,21 @@ public class AuthService {
     private User requireUser(Long userId) {
         return userRepository.findById(userId)
                 .orElseThrow(() -> new ApiException(
-                        ErrorCode.UNAUTHORIZED, HttpStatus.UNAUTHORIZED, "Authentication required"));
+                        ErrorCode.UNAUTHORIZED, HttpStatus.UNAUTHORIZED, "Authentication required")
+                        .withMessageZh("需要登录"));
     }
 
     private void ensureActive(User user) {
         if (user.getStatus() != UserStatus.ACTIVE) {
-            throw new ApiException(ErrorCode.USER_DISABLED, HttpStatus.UNAUTHORIZED, "User is disabled");
+            throw new ApiException(ErrorCode.USER_DISABLED, HttpStatus.UNAUTHORIZED, "User is disabled")
+                    .withMessageZh("账号已被禁用");
         }
     }
 
     private void validateEmailFormat(String email) {
         if (email == null || !email.contains("@")) {
-            throw new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "Invalid email");
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "Invalid email")
+                    .withMessageZh("邮箱格式不正确");
         }
     }
 
@@ -212,7 +220,8 @@ public class AuthService {
     }
 
     private ApiException unauthorizedCredentials() {
-        return new ApiException(ErrorCode.UNAUTHORIZED, HttpStatus.UNAUTHORIZED, "Invalid credentials");
+        return new ApiException(ErrorCode.UNAUTHORIZED, HttpStatus.UNAUTHORIZED, "Invalid credentials")
+                .withMessageZh("邮箱或密码不正确");
     }
 
     static String hashToken(String token) {

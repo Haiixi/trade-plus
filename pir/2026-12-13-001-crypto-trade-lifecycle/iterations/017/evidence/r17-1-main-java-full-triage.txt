@@ -1,0 +1,55 @@
+== R17-1 Java 全量回归 4 个失败的排查（B 主会话，只读）==
+at_utc=2026-12-19T16:25:46Z
+证据：r17-1-java-full.txt —— Tests run: 1241, Failures: 4, Errors: 0, Skipped: 0（BUILD FAILURE，28:34 min）
+7535:[ERROR]   StrategyBookApiTest.patch_liveWithActiveConnection_succeeds:352 Status expected:<200> but was:<400>
+7536:[ERROR]   ExchangeConnectionApiTest.create_list_verify_delete:138 JSON path "$.status" expected:<ACTIVE> but was:<INVALID>
+7537:[ERROR]   ExchangeConnectionApiTest.delete_connection_resetsLiveSubscriptionToOff:252 Status expected:<200> but was:<409>
+7538:[ERROR]   ExchangeConnectionApiTest.delete_liveBoundConnection_disablesBookExecution:218->patchBookLive:442 Status expected:<200> but was:<400>
+
+-- 失败点都经过 ExchangeConnectionService.verifyConnection → pingExchange（5s 连接 / 5s 读超时），失败记为 INVALID：
+            } catch (RuntimeException ex) {
+                return markInvalid(connection, "exchange ping failed");
+            }
+        } else if (liveVerify) {
+            try {
+                pingExchange(connection.getVenue(), connection.getNetwork());
+            } catch (RuntimeException ex) {
+                return markInvalid(connection, "exchange ping failed");
+            }
+    private void pingExchange(String venue, String network) {
+        String url = pingUrl(venue, network);
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(Duration.ofSeconds(5));
+        factory.setReadTimeout(Duration.ofSeconds(5));
+        RestClient.builder().requestFactory(factory).build().get().uri(url).retrieve().toBodilessEntity();
+    }
+
+    private static String pingUrl(String venue, String network) {
+        if ("BINANCE".equals(venue)) {
+            return "TESTNET".equals(network)
+                    ? "https://testnet.binance.vision/api/v3/ping"
+                    : "https://api.binance.com/api/v3/ping";
+        }
+        return "https://www.okx.com/api/v5/public/time";
+    }
+
+-- 本轮源码改动不涉及 exchange / book（git status 中无这些目录的文件）：
+0
+
+-- 探测本机到被 ping 的外部地址的连通性（与测试同一主机、同一时刻）：
+https://testnet.binance.vision/api/v3/ping -> http=000 connect=0.000000s total=15.000907s
+https://api.binance.com/api/v3/ping -> http=000 connect=0.000000s total=15.002439s
+https://www.okx.com/api/v5/public/time -> http=000 connect=0.000000s total=15.002246s
+-- DNS：
+testnet.binance.vision -> 99.86.18.110
+testnet.binance.vision -> 99.86.18.23
+testnet.binance.vision -> 99.86.18.66
+api.binance.com -> 173.234.53.168
+awscn.okpool.top -> 169.254.0.2
+-- 对照：其它外网地址
+https://gitee.com -> http=200 total=0.738834s
+
+-- 早期轮次同类记录（同一测试类在可达时的结果）：
+pir/2026-12-13-001-crypto-trade-lifecycle/iterations/011/evidence/r11-1-main-java-focused.txt:Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.965 s -- in com.tradepulse.exchange.ExchangeConnectionApiTest
+pir/2026-12-13-001-crypto-trade-lifecycle/iterations/012/evidence/r12-1-main-java-affected-rest.txt:[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.503 s -- in com.tradepulse.exchange.ExchangeConnectionApi
+pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-1-main-java-affected-rest.txt:[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.191 s -- in com.tradepulse.exchange.ExchangeConnectionApi

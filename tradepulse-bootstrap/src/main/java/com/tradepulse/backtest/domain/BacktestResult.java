@@ -53,6 +53,34 @@ public class BacktestResult {
     @Column(columnDefinition = "jsonb")
     private List<String> gaps;
 
+    @Column(name = "signal_count", nullable = false)
+    private int signalCount;
+
+    @Column(name = "skipped_signals", nullable = false)
+    private int skippedSignals;
+
+    @Column(name = "rejection_count", nullable = false)
+    private int rejectionCount;
+
+    @Column(name = "rejection_rate", precision = 9, scale = 6)
+    private BigDecimal rejectionRate;
+
+    @Column(name = "average_r", precision = 18, scale = 8)
+    private BigDecimal averageR;
+
+    @Column(name = "expectancy", precision = 18, scale = 8)
+    private BigDecimal expectancy;
+
+    @Column(name = "total_r", precision = 18, scale = 8)
+    private BigDecimal totalR;
+
+    @Column(name = "profit_factor", precision = 18, scale = 8)
+    private BigDecimal profitFactor;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "closed_pnls", columnDefinition = "jsonb")
+    private List<String> closedPnls;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 }

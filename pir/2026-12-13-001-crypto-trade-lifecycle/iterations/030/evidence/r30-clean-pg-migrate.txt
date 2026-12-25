@@ -1,0 +1,94 @@
+# r30 clean tree: isolated PostgreSQL for Python suites (throwaway; migrations applied from the clean worktree)
+# started 2026-12-23T13:28:48+08:00
+# git rev-parse HEAD: 12fee0db24b1a310d308921e87c76edaffe6280a
+# expected source commit S: 12fee0db24b1a310d308921e87c76edaffe6280a
+# git status --porcelain (before): []
+# container: tradepulse-r30-py-pg-clean postgres:16-alpine, published on 127.0.0.1 with a host port assigned by Docker at start (printed below), db tradepulse_r30_clean (test-only credentials; password is a random throwaway value, redacted here)
+# cmd (1): docker rm -f tradepulse-r30-py-pg-clean
+# cmd (2): docker run -d --name tradepulse-r30-py-pg-clean -e POSTGRES_PASSWORD=<redacted test-only password> -p 127.0.0.1::5432 postgres:16-alpine   (empty host port = allocated by Docker at start, so it cannot collide with a port another container still holds; a docker run failure is printed and stops the run)
+# cmd (3): PG_PORT=$(docker port tradepulse-r30-py-pg-clean 5432/tcp | head -1 | sed -E 's/.*:([0-9]+)$/\1/')
+# cmd (3b): for i in $(seq 1 60); do docker exec tradepulse-r30-py-pg-clean pg_isready -U postgres >/dev/null 2>&1 && break; sleep 1; done   (not ready after 60 s stops the run)
+# cmd (4): docker exec tradepulse-r30-py-pg-clean psql -U postgres -c "CREATE DATABASE tradepulse_r30_clean"
+# cmd (5): for m in $(ls tradepulse-bootstrap/src/main/resources/db/migration/ | sort -V); do docker exec -i tradepulse-r30-py-pg-clean psql -v ON_ERROR_STOP=1 -U postgres -d tradepulse_r30_clean -q -f - < tradepulse-bootstrap/src/main/resources/db/migration/$m; done   (one 'applied <file>' line per migration; any failure prints 'FAILED <file>' and stops with EXIT=1)
+# cmd (6): docker exec tradepulse-r30-py-pg-clean psql -U postgres -d tradepulse_r30_clean -Atc "select count(*) from information_schema.tables where table_schema='public'"
+# cmd (7): docker exec tradepulse-r30-py-pg-clean psql -U postgres -d tradepulse_r30_clean -Atc "select count(*) from pg_constraint where conname like 'fk_p_%_restrict'"
+# cmd (8): docker exec tradepulse-r30-py-pg-clean psql -U postgres -d tradepulse_r30_clean -Atc "select relname, privtype from pg_class c join pg_namespace n on n.oid=c.relnamespace left join aclexplode(coalesce(relacl, acldefault('r', relowner))) a on true where n.nspname='public' and relname in ('position_protections','protection_legs','protection_actions','protection_events') and a.grantee=(select oid from pg_roles where rolname='runtime_executor') and a.privilege_type in ('INSERT','UPDATE','DELETE') order by 1,2"   (after the role script of step 4b; empty = the executor role has no INSERT/UPDATE/DELETE on these rows beyond what the script grants)
+# host port assigned by Docker: 32769 (bound on 127.0.0.1)
+CREATE DATABASE
+applied V1__baseline.sql
+applied V2__auth.sql
+applied V3__marketdata.sql
+applied V4__watchlist.sql
+applied V5__indicator_recompute_jobs.sql
+applied V6__candles_lookup_by_instrument_interval.sql
+applied V7__strategy.sql
+applied V8__backtest.sql
+applied V9__paper.sql
+applied V10__candles_intraday_intervals_comment.sql
+applied V11__strategy_execution_json.sql
+applied V12__paper_account_name.sql
+applied V13__exchange_connections.sql
+applied V14__orders_live_fields.sql
+applied V15__strategy_books.sql
+applied V16__signals_book_id.sql
+applied V17__strategy_book_execution.sql
+applied V18__orders_limit.sql
+applied V19__cn_marketdata_sync.sql
+applied V20__cn_marketdata_sessions.sql
+applied V21__user_agent_settings.sql
+applied V22__strategy_subscriptions.sql
+applied V23__strategy_executable_source.sql
+applied V24__indicator_recompute_heartbeat.sql
+applied V25__agent_chat_sessions.sql
+applied V26__risk_rules.sql
+applied V27__backtest_win_rate.sql
+applied V28__custom_indicators.sql
+applied V29__chart_artifacts.sql
+applied V30__position_allocation_and_plans.sql
+applied V31__risk_limits_and_states.sql
+applied V32__alerts.sql
+applied V33__position_plan_order_link.sql
+applied V34__instrument_gates.sql
+applied V35__execution_modes.sql
+applied V36__alert_feishu_app.sql
+applied V37__platform_builtins.sql
+applied V38__risk_state_tracking.sql
+applied V39__position_plan_lifecycle.sql
+applied V40__strategy_ladder.sql
+applied V41__orders_auto_executed.sql
+applied V42__alert_wecom_retired.sql
+applied V43__signal_plans_and_shadow_orders.sql
+applied V44__deepcoin_connections_unverified.sql
+applied V45__paper_positions_live_and_cleanup.sql
+applied V46__alert_events_filters.sql
+applied V47__strategy_allocations.sql
+applied V48__allocation_default_amount_fix.sql
+applied V49__positions_by_allocation.sql
+applied V50__account_management.sql
+applied V51__trade_tasks.sql
+applied V52__trade_task_shared_bucket.sql
+applied V53__trade_task_schedule.sql
+applied V54__zones.sql
+applied V55__instrument_tick_size.sql
+applied V56__account_fee_rate.sql
+applied V57__instrument_trading_filters.sql
+applied V58__orders_direction_margin.sql
+applied V59__positions_margin.sql
+applied V60__permission_states.sql
+applied V61__strategy_roles.sql
+applied V62__backtest_metrics.sql
+applied V63__drop_redundant_lookup_indexes.sql
+applied V64__strategy_evaluations.sql
+applied V65__strategy_evaluation_result.sql
+applied V66__positions_trade_task.sql
+applied V67__real_execution_route.sql
+applied V68__order_submit_intents.sql
+applied V69__real_execution_admission_permit.sql
+applied V70__real_execution_submit_phase_manual_review.sql
+applied V71__position_protection.sql
+applied V72__position_protection_retention.sql
+# tables: 66
+# v72 restrict constraints: 5
+# EXIT=0
+# git status --porcelain (after): []
+# finished 2026-12-23T13:28:59+08:00

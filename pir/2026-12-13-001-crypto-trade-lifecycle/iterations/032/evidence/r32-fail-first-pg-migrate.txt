@@ -1,0 +1,92 @@
+# r32 fail-first: isolated PostgreSQL for the Python selection (throwaway; database named tradepulse; migrations and role script from the baseline worktree; password is a random throwaway value and is never printed)
+# started 2026-12-23T21:43:48+08:00
+# git rev-parse HEAD: 902a3a3ac8139ce4d9d3f049d74fee7d073e8789
+# expected baseline BASE: 902a3a3ac8139ce4d9d3f049d74fee7d073e8789
+# expected source commit S: f6700248736cf2458c143d867fabd454375d1db9 (test files overlaid from S; production code is the untouched BASE)
+# overlaid test files from S (path | sha256): runtime/python/tests/test_protection_integration.py|sha256=246fe195e366f2f826df54f1c3d577f6e9194dbc029763b3eb92723641fff45d; runtime/python/tests/test_protection_executor_unit.py|sha256=fbc241145ec1b332148e9cf570da98a01799d989d037ad94ff6127b84e126571
+# worktree: /tmp/r32-base (detached; created with: git worktree add --detach /tmp/r32-base 902a3a3ac8139ce4d9d3f049d74fee7d073e8789)
+# git status --porcelain (before): [ M runtime/python/tests/test_protection_integration.py;]
+# cmd: docker rm -f tradepulse-r32-base-pg; docker run -d --name tradepulse-r32-base-pg -e POSTGRES_PASSWORD=<redacted throwaway test-only password> -p 127.0.0.1::5432 postgres:16-alpine; PG_PORT=$(docker port tradepulse-r32-base-pg 5432/tcp | head -1 | sed -E 's/.*:([0-9]+)$/\1/'); for i in $(seq 1 60); do docker exec tradepulse-r32-base-pg pg_isready -U postgres >/dev/null 2>&1 && break; sleep 1; done; docker exec tradepulse-r32-base-pg psql -U postgres -c "CREATE DATABASE tradepulse"; ls tradepulse-bootstrap/src/main/resources/db/migration/ | grep -c '^V'; for m in $(ls tradepulse-bootstrap/src/main/resources/db/migration/ | sort -V); do docker exec -i tradepulse-r32-base-pg psql -v ON_ERROR_STOP=1 -U postgres -d tradepulse -q -f - < tradepulse-bootstrap/src/main/resources/db/migration/$m; done; docker exec -i tradepulse-r32-base-pg psql -v ON_ERROR_STOP=1 -U postgres -d tradepulse -q -f - < tradepulse-bootstrap/scripts/create_runtime_executor_role.sql; docker exec tradepulse-r32-base-pg psql -U postgres -d tradepulse -Atc "select count(*) from information_schema.tables where table_schema='public'"; rm -f /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/032/evidence/.r32-base-migrate-err.tmp
+# container: tradepulse-r32-base-pg postgres:16-alpine, published on 127.0.0.1 with a host port assigned by Docker at start (printed below), db tradepulse (test-only credentials; password redacted here)
+# host port assigned by Docker: 32789 (bound on 127.0.0.1)
+# docker exec tradepulse-r32-base-pg psql -U postgres -c "CREATE DATABASE tradepulse"
+CREATE DATABASE
+applied V1__baseline.sql
+applied V2__auth.sql
+applied V3__marketdata.sql
+applied V4__watchlist.sql
+applied V5__indicator_recompute_jobs.sql
+applied V6__candles_lookup_by_instrument_interval.sql
+applied V7__strategy.sql
+applied V8__backtest.sql
+applied V9__paper.sql
+applied V10__candles_intraday_intervals_comment.sql
+applied V11__strategy_execution_json.sql
+applied V12__paper_account_name.sql
+applied V13__exchange_connections.sql
+applied V14__orders_live_fields.sql
+applied V15__strategy_books.sql
+applied V16__signals_book_id.sql
+applied V17__strategy_book_execution.sql
+applied V18__orders_limit.sql
+applied V19__cn_marketdata_sync.sql
+applied V20__cn_marketdata_sessions.sql
+applied V21__user_agent_settings.sql
+applied V22__strategy_subscriptions.sql
+applied V23__strategy_executable_source.sql
+applied V24__indicator_recompute_heartbeat.sql
+applied V25__agent_chat_sessions.sql
+applied V26__risk_rules.sql
+applied V27__backtest_win_rate.sql
+applied V28__custom_indicators.sql
+applied V29__chart_artifacts.sql
+applied V30__position_allocation_and_plans.sql
+applied V31__risk_limits_and_states.sql
+applied V32__alerts.sql
+applied V33__position_plan_order_link.sql
+applied V34__instrument_gates.sql
+applied V35__execution_modes.sql
+applied V36__alert_feishu_app.sql
+applied V37__platform_builtins.sql
+applied V38__risk_state_tracking.sql
+applied V39__position_plan_lifecycle.sql
+applied V40__strategy_ladder.sql
+applied V41__orders_auto_executed.sql
+applied V42__alert_wecom_retired.sql
+applied V43__signal_plans_and_shadow_orders.sql
+applied V44__deepcoin_connections_unverified.sql
+applied V45__paper_positions_live_and_cleanup.sql
+applied V46__alert_events_filters.sql
+applied V47__strategy_allocations.sql
+applied V48__allocation_default_amount_fix.sql
+applied V49__positions_by_allocation.sql
+applied V50__account_management.sql
+applied V51__trade_tasks.sql
+applied V52__trade_task_shared_bucket.sql
+applied V53__trade_task_schedule.sql
+applied V54__zones.sql
+applied V55__instrument_tick_size.sql
+applied V56__account_fee_rate.sql
+applied V57__instrument_trading_filters.sql
+applied V58__orders_direction_margin.sql
+applied V59__positions_margin.sql
+applied V60__permission_states.sql
+applied V61__strategy_roles.sql
+applied V62__backtest_metrics.sql
+applied V63__drop_redundant_lookup_indexes.sql
+applied V64__strategy_evaluations.sql
+applied V65__strategy_evaluation_result.sql
+applied V66__positions_trade_task.sql
+applied V67__real_execution_route.sql
+applied V68__order_submit_intents.sql
+applied V69__real_execution_admission_permit.sql
+applied V70__real_execution_submit_phase_manual_review.sql
+applied V71__position_protection.sql
+applied V72__position_protection_retention.sql
+# migrations applied: 72 of 72
+# applying role script (baseline worktree, unmodified): docker exec -i tradepulse-r32-base-pg psql -v ON_ERROR_STOP=1 -U postgres -d tradepulse -q -f - < /tmp/r32-base/tradepulse-bootstrap/scripts/create_runtime_executor_role.sql
+# role script applied: EXIT=0
+# tables: 66
+# EXIT=0
+# git status --porcelain (after): [ M runtime/python/tests/test_protection_integration.py;]
+# finished 2026-12-23T21:43:59+08:00

@@ -30,6 +30,11 @@ def _dec_str(value: Any) -> str:
     return str(value)
 
 
+def tick_size_text(value: Any) -> str | None:
+    """tick_size → 策略 ctx 与区域计算用的十进制串；None（未回填）原样返回 None。"""
+    return None if value is None else _dec_str(value)
+
+
 def _bar_from_row(row: dict[str, Any]) -> dict[str, str]:
     open_time = row["open_time"]
     if isinstance(open_time, datetime):
@@ -51,25 +56,33 @@ def fetch_bars(
     instrument_id: str,
     interval: str,
     limit: int,
+    up_to: datetime | None = None,
 ) -> list[dict[str, str]]:
     """
     Return bars oldest→newest (numeric fields as decimal strings).
 
     One row per ``open_time`` (prefer latest ``as_of`` when multi-venue dupes),
-    then the last ``limit`` unique times ascending.
+    then the last ``limit`` unique times ascending. When ``up_to`` is given,
+    bars with ``open_time`` after it are excluded (回放/补处理事件禁止未来数据).
     """
+    where = "WHERE instrument_id = %s AND interval = %s"
+    params: list[Any] = [instrument_id, interval]
+    if up_to is not None:
+        where += " AND open_time <= %s"
+        params.append(up_to)
+    # Over-fetch so post-dedupe still yields up to ``limit`` unique times
+    # when the same open_time appears for multiple venues.
+    params.append(max(limit * 8, limit))
     with conn.cursor() as cur:
         cur.execute(
-            """
+            f"""
             SELECT open_time, open, high, low, close, volume, as_of
             FROM candles
-            WHERE instrument_id = %s AND interval = %s
+            {where}
             ORDER BY open_time DESC, as_of DESC
             LIMIT %s
             """,
-            # Over-fetch so post-dedupe still yields up to ``limit`` unique times
-            # when the same open_time appears for multiple venues.
-            (instrument_id, interval, max(limit * 8, limit)),
+            tuple(params),
         )
         rows = list(cur.fetchall())
 
@@ -86,6 +99,21 @@ def fetch_bars(
             break
 
     return [_bar_from_row(r) for r in reversed(unique_desc)]
+
+
+def fetch_instrument_tick_size(
+    conn: psycopg.Connection, instrument_id: str
+) -> Any:
+    """标的 tickSize（B14）；列不存在/未回填时返回 None，策略缓冲忽略该项。"""
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT tick_size FROM instruments WHERE instrument_id = %s",
+            (instrument_id,),
+        )
+        row = cur.fetchone()
+    if not row:
+        return None
+    return row["tick_size"] if isinstance(row, dict) else row[0]
 
 
 def fetch_active_strategies(
@@ -159,6 +187,102 @@ def fetch_active_indicator_sources(
         }
         for r in rows
     ]
+
+
+def fetch_indicator_statuses(
+    conn: psycopg.Connection,
+    user_id: int,
+) -> dict[str, dict[str, Any]]:
+    """该用户全部自定义指标 name → {"status", "last_error"}（错误说明用）。"""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT name, status, last_error
+            FROM custom_indicators
+            WHERE user_id = %s
+            """,
+            (user_id,),
+        )
+        rows = cur.fetchall()
+    return {
+        r["name"]: {"status": r["status"], "last_error": r["last_error"]}
+        for r in rows
+    }
+
+
+def runner_cursor_name(instrument_id: str, interval: str) -> str:
+    """runner 进度游标名：strategy_runner:<instrument_id>:<interval>。"""
+    return f"strategy_runner:{instrument_id}:{interval}"
+
+
+def record_runner_progress(
+    conn: psycopg.Connection,
+    instrument_id: str,
+    interval: str,
+    open_time: datetime,
+) -> None:
+    """记录「最新一根已有结论的 K 线」开盘时间（epoch 秒）到任务游标表。
+
+    last_id 只前进（GREATEST），updated_at 仅在前进时刷新。供 Java 交易运行诊断
+    区分「无触发」与「尚未处理」。
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO execution_task_cursors (name, last_id, updated_at)
+            VALUES (%s, %s, now())
+            ON CONFLICT (name) DO UPDATE SET
+                last_id = GREATEST(execution_task_cursors.last_id, EXCLUDED.last_id),
+                updated_at = CASE
+                    WHEN EXCLUDED.last_id > execution_task_cursors.last_id THEN now()
+                    ELSE execution_task_cursors.updated_at
+                END
+            """,
+            (runner_cursor_name(instrument_id, interval), int(open_time.timestamp())),
+        )
+    conn.commit()
+
+
+def record_strategy_evaluation(
+    conn: psycopg.Connection,
+    strategy_id: int,
+    instrument_id: str,
+    interval: str,
+    open_time: datetime,
+    result: str,
+) -> None:
+    """记录某策略最近一次真正处理过的 K 线开盘时间与评估结果，只前进不回退。
+
+    供交易运行诊断区分「该策略已评估」与「尚未评估」；仅在策略 ACTIVE 且
+    实际执行 on_bar（成功或报错）后调用。result 为 SUCCESS 或 ERROR：
+    更新 K 线才覆盖结果，同一根重放以最近一次结果为准，旧 K 线不回写。
+    """
+    if result not in ("SUCCESS", "ERROR"):
+        raise ValueError(f"unsupported strategy evaluation result: {result!r}")
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO strategy_evaluations (
+                strategy_id, instrument_id, interval, last_bar_open_time, last_result, last_evaluated_at
+            ) VALUES (%s, %s, %s, %s, %s, now())
+            ON CONFLICT (strategy_id, instrument_id, interval) DO UPDATE SET
+                last_bar_open_time = GREATEST(
+                    strategy_evaluations.last_bar_open_time, EXCLUDED.last_bar_open_time
+                ),
+                last_result = CASE
+                    WHEN EXCLUDED.last_bar_open_time >= strategy_evaluations.last_bar_open_time
+                    THEN EXCLUDED.last_result
+                    ELSE strategy_evaluations.last_result
+                END,
+                last_evaluated_at = CASE
+                    WHEN EXCLUDED.last_bar_open_time >= strategy_evaluations.last_bar_open_time
+                    THEN now()
+                    ELSE strategy_evaluations.last_evaluated_at
+                END
+            """,
+            (int(strategy_id), instrument_id, interval, open_time, result),
+        )
+    conn.commit()
 
 
 def fetch_all_active_bindings(
@@ -274,9 +398,11 @@ def insert_signals(conn: psycopg.Connection, rows: Sequence[dict[str, Any]]) -> 
                 """
                 INSERT INTO signals (
                     strategy_id, book_id, instrument_id, interval,
-                    side, strength, bar_time, payload, runner_id, subscription_id
+                    side, strength, bar_time, payload, runner_id, subscription_id,
+                    zone_id
                 ) VALUES (
-                    %s, NULL, %s, %s, %s, %s, %s, %s, %s, %s
+                    %s, NULL, %s, %s, %s, %s, %s, %s, %s, %s,
+                    (SELECT id FROM zones WHERE public_id = %s)
                 )
                 ON CONFLICT (strategy_id, instrument_id, interval, bar_time)
                     WHERE strategy_id IS NOT NULL
@@ -292,10 +418,120 @@ def insert_signals(conn: psycopg.Connection, rows: Sequence[dict[str, Any]]) -> 
                     Json(row.get("payload") or {}),
                     row.get("runner_id"),
                     row.get("subscription_id"),
+                    row.get("zone_public_id"),
                 ),
             )
     conn.commit()
     return len(rows)
+
+
+def upsert_zones(conn: psycopg.Connection, rows: Sequence[dict[str, Any]]) -> int:
+    """按 (instrument, interval, zone_type, anchor_time, source) 幂等落库区域快照。
+
+    同一段 K 线重跑时几何/状态/有效期被覆盖，``public_id`` 保持稳定（确定性 UUIDv5）。
+    """
+    if not rows:
+        return 0
+    with conn.cursor() as cur:
+        for row in rows:
+            cur.execute(
+                """
+                INSERT INTO zones (
+                    public_id, instrument_id, interval, zone_type, direction,
+                    top, bottom, anchor_time, confirmed_at, status, source,
+                    strength, meta, anchor_index, confirm_index,
+                    expires_at, invalidated_at
+                ) VALUES (
+                    %s, %s, %s, %s, %s,
+                    %s, %s, %s, %s, %s, %s,
+                    %s, %s, %s, %s,
+                    %s, %s
+                )
+                ON CONFLICT (instrument_id, interval, zone_type, anchor_time, source)
+                DO UPDATE SET
+                    direction = EXCLUDED.direction,
+                    top = EXCLUDED.top,
+                    bottom = EXCLUDED.bottom,
+                    confirmed_at = EXCLUDED.confirmed_at,
+                    -- 状态只能前进：回放旧窗口不得把 INVALIDATED/EXPIRED 打回 ACTIVE。
+                    status = CASE
+                        WHEN (CASE EXCLUDED.status
+                                  WHEN 'PROVISIONAL' THEN 0
+                                  WHEN 'ACTIVE' THEN 1
+                                  WHEN 'MITIGATED' THEN 2
+                                  WHEN 'EXPIRED' THEN 3
+                                  WHEN 'INVALIDATED' THEN 4
+                                  ELSE 0 END)
+                             >= (CASE zones.status
+                                  WHEN 'PROVISIONAL' THEN 0
+                                  WHEN 'ACTIVE' THEN 1
+                                  WHEN 'MITIGATED' THEN 2
+                                  WHEN 'EXPIRED' THEN 3
+                                  WHEN 'INVALIDATED' THEN 4
+                                  ELSE 0 END)
+                        THEN EXCLUDED.status
+                        ELSE zones.status
+                    END,
+                    strength = EXCLUDED.strength,
+                    meta = EXCLUDED.meta,
+                    anchor_index = EXCLUDED.anchor_index,
+                    confirm_index = EXCLUDED.confirm_index,
+                    expires_at = EXCLUDED.expires_at,
+                    invalidated_at = CASE
+                        WHEN zones.status = 'INVALIDATED'
+                             AND EXCLUDED.status <> 'INVALIDATED'
+                        THEN zones.invalidated_at
+                        ELSE EXCLUDED.invalidated_at
+                    END,
+                    updated_at = NOW()
+                """,
+                (
+                    row["public_id"],
+                    row["instrument_id"],
+                    row["interval"],
+                    row["zone_type"],
+                    row["direction"],
+                    row["top"],
+                    row["bottom"],
+                    row["anchor_time"],
+                    row["confirmed_at"],
+                    row["status"],
+                    row["source"],
+                    row.get("strength"),
+                    Json(row.get("meta") or {}),
+                    row.get("anchor_index"),
+                    row.get("confirm_index"),
+                    row.get("expires_at"),
+                    row.get("invalidated_at"),
+                ),
+            )
+    conn.commit()
+    return len(rows)
+
+
+def expire_stale_zones(
+    conn: psycopg.Connection,
+    instrument_id: str,
+    interval: str,
+    as_of: datetime,
+) -> int:
+    """把有效期已过但未被最新快照覆盖的区域标记为 EXPIRED（按事件 bar 时间，不按墙钟）。"""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE zones
+            SET status = 'EXPIRED', updated_at = NOW()
+            WHERE instrument_id = %s
+              AND interval = %s
+              AND status IN ('PROVISIONAL', 'ACTIVE', 'MITIGATED')
+              AND expires_at IS NOT NULL
+              AND expires_at < %s
+            """,
+            (instrument_id, interval, as_of),
+        )
+        count = cur.rowcount or 0
+    conn.commit()
+    return count
 
 
 def notify_signal_created(

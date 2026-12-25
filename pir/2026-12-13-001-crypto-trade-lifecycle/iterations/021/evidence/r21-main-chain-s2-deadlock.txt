@@ -1,0 +1,63 @@
+# r21 main: scenario-2 reproduction with --keep (final jar e651bacf, before deadlock fix) — engine and PostgreSQL evidence
+# date: 2026-12-21T07:20:11+08:00; stack: one-off container tradepulse-r20-chain, loopback fake Deepcoin, test credentials only
+
+## engine-main.log (07:20:07 - 07:20:12, order 2 = CLOSE, clOrdId TP0MXWGY1EQ000000002)
+2026-12-21 07:20:07,281 INFO tradepulse.execution claimed order id=2 public_id=a4dcade7-40df-455d-811f-d54394198d1c side=SELL
+2026-12-21 07:20:07,382 INFO httpx HTTP Request: POST http://127.0.0.1:18096/internal/v1/execution/admission "HTTP/1.1 200 "
+2026-12-21 07:20:07,418 INFO httpx HTTP Request: GET http://127.0.0.1:46853/deepcoin/account/balances?ccy=USDT&instType=SWAP "HTTP/1.0 200 OK"
+2026-12-21 07:20:07,419 INFO tradepulse_runtime.execution_engine.deepcoin deepcoin read path=/deepcoin/account/balances outcome=ReadResult
+2026-12-21 07:20:07,420 INFO httpx HTTP Request: GET http://127.0.0.1:46853/deepcoin/account/positions?instType=SWAP "HTTP/1.0 200 OK"
+2026-12-21 07:20:07,420 INFO tradepulse_runtime.execution_engine.deepcoin deepcoin read path=/deepcoin/account/positions instId=None outcome=ReadResult
+2026-12-21 07:20:07,421 INFO httpx HTTP Request: GET http://127.0.0.1:46853/deepcoin/trade/v2/orders-pending?index=1&limit=100 "HTTP/1.0 200 OK"
+2026-12-21 07:20:07,421 INFO tradepulse_runtime.execution_engine.deepcoin deepcoin read path=/deepcoin/trade/v2/orders-pending instId=None outcome=ReadResult rows=0
+2026-12-21 07:20:11,455 ERROR tradepulse.execution order 2 crashed
+Traceback (most recent call last):
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/execution_engine/main.py", line 188, in main
+    process_order(conn, order)
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/execution_engine/engine.py", line 90, in process_order
+    real_execution.process_real_order(conn, order)
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/execution_engine/real_execution.py", line 971, in process_real_order
+    _reject_real_intent(
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/execution_engine/real_execution.py", line 186, in _reject_real_intent
+    db.update_submit_intent(
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/execution_engine/db.py", line 1692, in update_submit_intent
+    cur.execute(
+  File "/root/workspace/projects/trade-pulse/runtime/python/.venv/lib/python3.12/site-packages/psycopg/cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.DeadlockDetected: deadlock detected
+DETAIL:  Process 221 waits for ShareLock on transaction 993; blocked by process 80.
+Process 80 waits for ShareLock on transaction 991; blocked by process 221.
+HINT:  See server log for query details.
+CONTEXT:  while updating tuple (0,6) in relation "order_submit_intents"
+2026-12-21 07:20:11,462 ERROR tradepulse.execution worker loop error; sleeping
+Traceback (most recent call last):
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/execution_engine/main.py", line 191, in main
+    order = db.claim_one(conn, runner_id)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/workspace/projects/trade-pulse/runtime/python/tradepulse_runtime/execution_engine/db.py", line 356, in claim_one
+    cur.execute(
+  File "/root/workspace/projects/trade-pulse/runtime/python/.venv/lib/python3.12/site-packages/psycopg/cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.InFailedSqlTransaction: current transaction is aborted, commands ignored until end of transaction block
+2026-12-21 07:20:12,035 INFO httpx HTTP Request: GET http://127.0.0.1:46853/deepcoin/trade/fills?begin=1797808802709&end=1797808812033&instId=BTC-USDT-SWAP&instType=SWAP&limit=100&ordId=1001 "HTTP/1.0 200 OK"
+2026-12-21 07:20:12,035 INFO tradepulse_runtime.execution_engine.deepcoin deepcoin read path=/deepcoin/trade/fills instId=BTC-USDT-SWAP ordId=1001 outcome=ReadResult rows=2
+2026-12-21 07:20:12,047 INFO tradepulse.execution claimed order id=2 public_id=a4dcade7-40df-455d-811f-d54394198d1c side=SELL
+2026-12-21 07:20:12,051 INFO tradepulse_runtime.execution_engine.real_execution order 2 skipped: intent state=SENDING never resend
+2026-12-21 07:20:13,148 INFO httpx HTTP Request: GET http://127.0.0.1:46853/deepcoin/trade/fills?begin=1797808802709&end=1797808813147&instId=BTC-USDT-SWAP&instType=SWAP&limit=100&ordId=1001 "HTTP/1.0 200 OK"
+
+## PostgreSQL server log (deadlock detail; captured with `docker logs tradepulse-r20-chain` before the one-off container was removed)
+2026-12-20 23:20:11.454 UTC [221] ERROR:  deadlock detected
+2026-12-20 23:20:11.454 UTC [221] DETAIL:  Process 221 waits for ShareLock on transaction 993; blocked by process 80.
+	Process 80 waits for ShareLock on transaction 991; blocked by process 221.
+	Process 221: 
+	            UPDATE order_submit_intents
+	            SET state = $1, last_reason = $2, last_detail = $3, updated_at = NOW()
+	            WHERE id = $4 AND state = $5
+	Process 80: select a1_0.id,a1_0.asset_class,a1_0.balance_source,a1_0.cash,a1_0.category,a1_0.created_at,a1_0.currency,a1_0.fee_rate,a1_0.frozen_at,a1_0.frozen_reason,a1_0.mode,a1_0.name,a1_0.notes,a1_0.public_id,a1_0.status,a1_0.test_account,a1_0.updated_at,a1_0.user_id,a1_0.venue from accounts a1_0 where a1_0.id=$1 for share of a1_0
+2026-12-20 23:20:11.454 UTC [221] HINT:  See server log for query details.
+2026-12-20 23:20:11.454 UTC [221] CONTEXT:  while updating tuple (0,6) in relation "order_submit_intents"
+
+## Reading
+- Process 221 = execution engine (runtime_executor): its claim transaction (991) already held `accounts`/`positions` row locks taken by the R20 CLOSE guard (`db.load_margin_position` → `SELECT cash FROM accounts … FOR UPDATE`), then waited for the consume HTTP call and finally tried to REJECT the intent row.
+- Process 80 = Java consume transaction (993): held the intent row (`FOR UPDATE`), waited for `accounts … FOR SHARE` held by the engine.
+- Fix: the engine holds no gate-table row locks when calling consume (only its `orders` claim); Java consume uses `SET LOCAL lock_timeout='3s'` and answers a retryable ADMISSION_CONSUME_BUSY instead of waiting for the caller's HTTP timeout.

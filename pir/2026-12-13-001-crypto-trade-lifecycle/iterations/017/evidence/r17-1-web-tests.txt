@@ -1,0 +1,31 @@
+UTC: 2026-12-18T20:19:28Z
+Command: node --experimental-strip-types --test tests/tradeFilters.test.ts tests/tradeFormat.test.ts tests/accountFilters.test.ts tests/positionMath.test.ts tests/positionOwnership.test.ts tests/i18n.test.ts
+Node test exit code: 0
+  duration_ms: 0.220004
+  type: 'test'
+  ...
+1..75
+# tests 75
+# suites 0
+# pass 75
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 387.251286
+---
+Command: npx tsc -b
+tsc exit code: 0
+---
+Command: npm run build
+build exit code: 0
+computing gzip size...
+dist/index.html                     0.55 kB │ gzip:   0.34 kB
+dist/assets/index-U8Vbrdev.css     99.10 kB │ gzip:  17.55 kB
+dist/assets/index-23dYRHnW.js   1,646.28 kB │ gzip: 506.23 kB
+
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 4.87s

@@ -1,0 +1,42 @@
+# r24 main: new Python unit tests against old implementation snapshot c43528f (B)
+# date: 2026-12-21T23:32+08:00
+# cmd: PYTHONPATH=/tmp/r24-oldpy/runtime/python .venv/bin/python -m pytest -q -rf --tb=line tests/test_real_execution_state_machine.py -k 'old_ordered_full_page or venue_order_id_conflict_fallback' (old runtime, new tests)
+# result: 6 failed / 132 deselected (expected: F-38 3 tests + F-39 3 params); exit=1
+
+FFFFFF                                                                   [100%]
+=================================== FAILURES ===================================
+E   AssertionError: assert 'BOOKING_HELD' == 'MANUAL_REVIEW'
+      
+      - MANUAL_REVIEW
+      + BOOKING_HELD
+/tmp/r24-oldpy/runtime/python/tests/test_real_execution_state_machine.py:1471: AssertionError: assert 'BOOKING_HELD' == 'MANUAL_REVIEW'
+E   AssertionError: assert 'BOOKING_HELD' == 'REJECTED'
+      
+      - REJECTED
+      + BOOKING_HELD
+/tmp/r24-oldpy/runtime/python/tests/test_real_execution_state_machine.py:1471: AssertionError: assert 'BOOKING_HELD' == 'REJECTED'
+E   AssertionError: assert 'BOOKING_HELD' == 'OPEN'
+      
+      - OPEN
+      + BOOKING_HELD
+/tmp/r24-oldpy/runtime/python/tests/test_real_execution_state_machine.py:1471: AssertionError: assert 'BOOKING_HELD' == 'OPEN'
+E   AssertionError: assert ['list_pendin...list_history'] == ['list_pendin...list_history']
+      
+      Right contains one more item: 'list_history'
+      Use -v to get more diff
+/tmp/r24-oldpy/runtime/python/tests/test_real_execution_state_machine.py:2919: AssertionError: assert ['list_pendin...list_history'] == ['list_pendin...list_history']
+E   KeyError: 'unknown_scan'
+/tmp/r24-oldpy/runtime/python/tests/test_real_execution_state_machine.py:3789: KeyError: 'unknown_scan'
+E   assert 0 == 1
+     +  where 0 = <function reconcile_real_intents at 0x798df044f4c0>(<test_real_execution_state_machine.FakeConn object at 0x798def14fa10>, now=datetime.datetime(2026, 12, 20, 12, 0, tzinfo=datetime.timezone.utc))
+     +    where <function reconcile_real_intents at 0x798df044f4c0> = real_execution.reconcile_real_intents
+     +    and   <test_real_execution_state_machine.FakeConn object at 0x798def14fa10> = <test_real_execution_state_machine.FakeDb object at 0x798def14f8f0>.conn
+/tmp/r24-oldpy/runtime/python/tests/test_real_execution_state_machine.py:3927: assert 0 == 1
+=========================== short test summary info ============================
+FAILED tests/test_real_execution_state_machine.py::test_venue_order_id_conflict_fallback_does_not_overwrite_concurrent_state[MANUAL_REVIEW-SUBMIT_UNCERTAIN_MANUAL_REVIEW-None]
+FAILED tests/test_real_execution_state_machine.py::test_venue_order_id_conflict_fallback_does_not_overwrite_concurrent_state[REJECTED-MANUAL_REVIEW_NOT_SUBMITTED-None]
+FAILED tests/test_real_execution_state_machine.py::test_venue_order_id_conflict_fallback_does_not_overwrite_concurrent_state[OPEN-None-pre-bound-ord]
+FAILED tests/test_real_execution_state_machine.py::test_unknown_history_old_ordered_full_page_continues_until_empty_page
+FAILED tests/test_real_execution_state_machine.py::test_unknown_history_old_ordered_full_pages_follow_after_cursor_until_non_full
+FAILED tests/test_real_execution_state_machine.py::test_unknown_history_old_ordered_full_page_requests_next_and_recovers_target
+6 failed, 132 deselected in 0.88s

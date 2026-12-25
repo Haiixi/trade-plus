@@ -1,0 +1,136 @@
+== R10 反向检查（主会话终态验收；一次性副本 /tmp/pir-r10-accept-build，仓库与 /tmp/pir-r10-build 未改动） ==
+目的: 证明新测试类 TradeTaskImportResumeRemovalInterleaveApiTest 能分辨三处修复各自是否生效，且失败信息清晰。
+
+---- A: 去掉存量导入里取账户协调锁之后的账户刷新 ----
+变异退出码=0
+852c852
+<         accountMembershipLock.refresh(account);
+---
+>         // MUTATION CHECK A: account refresh after the coordination lock removed
+cmd: mvn -o -pl tradepulse-bootstrap -Dtest=TradeTaskImportResumeRemovalInterleaveApiTest test
+start 2026-12-16T07:34:26Z
+end 2026-12-16T07:35:16Z
+mvn exit=1
+R10 p disableHTTP=200 deleteHTTP=204 freezeWaitedOnRowLock=true freezeHTTP=200 exception=null account=FROZEN auditHasSuspend=false
+R10 f account=ACTIVE origin=IMPORTED enabled=true pause=null view=RUNNING sub=ACTIVE mode=AUTO events=[IMPORTED] orders=[NEW]
+R10 g disableHTTP=200 resumeHTTP=200 resumed=0 failed=[] task(enabled=false,pause=null,sub=PAUSED,mode=MANUAL) events=[CREATED, ENABLED, SUSPENDED, DISABLED] orders=[]
+R10 i firstCandidate=109765ff disabledCandidate=de0091cd resumeHTTP=200 resumed=1 failed=[] disabled(enabled=false,events=[CREATED, ENABLED, SUSPENDED, DISABLED]) resumed(enabled=true,events=[CREATED, ENABLED, SUSPENDED, RESUMED])
+R10 e firstHTTP=200 secondHTTP=200 firstItems=1 secondItems=1 tasksForSubscription=1 importedLogs=1 events=[IMPORTED]
+R10 k resumeEnableHTTP=200 afterResumeEvents=[CREATED, ENABLED, SUSPENDED, RESUMED] freshEnableHTTP=200 finalEvents=[CREATED, ENABLED, SUSPENDED, RESUMED, DISABLED, ENABLED]
+R10 m resumeHTTP=200 resumed=0 failed=[] exception=null taskExists=false
+R10 n freezeHTTP=200 exception=null account=FROZEN auditHasSuspend=false taskExists=false
+R10 h resumeHTTP=200 resumed=1 disableHTTP=200 task(enabled=false,pause=null,sub=PAUSED,mode=MANUAL) events=[CREATED, ENABLED, SUSPENDED, RESUMED, DISABLED]
+R10 b importedBeforeFreeze(enabled=true,pause=null,view=RUNNING,events=[IMPORTED]) freezeHTTP=200 account=FROZEN task(enabled=true,pause=ACCOUNT_FROZEN) frozenEvents=[IMPORTED, SUSPENDED] ordersBeforeResume=0 resumed=1 ordersAfterResume=[NEW]
+R10 l resumeHTTP=200 resumed=0 failedCodes=[ACCOUNT_FROZEN] events=[CREATED, ENABLED, SUSPENDED] pause=ACCOUNT_FROZEN
+R10 q freezeHTTP=200 Yaccount=FROZEN Xaccount=ACTIVE Xorder=NEW Xtask(enabled=true,pause=null) Xevents=[CREATED, ENABLED] YtaskExists=false
+R10 r freezeHTTP=200 account=FROZEN cancelledOrders=1 B(enabled=true,pause=ACCOUNT_FROZEN) bEvents=[CREATED, ENABLED, SUSPENDED] orderB=CANCELLED auditSuspend1=true AExists=false
+R10 d freezeWaited=true importHTTP=200 freezeHTTP=200 account=FROZEN task(enabled=true,pause=ACCOUNT_FROZEN) events=[IMPORTED, SUSPENDED]
+R10 a origin=IMPORTED account=FROZEN enabled=true pause=ACCOUNT_FROZEN view=PAUSED sub=ACTIVE mode=AUTO amount=1000 events=[IMPORTED, SUSPENDED] beforeResumeOrders=0 beforeResumeFills=0 beforeResumePositions=0 resumed=1 resumedEvents=[IMPORTED, SUSPENDED, RESU
+R10 j firstResumed=1 secondResumed=0 secondFailed=[] events=[CREATED, ENABLED, SUSPENDED, RESUMED] resumedLogs=1
+Tests run: 17, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 28.30 s <<< FAILURE! -- in com.tradepulse.trade.TradeTaskImportResumeRemovalInterleaveApiTest
+com.tradepulse.trade.TradeTaskImportResumeRemovalInterleaveApiTest.r10c_freezeCommitsFirstThenWaitingImportBecomesPaused -- Time elapsed: 0.205 s <<< FAILURE!
+  TradeTaskImportResumeRemovalInterleaveApiTest.r10c_freezeCommitsFirstThenWaitingImportBecomesPaused:441 
+  expected: "ACCOUNT_FROZEN"
+  but was: null
+Tests run: 17, Failures: 1, Errors: 0, Skipped: 0
+BUILD FAILURE
+MUTATION_A_DETECTED=yes（期望失败的用例出现在失败明细里）
+
+---- B: 去掉 doEnable 里锁内的批量恢复资格复核 ----
+变异退出码=0
+395,398c395
+<         if (resumeOnlyIfReason != null
+<                 && (!task.isEnabled() || !resumeOnlyIfReason.equals(task.getSuspendedReason()))) {
+<             return Optional.empty();
+<         }
+---
+>         // MUTATION CHECK B: in-lock resume eligibility check removed
+cmd: mvn -o -pl tradepulse-bootstrap -Dtest=TradeTaskImportResumeRemovalInterleaveApiTest test
+start 2026-12-16T07:35:16Z
+end 2026-12-16T07:36:16Z
+mvn exit=1
+R10 p disableHTTP=200 deleteHTTP=204 freezeWaitedOnRowLock=true freezeHTTP=200 exception=null account=FROZEN auditHasSuspend=false
+R10 f account=ACTIVE origin=IMPORTED enabled=true pause=null view=RUNNING sub=ACTIVE mode=AUTO events=[IMPORTED] orders=[NEW]
+R10 e firstHTTP=200 secondHTTP=200 firstItems=1 secondItems=1 tasksForSubscription=1 importedLogs=1 events=[IMPORTED]
+R10 k resumeEnableHTTP=200 afterResumeEvents=[CREATED, ENABLED, SUSPENDED, RESUMED] freshEnableHTTP=200 finalEvents=[CREATED, ENABLED, SUSPENDED, RESUMED, DISABLED, ENABLED]
+R10 m resumeHTTP=200 resumed=0 failed=[] exception=null taskExists=false
+R10 n freezeHTTP=200 exception=null account=FROZEN auditHasSuspend=false taskExists=false
+R10 h resumeHTTP=200 resumed=1 disableHTTP=200 task(enabled=false,pause=null,sub=PAUSED,mode=MANUAL) events=[CREATED, ENABLED, SUSPENDED, RESUMED, DISABLED]
+R10 b importedBeforeFreeze(enabled=true,pause=null,view=RUNNING,events=[IMPORTED]) freezeHTTP=200 account=FROZEN task(enabled=true,pause=ACCOUNT_FROZEN) frozenEvents=[IMPORTED, SUSPENDED] ordersBeforeResume=0 resumed=1 ordersAfterResume=[NEW]
+R10 l resumeHTTP=200 resumed=0 failedCodes=[ACCOUNT_FROZEN] events=[CREATED, ENABLED, SUSPENDED] pause=ACCOUNT_FROZEN
+R10 q freezeHTTP=200 Yaccount=FROZEN Xaccount=ACTIVE Xorder=NEW Xtask(enabled=true,pause=null) Xevents=[CREATED, ENABLED] YtaskExists=false
+R10 r freezeHTTP=200 account=FROZEN cancelledOrders=1 B(enabled=true,pause=ACCOUNT_FROZEN) bEvents=[CREATED, ENABLED, SUSPENDED] orderB=CANCELLED auditSuspend1=true AExists=false
+R10 d freezeWaited=true importHTTP=200 freezeHTTP=200 account=FROZEN task(enabled=true,pause=ACCOUNT_FROZEN) events=[IMPORTED, SUSPENDED]
+R10 a origin=IMPORTED account=FROZEN enabled=true pause=ACCOUNT_FROZEN view=PAUSED sub=ACTIVE mode=AUTO amount=1000 events=[IMPORTED, SUSPENDED] beforeResumeOrders=0 beforeResumeFills=0 beforeResumePositions=0 resumed=1 resumedEvents=[IMPORTED, SUSPENDED, RESU
+R10 c listHTTP=200 account=FROZEN origin=IMPORTED enabled=true pause=ACCOUNT_FROZEN view=PAUSED sub=ACTIVE mode=AUTO events=[IMPORTED, SUSPENDED]
+R10 j firstResumed=1 secondResumed=0 secondFailed=[] events=[CREATED, ENABLED, SUSPENDED, RESUMED] resumedLogs=1
+Tests run: 17, Failures: 2, Errors: 0, Skipped: 0, Time elapsed: 28.74 s <<< FAILURE! -- in com.tradepulse.trade.TradeTaskImportResumeRemovalInterleaveApiTest
+com.tradepulse.trade.TradeTaskImportResumeRemovalInterleaveApiTest.r10g_disableAfterResumeSelectionKeepsTaskOff -- Time elapsed: 0.358 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskImportResumeRemovalInterleaveApiTest.r10i_otherValidCandidateInSameBatchStillResumes -- Time elapsed: 0.419 s <<< FAILURE!
+  TradeTaskImportResumeRemovalInterleaveApiTest.r10g_disableAfterResumeSelectionKeepsTaskOff:714 
+  expected: 0
+  but was: 1
+  TradeTaskImportResumeRemovalInterleaveApiTest.r10i_otherValidCandidateInSameBatchStillResumes:882 
+  expected: 1
+  but was: 2
+Tests run: 17, Failures: 2, Errors: 0, Skipped: 0
+BUILD FAILURE
+MUTATION_B_DETECTED=yes（期望失败的用例出现在失败明细里）
+
+---- C: TradeTaskLock.lock 改回 refresh(task, PESSIMISTIC_WRITE) ----
+变异退出码=0
+44,53c44
+<         List<?> rows = entityManager
+<                 .createNativeQuery("select id from trade_tasks where id = :id for no key update")
+<                 .setParameter("id", task.getId())
+<                 .getResultList();
+<         if (rows.isEmpty()) {
+<             // 行已被并发删除：由本类自己抛出，不再经过 Hibernate 的异常转换（那一步会把事务标成只能回滚）
+<             throw new EntityNotFoundException("trade_task " + task.getId() + " 不存在或已被删除");
+<         }
+<         // 已持有行锁，行在本事务结束前不会消失：刷新为最新已提交状态
+<         entityManager.refresh(task);
+---
+>         entityManager.refresh(task, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE); // MUTATION CHECK C
+cmd: mvn -o -pl tradepulse-bootstrap -Dtest=TradeTaskImportResumeRemovalInterleaveApiTest test
+start 2026-12-16T07:36:16Z
+end 2026-12-16T07:37:09Z
+mvn exit=1
+R10 f account=ACTIVE origin=IMPORTED enabled=true pause=null view=RUNNING sub=ACTIVE mode=AUTO events=[IMPORTED] orders=[NEW]
+R10 g disableHTTP=200 resumeHTTP=200 resumed=0 failed=[] task(enabled=false,pause=null,sub=PAUSED,mode=MANUAL) events=[CREATED, ENABLED, SUSPENDED, DISABLED] orders=[]
+R10 i firstCandidate=174e4b0e disabledCandidate=aaa1532b resumeHTTP=200 resumed=1 failed=[] disabled(enabled=false,events=[CREATED, ENABLED, SUSPENDED, DISABLED]) resumed(enabled=true,events=[CREATED, ENABLED, SUSPENDED, RESUMED])
+R10 e firstHTTP=200 secondHTTP=200 firstItems=1 secondItems=1 tasksForSubscription=1 importedLogs=1 events=[IMPORTED]
+R10 k resumeEnableHTTP=200 afterResumeEvents=[CREATED, ENABLED, SUSPENDED, RESUMED] freshEnableHTTP=200 finalEvents=[CREATED, ENABLED, SUSPENDED, RESUMED, DISABLED, ENABLED]
+R10 h resumeHTTP=200 resumed=1 disableHTTP=200 task(enabled=false,pause=null,sub=PAUSED,mode=MANUAL) events=[CREATED, ENABLED, SUSPENDED, RESUMED, DISABLED]
+R10 b importedBeforeFreeze(enabled=true,pause=null,view=RUNNING,events=[IMPORTED]) freezeHTTP=200 account=FROZEN task(enabled=true,pause=ACCOUNT_FROZEN) frozenEvents=[IMPORTED, SUSPENDED] ordersBeforeResume=0 resumed=1 ordersAfterResume=[NEW]
+R10 l resumeHTTP=200 resumed=0 failedCodes=[ACCOUNT_FROZEN] events=[CREATED, ENABLED, SUSPENDED] pause=ACCOUNT_FROZEN
+R10 d freezeWaited=true importHTTP=200 freezeHTTP=200 account=FROZEN task(enabled=true,pause=ACCOUNT_FROZEN) events=[IMPORTED, SUSPENDED]
+R10 a origin=IMPORTED account=FROZEN enabled=true pause=ACCOUNT_FROZEN view=PAUSED sub=ACTIVE mode=AUTO amount=1000 events=[IMPORTED, SUSPENDED] beforeResumeOrders=0 beforeResumeFills=0 beforeResumePositions=0 resumed=1 resumedEvents=[IMPORTED, SUSPENDED, RESU
+R10 c listHTTP=200 account=FROZEN origin=IMPORTED enabled=true pause=ACCOUNT_FROZEN view=PAUSED sub=ACTIVE mode=AUTO events=[IMPORTED, SUSPENDED]
+R10 j firstResumed=1 secondResumed=0 secondFailed=[] events=[CREATED, ENABLED, SUSPENDED, RESUMED] resumedLogs=1
+Tests run: 17, Failures: 1, Errors: 4, Skipped: 0, Time elapsed: 28.91 s <<< FAILURE! -- in com.tradepulse.trade.TradeTaskImportResumeRemovalInterleaveApiTest
+com.tradepulse.trade.TradeTaskImportResumeRemovalInterleaveApiTest.r10p_deleteHoldsRowLockThenWaitingFreezeSkipsAndCommits -- Time elapsed: 1.900 s <<< ERROR!
+com.tradepulse.trade.TradeTaskImportResumeRemovalInterleaveApiTest.r10m_deletedCandidateAfterSelectionIsSkipped -- Time elapsed: 0.272 s <<< FAILURE!
+com.tradepulse.trade.TradeTaskImportResumeRemovalInterleaveApiTest.r10n_freezeSkipsDeletedTaskAndCommits -- Time elapsed: 0.223 s <<< ERROR!
+com.tradepulse.trade.TradeTaskImportResumeRemovalInterleaveApiTest.r10q_freezeRemovalOnOneAccountDoesNotTouchAnotherAccount -- Time elapsed: 0.297 s <<< ERROR!
+com.tradepulse.trade.TradeTaskImportResumeRemovalInterleaveApiTest.r10r_freezeSkipsDeletedAndSuspendsRemainingTask -- Time elapsed: 0.296 s <<< ERROR!
+  TradeTaskImportResumeRemovalInterleaveApiTest.r10m_deletedCandidateAfterSelectionIsSkipped:1065 
+  expected: 0
+  but was: 1
+  TradeTaskImportResumeRemovalInterleaveApiTest.r10n_freezeSkipsDeletedTaskAndCommits:1121 » Execution jakarta.servlet.ServletException: Request processing failed: org.springframework.transaction.UnexpectedRollbackException: Transaction silently rolled back be
+  [ERROR]   TradeTaskImportResumeRemovalInterleaveApiTest.r10p_deleteHoldsRowLockThenWaitingFreezeSkipsAndCommits:1300 » Execution jakarta.servlet.ServletException: Request processing failed: org.springframework.transaction.UnexpectedRollbackException: Transacti
+  [ERROR]   TradeTaskImportResumeRemovalInterleaveApiTest.r10q_freezeRemovalOnOneAccountDoesNotTouchAnotherAccount:1370 » Execution jakarta.servlet.ServletException: Request processing failed: org.springframework.transaction.UnexpectedRollbackException: Transact
+  TradeTaskImportResumeRemovalInterleaveApiTest.r10p_deleteHoldsRowLockThenWaitingFreezeSkipsAndCommits:1300 » Execution jakarta.servlet.ServletException: Request processing failed: org.springframework.transaction.UnexpectedRollbackException: Transaction silen
+  [ERROR]   TradeTaskImportResumeRemovalInterleaveApiTest.r10q_freezeRemovalOnOneAccountDoesNotTouchAnotherAccount:1370 » Execution jakarta.servlet.ServletException: Request processing failed: org.springframework.transaction.UnexpectedRollbackException: Transact
+  [ERROR]   TradeTaskImportResumeRemovalInterleaveApiTest.r10r_freezeSkipsDeletedAndSuspendsRemainingTask:1191 » Execution jakarta.servlet.ServletException: Request processing failed: org.springframework.transaction.UnexpectedRollbackException: Transaction silen
+  TradeTaskImportResumeRemovalInterleaveApiTest.r10q_freezeRemovalOnOneAccountDoesNotTouchAnotherAccount:1370 » Execution jakarta.servlet.ServletException: Request processing failed: org.springframework.transaction.UnexpectedRollbackException: Transaction sile
+  [ERROR]   TradeTaskImportResumeRemovalInterleaveApiTest.r10r_freezeSkipsDeletedAndSuspendsRemainingTask:1191 » Execution jakarta.servlet.ServletException: Request processing failed: org.springframework.transaction.UnexpectedRollbackException: Transaction silen
+  [INFO]
+  TradeTaskImportResumeRemovalInterleaveApiTest.r10r_freezeSkipsDeletedAndSuspendsRemainingTask:1191 » Execution jakarta.servlet.ServletException: Request processing failed: org.springframework.transaction.UnexpectedRollbackException: Transaction silently roll
+  [INFO]
+  [ERROR] Tests run: 17, Failures: 1, Errors: 4, Skipped: 0
+Tests run: 17, Failures: 1, Errors: 4, Skipped: 0
+BUILD FAILURE
+MUTATION_C_DETECTED=yes（期望失败的用例出现在失败明细里）
+
+恢复后副本与工作区 src 差异条数=0

@@ -1,0 +1,44 @@
+Command: cd /root/.cache/pir-r12-build && mvn -o -B -pl tradepulse-bootstrap -Dtest=TradeTaskFreezeLegacyImportCoverageApiTest,SignalPlanPollerTest,SignalPlanPollerTradeBoundaryTest,PositionPlanServiceTest,TradePlanOpeningGuardApiTest,TradeTaskOpeningInterleaveApiTest test
+Started: 2026-12-17T13:38:24+08:00
+Ended: 2026-12-17T13:39:49+08:00
+Exit code: 0
+--- Tests run summary lines ---
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 20.31 s -- in com.tradepulse.trade.TradePlanOpeningGuardApiTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 24.13 s -- in com.tradepulse.trade.TradeTaskOpeningInterleaveApiTest
+[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 9.998 s -- in com.tradepulse.trade.TradeTaskFreezeLegacyImportCoverageApiTest
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.097 s -- in com.tradepulse.position.service.SignalPlanPollerTradeBoundaryTest
+[INFO] Tests run: 31, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.583 s -- in com.tradepulse.position.service.SignalPlanPollerTest
+[INFO] Tests run: 30, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.563 s -- in com.tradepulse.position.service.PositionPlanServiceTest
+[INFO] Tests run: 103, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+--- console tail (last 30 lines) ---
+[INFO] Running com.tradepulse.position.service.SignalPlanPollerTest
+2026-12-17T13:39:43.098+08:00  INFO 80251 --- [tradepulse] [           main] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.tradepulse.position.service.SignalPlanPollerTest]: SignalPlanPollerTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+2026-12-17T13:39:43.102+08:00  INFO 80251 --- [tradepulse] [           main] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.tradepulse.TradePulseApplication for test class com.tradepulse.position.service.SignalPlanPollerTest
+2026-12-17T13:39:43.103+08:00  INFO 80251 --- [tradepulse] [           main] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.tradepulse.position.service.SignalPlanPollerTest]: SignalPlanPollerTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+2026-12-17T13:39:43.106+08:00  INFO 80251 --- [tradepulse] [           main] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.tradepulse.TradePulseApplication for test class com.tradepulse.position.service.SignalPlanPollerTest
+2026-12-17T13:39:43.215+08:00  INFO 80251 --- [tradepulse] [           main] c.t.position.service.SignalPlanPoller    : 信号计划 TTL 过期：1 个 DRAFT 计划已置为 EXPIRED
+2026-12-17T13:39:43.479+08:00  INFO 80251 --- [tradepulse] [           main] c.t.position.service.SignalPlanPoller    : 信号 #39 计划计算未通过：无法确定止损价：信号未带止损且 K 线不足
+2026-12-17T13:39:43.562+08:00  INFO 80251 --- [tradepulse] [           main] c.t.position.service.SignalPlanPoller    : 信号 #40 计划计算未通过：STOP_TOO_WIDE: 止损距离 0.1 > 上限 0.05
+2026-12-17T13:39:43.944+08:00  WARN 80251 --- [tradepulse] [           main] c.t.position.service.SignalPlanPoller    : 信号 #44 生成计划失败：equity 必须为正
+2026-12-17T13:39:44.502+08:00  INFO 80251 --- [tradepulse] [           main] c.t.position.service.SignalPlanPoller    : 计划 ddcea1a5-fcd4-42c6-a140-5921998d6c96 自动执行被拒：超出 AUTO_LIMITED 单笔名义上限 1.000000000000000000
+2026-12-17T13:39:44.605+08:00  INFO 80251 --- [tradepulse] [           main] c.t.position.service.SignalPlanPoller    : 计划 7beb6b0e-c350-4861-945b-d56e3fc194c3 自动执行被拒：超出 AUTO_LIMITED 单笔名义上限 1.000000000000000000
+2026-12-17T13:39:45.072+08:00  INFO 80251 --- [tradepulse] [           main] c.t.position.service.SignalPlanPoller    : 信号 #50 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-17T05:29:00Z 距今 645 秒 > 300
+2026-12-17T13:39:45.216+08:00  INFO 80251 --- [tradepulse] [           main] c.t.position.service.SignalPlanPoller    : 信号 #51 结构化拒单：ZONE_INVALIDATED: 状态 INVALIDATED
+2026-12-17T13:39:45.529+08:00  INFO 80251 --- [tradepulse] [           main] c.t.position.service.SignalPlanPoller    : 信号 #54 反向：已平掉 BINANCE:SPOT:SPC280F12 的 LONG 持仓
+2026-12-17T13:39:46.050+08:00  INFO 80251 --- [tradepulse] [           main] c.t.position.service.SignalPlanPoller    : 信号 #60 超每日上限：DAILY_SIGNAL_LIMIT: 3/3
+2026-12-17T13:39:46.239+08:00  INFO 80251 --- [tradepulse] [           main] c.t.position.service.SignalPlanPoller    : 信号 #62 结构化拒单：MTF_CONFLICT: exec=BULL htf=BEAR
+[INFO] Tests run: 31, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.583 s -- in com.tradepulse.position.service.SignalPlanPollerTest
+[INFO] Running com.tradepulse.position.service.PositionPlanServiceTest
+[INFO] Tests run: 30, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.563 s -- in com.tradepulse.position.service.PositionPlanServiceTest
+[INFO] 
+[INFO] Results:
+[INFO] 
+[INFO] Tests run: 103, Failures: 0, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  01:24 min
+[INFO] Finished at: 2026-12-17T13:39:49+08:00
+[INFO] ------------------------------------------------------------------------

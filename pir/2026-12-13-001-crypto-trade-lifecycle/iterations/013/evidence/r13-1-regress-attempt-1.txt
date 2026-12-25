@@ -1,0 +1,158 @@
+== R13-1 回归证据（第 13 轮，隔离栈 / 新 jar；按实际执行顺序串行记录） ==
+repo: /root/workspace/projects/trade-pulse
+branch: features/261213-trend-smc-full-chain
+HEAD: e0d5e0dca4e0a096ea669d0227f6309c6ee54904
+
+baseline: trade_tasks.max_id=258 accounts.max_id=215（回归后 Step 8 只读查询 id > 基线）
+
+== Step 1: Web 七个测试文件 ==
+cmd: node --experimental-strip-types --test tests/shadowReasonLabel.test.ts tests/shadowOrders.test.ts tests/enumLabels.test.ts tests/tradeFilters.test.ts tests/tradeFormat.test.ts tests/accountFilters.test.ts tests/positionMath.test.ts
+start (UTC): 2026-12-17T13:13:21Z
+end (UTC):   2026-12-17T13:13:21Z
+exit: 0
+# tests 128
+# suites 0
+# pass 128
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 515.750535
+
+== Step 2: TypeScript 检查（apps/web tsc -b） ==
+cmd: ./node_modules/.bin/tsc -b --pretty false
+start (UTC): 2026-12-17T13:13:21Z
+end (UTC):   2026-12-17T13:13:35Z
+exit: 0
+
+== Step 3: Python 全量 ==
+cmd: cd runtime/python && env -u PG_DSN .venv/bin/python -B -m pytest -q -p no:cacheprovider tests
+start (UTC): 2026-12-17T13:13:35Z
+end (UTC):   2026-12-17T13:15:57Z
+exit: 0
+
+-- tail saved: r13-1-python-full.txt
+  
+  tests/test_chart_strategy_transpile.py::test_reference_source_transpiles_with_expected_meta
+    <chart_study>:2199: SyntaxWarning: "is" with 'int' literal. Did you mean "=="?
+  
+  -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+  817 passed, 20 skipped, 35 warnings in 141.48s (0:02:21)
+
+== Step 4: 前五轮评审复现脚本（按顺序） ==
+--- script: pir/2026-12-13-001-crypto-trade-lifecycle/evidence/review-r1-ordering.py ---
+cmd: runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/evidence/review-r1-ordering.py
+start (UTC): 2026-12-17T13:15:57Z
+end (UTC):   2026-12-17T13:15:58Z
+exit: 0
+ordered [] delayed []
+
+--- script: pir/2026-12-13-001-crypto-trade-lifecycle/iterations/002/evidence/review-ordering.py ---
+cmd: runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/002/evidence/review-ordering.py
+start (UTC): 2026-12-17T13:15:58Z
+end (UTC):   2026-12-17T13:15:58Z
+exit: 0
+simulated insert failure before commit
+ordered [(4, 'SELL', 13.0, 11.666666666666666)] delayed [(4, 'SELL', 13.0, 11.666666666666666)] retry [(4, 'SELL', 13.0, 11.666666666666666)]
+
+--- script: pir/2026-12-13-001-crypto-trade-lifecycle/iterations/003/evidence/review-sweep.py ---
+cmd: runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/003/evidence/review-sweep.py
+start (UTC): 2026-12-17T13:15:58Z
+end (UTC):   2026-12-17T13:15:58Z
+exit: 1
+skipped sweeps (after, returned) [(913, []), (913, [])] rows []
+Traceback (most recent call last):
+  File "/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/003/evidence/review-sweep.py", line 80, in <module>
+    assert results == [[(4, "SELL")]] * len(cases), "expected one SELL on bar 4"
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: expected one SELL on bar 4
+
+--- script: pir/2026-12-13-001-crypto-trade-lifecycle/iterations/004/evidence/review-first-write.py ---
+cmd: runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/004/evidence/review-first-write.py
+start (UTC): 2026-12-17T13:15:58Z
+end (UTC):   2026-12-17T13:15:59Z
+exit: 0
+sweep-first after failed 4: None {datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc): 1}
+sweep-first final: 2026-12-14 09:20:00+00:00 bar 4 calls: 2 rows: [(datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc), 'SELL')]
+notify-first after failed 4: None {datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc): 1}
+notify-first final: 2026-12-14 09:20:00+00:00 bar 4 calls: 2 rows: [(datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc), 'SELL')]
+late after failed 4: 2026-12-14 09:20:00+00:00 {datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc): 1}
+late final: 2026-12-14 09:20:00+00:00 bar 4 calls: 2 rows: [(datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc), 'SELL')]
+
+--- script: pir/2026-12-13-001-crypto-trade-lifecycle/iterations/005/evidence/r5-1-sweep-cases.py ---
+cmd: runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/005/evidence/r5-1-sweep-cases.py
+start (UTC): 2026-12-17T13:15:59Z
+end (UTC):   2026-12-17T13:15:59Z
+exit: 1
+  state receive=['notify BTCUSDT 5', 'notify BTCUSDT 3', 'sweep #1'] cursor=None attempts={} rows=[]
+CASE count-warmup: FAIL expected=[(3, 3), (5, 5)] actual=[]
+CASE count-warmup-cursor: FAIL expected=5 actual=None
+CASE count-warmup-attempts: PASS expected={} actual={}
+
+RESULT: FAIL ['row1-incremental', 'row1-incremental-cursor', 'row2-sweep-first', 'row2-sweep-first-cursor', 'row3-notify-first', 'row3-notify-first-cursor', 'row4-late', 'row4-late-cursor', 'two-strategies-cold-start', 'two-strategies-cursor', 'two-strategies-late', 'two-strategies-late-cursor', 'repeated-failure', 'repeated-failure-cursor', 'interleave-cold-start', 'interleave-cold-start-cursor', 'interleave-late', 'interleave-late-cursor', 'sixth-bar-shape', 'count-warmup', 'count-warmup-cursor']
+
+== Step 5: F-06 替身清理检查 ==
+cmd: bash pir/2026-12-13-001-crypto-trade-lifecycle/iterations/004/evidence/r4-2-stub-test.sh
+start (UTC): 2026-12-17T13:15:59Z
+end (UTC):   2026-12-17T13:16:02Z
+exit: 0
+PASS  case14 帮助文案包含『不可变 ID』
+
+== 结果：PASS=107 FAIL=0 ==
+
+cmd: bash pir/2026-12-13-001-crypto-trade-lifecycle/iterations/003/evidence/review-container.sh
+start (UTC): 2026-12-17T13:16:02Z
+end (UTC):   2026-12-17T13:16:02Z
+exit: 0
+[e2e-env] 跳过删除容器 review-paper-db：归属记录的 ID 不是完整的不可变容器 ID，不按名称删除
+[e2e-env] down 完成
+
+== Step 6: 端到端链路检查（paper_lifecycle_check.py，新 jar） ==
+cmd: source /tmp/tradepulse-paper-e2e/env.sh && runtime/python/.venv/bin/python -B scripts/e2e/paper_lifecycle_check.py --out pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-1-real-chain
+start (UTC): 2026-12-17T13:16:02Z
+end (UTC):   2026-12-17T13:35:34Z
+exit (REAL_CHAIN_EXIT): 0
+summary:  "checksSummary": { RESULT: PASS（复位后首次有效上穿唯一成交，复投仍一单，金额核对全部通过） 
+evidence JSON: r13-1-real-chain/paper_lifecycle_20261217T131602Z.json
+JSON checksSummary: null ok= True startedAt= 2026-12-17T13:16:02Z finishedAt= 2026-12-17T13:35:34Z durationSec= 1171.4
+JSON email masked: pir-r2-20261217131602-****@tradepulse.local
+JSON tradeTaskPublicId: 7a57fbc5-0d39-4f8b-980a-2ed6af8396c0 symbol: PIRTSZCWUSDT
+console lines: 468; PASS lines: 144
+
+== Step 7: 隔离栈状态（回归结束后） ==
+
+== PAPER 验收隔离环境状态 ==
+postgres        : 容器 tradepulse-paper-e2e-pg running
+pg-ownership     : created_by_script=0（复用，非本脚本创建；down 将保留容器）
+postgres        : 就绪（127.0.0.1:55432/tradepulse_e2e）
+java-api         : 127.0.0.1:18080 监听，http://127.0.0.1:18080/actuator/health HTTP 200
+python-runtime   : 127.0.0.1:18091 监听，http://127.0.0.1:18091/health HTTP 200
+strategy-runner  : 运行中（pid 567026）
+execution-engine : 运行中（pid 116246）
+
+结论：healthy
+status_rc=0
+
+== Step 8: 回归后只读查询（id > 回归前基线，只读 SQL，连接串与口令不输出） ==
+query saved: r13-1-db-after-regress.txt (exit=0)
+summary:  total_tasks | enabled_tasks   total_accounts | non_active_accounts  
+
+== Step 9: 敏感值扫描（本轮 r13-1-* 取证文件；只报命中数，不输出值） ==
+scope: r13-1-* 本轮取证/使用文件（不含 r13-1-regress.txt 与主会话/实施者文件）; 文件数: 14
+raw value comparison (from env.sh / process env, values never printed):
+- ingest-secret: 0 files
+- internal-token: 0 files
+- pg-dsn: 0 files
+- isolated db password (same value as product/name token; literal collisions audited as non-credential): 6 files
+contextual patterns:
+- bearer-token: 0 files
+- jwt: 0 files
+- order-token: 0 files
+- db-uri-with-password: 0 files
+- password-plaintext: 2 files (all script-source regex/test-password construction, not literals)
+- json-password: 0 files
+- unmasked-email:  0 files
+RESULT: CLEAN (0 credential/raw-email findings)
+scan_rc=0
+
+failed_steps=2

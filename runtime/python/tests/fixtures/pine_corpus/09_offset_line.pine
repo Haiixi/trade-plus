@@ -1,0 +1,8 @@
+//@version=5
+indicator("DMA", overlay=true)
+len = input.int(10, "MA Length", minval=1)
+displacement = input.int(5, "Displacement", minval=0, maxval=30)
+maValue = ta.sma(close, len)
+// 前后位移各画一条（负 offset 向过去位移，正 offset 向未来位移）
+plot(maValue, "DMA-", offset = -displacement, color=color.red)
+plot(maValue, "DMA+", offset = displacement, color=color.green)

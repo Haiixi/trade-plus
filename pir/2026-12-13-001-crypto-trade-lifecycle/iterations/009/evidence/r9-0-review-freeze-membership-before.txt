@@ -1,0 +1,28 @@
+# command: python3 -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/008/evidence/review-freeze-membership.py
+# utc: 2026-12-16T01:04:14Z
+# head: be198625602b82572dfd27949afd4f08a233f338
+# exit_code: 1
+---
+REVIEW switch committed before freeze: startAnother=true
+REVIEW frozen: enabled=true pause=null
+REVIEW unfrozen without resume: enabled=true pause=null
+REVIEW without explicit resume orders=[NEW]
+REVIEW switch committed before freeze: startAnother=false
+REVIEW frozen: enabled=false pause=ACCOUNT_FROZEN
+REVIEW unfrozen without resume: enabled=false pause=ACCOUNT_FROZEN
+[ERROR] com.tradepulse.trade.TradeTaskOpeningInterleaveApiTest.reviewFreezeAndEnable -- Time elapsed: 1.495 s <<< FAILURE!
+[ERROR] com.tradepulse.trade.TradeTaskOpeningInterleaveApiTest.reviewFreezeAndDisable -- Time elapsed: 0.280 s <<< FAILURE!
+[ERROR] Failures: 
+[ERROR]   TradeTaskOpeningInterleaveApiTest.reviewFreezeAndDisable:976->freezeWithConcurrentSwitch:1046 
+[ERROR]   TradeTaskOpeningInterleaveApiTest.reviewFreezeAndEnable:971->freezeWithConcurrentSwitch:1042 
+[ERROR] Tests run: 9, Failures: 2, Errors: 0, Skipped: 0
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project tradepulse-bootstrap: There are test failures.
+[ERROR] 
+[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException

@@ -1,0 +1,3878 @@
+# r30 fail-first: Python tests of S on the baseline production code (real isolated PostgreSQL + loopback fakes; env PG_DSN=<exported above, password redacted>); whole tests/test_admission_api.py, tests/test_r29_scripts_unit.py and tests/test_r30_seam_http.py plus the function lists in r30-fail-first-00-baseline-worktree.txt
+# started 2026-12-23T13:52:14+08:00
+# git rev-parse HEAD (baseline): 67e234561f5650233daecae0e2ac429cfce75943
+# expected baseline: 67e234561f5650233daecae0e2ac429cfce75943
+# test files overlaid from S: 12fee0db24b1a310d308921e87c76edaffe6280a (see r30-fail-first-00-baseline-worktree.txt)
+# git status --porcelain (before): [ M runtime/python/tests/test_admission_api.py; M runtime/python/tests/test_protection_executor_unit.py; M runtime/python/tests/test_protection_integration.py; M runtime/python/tests/test_r29_scripts_unit.py; M tradepulse-bootstrap/src/test/java/com/tradepulse/exchange/deepcoin/DeepcoinMigrationSmokeTest.java; M tradepulse-bootstrap/src/test/java/com/tradepulse/execution/support/RealExecutionFixtureService.java; M tradepulse-bootstrap/src/test/java/com/tradepulse/protection/PositionProtectionApiIntegrationTest.java;?? runtime/python/tests/test_r30_seam_http.py;?? tradepulse-bootstrap/src/test/java/com/tradepulse/alert/AlertOutboundDisabledInTestsTest.java;?? tradepulse-bootstrap/src/test/java/com/tradepulse/protection/PositionProtectionCancelLatchConcurrencyIntegrationTest.java;]
+# cmd: /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -m pytest -q -p no:cacheprovider -rfEp tests/test_admission_api.py tests/test_r29_scripts_unit.py tests/test_protection_executor_unit.py::test_fallback_conflict_limit_env_and_retry_code_classification tests/test_protection_executor_unit.py::test_manual_review_incident_key_distinguishes_incidents tests/test_protection_executor_unit.py::test_run_protection_scan_gate_requires_scan_switch_and_real_send_allowed tests/test_protection_integration.py::test_manual_review_records_new_incident_per_event_key tests/test_protection_integration.py::test_protection_cancel_reject_confirmed_cancelled_marks_cancelled tests/test_protection_integration.py::test_protection_cancel_reject_empty_lists_keeps_cancel_unknown tests/test_protection_integration.py::test_protection_cancel_reject_window_not_covering_keeps_cancel_unknown tests/test_protection_integration.py::test_protection_cancel_reject_without_clordid_echo_keeps_cancel_unknown tests/test_protection_integration.py::test_protection_closed_triggered_fill_is_booked_via_monitor tests/test_protection_integration.py::test_protection_closed_with_live_legs_and_position_escalates_not_cancels tests/test_protection_integration.py::test_protection_closed_with_newer_active_protection_row_does_not_raise_alert tests/test_protection_integration.py::test_protection_fallback_429_uses_retry_after_and_waits tests/test_protection_integration.py::test_protection_fallback_config_error_is_permanent_failure tests/test_protection_integration.py::test_protection_fallback_conflict_retry_limit_escalates tests/test_protection_integration.py::test_protection_fallback_transport_timeout_or_disconnect_keeps_pending tests/test_protection_integration.py::test_protection_fallback_waiting_code_repeatedly_never_escalates tests/test_protection_integration.py::test_protection_fallback_waiting_code_resets_conflict_counter tests/test_protection_integration.py::test_protection_half_rearm_without_action_row_does_not_backfill_old_fallback tests/test_protection_integration.py::test_protection_rearm_new_cycle_ignores_old_applied_fallback_order tests/test_protection_integration.py::test_protection_terminal_with_position_and_all_legs_terminal_reopens_closed_with_open_position tests/test_protection_integration.py::test_protection_unknown_creation_rejected_marks_rejected_and_rearmable tests/test_protection_integration.py::test_protection_unknown_pagination_incomplete_keeps_unknown_no_resend tests/test_protection_integration.py::test_protection_unknown_read_failure_keeps_unknown_no_resend tests/test_protection_integration.py::test_protection_zero_position_fallback_close_without_fill_evidence_closes_other tests/test_protection_integration.py::test_protection_zero_position_in_flight_applied_fallback_keeps_fallback_then_terminal tests/test_protection_integration.py::test_protection_zero_position_in_flight_applied_fallback_then_filled_marks_manual_review tests/test_protection_integration.py::test_set_manual_review_state_guard_skips_concurrent_rearm tests/test_protection_integration.py::test_protection_unknown_without_clordid_echo_stays_unknown_until_manual_review tests/test_protection_integration.py::test_protection_stop_trigger_single_scan_books_and_closes tests/test_protection_integration.py::test_protection_runtime_executor_role_minimal_privileges tests/test_protection_integration.py::test_protection_fallback_no_position_local_zero_closes_without_fallback_filled tests/test_r30_seam_http.py
+..................................FFFFFFFFFFFFFFFFFFFFFFFFFFFF.......... [ 49%]
+...FFFFFFFFFFF.FFFFFFFFFFFFFFFFFFF.F.FFFFF.FFFFFFFFFFFFFF...FFFFFF.FF... [ 99%]
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_ test_protection_action_retryable_http_status_without_retry_after_is_unavailable[408] _
+
+status = 408
+
+    @pytest.mark.parametrize("status", [408, 425, 429])
+    def test_protection_action_retryable_http_status_without_retry_after_is_unavailable(
+        status,
+    ):
+        outcome = admission_api.request_protection_action(
+            "p",
+            "FALLBACK_CLOSE",
+            transport=_response_transport(status, {"code": "TEMP"}),
+            base_url="http://fake-java",
+            token="tok",
+        )
+>       assert outcome.unavailable is True
+E       AssertionError: assert False is True
+E        +  where False = ProtectionActionOutcome(applied=False, code='TEMP', retryable=False, status_before=None, status_after=None, order_public_id=None, unavailable_reason=None, permanent_failure_reason='HTTP 408', http_status=408, response_valid=False, raw=None).unavailable
+
+tests/test_admission_api.py:344: AssertionError
+_ test_protection_action_retryable_http_status_without_retry_after_is_unavailable[425] _
+
+status = 425
+
+    @pytest.mark.parametrize("status", [408, 425, 429])
+    def test_protection_action_retryable_http_status_without_retry_after_is_unavailable(
+        status,
+    ):
+        outcome = admission_api.request_protection_action(
+            "p",
+            "FALLBACK_CLOSE",
+            transport=_response_transport(status, {"code": "TEMP"}),
+            base_url="http://fake-java",
+            token="tok",
+        )
+>       assert outcome.unavailable is True
+E       AssertionError: assert False is True
+E        +  where False = ProtectionActionOutcome(applied=False, code='TEMP', retryable=False, status_before=None, status_after=None, order_public_id=None, unavailable_reason=None, permanent_failure_reason='HTTP 425', http_status=425, response_valid=False, raw=None).unavailable
+
+tests/test_admission_api.py:344: AssertionError
+_ test_protection_action_retryable_http_status_without_retry_after_is_unavailable[429] _
+
+status = 429
+
+    @pytest.mark.parametrize("status", [408, 425, 429])
+    def test_protection_action_retryable_http_status_without_retry_after_is_unavailable(
+        status,
+    ):
+        outcome = admission_api.request_protection_action(
+            "p",
+            "FALLBACK_CLOSE",
+            transport=_response_transport(status, {"code": "TEMP"}),
+            base_url="http://fake-java",
+            token="tok",
+        )
+>       assert outcome.unavailable is True
+E       AssertionError: assert False is True
+E        +  where False = ProtectionActionOutcome(applied=False, code='TEMP', retryable=False, status_before=None, status_after=None, order_public_id=None, unavailable_reason=None, permanent_failure_reason='HTTP 429', http_status=429, response_valid=False, raw=None).unavailable
+
+tests/test_admission_api.py:344: AssertionError
+____________ test_protection_action_429_parses_retry_after_seconds _____________
+
+    def test_protection_action_429_parses_retry_after_seconds():
+        outcome = admission_api.request_protection_action(
+            "p",
+            "FALLBACK_CLOSE",
+            transport=_response_transport(
+                429,
+                {"code": "RATE_LIMITED"},
+                headers={"Retry-After": "7"},
+            ),
+            base_url="http://fake-java",
+            token="tok",
+        )
+>       assert outcome.unavailable is True
+E       AssertionError: assert False is True
+E        +  where False = ProtectionActionOutcome(applied=False, code='RATE_LIMITED', retryable=False, status_before=None, status_after=None, or...id=None, unavailable_reason=None, permanent_failure_reason='HTTP 429', http_status=429, response_valid=False, raw=None).unavailable
+
+tests/test_admission_api.py:364: AssertionError
+___________ test_protection_action_408_parses_retry_after_http_date ____________
+
+    def test_protection_action_408_parses_retry_after_http_date():
+        from datetime import datetime, timedelta, timezone
+        from email.utils import format_datetime
+    
+        target = datetime.now(timezone.utc) + timedelta(seconds=30)
+        header = format_datetime(target, usegmt=True)
+        outcome = admission_api.request_protection_action(
+            "p",
+            "FALLBACK_CLOSE",
+            transport=_response_transport(
+                408, {"code": "TIMEOUT"}, headers={"Retry-After": header}
+            ),
+            base_url="http://fake-java",
+            token="tok",
+        )
+>       assert outcome.unavailable is True
+E       AssertionError: assert False is True
+E        +  where False = ProtectionActionOutcome(applied=False, code='TIMEOUT', retryable=False, status_before=None, status_after=None, order_p...id=None, unavailable_reason=None, permanent_failure_reason='HTTP 408', http_status=408, response_valid=False, raw=None).unavailable
+
+tests/test_admission_api.py:387: AssertionError
+__ test_protection_action_retry_after_over_fallback_timeout_is_permanent[408] __
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27b530980>
+status = 408
+
+    @pytest.mark.parametrize("status", [408, 425, 429])
+    def test_protection_action_retry_after_over_fallback_timeout_is_permanent(
+        monkeypatch, status
+    ):
+        monkeypatch.setenv("TRADEPULSE_PROTECTION_FALLBACK_TIMEOUT_SEC", "10")
+        token = "secret-internal-token"
+        outcome = admission_api.request_protection_action(
+            "p",
+            "FALLBACK_CLOSE",
+            transport=_response_transport(
+                status,
+                {"code": "RATE_LIMITED"},
+                headers={"Retry-After": "60"},
+            ),
+            base_url="http://fake-java",
+            token=token,
+        )
+        assert outcome.permanent_failure is True
+        assert outcome.unavailable is False
+        assert outcome.http_status == status
+>       assert outcome.retry_after_sec == 60.0
+               ^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'ProtectionActionOutcome' object has no attribute 'retry_after_sec'
+
+tests/test_admission_api.py:413: AttributeError
+__ test_protection_action_retry_after_over_fallback_timeout_is_permanent[425] __
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27b531220>
+status = 425
+
+    @pytest.mark.parametrize("status", [408, 425, 429])
+    def test_protection_action_retry_after_over_fallback_timeout_is_permanent(
+        monkeypatch, status
+    ):
+        monkeypatch.setenv("TRADEPULSE_PROTECTION_FALLBACK_TIMEOUT_SEC", "10")
+        token = "secret-internal-token"
+        outcome = admission_api.request_protection_action(
+            "p",
+            "FALLBACK_CLOSE",
+            transport=_response_transport(
+                status,
+                {"code": "RATE_LIMITED"},
+                headers={"Retry-After": "60"},
+            ),
+            base_url="http://fake-java",
+            token=token,
+        )
+        assert outcome.permanent_failure is True
+        assert outcome.unavailable is False
+        assert outcome.http_status == status
+>       assert outcome.retry_after_sec == 60.0
+               ^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'ProtectionActionOutcome' object has no attribute 'retry_after_sec'
+
+tests/test_admission_api.py:413: AttributeError
+__ test_protection_action_retry_after_over_fallback_timeout_is_permanent[429] __
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27b54ce00>
+status = 429
+
+    @pytest.mark.parametrize("status", [408, 425, 429])
+    def test_protection_action_retry_after_over_fallback_timeout_is_permanent(
+        monkeypatch, status
+    ):
+        monkeypatch.setenv("TRADEPULSE_PROTECTION_FALLBACK_TIMEOUT_SEC", "10")
+        token = "secret-internal-token"
+        outcome = admission_api.request_protection_action(
+            "p",
+            "FALLBACK_CLOSE",
+            transport=_response_transport(
+                status,
+                {"code": "RATE_LIMITED"},
+                headers={"Retry-After": "60"},
+            ),
+            base_url="http://fake-java",
+            token=token,
+        )
+        assert outcome.permanent_failure is True
+        assert outcome.unavailable is False
+        assert outcome.http_status == status
+>       assert outcome.retry_after_sec == 60.0
+               ^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'ProtectionActionOutcome' object has no attribute 'retry_after_sec'
+
+tests/test_admission_api.py:413: AttributeError
+__ test_protection_action_5xx_retry_after_over_fallback_timeout_is_permanent ___
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27b54c200>
+
+    def test_protection_action_5xx_retry_after_over_fallback_timeout_is_permanent(
+        monkeypatch,
+    ):
+        monkeypatch.setenv("TRADEPULSE_PROTECTION_FALLBACK_TIMEOUT_SEC", "5")
+        outcome = admission_api.request_protection_action(
+            "p",
+            "FALLBACK_CLOSE",
+            transport=_response_transport(
+                503, {"code": "BUSY"}, headers={"Retry-After": "30"}
+            ),
+            base_url="http://fake-java",
+            token="tok",
+        )
+>       assert outcome.permanent_failure is True
+E       AssertionError: assert False is True
+E        +  where False = ProtectionActionOutcome(applied=False, code=None, retryable=False, status_before=None, status_after=None, order_public_id=None, unavailable_reason='HTTP 503', permanent_failure_reason=None, http_status=503, response_valid=False, raw=None).permanent_failure
+
+tests/test_admission_api.py:433: AssertionError
+__ test_protection_action_transport_errors_are_retryable_unavailable[timeout] __
+
+exc = TimeoutError('read timed out token=secret-internal-token')
+expected_category = 'TRANSPORT_TIMEOUTERROR', expected_class = 'TimeoutError'
+
+    @pytest.mark.parametrize(
+        "exc, expected_category, expected_class",
+        [
+            (
+                TimeoutError("read timed out token=secret-internal-token"),
+                "TRANSPORT_TIMEOUTERROR",
+                "TimeoutError",
+            ),
+            (
+                ConnectionResetError(
+                    "connection reset https://user:secret-internal-token@host"
+                ),
+                "TRANSPORT_CONNECTIONRESETERROR",
+                "ConnectionResetError",
+            ),
+            (
+                ConnectionRefusedError("connection refused"),
+                "TRANSPORT_CONNECTIONREFUSEDERROR",
+                "ConnectionRefusedError",
+            ),
+            (
+                urllib.error.URLError(ConnectionRefusedError("connection refused")),
+                "TRANSPORT_URLERROR",
+                "URLError",
+            ),
+            (
+                urllib.error.URLError(TimeoutError("timed out")),
+                "TRANSPORT_URLERROR",
+                "URLError",
+            ),
+            (
+                http.client.RemoteDisconnected("remote closed"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "RemoteDisconnected",
+            ),
+            (
+                http.client.IncompleteRead(b"partial"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "IncompleteRead",
+            ),
+            (
+                http.client.BadStatusLine("bad status"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "BadStatusLine",
+            ),
+            (
+                httpx.ReadTimeout("read timeout"),
+                "TRANSPORT_READTIMEOUT",
+                "ReadTimeout",
+            ),
+            (
+                httpx.ConnectTimeout("connect timeout"),
+                "TRANSPORT_CONNECTTIMEOUT",
+                "ConnectTimeout",
+            ),
+            (
+                httpx.ConnectError("connection refused"),
+                "TRANSPORT_CONNECTERROR",
+                "ConnectError",
+            ),
+        ],
+        ids=[
+            "timeout",
+            "reset",
+            "refused",
+            "urlerror_refused",
+            "urlerror_timeout",
+            "remote_disconnected",
+            "incomplete_read",
+            "bad_status_line",
+            "httpx_read_timeout",
+            "httpx_connect_timeout",
+            "httpx_connect_error",
+        ],
+    )
+    def test_protection_action_transport_errors_are_retryable_unavailable(
+        exc, expected_category, expected_class
+    ):
+        token = "secret-internal-token"
+        outcome = admission_api.request_protection_action(
+            "p",
+            "FALLBACK_CLOSE",
+            transport=_raising_transport(exc),
+            base_url="http://fake-java",
+            token=token,
+        )
+        assert outcome.unavailable is True
+        assert outcome.permanent_failure is False
+        reason = outcome.unavailable_reason or ""
+>       assert reason.startswith(f"{expected_category}: {expected_class}")
+E       AssertionError: assert False
+E        +  where False = <built-in method startswith of str object at 0x72e279b637d0>('TRANSPORT_TIMEOUTERROR: TimeoutError')
+E        +    where <built-in method startswith of str object at 0x72e279b637d0> = 'request error: TimeoutError'.startswith
+
+tests/test_admission_api.py:527: AssertionError
+___ test_protection_action_transport_errors_are_retryable_unavailable[reset] ___
+
+exc = ConnectionResetError('connection reset https://user:secret-internal-token@host')
+expected_category = 'TRANSPORT_CONNECTIONRESETERROR'
+expected_class = 'ConnectionResetError'
+
+    @pytest.mark.parametrize(
+        "exc, expected_category, expected_class",
+        [
+            (
+                TimeoutError("read timed out token=secret-internal-token"),
+                "TRANSPORT_TIMEOUTERROR",
+                "TimeoutError",
+            ),
+            (
+                ConnectionResetError(
+                    "connection reset https://user:secret-internal-token@host"
+                ),
+                "TRANSPORT_CONNECTIONRESETERROR",
+                "ConnectionResetError",
+            ),
+            (
+                ConnectionRefusedError("connection refused"),
+                "TRANSPORT_CONNECTIONREFUSEDERROR",
+                "ConnectionRefusedError",
+            ),
+            (
+                urllib.error.URLError(ConnectionRefusedError("connection refused")),
+                "TRANSPORT_URLERROR",
+                "URLError",
+            ),
+            (
+                urllib.error.URLError(TimeoutError("timed out")),
+                "TRANSPORT_URLERROR",
+                "URLError",
+            ),
+            (
+                http.client.RemoteDisconnected("remote closed"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "RemoteDisconnected",
+            ),
+            (
+                http.client.IncompleteRead(b"partial"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "IncompleteRead",
+            ),
+            (
+                http.client.BadStatusLine("bad status"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "BadStatusLine",
+            ),
+            (
+                httpx.ReadTimeout("read timeout"),
+                "TRANSPORT_READTIMEOUT",
+                "ReadTimeout",
+            ),
+            (
+                httpx.ConnectTimeout("connect timeout"),
+                "TRANSPORT_CONNECTTIMEOUT",
+                "ConnectTimeout",
+            ),
+            (
+                httpx.ConnectError("connection refused"),
+                "TRANSPORT_CONNECTERROR",
+                "ConnectError",
+            ),
+        ],
+        ids=[
+            "timeout",
+            "reset",
+            "refused",
+            "urlerror_refused",
+            "urlerror_timeout",
+            "remote_disconnected",
+            "incomplete_read",
+            "bad_status_line",
+            "httpx_read_timeout",
+            "httpx_connect_timeout",
+            "httpx_connect_error",
+        ],
+    )
+    def test_protection_action_transport_errors_are_retryable_unavailable(
+        exc, expected_category, expected_class
+    ):
+        token = "secret-internal-token"
+        outcome = admission_api.request_protection_action(
+            "p",
+            "FALLBACK_CLOSE",
+            transport=_raising_transport(exc),
+            base_url="http://fake-java",
+            token=token,
+        )
+        assert outcome.unavailable is True
+        assert outcome.permanent_failure is False
+        reason = outcome.unavailable_reason or ""
+>       assert reason.startswith(f"{expected_category}: {expected_class}")
+E       AssertionError: assert False
+E        +  where False = <built-in method startswith of str object at 0x72e279b63050>('TRANSPORT_CONNECTIONRESETERROR: ConnectionResetError')
+E        +    where <built-in method startswith of str object at 0x72e279b63050> = 'request error: ConnectionResetError'.startswith
+
+tests/test_admission_api.py:527: AssertionError
+__ test_protection_action_transport_errors_are_retryable_unavailable[refused] __
+
+exc = ConnectionRefusedError('connection refused')
+expected_category = 'TRANSPORT_CONNECTIONREFUSEDERROR'
+expected_class = 'ConnectionRefusedError'
+
+    @pytest.mark.parametrize(
+        "exc, expected_category, expected_class",
+        [
+            (
+                TimeoutError("read timed out token=secret-internal-token"),
+                "TRANSPORT_TIMEOUTERROR",
+                "TimeoutError",
+            ),
+            (
+                ConnectionResetError(
+                    "connection reset https://user:secret-internal-token@host"
+                ),
+                "TRANSPORT_CONNECTIONRESETERROR",
+                "ConnectionResetError",
+            ),
+            (
+                ConnectionRefusedError("connection refused"),
+                "TRANSPORT_CONNECTIONREFUSEDERROR",
+                "ConnectionRefusedError",
+            ),
+            (
+                urllib.error.URLError(ConnectionRefusedError("connection refused")),
+                "TRANSPORT_URLERROR",
+                "URLError",
+            ),
+            (
+                urllib.error.URLError(TimeoutError("timed out")),
+                "TRANSPORT_URLERROR",
+                "URLError",
+            ),
+            (
+                http.client.RemoteDisconnected("remote closed"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "RemoteDisconnected",
+            ),
+            (
+                http.client.IncompleteRead(b"partial"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "IncompleteRead",
+            ),
+            (
+                http.client.BadStatusLine("bad status"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "BadStatusLine",
+            ),
+            (
+                httpx.ReadTimeout("read timeout"),
+                "TRANSPORT_READTIMEOUT",
+                "ReadTimeout",
+            ),
+            (
+                httpx.ConnectTimeout("connect timeout"),
+                "TRANSPORT_CONNECTTIMEOUT",
+                "ConnectTimeout",
+            ),
+            (
+                httpx.ConnectError("connection refused"),
+                "TRANSPORT_CONNECTERROR",
+                "ConnectError",
+            ),
+        ],
+        ids=[
+            "timeout",
+            "reset",
+            "refused",
+            "urlerror_refused",
+            "urlerror_timeout",
+            "remote_disconnected",
+            "incomplete_read",
+            "bad_status_line",
+            "httpx_read_timeout",
+            "httpx_connect_timeout",
+            "httpx_connect_error",
+        ],
+    )
+    def test_protection_action_transport_errors_are_retryable_unavailable(
+        exc, expected_category, expected_class
+    ):
+        token = "secret-internal-token"
+        outcome = admission_api.request_protection_action(
+            "p",
+            "FALLBACK_CLOSE",
+            transport=_raising_transport(exc),
+            base_url="http://fake-java",
+            token=token,
+        )
+        assert outcome.unavailable is True
+        assert outcome.permanent_failure is False
+        reason = outcome.unavailable_reason or ""
+>       assert reason.startswith(f"{expected_category}: {expected_class}")
+E       AssertionError: assert False
+E        +  where False = <built-in method startswith of str object at 0x72e279b63f50>('TRANSPORT_CONNECTIONREFUSEDERROR: ConnectionRefusedError')
+E        +    where <built-in method startswith of str object at 0x72e279b63f50> = 'request error: ConnectionRefusedError'.startswith
+
+tests/test_admission_api.py:527: AssertionError
+_ test_protection_action_transport_errors_are_retryable_unavailable[urlerror_refused] _
+
+exc = URLError(ConnectionRefusedError('connection refused'))
+expected_category = 'TRANSPORT_URLERROR', expected_class = 'URLError'
+
+    @pytest.mark.parametrize(
+        "exc, expected_category, expected_class",
+        [
+            (
+                TimeoutError("read timed out token=secret-internal-token"),
+                "TRANSPORT_TIMEOUTERROR",
+                "TimeoutError",
+            ),
+            (
+                ConnectionResetError(
+                    "connection reset https://user:secret-internal-token@host"
+                ),
+                "TRANSPORT_CONNECTIONRESETERROR",
+                "ConnectionResetError",
+            ),
+            (
+                ConnectionRefusedError("connection refused"),
+                "TRANSPORT_CONNECTIONREFUSEDERROR",
+                "ConnectionRefusedError",
+            ),
+            (
+                urllib.error.URLError(ConnectionRefusedError("connection refused")),
+                "TRANSPORT_URLERROR",
+                "URLError",
+            ),
+            (
+                urllib.error.URLError(TimeoutError("timed out")),
+                "TRANSPORT_URLERROR",
+                "URLError",
+            ),
+            (
+                http.client.RemoteDisconnected("remote closed"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "RemoteDisconnected",
+            ),
+            (
+                http.client.IncompleteRead(b"partial"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "IncompleteRead",
+            ),
+            (
+                http.client.BadStatusLine("bad status"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "BadStatusLine",
+            ),
+            (
+                httpx.ReadTimeout("read timeout"),
+                "TRANSPORT_READTIMEOUT",
+                "ReadTimeout",
+            ),
+            (
+                httpx.ConnectTimeout("connect timeout"),
+                "TRANSPORT_CONNECTTIMEOUT",
+                "ConnectTimeout",
+            ),
+            (
+                httpx.ConnectError("connection refused"),
+                "TRANSPORT_CONNECTERROR",
+                "ConnectError",
+            ),
+        ],
+        ids=[
+            "timeout",
+            "reset",
+            "refused",
+            "urlerror_refused",
+            "urlerror_timeout",
+            "remote_disconnected",
+            "incomplete_read",
+            "bad_status_line",
+            "httpx_read_timeout",
+            "httpx_connect_timeout",
+            "httpx_connect_error",
+        ],
+    )
+    def test_protection_action_transport_errors_are_retryable_unavailable(
+        exc, expected_category, expected_class
+    ):
+        token = "secret-internal-token"
+        outcome = admission_api.request_protection_action(
+            "p",
+            "FALLBACK_CLOSE",
+            transport=_raising_transport(exc),
+            base_url="http://fake-java",
+            token=token,
+        )
+        assert outcome.unavailable is True
+        assert outcome.permanent_failure is False
+        reason = outcome.unavailable_reason or ""
+>       assert reason.startswith(f"{expected_category}: {expected_class}")
+E       AssertionError: assert False
+E        +  where False = <built-in method startswith of str object at 0x72e279c4bab0>('TRANSPORT_URLERROR: URLError')
+E        +    where <built-in method startswith of str object at 0x72e279c4bab0> = 'request error: URLError'.startswith
+
+tests/test_admission_api.py:527: AssertionError
+_ test_protection_action_transport_errors_are_retryable_unavailable[urlerror_timeout] _
+
+exc = URLError(TimeoutError('timed out'))
+expected_category = 'TRANSPORT_URLERROR', expected_class = 'URLError'
+
+    @pytest.mark.parametrize(
+        "exc, expected_category, expected_class",
+        [
+            (
+                TimeoutError("read timed out token=secret-internal-token"),
+                "TRANSPORT_TIMEOUTERROR",
+                "TimeoutError",
+            ),
+            (
+                ConnectionResetError(
+                    "connection reset https://user:secret-internal-token@host"
+                ),
+                "TRANSPORT_CONNECTIONRESETERROR",
+                "ConnectionResetError",
+            ),
+            (
+                ConnectionRefusedError("connection refused"),
+                "TRANSPORT_CONNECTIONREFUSEDERROR",
+                "ConnectionRefusedError",
+            ),
+            (
+                urllib.error.URLError(ConnectionRefusedError("connection refused")),
+                "TRANSPORT_URLERROR",
+                "URLError",
+            ),
+            (
+                urllib.error.URLError(TimeoutError("timed out")),
+                "TRANSPORT_URLERROR",
+                "URLError",
+            ),
+            (
+                http.client.RemoteDisconnected("remote closed"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "RemoteDisconnected",
+            ),
+            (
+                http.client.IncompleteRead(b"partial"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "IncompleteRead",
+            ),
+            (
+                http.client.BadStatusLine("bad status"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "BadStatusLine",
+            ),
+            (
+                httpx.ReadTimeout("read timeout"),
+                "TRANSPORT_READTIMEOUT",
+                "ReadTimeout",
+            ),
+            (
+                httpx.ConnectTimeout("connect timeout"),
+                "TRANSPORT_CONNECTTIMEOUT",
+                "ConnectTimeout",
+            ),
+            (
+                httpx.ConnectError("connection refused"),
+                "TRANSPORT_CONNECTERROR",
+                "ConnectError",
+            ),
+        ],
+        ids=[
+            "timeout",
+            "reset",
+            "refused",
+            "urlerror_refused",
+            "urlerror_timeout",
+            "remote_disconnected",
+            "incomplete_read",
+            "bad_status_line",
+            "httpx_read_timeout",
+            "httpx_connect_timeout",
+            "httpx_connect_error",
+        ],
+    )
+    def test_protection_action_transport_errors_are_retryable_unavailable(
+        exc, expected_category, expected_class
+    ):
+        token = "secret-internal-token"
+        outcome = admission_api.request_protection_action(
+            "p",
+            "FALLBACK_CLOSE",
+            transport=_raising_transport(exc),
+            base_url="http://fake-java",
+            token=token,
+        )
+        assert outcome.unavailable is True
+        assert outcome.permanent_failure is False
+        reason = outcome.unavailable_reason or ""
+>       assert reason.startswith(f"{expected_category}: {expected_class}")
+E       AssertionError: assert False
+E        +  where False = <built-in method startswith of str object at 0x72e2789fa4b0>('TRANSPORT_URLERROR: URLError')
+E        +    where <built-in method startswith of str object at 0x72e2789fa4b0> = 'request error: URLError'.startswith
+
+tests/test_admission_api.py:527: AssertionError
+_ test_protection_action_transport_errors_are_retryable_unavailable[remote_disconnected] _
+
+exc = RemoteDisconnected('remote closed')
+expected_category = 'TRANSPORT_REMOTEPROTOCOLERROR'
+expected_class = 'RemoteDisconnected'
+
+    @pytest.mark.parametrize(
+        "exc, expected_category, expected_class",
+        [
+            (
+                TimeoutError("read timed out token=secret-internal-token"),
+                "TRANSPORT_TIMEOUTERROR",
+                "TimeoutError",
+            ),
+            (
+                ConnectionResetError(
+                    "connection reset https://user:secret-internal-token@host"
+                ),
+                "TRANSPORT_CONNECTIONRESETERROR",
+                "ConnectionResetError",
+            ),
+            (
+                ConnectionRefusedError("connection refused"),
+                "TRANSPORT_CONNECTIONREFUSEDERROR",
+                "ConnectionRefusedError",
+            ),
+            (
+                urllib.error.URLError(ConnectionRefusedError("connection refused")),
+                "TRANSPORT_URLERROR",
+                "URLError",
+            ),
+            (
+                urllib.error.URLError(TimeoutError("timed out")),
+                "TRANSPORT_URLERROR",
+                "URLError",
+            ),
+            (
+                http.client.RemoteDisconnected("remote closed"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "RemoteDisconnected",
+            ),
+            (
+                http.client.IncompleteRead(b"partial"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "IncompleteRead",
+            ),
+            (
+                http.client.BadStatusLine("bad status"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "BadStatusLine",
+            ),
+            (
+                httpx.ReadTimeout("read timeout"),
+                "TRANSPORT_READTIMEOUT",
+                "ReadTimeout",
+            ),
+            (
+                httpx.ConnectTimeout("connect timeout"),
+                "TRANSPORT_CONNECTTIMEOUT",
+                "ConnectTimeout",
+            ),
+            (
+                httpx.ConnectError("connection refused"),
+                "TRANSPORT_CONNECTERROR",
+                "ConnectError",
+            ),
+        ],
+        ids=[
+            "timeout",
+            "reset",
+            "refused",
+            "urlerror_refused",
+            "urlerror_timeout",
+            "remote_disconnected",
+            "incomplete_read",
+            "bad_status_line",
+            "httpx_read_timeout",
+            "httpx_connect_timeout",
+            "httpx_connect_error",
+        ],
+    )
+    def test_protection_action_transport_errors_are_retryable_unavailable(
+        exc, expected_category, expected_class
+    ):
+        token = "secret-internal-token"
+        outcome = admission_api.request_protection_action(
+            "p",
+            "FALLBACK_CLOSE",
+            transport=_raising_transport(exc),
+            base_url="http://fake-java",
+            token=token,
+        )
+        assert outcome.unavailable is True
+        assert outcome.permanent_failure is False
+        reason = outcome.unavailable_reason or ""
+>       assert reason.startswith(f"{expected_category}: {expected_class}")
+E       AssertionError: assert False
+E        +  where False = <built-in method startswith of str object at 0x72e279b60da0>('TRANSPORT_REMOTEPROTOCOLERROR: RemoteDisconnected')
+E        +    where <built-in method startswith of str object at 0x72e279b60da0> = 'request error: RemoteDisconnected'.startswith
+
+tests/test_admission_api.py:527: AssertionError
+_ test_protection_action_transport_errors_are_retryable_unavailable[incomplete_read] _
+
+exc = IncompleteRead(7 bytes read)
+expected_category = 'TRANSPORT_REMOTEPROTOCOLERROR'
+expected_class = 'IncompleteRead'
+
+    @pytest.mark.parametrize(
+        "exc, expected_category, expected_class",
+        [
+            (
+                TimeoutError("read timed out token=secret-internal-token"),
+                "TRANSPORT_TIMEOUTERROR",
+                "TimeoutError",
+            ),
+            (
+                ConnectionResetError(
+                    "connection reset https://user:secret-internal-token@host"
+                ),
+                "TRANSPORT_CONNECTIONRESETERROR",
+                "ConnectionResetError",
+            ),
+            (
+                ConnectionRefusedError("connection refused"),
+                "TRANSPORT_CONNECTIONREFUSEDERROR",
+                "ConnectionRefusedError",
+            ),
+            (
+                urllib.error.URLError(ConnectionRefusedError("connection refused")),
+                "TRANSPORT_URLERROR",
+                "URLError",
+            ),
+            (
+                urllib.error.URLError(TimeoutError("timed out")),
+                "TRANSPORT_URLERROR",
+                "URLError",
+            ),
+            (
+                http.client.RemoteDisconnected("remote closed"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "RemoteDisconnected",
+            ),
+            (
+                http.client.IncompleteRead(b"partial"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "IncompleteRead",
+            ),
+            (
+                http.client.BadStatusLine("bad status"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "BadStatusLine",
+            ),
+            (
+                httpx.ReadTimeout("read timeout"),
+                "TRANSPORT_READTIMEOUT",
+                "ReadTimeout",
+            ),
+            (
+                httpx.ConnectTimeout("connect timeout"),
+                "TRANSPORT_CONNECTTIMEOUT",
+                "ConnectTimeout",
+            ),
+            (
+                httpx.ConnectError("connection refused"),
+                "TRANSPORT_CONNECTERROR",
+                "ConnectError",
+            ),
+        ],
+        ids=[
+            "timeout",
+            "reset",
+            "refused",
+            "urlerror_refused",
+            "urlerror_timeout",
+            "remote_disconnected",
+            "incomplete_read",
+            "bad_status_line",
+            "httpx_read_timeout",
+            "httpx_connect_timeout",
+            "httpx_connect_error",
+        ],
+    )
+    def test_protection_action_transport_errors_are_retryable_unavailable(
+        exc, expected_category, expected_class
+    ):
+        token = "secret-internal-token"
+        outcome = admission_api.request_protection_action(
+            "p",
+            "FALLBACK_CLOSE",
+            transport=_raising_transport(exc),
+            base_url="http://fake-java",
+            token=token,
+        )
+        assert outcome.unavailable is True
+        assert outcome.permanent_failure is False
+        reason = outcome.unavailable_reason or ""
+>       assert reason.startswith(f"{expected_category}: {expected_class}")
+E       AssertionError: assert False
+E        +  where False = <built-in method startswith of str object at 0x72e279b60fd0>('TRANSPORT_REMOTEPROTOCOLERROR: IncompleteRead')
+E        +    where <built-in method startswith of str object at 0x72e279b60fd0> = 'request error: IncompleteRead'.startswith
+
+tests/test_admission_api.py:527: AssertionError
+_ test_protection_action_transport_errors_are_retryable_unavailable[bad_status_line] _
+
+exc = BadStatusLine('bad status')
+expected_category = 'TRANSPORT_REMOTEPROTOCOLERROR'
+expected_class = 'BadStatusLine'
+
+    @pytest.mark.parametrize(
+        "exc, expected_category, expected_class",
+        [
+            (
+                TimeoutError("read timed out token=secret-internal-token"),
+                "TRANSPORT_TIMEOUTERROR",
+                "TimeoutError",
+            ),
+            (
+                ConnectionResetError(
+                    "connection reset https://user:secret-internal-token@host"
+                ),
+                "TRANSPORT_CONNECTIONRESETERROR",
+                "ConnectionResetError",
+            ),
+            (
+                ConnectionRefusedError("connection refused"),
+                "TRANSPORT_CONNECTIONREFUSEDERROR",
+                "ConnectionRefusedError",
+            ),
+            (
+                urllib.error.URLError(ConnectionRefusedError("connection refused")),
+                "TRANSPORT_URLERROR",
+                "URLError",
+            ),
+            (
+                urllib.error.URLError(TimeoutError("timed out")),
+                "TRANSPORT_URLERROR",
+                "URLError",
+            ),
+            (
+                http.client.RemoteDisconnected("remote closed"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "RemoteDisconnected",
+            ),
+            (
+                http.client.IncompleteRead(b"partial"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "IncompleteRead",
+            ),
+            (
+                http.client.BadStatusLine("bad status"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "BadStatusLine",
+            ),
+            (
+                httpx.ReadTimeout("read timeout"),
+                "TRANSPORT_READTIMEOUT",
+                "ReadTimeout",
+            ),
+            (
+                httpx.ConnectTimeout("connect timeout"),
+                "TRANSPORT_CONNECTTIMEOUT",
+                "ConnectTimeout",
+            ),
+            (
+                httpx.ConnectError("connection refused"),
+                "TRANSPORT_CONNECTERROR",
+                "ConnectError",
+            ),
+        ],
+        ids=[
+            "timeout",
+            "reset",
+            "refused",
+            "urlerror_refused",
+            "urlerror_timeout",
+            "remote_disconnected",
+            "incomplete_read",
+            "bad_status_line",
+            "httpx_read_timeout",
+            "httpx_connect_timeout",
+            "httpx_connect_error",
+        ],
+    )
+    def test_protection_action_transport_errors_are_retryable_unavailable(
+        exc, expected_category, expected_class
+    ):
+        token = "secret-internal-token"
+        outcome = admission_api.request_protection_action(
+            "p",
+            "FALLBACK_CLOSE",
+            transport=_raising_transport(exc),
+            base_url="http://fake-java",
+            token=token,
+        )
+        assert outcome.unavailable is True
+        assert outcome.permanent_failure is False
+        reason = outcome.unavailable_reason or ""
+>       assert reason.startswith(f"{expected_category}: {expected_class}")
+E       AssertionError: assert False
+E        +  where False = <built-in method startswith of str object at 0x72e279b61250>('TRANSPORT_REMOTEPROTOCOLERROR: BadStatusLine')
+E        +    where <built-in method startswith of str object at 0x72e279b61250> = 'request error: BadStatusLine'.startswith
+
+tests/test_admission_api.py:527: AssertionError
+_ test_protection_action_transport_errors_are_retryable_unavailable[httpx_read_timeout] _
+
+exc = ReadTimeout('read timeout'), expected_category = 'TRANSPORT_READTIMEOUT'
+expected_class = 'ReadTimeout'
+
+    @pytest.mark.parametrize(
+        "exc, expected_category, expected_class",
+        [
+            (
+                TimeoutError("read timed out token=secret-internal-token"),
+                "TRANSPORT_TIMEOUTERROR",
+                "TimeoutError",
+            ),
+            (
+                ConnectionResetError(
+                    "connection reset https://user:secret-internal-token@host"
+                ),
+                "TRANSPORT_CONNECTIONRESETERROR",
+                "ConnectionResetError",
+            ),
+            (
+                ConnectionRefusedError("connection refused"),
+                "TRANSPORT_CONNECTIONREFUSEDERROR",
+                "ConnectionRefusedError",
+            ),
+            (
+                urllib.error.URLError(ConnectionRefusedError("connection refused")),
+                "TRANSPORT_URLERROR",
+                "URLError",
+            ),
+            (
+                urllib.error.URLError(TimeoutError("timed out")),
+                "TRANSPORT_URLERROR",
+                "URLError",
+            ),
+            (
+                http.client.RemoteDisconnected("remote closed"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "RemoteDisconnected",
+            ),
+            (
+                http.client.IncompleteRead(b"partial"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "IncompleteRead",
+            ),
+            (
+                http.client.BadStatusLine("bad status"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "BadStatusLine",
+            ),
+            (
+                httpx.ReadTimeout("read timeout"),
+                "TRANSPORT_READTIMEOUT",
+                "ReadTimeout",
+            ),
+            (
+                httpx.ConnectTimeout("connect timeout"),
+                "TRANSPORT_CONNECTTIMEOUT",
+                "ConnectTimeout",
+            ),
+            (
+                httpx.ConnectError("connection refused"),
+                "TRANSPORT_CONNECTERROR",
+                "ConnectError",
+            ),
+        ],
+        ids=[
+            "timeout",
+            "reset",
+            "refused",
+            "urlerror_refused",
+            "urlerror_timeout",
+            "remote_disconnected",
+            "incomplete_read",
+            "bad_status_line",
+            "httpx_read_timeout",
+            "httpx_connect_timeout",
+            "httpx_connect_error",
+        ],
+    )
+    def test_protection_action_transport_errors_are_retryable_unavailable(
+        exc, expected_category, expected_class
+    ):
+        token = "secret-internal-token"
+        outcome = admission_api.request_protection_action(
+            "p",
+            "FALLBACK_CLOSE",
+            transport=_raising_transport(exc),
+            base_url="http://fake-java",
+            token=token,
+        )
+        assert outcome.unavailable is True
+        assert outcome.permanent_failure is False
+        reason = outcome.unavailable_reason or ""
+>       assert reason.startswith(f"{expected_category}: {expected_class}")
+E       AssertionError: assert False
+E        +  where False = <built-in method startswith of str object at 0x72e279b639b0>('TRANSPORT_READTIMEOUT: ReadTimeout')
+E        +    where <built-in method startswith of str object at 0x72e279b639b0> = 'request failed: ReadTimeout'.startswith
+
+tests/test_admission_api.py:527: AssertionError
+_ test_protection_action_transport_errors_are_retryable_unavailable[httpx_connect_timeout] _
+
+exc = ConnectTimeout('connect timeout')
+expected_category = 'TRANSPORT_CONNECTTIMEOUT'
+expected_class = 'ConnectTimeout'
+
+    @pytest.mark.parametrize(
+        "exc, expected_category, expected_class",
+        [
+            (
+                TimeoutError("read timed out token=secret-internal-token"),
+                "TRANSPORT_TIMEOUTERROR",
+                "TimeoutError",
+            ),
+            (
+                ConnectionResetError(
+                    "connection reset https://user:secret-internal-token@host"
+                ),
+                "TRANSPORT_CONNECTIONRESETERROR",
+                "ConnectionResetError",
+            ),
+            (
+                ConnectionRefusedError("connection refused"),
+                "TRANSPORT_CONNECTIONREFUSEDERROR",
+                "ConnectionRefusedError",
+            ),
+            (
+                urllib.error.URLError(ConnectionRefusedError("connection refused")),
+                "TRANSPORT_URLERROR",
+                "URLError",
+            ),
+            (
+                urllib.error.URLError(TimeoutError("timed out")),
+                "TRANSPORT_URLERROR",
+                "URLError",
+            ),
+            (
+                http.client.RemoteDisconnected("remote closed"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "RemoteDisconnected",
+            ),
+            (
+                http.client.IncompleteRead(b"partial"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "IncompleteRead",
+            ),
+            (
+                http.client.BadStatusLine("bad status"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "BadStatusLine",
+            ),
+            (
+                httpx.ReadTimeout("read timeout"),
+                "TRANSPORT_READTIMEOUT",
+                "ReadTimeout",
+            ),
+            (
+                httpx.ConnectTimeout("connect timeout"),
+                "TRANSPORT_CONNECTTIMEOUT",
+                "ConnectTimeout",
+            ),
+            (
+                httpx.ConnectError("connection refused"),
+                "TRANSPORT_CONNECTERROR",
+                "ConnectError",
+            ),
+        ],
+        ids=[
+            "timeout",
+            "reset",
+            "refused",
+            "urlerror_refused",
+            "urlerror_timeout",
+            "remote_disconnected",
+            "incomplete_read",
+            "bad_status_line",
+            "httpx_read_timeout",
+            "httpx_connect_timeout",
+            "httpx_connect_error",
+        ],
+    )
+    def test_protection_action_transport_errors_are_retryable_unavailable(
+        exc, expected_category, expected_class
+    ):
+        token = "secret-internal-token"
+        outcome = admission_api.request_protection_action(
+            "p",
+            "FALLBACK_CLOSE",
+            transport=_raising_transport(exc),
+            base_url="http://fake-java",
+            token=token,
+        )
+        assert outcome.unavailable is True
+        assert outcome.permanent_failure is False
+        reason = outcome.unavailable_reason or ""
+>       assert reason.startswith(f"{expected_category}: {expected_class}")
+E       AssertionError: assert False
+E        +  where False = <built-in method startswith of str object at 0x72e279bdac90>('TRANSPORT_CONNECTTIMEOUT: ConnectTimeout')
+E        +    where <built-in method startswith of str object at 0x72e279bdac90> = 'request failed: ConnectTimeout'.startswith
+
+tests/test_admission_api.py:527: AssertionError
+_ test_protection_action_transport_errors_are_retryable_unavailable[httpx_connect_error] _
+
+exc = ConnectError('connection refused')
+expected_category = 'TRANSPORT_CONNECTERROR', expected_class = 'ConnectError'
+
+    @pytest.mark.parametrize(
+        "exc, expected_category, expected_class",
+        [
+            (
+                TimeoutError("read timed out token=secret-internal-token"),
+                "TRANSPORT_TIMEOUTERROR",
+                "TimeoutError",
+            ),
+            (
+                ConnectionResetError(
+                    "connection reset https://user:secret-internal-token@host"
+                ),
+                "TRANSPORT_CONNECTIONRESETERROR",
+                "ConnectionResetError",
+            ),
+            (
+                ConnectionRefusedError("connection refused"),
+                "TRANSPORT_CONNECTIONREFUSEDERROR",
+                "ConnectionRefusedError",
+            ),
+            (
+                urllib.error.URLError(ConnectionRefusedError("connection refused")),
+                "TRANSPORT_URLERROR",
+                "URLError",
+            ),
+            (
+                urllib.error.URLError(TimeoutError("timed out")),
+                "TRANSPORT_URLERROR",
+                "URLError",
+            ),
+            (
+                http.client.RemoteDisconnected("remote closed"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "RemoteDisconnected",
+            ),
+            (
+                http.client.IncompleteRead(b"partial"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "IncompleteRead",
+            ),
+            (
+                http.client.BadStatusLine("bad status"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "BadStatusLine",
+            ),
+            (
+                httpx.ReadTimeout("read timeout"),
+                "TRANSPORT_READTIMEOUT",
+                "ReadTimeout",
+            ),
+            (
+                httpx.ConnectTimeout("connect timeout"),
+                "TRANSPORT_CONNECTTIMEOUT",
+                "ConnectTimeout",
+            ),
+            (
+                httpx.ConnectError("connection refused"),
+                "TRANSPORT_CONNECTERROR",
+                "ConnectError",
+            ),
+        ],
+        ids=[
+            "timeout",
+            "reset",
+            "refused",
+            "urlerror_refused",
+            "urlerror_timeout",
+            "remote_disconnected",
+            "incomplete_read",
+            "bad_status_line",
+            "httpx_read_timeout",
+            "httpx_connect_timeout",
+            "httpx_connect_error",
+        ],
+    )
+    def test_protection_action_transport_errors_are_retryable_unavailable(
+        exc, expected_category, expected_class
+    ):
+        token = "secret-internal-token"
+        outcome = admission_api.request_protection_action(
+            "p",
+            "FALLBACK_CLOSE",
+            transport=_raising_transport(exc),
+            base_url="http://fake-java",
+            token=token,
+        )
+        assert outcome.unavailable is True
+        assert outcome.permanent_failure is False
+        reason = outcome.unavailable_reason or ""
+>       assert reason.startswith(f"{expected_category}: {expected_class}")
+E       AssertionError: assert False
+E        +  where False = <built-in method startswith of str object at 0x72e279bdbb90>('TRANSPORT_CONNECTERROR: ConnectError')
+E        +    where <built-in method startswith of str object at 0x72e279bdbb90> = 'request failed: ConnectError'.startswith
+
+tests/test_admission_api.py:527: AssertionError
+_____ test_protection_action_transport_diagnostic_sanitizes_explicit_token _____
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27b547ad0>
+
+    def test_protection_action_transport_diagnostic_sanitizes_explicit_token(
+        monkeypatch,
+    ):
+        monkeypatch.delenv(admission_api.TOKEN_ENV_VAR, raising=False)
+        token = "secret-explicit-token"
+        transport = _raising_transport(
+            httpx.ConnectError(
+                f"failed {token} dsn=postgresql://user:{token}@127.0.0.1/db"
+            )
+        )
+        outcome = admission_api.request_protection_action(
+            "p",
+            "FALLBACK_CLOSE",
+            transport=transport,
+            base_url="http://fake-java",
+            token=token,
+        )
+        assert outcome.unavailable is True
+        assert outcome.permanent_failure is False
+        reason = outcome.unavailable_reason or ""
+>       assert reason.startswith("TRANSPORT_CONNECTERROR: ConnectError")
+E       AssertionError: assert False
+E        +  where False = <built-in method startswith of str object at 0x72e279bd9980>('TRANSPORT_CONNECTERROR: ConnectError')
+E        +    where <built-in method startswith of str object at 0x72e279bd9980> = 'request failed: ConnectError'.startswith
+
+tests/test_admission_api.py:552: AssertionError
+_ test_protection_action_config_errors_are_permanent_without_token[urlerror_unknown_scheme] _
+
+exc = URLError(ValueError('unknown url type: ftp://host'))
+
+    @pytest.mark.parametrize(
+        "exc",
+        [
+            urllib.error.URLError(ValueError("unknown url type: ftp://host")),
+            urllib.error.URLError(ValueError("unknown scheme: gopher")),
+            urllib.error.URLError(
+                ssl.SSLCertVerificationError("certificate verify failed")
+            ),
+            ssl.SSLCertVerificationError("certificate verify failed"),
+            httpx.UnsupportedProtocol("unsupported protocol 'ftp://'"),
+            httpx.InvalidURL("Invalid URL: bad url"),
+        ],
+        ids=[
+            "urlerror_unknown_scheme",
+            "urlerror_unknown_scheme_2",
+            "urlerror_cert",
+            "ssl_cert",
+            "httpx_unsupported_protocol",
+            "httpx_invalid_url",
+        ],
+    )
+    def test_protection_action_config_errors_are_permanent_without_token(exc):
+        token = "secret-internal-token"
+        outcome = admission_api.request_protection_action(
+            "p",
+            "FALLBACK_CLOSE",
+            transport=_raising_transport(exc),
+            base_url="http://fake-java",
+            token=token,
+        )
+>       assert outcome.permanent_failure is True
+E       AssertionError: assert False is True
+E        +  where False = ProtectionActionOutcome(applied=False, code=None, retryable=False, status_before=None, status_after=None, order_public...able_reason='request error: URLError', permanent_failure_reason=None, http_status=None, response_valid=False, raw=None).permanent_failure
+
+tests/test_admission_api.py:588: AssertionError
+_ test_protection_action_config_errors_are_permanent_without_token[urlerror_unknown_scheme_2] _
+
+exc = URLError(ValueError('unknown scheme: gopher'))
+
+    @pytest.mark.parametrize(
+        "exc",
+        [
+            urllib.error.URLError(ValueError("unknown url type: ftp://host")),
+            urllib.error.URLError(ValueError("unknown scheme: gopher")),
+            urllib.error.URLError(
+                ssl.SSLCertVerificationError("certificate verify failed")
+            ),
+            ssl.SSLCertVerificationError("certificate verify failed"),
+            httpx.UnsupportedProtocol("unsupported protocol 'ftp://'"),
+            httpx.InvalidURL("Invalid URL: bad url"),
+        ],
+        ids=[
+            "urlerror_unknown_scheme",
+            "urlerror_unknown_scheme_2",
+            "urlerror_cert",
+            "ssl_cert",
+            "httpx_unsupported_protocol",
+            "httpx_invalid_url",
+        ],
+    )
+    def test_protection_action_config_errors_are_permanent_without_token(exc):
+        token = "secret-internal-token"
+        outcome = admission_api.request_protection_action(
+            "p",
+            "FALLBACK_CLOSE",
+            transport=_raising_transport(exc),
+            base_url="http://fake-java",
+            token=token,
+        )
+>       assert outcome.permanent_failure is True
+E       AssertionError: assert False is True
+E        +  where False = ProtectionActionOutcome(applied=False, code=None, retryable=False, status_before=None, status_after=None, order_public...able_reason='request error: URLError', permanent_failure_reason=None, http_status=None, response_valid=False, raw=None).permanent_failure
+
+tests/test_admission_api.py:588: AssertionError
+_ test_protection_action_config_errors_are_permanent_without_token[urlerror_cert] _
+
+exc = URLError(SSLCertVerificationError('certificate verify failed'))
+
+    @pytest.mark.parametrize(
+        "exc",
+        [
+            urllib.error.URLError(ValueError("unknown url type: ftp://host")),
+            urllib.error.URLError(ValueError("unknown scheme: gopher")),
+            urllib.error.URLError(
+                ssl.SSLCertVerificationError("certificate verify failed")
+            ),
+            ssl.SSLCertVerificationError("certificate verify failed"),
+            httpx.UnsupportedProtocol("unsupported protocol 'ftp://'"),
+            httpx.InvalidURL("Invalid URL: bad url"),
+        ],
+        ids=[
+            "urlerror_unknown_scheme",
+            "urlerror_unknown_scheme_2",
+            "urlerror_cert",
+            "ssl_cert",
+            "httpx_unsupported_protocol",
+            "httpx_invalid_url",
+        ],
+    )
+    def test_protection_action_config_errors_are_permanent_without_token(exc):
+        token = "secret-internal-token"
+        outcome = admission_api.request_protection_action(
+            "p",
+            "FALLBACK_CLOSE",
+            transport=_raising_transport(exc),
+            base_url="http://fake-java",
+            token=token,
+        )
+>       assert outcome.permanent_failure is True
+E       AssertionError: assert False is True
+E        +  where False = ProtectionActionOutcome(applied=False, code=None, retryable=False, status_before=None, status_after=None, order_public...able_reason='request error: URLError', permanent_failure_reason=None, http_status=None, response_valid=False, raw=None).permanent_failure
+
+tests/test_admission_api.py:588: AssertionError
+__ test_protection_action_config_errors_are_permanent_without_token[ssl_cert] __
+
+exc = SSLCertVerificationError('certificate verify failed')
+
+    @pytest.mark.parametrize(
+        "exc",
+        [
+            urllib.error.URLError(ValueError("unknown url type: ftp://host")),
+            urllib.error.URLError(ValueError("unknown scheme: gopher")),
+            urllib.error.URLError(
+                ssl.SSLCertVerificationError("certificate verify failed")
+            ),
+            ssl.SSLCertVerificationError("certificate verify failed"),
+            httpx.UnsupportedProtocol("unsupported protocol 'ftp://'"),
+            httpx.InvalidURL("Invalid URL: bad url"),
+        ],
+        ids=[
+            "urlerror_unknown_scheme",
+            "urlerror_unknown_scheme_2",
+            "urlerror_cert",
+            "ssl_cert",
+            "httpx_unsupported_protocol",
+            "httpx_invalid_url",
+        ],
+    )
+    def test_protection_action_config_errors_are_permanent_without_token(exc):
+        token = "secret-internal-token"
+        outcome = admission_api.request_protection_action(
+            "p",
+            "FALLBACK_CLOSE",
+            transport=_raising_transport(exc),
+            base_url="http://fake-java",
+            token=token,
+        )
+>       assert outcome.permanent_failure is True
+E       AssertionError: assert False is True
+E        +  where False = ProtectionActionOutcome(applied=False, code=None, retryable=False, status_before=None, status_after=None, order_public...uest error: SSLCertVerificationError', permanent_failure_reason=None, http_status=None, response_valid=False, raw=None).permanent_failure
+
+tests/test_admission_api.py:588: AssertionError
+_ test_protection_action_config_errors_are_permanent_without_token[httpx_unsupported_protocol] _
+
+exc = UnsupportedProtocol("unsupported protocol 'ftp://'")
+
+    @pytest.mark.parametrize(
+        "exc",
+        [
+            urllib.error.URLError(ValueError("unknown url type: ftp://host")),
+            urllib.error.URLError(ValueError("unknown scheme: gopher")),
+            urllib.error.URLError(
+                ssl.SSLCertVerificationError("certificate verify failed")
+            ),
+            ssl.SSLCertVerificationError("certificate verify failed"),
+            httpx.UnsupportedProtocol("unsupported protocol 'ftp://'"),
+            httpx.InvalidURL("Invalid URL: bad url"),
+        ],
+        ids=[
+            "urlerror_unknown_scheme",
+            "urlerror_unknown_scheme_2",
+            "urlerror_cert",
+            "ssl_cert",
+            "httpx_unsupported_protocol",
+            "httpx_invalid_url",
+        ],
+    )
+    def test_protection_action_config_errors_are_permanent_without_token(exc):
+        token = "secret-internal-token"
+        outcome = admission_api.request_protection_action(
+            "p",
+            "FALLBACK_CLOSE",
+            transport=_raising_transport(exc),
+            base_url="http://fake-java",
+            token=token,
+        )
+>       assert outcome.permanent_failure is True
+E       AssertionError: assert False is True
+E        +  where False = ProtectionActionOutcome(applied=False, code=None, retryable=False, status_before=None, status_after=None, order_public...'request failed: UnsupportedProtocol', permanent_failure_reason=None, http_status=None, response_valid=False, raw=None).permanent_failure
+
+tests/test_admission_api.py:588: AssertionError
+_ test_protection_action_config_errors_are_permanent_without_token[httpx_invalid_url] _
+
+exc = InvalidURL('Invalid URL: bad url')
+
+    @pytest.mark.parametrize(
+        "exc",
+        [
+            urllib.error.URLError(ValueError("unknown url type: ftp://host")),
+            urllib.error.URLError(ValueError("unknown scheme: gopher")),
+            urllib.error.URLError(
+                ssl.SSLCertVerificationError("certificate verify failed")
+            ),
+            ssl.SSLCertVerificationError("certificate verify failed"),
+            httpx.UnsupportedProtocol("unsupported protocol 'ftp://'"),
+            httpx.InvalidURL("Invalid URL: bad url"),
+        ],
+        ids=[
+            "urlerror_unknown_scheme",
+            "urlerror_unknown_scheme_2",
+            "urlerror_cert",
+            "ssl_cert",
+            "httpx_unsupported_protocol",
+            "httpx_invalid_url",
+        ],
+    )
+    def test_protection_action_config_errors_are_permanent_without_token(exc):
+        token = "secret-internal-token"
+        outcome = admission_api.request_protection_action(
+            "p",
+            "FALLBACK_CLOSE",
+            transport=_raising_transport(exc),
+            base_url="http://fake-java",
+            token=token,
+        )
+>       assert outcome.permanent_failure is True
+E       AssertionError: assert False is True
+E        +  where False = ProtectionActionOutcome(applied=False, code=None, retryable=False, status_before=None, status_after=None, order_public...le_reason='request error: InvalidURL', permanent_failure_reason=None, http_status=None, response_valid=False, raw=None).permanent_failure
+
+tests/test_admission_api.py:588: AssertionError
+___________ test_protection_action_outcome_from_exception_classifies ___________
+
+    def test_protection_action_outcome_from_exception_classifies():
+>       retryable = admission_api.protection_action_outcome_from_exception(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            TimeoutError("read timed out")
+        )
+E       AttributeError: module 'tradepulse_runtime.execution_engine.admission_api' has no attribute 'protection_action_outcome_from_exception'
+
+tests/test_admission_api.py:598: AttributeError
+________________ test_preflight_live_trading_unset_defaults_off ________________
+
+capsys = <_pytest.capture.CaptureFixture object at 0x72e27b910c20>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27b910290>
+
+    def test_preflight_live_trading_unset_defaults_off(capsys, monkeypatch):
+        _set_required_env(monkeypatch)
+        monkeypatch.delenv("TRADEPULSE_LIVE_TRADING", raising=False)
+        rc = ac7.run_preflight("disarmed")
+        out = capsys.readouterr().out
+        assert rc == 0
+        assert "[PASS] write_path.disarmed_by_design" in out
+>       assert "live_trading=false" in out
+E       AssertionError: assert 'live_trading=false' in 'AC-7 preflight (read-only, offline; environment variable values are never printed)\n[INFO] env.TRADEPULSE_ALLOW_MAINN...twork.none: static analysis of this script source: no network modules imported\nSummary: 9 passed, 0 failed, 9 total\n'
+
+tests/test_r29_scripts_unit.py:429: AssertionError
+_______________ test_preflight_live_trading_on_fails_disarmed[1] _______________
+
+capsys = <_pytest.capture.CaptureFixture object at 0x72e27c957fb0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27c957e60>
+value = '1'
+
+    @pytest.mark.parametrize("value", ["1", "true", "TRUE"])
+    def test_preflight_live_trading_on_fails_disarmed(capsys, monkeypatch, value):
+        _set_required_env(monkeypatch)
+        monkeypatch.setenv("TRADEPULSE_LIVE_TRADING", value)
+        rc = ac7.run_preflight("disarmed")
+        out = capsys.readouterr().out
+>       assert rc == 1
+E       assert 0 == 1
+
+tests/test_r29_scripts_unit.py:438: AssertionError
+_____________ test_preflight_live_trading_on_fails_disarmed[true] ______________
+
+capsys = <_pytest.capture.CaptureFixture object at 0x72e27c988350>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27c98b2c0>
+value = 'true'
+
+    @pytest.mark.parametrize("value", ["1", "true", "TRUE"])
+    def test_preflight_live_trading_on_fails_disarmed(capsys, monkeypatch, value):
+        _set_required_env(monkeypatch)
+        monkeypatch.setenv("TRADEPULSE_LIVE_TRADING", value)
+        rc = ac7.run_preflight("disarmed")
+        out = capsys.readouterr().out
+>       assert rc == 1
+E       assert 0 == 1
+
+tests/test_r29_scripts_unit.py:438: AssertionError
+_____________ test_preflight_live_trading_on_fails_disarmed[TRUE] ______________
+
+capsys = <_pytest.capture.CaptureFixture object at 0x72e27c9899d0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27c98ae10>
+value = 'TRUE'
+
+    @pytest.mark.parametrize("value", ["1", "true", "TRUE"])
+    def test_preflight_live_trading_on_fails_disarmed(capsys, monkeypatch, value):
+        _set_required_env(monkeypatch)
+        monkeypatch.setenv("TRADEPULSE_LIVE_TRADING", value)
+        rc = ac7.run_preflight("disarmed")
+        out = capsys.readouterr().out
+>       assert rc == 1
+E       assert 0 == 1
+
+tests/test_r29_scripts_unit.py:438: AssertionError
+_________ test_preflight_live_trading_invalid_value_fails_without_echo _________
+
+capsys = <_pytest.capture.CaptureFixture object at 0x72e27c9b1ca0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27c9b2660>
+
+    def test_preflight_live_trading_invalid_value_fails_without_echo(
+        capsys, monkeypatch
+    ):
+        _set_required_env(monkeypatch)
+        monkeypatch.setenv("TRADEPULSE_LIVE_TRADING", "enabled-maybe-marker")
+        rc = ac7.run_preflight("disarmed")
+        out = capsys.readouterr().out
+>       assert rc == 1
+E       assert 0 == 1
+
+tests/test_r29_scripts_unit.py:450: AssertionError
+_ test_preflight_java_live_switches_on_fail_disarmed[TRADEPULSE_EXCHANGE_ALLOW_MAINNET] _
+
+capsys = <_pytest.capture.CaptureFixture object at 0x72e27c989d90>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27c989130>
+name = 'TRADEPULSE_EXCHANGE_ALLOW_MAINNET'
+
+    @pytest.mark.parametrize(
+        "name",
+        ["TRADEPULSE_EXCHANGE_ALLOW_MAINNET", "TRADEPULSE_LADDER_ALLOW_BOOK_LIVE"],
+    )
+    def test_preflight_java_live_switches_on_fail_disarmed(capsys, monkeypatch, name):
+        _set_required_env(monkeypatch)
+        monkeypatch.setenv(name, "true")
+        rc = ac7.run_preflight("disarmed")
+        out = capsys.readouterr().out
+>       assert rc == 1
+E       assert 0 == 1
+
+tests/test_r29_scripts_unit.py:465: AssertionError
+_ test_preflight_java_live_switches_on_fail_disarmed[TRADEPULSE_LADDER_ALLOW_BOOK_LIVE] _
+
+capsys = <_pytest.capture.CaptureFixture object at 0x72e27c98bdd0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27c98a180>
+name = 'TRADEPULSE_LADDER_ALLOW_BOOK_LIVE'
+
+    @pytest.mark.parametrize(
+        "name",
+        ["TRADEPULSE_EXCHANGE_ALLOW_MAINNET", "TRADEPULSE_LADDER_ALLOW_BOOK_LIVE"],
+    )
+    def test_preflight_java_live_switches_on_fail_disarmed(capsys, monkeypatch, name):
+        _set_required_env(monkeypatch)
+        monkeypatch.setenv(name, "true")
+        rc = ac7.run_preflight("disarmed")
+        out = capsys.readouterr().out
+>       assert rc == 1
+E       assert 0 == 1
+
+tests/test_r29_scripts_unit.py:465: AssertionError
+_____ test_preflight_yaml_exchange_and_ladder_defaults_true_fail_disarmed ______
+
+capsys = <_pytest.capture.CaptureFixture object at 0x72e27c98b950>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27c98b7a0>
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-67/test_preflight_yaml_exchange_a0')
+
+    def test_preflight_yaml_exchange_and_ladder_defaults_true_fail_disarmed(
+        capsys, monkeypatch, tmp_path
+    ):
+        _set_required_env(monkeypatch)
+        yml = tmp_path / "application.yml"
+        yml.write_text(
+            "tradepulse:\n"
+            "  exchange:\n"
+            "    allow-mainnet: true\n"
+            "  ladder:\n"
+            "    allow-book-live: true\n",
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(ac7, "APPLICATION_YML_PATH", yml)
+        rc = ac7.run_preflight("disarmed")
+        out = capsys.readouterr().out
+>       assert rc == 1
+E       assert 0 == 1
+
+tests/test_r29_scripts_unit.py:485: AssertionError
+_______ test_preflight_invalid_existing_switch_value_fails_without_echo ________
+
+capsys = <_pytest.capture.CaptureFixture object at 0x72e27c9a9580>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27c98b8c0>
+
+    def test_preflight_invalid_existing_switch_value_fails_without_echo(
+        capsys, monkeypatch
+    ):
+        _set_required_env(monkeypatch)
+        monkeypatch.setenv("TRADEPULSE_PROTECTION_SCAN_ARMED", "armed-marker")
+        rc = ac7.run_preflight("disarmed")
+        out = capsys.readouterr().out
+>       assert rc == 1
+E       assert 0 == 1
+
+tests/test_r29_scripts_unit.py:498: AssertionError
+_____________ test_preflight_missing_application_yml_fails_closed ______________
+
+capsys = <_pytest.capture.CaptureFixture object at 0x72e27c9aaf60>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27c9ab4d0>
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-67/test_preflight_missing_applica0')
+
+    def test_preflight_missing_application_yml_fails_closed(
+        capsys, monkeypatch, tmp_path
+    ):
+        _set_required_env(monkeypatch)
+        missing = tmp_path / "secret-path-marker" / "application.yml"
+        monkeypatch.setattr(ac7, "APPLICATION_YML_PATH", missing)
+        rc = ac7.run_preflight("disarmed")
+        out = capsys.readouterr().out
+>       assert rc == 1
+E       assert 0 == 1
+
+tests/test_r29_scripts_unit.py:512: AssertionError
+_ test_preflight_application_yml_unexpected_exception_fails_closed_without_leak _
+
+capsys = <_pytest.capture.CaptureFixture object at 0x72e27c98b6b0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27c98b2c0>
+
+    def test_preflight_application_yml_unexpected_exception_fails_closed_without_leak(
+        capsys, monkeypatch
+    ):
+        _set_required_env(monkeypatch)
+    
+        def boom(path=None):
+            raise RuntimeError("leaked-secret-value /sensitive/path/application.yml")
+    
+        monkeypatch.setattr(ac7, "read_application_yaml_defaults", boom)
+>       rc = ac7.run_preflight("disarmed")
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_r29_scripts_unit.py:527: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+../../scripts/e2e/ac7_acceptance_check.py:449: in run_preflight
+    yaml_values = read_application_yaml_defaults()
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+path = None
+
+    def boom(path=None):
+>       raise RuntimeError("leaked-secret-value /sensitive/path/application.yml")
+E       RuntimeError: leaked-secret-value /sensitive/path/application.yml
+
+tests/test_r29_scripts_unit.py:524: RuntimeError
+----------------------------- Captured stdout call -----------------------------
+AC-7 preflight (read-only, offline; environment variable values are never printed)
+[INFO] env.TRADEPULSE_ALLOW_MAINNET: set
+[INFO] env.TRADEPULSE_RISK_API_TIMEOUT_SEC: unset or empty
+[INFO] env.PROTECTION_SCAN_SEC: unset or empty
+[INFO] env.TRADEPULSE_PROTECTION_RETRY_BACKOFF_SEC: unset or empty
+[INFO] env.TRADEPULSE_PROTECTION_MAX_RETRIES: unset or empty
+[INFO] env.TRADEPULSE_PROTECTION_UNKNOWN_MANUAL_REVIEW_AFTER_SEC: unset or empty
+[INFO] env.TRADEPULSE_PROTECTION_NAKED_ALERT_SEC: unset or empty
+[INFO] env.TRADEPULSE_PROTECTION_FALLBACK_TIMEOUT_SEC: unset or empty
+[INFO] env.TRADEPULSE_PROTECTION_SUBMITTING_STALE_SEC: unset or empty
+[INFO] env.TRADEPULSE_PROTECTION_SCAN_LIMIT: unset or empty
+[INFO] env.TRADEPULSE_PROTECTION_SCAN_TIME_BUDGET_SEC: unset or empty
+[INFO] env.TRADEPULSE_PROTECTION_DEFAULT_FALLBACK_MODE: unset or empty
+[INFO] env.TRADEPULSE_PROTECTION_SCAN_ARMED: unset or empty
+[INFO] env.TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED: unset or empty
+[INFO] env.REAL_RECONCILE_SEC: unset or empty
+________ test_preflight_unexpected_exception_fails_closed_without_leak _________
+
+capsys = <_pytest.capture.CaptureFixture object at 0x72e27c94f260>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27c94eff0>
+
+    def test_preflight_unexpected_exception_fails_closed_without_leak(
+        capsys, monkeypatch
+    ):
+        _set_required_env(monkeypatch)
+    
+        def boom(name):
+            raise RuntimeError("unexpected-secret-marker /sensitive/path")
+    
+        monkeypatch.setattr(ac7, "_env_set", boom)
+>       rc = ac7.run_preflight("disarmed")
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_r29_scripts_unit.py:559: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+../../scripts/e2e/ac7_acceptance_check.py:443: in run_preflight
+    present = _env_set(name)
+              ^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'PG_DSN'
+
+    def boom(name):
+>       raise RuntimeError("unexpected-secret-marker /sensitive/path")
+E       RuntimeError: unexpected-secret-marker /sensitive/path
+
+tests/test_r29_scripts_unit.py:556: RuntimeError
+----------------------------- Captured stdout call -----------------------------
+AC-7 preflight (read-only, offline; environment variable values are never printed)
+___________________ test_preflight_allow_mainnet_unset_fails ___________________
+
+capsys = <_pytest.capture.CaptureFixture object at 0x72e27c9abbc0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27c9a85f0>
+
+    def test_preflight_allow_mainnet_unset_fails(capsys, monkeypatch):
+        _set_required_env(monkeypatch)
+        monkeypatch.delenv("TRADEPULSE_ALLOW_MAINNET", raising=False)
+        rc = ac7.run_preflight("disarmed")
+        out = capsys.readouterr().out
+>       assert rc == 1
+E       assert 0 == 1
+
+tests/test_r29_scripts_unit.py:573: AssertionError
+_ test_preflight_allow_mainnet_invalid_fails_without_echo[maybe-mainnet-marker] _
+
+capsys = <_pytest.capture.CaptureFixture object at 0x72e27c9a8f80>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27c9a8c80>
+value = 'maybe-mainnet-marker'
+
+    @pytest.mark.parametrize("value", ["maybe-mainnet-marker", "yes", "True", "False"])
+    def test_preflight_allow_mainnet_invalid_fails_without_echo(
+        capsys, monkeypatch, value
+    ):
+        _set_required_env(monkeypatch)
+        monkeypatch.setenv("TRADEPULSE_ALLOW_MAINNET", value)
+        rc = ac7.run_preflight("disarmed")
+        out = capsys.readouterr().out
+>       assert rc == 1
+E       assert 0 == 1
+
+tests/test_r29_scripts_unit.py:586: AssertionError
+_________ test_preflight_allow_mainnet_invalid_fails_without_echo[yes] _________
+
+capsys = <_pytest.capture.CaptureFixture object at 0x72e27c9a8410>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27c9a8590>
+value = 'yes'
+
+    @pytest.mark.parametrize("value", ["maybe-mainnet-marker", "yes", "True", "False"])
+    def test_preflight_allow_mainnet_invalid_fails_without_echo(
+        capsys, monkeypatch, value
+    ):
+        _set_required_env(monkeypatch)
+        monkeypatch.setenv("TRADEPULSE_ALLOW_MAINNET", value)
+        rc = ac7.run_preflight("disarmed")
+        out = capsys.readouterr().out
+>       assert rc == 1
+E       assert 0 == 1
+
+tests/test_r29_scripts_unit.py:586: AssertionError
+________ test_preflight_allow_mainnet_invalid_fails_without_echo[True] _________
+
+capsys = <_pytest.capture.CaptureFixture object at 0x72e27c945ac0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27c9460c0>
+value = 'True'
+
+    @pytest.mark.parametrize("value", ["maybe-mainnet-marker", "yes", "True", "False"])
+    def test_preflight_allow_mainnet_invalid_fails_without_echo(
+        capsys, monkeypatch, value
+    ):
+        _set_required_env(monkeypatch)
+        monkeypatch.setenv("TRADEPULSE_ALLOW_MAINNET", value)
+        rc = ac7.run_preflight("disarmed")
+        out = capsys.readouterr().out
+>       assert rc == 1
+E       assert 0 == 1
+
+tests/test_r29_scripts_unit.py:586: AssertionError
+________ test_preflight_allow_mainnet_invalid_fails_without_echo[False] ________
+
+capsys = <_pytest.capture.CaptureFixture object at 0x72e27c9a8620>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27c9aae70>
+value = 'False'
+
+    @pytest.mark.parametrize("value", ["maybe-mainnet-marker", "yes", "True", "False"])
+    def test_preflight_allow_mainnet_invalid_fails_without_echo(
+        capsys, monkeypatch, value
+    ):
+        _set_required_env(monkeypatch)
+        monkeypatch.setenv("TRADEPULSE_ALLOW_MAINNET", value)
+        rc = ac7.run_preflight("disarmed")
+        out = capsys.readouterr().out
+>       assert rc == 1
+E       assert 0 == 1
+
+tests/test_r29_scripts_unit.py:586: AssertionError
+____________ test_preflight_allow_mainnet_valid_false_passes[false] ____________
+
+capsys = <_pytest.capture.CaptureFixture object at 0x72e27c9a85c0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27c9a9af0>
+value = 'false'
+
+    @pytest.mark.parametrize("value", ["false", "0"])
+    def test_preflight_allow_mainnet_valid_false_passes(capsys, monkeypatch, value):
+        _set_required_env(monkeypatch)
+        monkeypatch.setenv("TRADEPULSE_ALLOW_MAINNET", value)
+        rc = ac7.run_preflight("disarmed")
+        out = capsys.readouterr().out
+        assert rc == 0
+>       assert "[PASS] config.allow_mainnet_valid" in out
+E       AssertionError: assert '[PASS] config.allow_mainnet_valid' in 'AC-7 preflight (read-only, offline; environment variable values are never printed)\n[INFO] env.TRADEPULSE_ALLOW_MAINN...twork.none: static analysis of this script source: no network modules imported\nSummary: 9 passed, 0 failed, 9 total\n'
+
+tests/test_r29_scripts_unit.py:599: AssertionError
+______________ test_preflight_allow_mainnet_valid_false_passes[0] ______________
+
+capsys = <_pytest.capture.CaptureFixture object at 0x72e27c9aa300>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27c9a8dd0>
+value = '0'
+
+    @pytest.mark.parametrize("value", ["false", "0"])
+    def test_preflight_allow_mainnet_valid_false_passes(capsys, monkeypatch, value):
+        _set_required_env(monkeypatch)
+        monkeypatch.setenv("TRADEPULSE_ALLOW_MAINNET", value)
+        rc = ac7.run_preflight("disarmed")
+        out = capsys.readouterr().out
+        assert rc == 0
+>       assert "[PASS] config.allow_mainnet_valid" in out
+E       AssertionError: assert '[PASS] config.allow_mainnet_valid' in 'AC-7 preflight (read-only, offline; environment variable values are never printed)\n[INFO] env.TRADEPULSE_ALLOW_MAINN...twork.none: static analysis of this script source: no network modules imported\nSummary: 9 passed, 0 failed, 9 total\n'
+
+tests/test_r29_scripts_unit.py:599: AssertionError
+_____________ test_preflight_allow_mainnet_true_armed_send_allowed _____________
+
+capsys = <_pytest.capture.CaptureFixture object at 0x72e27c9a8d70>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27c989be0>
+
+    def test_preflight_allow_mainnet_true_armed_send_allowed(capsys, monkeypatch):
+        _set_required_env(monkeypatch)
+        monkeypatch.setenv("TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED", "true")
+        monkeypatch.setenv("TRADEPULSE_DEEPCOIN_BASE_URL", "https://api.deepcoin.com")
+        monkeypatch.setenv("TRADEPULSE_ALLOW_MAINNET", "true")
+        rc = ac7.run_preflight("armed")
+        out = capsys.readouterr().out
+        assert rc == 0
+        assert "[PASS] write_path.send_allowed" in out
+>       assert "[PASS] config.allow_mainnet_valid" in out
+E       AssertionError: assert '[PASS] config.allow_mainnet_valid' in 'AC-7 preflight (read-only, offline; environment variable values are never printed)\n[INFO] env.TRADEPULSE_ALLOW_MAINN...twork.none: static analysis of this script source: no network modules imported\nSummary: 9 passed, 0 failed, 9 total\n'
+
+tests/test_r29_scripts_unit.py:612: AssertionError
+_ test_preflight_protection_switch_without_main_switch_fails[TRADEPULSE_PROTECTION_SCAN_ARMED] _
+
+capsys = <_pytest.capture.CaptureFixture object at 0x72e27c945e50>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27c946210>
+switch = 'TRADEPULSE_PROTECTION_SCAN_ARMED'
+
+    @pytest.mark.parametrize(
+        "switch",
+        ["TRADEPULSE_PROTECTION_SCAN_ARMED", "TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED"],
+    )
+    def test_preflight_protection_switch_without_main_switch_fails(
+        capsys, monkeypatch, switch
+    ):
+        _set_required_env(monkeypatch)
+        monkeypatch.setenv(switch, "true")
+        rc = ac7.run_preflight("disarmed")
+        out = capsys.readouterr().out
+        assert rc == 1
+>       assert "[FAIL] protection.switch_requires_main_switch" in out
+E       AssertionError: assert '[FAIL] protection.switch_requires_main_switch' in 'AC-7 preflight (read-only, offline; environment variable values are never printed)\n[INFO] env.TRADEPULSE_ALLOW_MAINN...twork.none: static analysis of this script source: no network modules imported\nSummary: 8 passed, 1 failed, 9 total\n'
+
+tests/test_r29_scripts_unit.py:628: AssertionError
+_ test_preflight_protection_switch_without_main_switch_fails[TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED] _
+
+capsys = <_pytest.capture.CaptureFixture object at 0x72e27c946e10>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27c9454f0>
+switch = 'TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED'
+
+    @pytest.mark.parametrize(
+        "switch",
+        ["TRADEPULSE_PROTECTION_SCAN_ARMED", "TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED"],
+    )
+    def test_preflight_protection_switch_without_main_switch_fails(
+        capsys, monkeypatch, switch
+    ):
+        _set_required_env(monkeypatch)
+        monkeypatch.setenv(switch, "true")
+        rc = ac7.run_preflight("disarmed")
+        out = capsys.readouterr().out
+        assert rc == 1
+>       assert "[FAIL] protection.switch_requires_main_switch" in out
+E       AssertionError: assert '[FAIL] protection.switch_requires_main_switch' in 'AC-7 preflight (read-only, offline; environment variable values are never printed)\n[INFO] env.TRADEPULSE_ALLOW_MAINN...twork.none: static analysis of this script source: no network modules imported\nSummary: 8 passed, 1 failed, 9 total\n'
+
+tests/test_r29_scripts_unit.py:628: AssertionError
+___________ test_preflight_protection_switch_with_main_switch_passes ___________
+
+capsys = <_pytest.capture.CaptureFixture object at 0x72e27c946240>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27c946210>
+
+    def test_preflight_protection_switch_with_main_switch_passes(capsys, monkeypatch):
+        _set_required_env(monkeypatch)
+        monkeypatch.setenv("TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED", "true")
+        monkeypatch.setenv("TRADEPULSE_PROTECTION_SCAN_ARMED", "true")
+        rc = ac7.run_preflight("armed")
+        out = capsys.readouterr().out
+        assert rc == 0
+>       assert "[PASS] protection.switch_requires_main_switch" in out
+E       AssertionError: assert '[PASS] protection.switch_requires_main_switch' in 'AC-7 preflight (read-only, offline; environment variable values are never printed)\n[INFO] env.TRADEPULSE_ALLOW_MAINN...twork.none: static analysis of this script source: no network modules imported\nSummary: 9 passed, 0 failed, 9 total\n'
+
+tests/test_r29_scripts_unit.py:638: AssertionError
+_____ test_preflight_protection_switch_non_loopback_without_mainnet_fails ______
+
+capsys = <_pytest.capture.CaptureFixture object at 0x72e27c98a0c0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27c988dd0>
+
+    def test_preflight_protection_switch_non_loopback_without_mainnet_fails(
+        capsys, monkeypatch
+    ):
+        _set_required_env(monkeypatch)
+        monkeypatch.setenv("TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED", "true")
+        monkeypatch.setenv("TRADEPULSE_DEEPCOIN_BASE_URL", "https://example.invalid")
+        monkeypatch.setenv("TRADEPULSE_ALLOW_MAINNET", "false")
+        monkeypatch.setenv("TRADEPULSE_PROTECTION_SCAN_ARMED", "true")
+        rc = ac7.run_preflight("armed")
+        out = capsys.readouterr().out
+        assert rc == 1
+>       assert "[FAIL] protection.switch_requires_main_switch" in out
+E       AssertionError: assert '[FAIL] protection.switch_requires_main_switch' in 'AC-7 preflight (read-only, offline; environment variable values are never printed)\n[INFO] env.TRADEPULSE_ALLOW_MAINN...twork.none: static analysis of this script source: no network modules imported\nSummary: 8 passed, 1 failed, 9 total\n'
+
+tests/test_r29_scripts_unit.py:653: AssertionError
+_______ test_preflight_protection_switch_loopback_without_mainnet_passes _______
+
+capsys = <_pytest.capture.CaptureFixture object at 0x72e27c9a82c0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27c98af90>
+
+    def test_preflight_protection_switch_loopback_without_mainnet_passes(
+        capsys, monkeypatch
+    ):
+        _set_required_env(monkeypatch)
+        monkeypatch.setenv("TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED", "true")
+        monkeypatch.setenv("TRADEPULSE_DEEPCOIN_BASE_URL", "http://127.0.0.1:9999")
+        monkeypatch.setenv("TRADEPULSE_ALLOW_MAINNET", "false")
+        monkeypatch.setenv("TRADEPULSE_PROTECTION_SCAN_ARMED", "true")
+        rc = ac7.run_preflight("armed")
+        out = capsys.readouterr().out
+        assert rc == 0
+>       assert "[PASS] protection.switch_requires_main_switch" in out
+E       AssertionError: assert '[PASS] protection.switch_requires_main_switch' in 'AC-7 preflight (read-only, offline; environment variable values are never printed)\n[INFO] env.TRADEPULSE_ALLOW_MAINN...twork.none: static analysis of this script source: no network modules imported\nSummary: 9 passed, 0 failed, 9 total\n'
+
+tests/test_r29_scripts_unit.py:670: AssertionError
+______ test_preflight_protection_switch_non_loopback_with_mainnet_passes _______
+
+capsys = <_pytest.capture.CaptureFixture object at 0x72e27c9a9c10>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27c9aa780>
+
+    def test_preflight_protection_switch_non_loopback_with_mainnet_passes(
+        capsys, monkeypatch
+    ):
+        _set_required_env(monkeypatch)
+        monkeypatch.setenv("TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED", "true")
+        monkeypatch.setenv("TRADEPULSE_DEEPCOIN_BASE_URL", "https://example.invalid")
+        monkeypatch.setenv("TRADEPULSE_ALLOW_MAINNET", "true")
+        monkeypatch.setenv("TRADEPULSE_PROTECTION_SCAN_ARMED", "true")
+        rc = ac7.run_preflight("armed")
+        out = capsys.readouterr().out
+        assert rc == 0
+>       assert "[PASS] protection.switch_requires_main_switch" in out
+E       AssertionError: assert '[PASS] protection.switch_requires_main_switch' in 'AC-7 preflight (read-only, offline; environment variable values are never printed)\n[INFO] env.TRADEPULSE_ALLOW_MAINN...twork.none: static analysis of this script source: no network modules imported\nSummary: 9 passed, 0 failed, 9 total\n'
+
+tests/test_r29_scripts_unit.py:685: AssertionError
+_____ test_plan_text_has_v71_v72_minimal_privileges_and_correct_table_name _____
+
+capsys = <_pytest.capture.CaptureFixture object at 0x72e27b52f620>
+
+    def test_plan_text_has_v71_v72_minimal_privileges_and_correct_table_name(capsys):
+        assert ac7.main(["--plan"]) == 0
+        out = capsys.readouterr().out
+>       assert "V71+V72" in out
+E       AssertionError: assert 'V71+V72' in 'AC-7 验收准备计划（真实 Testnet/Demo 环境执行；当前 AC-7 = UNVERIFIED）\n\n重要：本脚本离线运行，不访问网络/交易所/数据库，--rehearsal 的假数据不能作为 AC-7 证据。\n真实 ...）：\n  真实触发单路径/字段/clOrdId 接受与回显、挂单/历史分页与 triggerTime 语义、触发条件、\n  触发后同 ordId 成交查询、真实手续费/余额/持仓变化、停用后交易所侧无新提交、真实波动下兜底表现。\n'
+
+tests/test_r29_scripts_unit.py:693: AssertionError
+_______ test_deepcoin_trigger_payload_docstring_marks_clordid_unverified _______
+
+    def test_deepcoin_trigger_payload_docstring_marks_clordid_unverified():
+        doc = deepcoin.build_trigger_order_payload.__doc__ or ""
+>       assert "CCXT 字段 + clOrdId" in doc
+E       AssertionError: assert 'CCXT 字段 + clOrdId' in '构造保护触发单请求体（字段集合恰为 CCXT e6fea731 推断的契约字段）。\n\n    请求体字段：instId/productGroup/sz/side/orderType/triggerPrice/isCrossMarg...ice`` 按 ``round_price`` 以 tick 取整：买入(tick)向下、卖出(tick)向上——\n    与既有 round_price 方向约定一致（多头平仓 sell 向上、空头平仓 buy 向下）。\n    '
+
+tests/test_r29_scripts_unit.py:703: AssertionError
+________ test_fallback_conflict_limit_env_and_retry_code_classification ________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27b9da240>
+
+    def test_fallback_conflict_limit_env_and_retry_code_classification(monkeypatch):
+>       monkeypatch.delenv(protection.FALLBACK_CONFLICT_LIMIT_ENV_VAR, raising=False)
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'tradepulse_runtime.execution_engine.protection' has no attribute 'FALLBACK_CONFLICT_LIMIT_ENV_VAR'
+
+tests/test_protection_executor_unit.py:754: AttributeError
+___________ test_manual_review_incident_key_distinguishes_incidents ____________
+
+    def test_manual_review_incident_key_distinguishes_incidents():
+>       base = protection._manual_review_incident_key(
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            "OVERSELL_DETECTED", 1, {"legId": 1, "tradeId": "trade-a"}
+        )
+E       AttributeError: module 'tradepulse_runtime.execution_engine.protection' has no attribute '_manual_review_incident_key'
+
+tests/test_protection_executor_unit.py:807: AttributeError
+____________ test_manual_review_records_new_incident_per_event_key _____________
+
+fx = <test_real_execution_integration._Fixture object at 0x72e27b533cb0>
+stack = <test_real_execution_integration._Stack object at 0x72e27c957b00>
+
+    def test_manual_review_records_new_incident_per_event_key(fx, stack):
+        """F-80：同一错误码、不同腿集合/不同成交各有独立事件；同键不重复。"""
+        seed = _entry_and_position(fx, stack)
+        pid = seed["protection_id"]
+        _scan(fx)
+        legs = _legs(fx.conn, pid)
+        sl = _latest_leg(legs, "STOP_LOSS")
+        tp = _latest_leg(legs, "TAKE_PROFIT")
+        now = _now_utc()
+    
+        counts = protection._empty_counts()
+>       assert protection._set_manual_review(
+            fx.conn,
+            pid,
+            now=now,
+            error="OVERSELL_DETECTED",
+            detail=f"legId={sl['id']} tradeId=trade-a",
+            counts=counts,
+            event_type="oversell_detected",
+            event_detail={"legId": int(sl["id"]), "tradeId": "trade-a", "excess": "1"},
+            leg_id=int(sl["id"]),
+            observed_status="ATTACHED",
+        ) is True
+E       TypeError: _set_manual_review() got an unexpected keyword argument 'observed_status'
+
+tests/test_protection_integration.py:5640: TypeError
+________ test_protection_cancel_reject_empty_lists_keeps_cancel_unknown ________
+
+fx = <test_real_execution_integration._Fixture object at 0x72e27c9aa780>
+stack = <test_real_execution_integration._Stack object at 0x72e27b54dc70>
+
+    def test_protection_cancel_reject_empty_lists_keeps_cancel_unknown(fx, stack):
+        """F-70：撤单被拒后复核遇空列表不得判 CANCELLED，保持 CANCEL_UNKNOWN。"""
+        seed, pid, sl, tp = _setup_cancel_reject_case(fx, stack)
+        with stack.fake._lock:
+            stack.fake.trigger_orders.clear()
+            stack.fake.trigger_orders_by_cl.clear()
+        posts_before = _post_count(stack.fake, "/deepcoin/trade/trigger-order")
+        counts = _scan(fx)
+        assert counts["errors"] == 0
+>       assert counts["legs_cancelled"] == 0
+E       assert 2 == 0
+
+tests/test_protection_integration.py:5326: AssertionError
+____ test_protection_cancel_reject_window_not_covering_keeps_cancel_unknown ____
+
+fx = <test_real_execution_integration._Fixture object at 0x72e27c9790d0>
+stack = <test_real_execution_integration._Stack object at 0x72e27c97bd40>
+
+    def test_protection_cancel_reject_window_not_covering_keeps_cancel_unknown(
+        fx, stack
+    ):
+        """F-70：查询窗口未覆盖提交时刻（cTime 晚于 submitted_at）-> 保持未决。"""
+        seed, pid, sl, tp = _setup_cancel_reject_case(fx, stack)
+        with stack.fake._lock:
+            stack.fake.trigger_orders.pop(str(sl["venue_order_id"]), None)
+            stack.fake.trigger_orders_by_cl.pop(str(sl["client_order_id"]), None)
+            tp_trig = stack.fake.trigger_orders.get(str(tp["venue_order_id"]))
+            assert tp_trig is not None
+            tp_trig["cTime"] = int(time.time() * 1000) + 60_000
+        posts_before = _post_count(stack.fake, "/deepcoin/trade/trigger-order")
+        counts = _scan(fx)
+        assert counts["errors"] == 0
+>       assert counts["legs_cancelled"] == 0
+E       assert 1 == 0
+
+tests/test_protection_integration.py:5380: AssertionError
+___ test_protection_cancel_reject_without_clordid_echo_keeps_cancel_unknown ____
+
+fx = <test_real_execution_integration._Fixture object at 0x72e27c9036b0>
+stack = <test_real_execution_integration._Stack object at 0x72e27b96d580>
+
+    def test_protection_cancel_reject_without_clordid_echo_keeps_cancel_unknown(
+        fx, stack
+    ):
+        """F-70：挂单行不回显 clOrdId 且目标腿不在其中 -> 否定证据不完整，保持未决。"""
+        seed, pid, sl, tp = _setup_cancel_reject_case(fx, stack)
+        with stack.fake._lock:
+            stack.fake.trigger_orders.pop(str(sl["venue_order_id"]), None)
+            stack.fake.trigger_orders_by_cl.pop(str(sl["client_order_id"]), None)
+            stack.fake.trigger_echo_client_order_id = False
+        posts_before = _post_count(stack.fake, "/deepcoin/trade/trigger-order")
+        counts = _scan(fx)
+        assert counts["errors"] == 0
+>       assert counts["legs_cancelled"] == 0
+E       assert 1 == 0
+
+tests/test_protection_integration.py:5351: AssertionError
+_________ test_protection_closed_triggered_fill_is_booked_via_monitor __________
+
+fx = <test_real_execution_integration._Fixture object at 0x72e27c9a8e30>
+stack = <test_real_execution_integration._Stack object at 0x72e27c90d250>
+
+    def test_protection_closed_triggered_fill_is_booked_via_monitor(fx, stack):
+        """F-69/F-46：CLOSED 保护的 TRIGGERED 腿有成交必须经 _book_collected_fills
+        入账（fills 真实 SQL 断言），腿终态且持仓归零后保持 CLOSED。"""
+        seed = _entry_and_position(fx, stack)
+        pid = seed["protection_id"]
+        _scan(fx)
+        legs = _legs(fx.conn, pid)
+        sl = _latest_leg(legs, "STOP_LOSS")
+        tp = _latest_leg(legs, "TAKE_PROFIT")
+        with fx.conn.cursor() as cur:
+            cur.execute(
+                "UPDATE position_protections SET status = 'CLOSED', closed_at = NOW() WHERE id = %s",
+                (pid,),
+            )
+        fx.conn.commit()
+        triggered = stack.fake.tick("90000", DEEPCOIN_INST)
+        assert len(triggered) == 1 and triggered[0]["ordId"] == sl["venue_order_id"]
+        counts = _scan(fx)
+        assert counts["errors"] == 0
+>       assert counts["fills_booked"] == 1
+E       assert 0 == 1
+
+tests/test_protection_integration.py:4919: AssertionError
+___ test_protection_closed_with_live_legs_and_position_escalates_not_cancels ___
+
+fx = <test_real_execution_integration._Fixture object at 0x72e27c9a9df0>
+stack = <test_real_execution_integration._Stack object at 0x72e27c965640>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27c967260>
+
+    def test_protection_closed_with_live_legs_and_position_escalates_not_cancels(
+        fx, stack, monkeypatch
+    ):
+        """⑤/F-69：历史 CLOSED 带正持仓与活腿不得静默撤腿/清告警（原
+        ``test_protection_closed_cleanup_cancels_live_legs`` 固化了错误状态）。"""
+        monkeypatch.setenv("TRADEPULSE_PROTECTION_NAKED_ALERT_SEC", "10")
+        seed = _entry_and_position(fx, stack)
+        pid = seed["protection_id"]
+        _scan(fx)
+        assert len(stack.fake.trigger_pending(DEEPCOIN_INST)) == 2
+        with fx.conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE positions
+                SET quantity = 0.001, margin = margin / 3
+                WHERE trade_task_id = %s AND instrument_id = %s
+                """,
+                (fx.trade_task_id, MARKET_INSTRUMENT),
+            )
+            cur.execute(
+                "UPDATE position_protections SET status = 'CLOSED', closed_at = NOW() WHERE id = %s",
+                (pid,),
+            )
+        fx.conn.commit()
+        posts_before = _post_count(stack.fake, "/deepcoin/trade/trigger-order")
+        t0 = _now_utc()
+        counts = _scan(fx, now=t0)
+        assert counts["errors"] == 0
+        assert counts["closed"] == 0
+>       assert counts["manual_review"] == 1
+E       assert 0 == 1
+
+tests/test_protection_integration.py:4016: AssertionError
+___________ test_protection_fallback_429_uses_retry_after_and_waits ____________
+
+fx = <test_real_execution_integration._Fixture object at 0x72e27c965520>
+stack = <test_real_execution_integration._Stack object at 0x72e27c964080>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27c981e20>
+
+    def test_protection_fallback_429_uses_retry_after_and_waits(fx, stack, monkeypatch):
+        """F-81：429 带 Retry-After -> unavailable + retry_after_sec，按该延迟退避。"""
+        import tradepulse_runtime.execution_engine.admission_api as admission_mod
+    
+        seed = _entry_and_position(fx, stack)
+        pid = seed["protection_id"]
+        stack.fake.set_trigger_behavior(
+            "reject:44",
+            protection.format_trigger_client_order_id(pid, "STOP_LOSS", 1),
+        )
+        calls: list[dict] = []
+    
+        def response_429(*args, **kwargs):
+            calls.append({"args": args, "kwargs": kwargs})
+            return httpx.Response(
+                429,
+                headers={"Retry-After": "2"},
+                json={
+                    "code": "RATE_LIMITED",
+                    "applied": False,
+                    "retryable": False,
+                },
+            )
+    
+        monkeypatch.setattr(
+            admission_mod, "_post_protection_action", response_429
+        )
+        t0 = _now_utc()
+        counts1 = _scan(fx, now=t0)
+        assert counts1["errors"] == 0
+>       assert counts1["fallback_unavailable"] == 1
+E       assert 0 == 1
+
+tests/test_protection_integration.py:6045: AssertionError
+__________ test_protection_fallback_config_error_is_permanent_failure __________
+
+fx = <test_real_execution_integration._Fixture object at 0x72e27c901520>
+stack = <test_real_execution_integration._Stack object at 0x72e27b534110>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27c903710>
+
+    def test_protection_fallback_config_error_is_permanent_failure(fx, stack, monkeypatch):
+        """F-81：配置类 URLError（URL/scheme 非法）-> 永久失败 FAILED + MANUAL_REVIEW
+        + fallback_dispatch_failed/naked_alert；诊断不含内部令牌。"""
+        import tradepulse_runtime.execution_engine.admission_api as admission_mod
+    
+        seed = _entry_and_position(fx, stack)
+        pid = seed["protection_id"]
+        stack.fake.set_trigger_behavior(
+            "reject:44",
+            protection.format_trigger_client_order_id(pid, "STOP_LOSS", 1),
+        )
+        secret = base.ADMISSION_TOKEN
+    
+        def raise_config(*args, **kwargs):
+            raise urllib.error.URLError(
+                ValueError(f"unknown url type: ftp://{secret}@example")
+            )
+    
+        monkeypatch.setattr(
+            admission_mod, "_post_protection_action", raise_config
+        )
+        counts = _scan(fx)
+        assert counts["errors"] == 0
+>       assert counts["fallback_dispatch_failed"] == 1
+E       assert 0 == 1
+
+tests/test_protection_integration.py:5976: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  tradepulse_runtime.execution_engine.protection:protection.py:4378 protection 11 fallback action unavailable: request error: URLError
+___________ test_protection_fallback_conflict_retry_limit_escalates ____________
+
+fx = <test_real_execution_integration._Fixture object at 0x72e27c90d940>
+stack = <test_real_execution_integration._Stack object at 0x72e27c964c80>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27c90c890>
+
+    def test_protection_fallback_conflict_retry_limit_escalates(
+        fx, stack, monkeypatch
+    ):
+        """F-77：连续 VENUE_POSITION_MISMATCH 达阈值 -> FAILED + MANUAL_REVIEW + 事件/告警各 1。"""
+        monkeypatch.setenv(
+            "TRADEPULSE_PROTECTION_FALLBACK_CONFLICT_LIMIT", "3"
+        )
+        seed = _entry_and_position(fx, stack)
+        pid = seed["protection_id"]
+        stack.fake.set_trigger_behavior(
+            "reject:44",
+            protection.format_trigger_client_order_id(pid, "STOP_LOSS", 1),
+        )
+        handler = _sequence_retryable_handler(["VENUE_POSITION_MISMATCH"] * 6)
+        stack.admission.protection_actions_handler = handler
+        counts1 = _scan(fx)
+        assert counts1["errors"] == 0
+        assert len(handler.seen) == 1
+        p1 = _protection(fx.conn, pid)
+        assert p1["status"] == "FALLBACK_CLOSE"
+        action1 = _query_one(
+            fx.conn,
+            """
+            SELECT * FROM protection_actions
+            WHERE protection_id = %s AND action = 'FALLBACK_CLOSE'
+            ORDER BY id DESC LIMIT 1
+            """,
+            (pid,),
+        )
+        assert action1["status"] == "PENDING"
+        assert int(action1["result"]["attempts"]) == 1
+>       assert int(action1["result"]["consecutiveConflicts"]) == 1
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'consecutiveConflicts'
+
+tests/test_protection_integration.py:5482: KeyError
+_ test_protection_fallback_transport_timeout_or_disconnect_keeps_pending[timeout] _
+
+fx = <test_real_execution_integration._Fixture object at 0x72e27b96d5e0>
+stack = <test_real_execution_integration._Stack object at 0x72e27b96cc50>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27b96d910>
+exc_factory = <function <lambda> at 0x72e27ba1ec00>
+expected_category = 'TRANSPORT_TIMEOUTERROR', expected_class = 'TimeoutError'
+
+    @pytest.mark.parametrize(
+        "exc_factory, expected_category, expected_class",
+        [
+            (
+                lambda: TimeoutError(
+                    f"read timed out token={base.ADMISSION_TOKEN}"
+                ),
+                "TRANSPORT_TIMEOUTERROR",
+                "TimeoutError",
+            ),
+            (
+                lambda: ConnectionResetError(
+                    f"connection reset https://user:{base.ADMISSION_TOKEN}@host"
+                ),
+                "TRANSPORT_CONNECTIONRESETERROR",
+                "ConnectionResetError",
+            ),
+            (
+                lambda: http.client.RemoteDisconnected("remote closed"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "RemoteDisconnected",
+            ),
+            (
+                lambda: http.client.IncompleteRead(b"partial"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "IncompleteRead",
+            ),
+            (
+                lambda: http.client.BadStatusLine("bad status"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "BadStatusLine",
+            ),
+        ],
+        ids=[
+            "timeout",
+            "reset",
+            "remote_disconnected",
+            "incomplete_read",
+            "bad_status",
+        ],
+    )
+    def test_protection_fallback_transport_timeout_or_disconnect_keeps_pending(
+        fx, stack, monkeypatch, exc_factory, expected_category, expected_class
+    ):
+        """F-85：read timeout/连接中断与 5xx 同语义：动作保持 PENDING，不重复下单。
+    
+        同时校验 R30/F-85 诊断格式：分类码 + 异常类名 + 脱敏摘要，不含令牌/URL 凭据。
+        """
+        import tradepulse_runtime.execution_engine.admission_api as admission_mod
+    
+        seed = _entry_and_position(fx, stack)
+        pid = seed["protection_id"]
+        stack.fake.set_trigger_behavior(
+            "reject:44",
+            protection.format_trigger_client_order_id(pid, "STOP_LOSS", 1),
+        )
+    
+        def raise_transport(*args, **kwargs):
+            raise exc_factory()
+    
+        monkeypatch.setattr(
+            admission_mod, "_post_protection_action", raise_transport
+        )
+        counts = _scan(fx)
+        assert counts["errors"] == 0
+        assert counts["fallback_unavailable"] == 1
+        assert counts["fallback_failed"] == 0
+        p = _protection(fx.conn, pid)
+        assert p["status"] == "FALLBACK_CLOSE"
+        action = _query_one(
+            fx.conn,
+            """
+            SELECT * FROM protection_actions
+            WHERE protection_id = %s AND action = 'FALLBACK_CLOSE'
+            ORDER BY id DESC LIMIT 1
+            """,
+            (pid,),
+        )
+        assert action["status"] == "PENDING"
+        assert action["applied_at"] is None
+        assert int(action["result"]["attempts"]) == 1
+        last_error = str(action["result"]["lastError"])
+>       assert last_error.startswith(f"{expected_category}: {expected_class}")
+E       AssertionError: assert False
+E        +  where False = <built-in method startswith of str object at 0x72e27b51b870>('TRANSPORT_TIMEOUTERROR: TimeoutError')
+E        +    where <built-in method startswith of str object at 0x72e27b51b870> = 'request error: TimeoutError'.startswith
+
+tests/test_protection_integration.py:5920: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  tradepulse_runtime.execution_engine.protection:protection.py:4378 protection 13 fallback action unavailable: request error: TimeoutError
+_ test_protection_fallback_transport_timeout_or_disconnect_keeps_pending[reset] _
+
+fx = <test_real_execution_integration._Fixture object at 0x72e27b90d400>
+stack = <test_real_execution_integration._Stack object at 0x72e27b90fa70>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27b90fc50>
+exc_factory = <function <lambda> at 0x72e27ba1eca0>
+expected_category = 'TRANSPORT_CONNECTIONRESETERROR'
+expected_class = 'ConnectionResetError'
+
+    @pytest.mark.parametrize(
+        "exc_factory, expected_category, expected_class",
+        [
+            (
+                lambda: TimeoutError(
+                    f"read timed out token={base.ADMISSION_TOKEN}"
+                ),
+                "TRANSPORT_TIMEOUTERROR",
+                "TimeoutError",
+            ),
+            (
+                lambda: ConnectionResetError(
+                    f"connection reset https://user:{base.ADMISSION_TOKEN}@host"
+                ),
+                "TRANSPORT_CONNECTIONRESETERROR",
+                "ConnectionResetError",
+            ),
+            (
+                lambda: http.client.RemoteDisconnected("remote closed"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "RemoteDisconnected",
+            ),
+            (
+                lambda: http.client.IncompleteRead(b"partial"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "IncompleteRead",
+            ),
+            (
+                lambda: http.client.BadStatusLine("bad status"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "BadStatusLine",
+            ),
+        ],
+        ids=[
+            "timeout",
+            "reset",
+            "remote_disconnected",
+            "incomplete_read",
+            "bad_status",
+        ],
+    )
+    def test_protection_fallback_transport_timeout_or_disconnect_keeps_pending(
+        fx, stack, monkeypatch, exc_factory, expected_category, expected_class
+    ):
+        """F-85：read timeout/连接中断与 5xx 同语义：动作保持 PENDING，不重复下单。
+    
+        同时校验 R30/F-85 诊断格式：分类码 + 异常类名 + 脱敏摘要，不含令牌/URL 凭据。
+        """
+        import tradepulse_runtime.execution_engine.admission_api as admission_mod
+    
+        seed = _entry_and_position(fx, stack)
+        pid = seed["protection_id"]
+        stack.fake.set_trigger_behavior(
+            "reject:44",
+            protection.format_trigger_client_order_id(pid, "STOP_LOSS", 1),
+        )
+    
+        def raise_transport(*args, **kwargs):
+            raise exc_factory()
+    
+        monkeypatch.setattr(
+            admission_mod, "_post_protection_action", raise_transport
+        )
+        counts = _scan(fx)
+        assert counts["errors"] == 0
+        assert counts["fallback_unavailable"] == 1
+        assert counts["fallback_failed"] == 0
+        p = _protection(fx.conn, pid)
+        assert p["status"] == "FALLBACK_CLOSE"
+        action = _query_one(
+            fx.conn,
+            """
+            SELECT * FROM protection_actions
+            WHERE protection_id = %s AND action = 'FALLBACK_CLOSE'
+            ORDER BY id DESC LIMIT 1
+            """,
+            (pid,),
+        )
+        assert action["status"] == "PENDING"
+        assert action["applied_at"] is None
+        assert int(action["result"]["attempts"]) == 1
+        last_error = str(action["result"]["lastError"])
+>       assert last_error.startswith(f"{expected_category}: {expected_class}")
+E       AssertionError: assert False
+E        +  where False = <built-in method startswith of str object at 0x72e276258300>('TRANSPORT_CONNECTIONRESETERROR: ConnectionResetError')
+E        +    where <built-in method startswith of str object at 0x72e276258300> = 'request error: ConnectionResetError'.startswith
+
+tests/test_protection_integration.py:5920: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  tradepulse_runtime.execution_engine.protection:protection.py:4378 protection 14 fallback action unavailable: request error: ConnectionResetError
+_ test_protection_fallback_transport_timeout_or_disconnect_keeps_pending[remote_disconnected] _
+
+fx = <test_real_execution_integration._Fixture object at 0x72e27b90ca40>
+stack = <test_real_execution_integration._Stack object at 0x72e27b90ccb0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27b90f740>
+exc_factory = <function <lambda> at 0x72e27ba1ed40>
+expected_category = 'TRANSPORT_REMOTEPROTOCOLERROR'
+expected_class = 'RemoteDisconnected'
+
+    @pytest.mark.parametrize(
+        "exc_factory, expected_category, expected_class",
+        [
+            (
+                lambda: TimeoutError(
+                    f"read timed out token={base.ADMISSION_TOKEN}"
+                ),
+                "TRANSPORT_TIMEOUTERROR",
+                "TimeoutError",
+            ),
+            (
+                lambda: ConnectionResetError(
+                    f"connection reset https://user:{base.ADMISSION_TOKEN}@host"
+                ),
+                "TRANSPORT_CONNECTIONRESETERROR",
+                "ConnectionResetError",
+            ),
+            (
+                lambda: http.client.RemoteDisconnected("remote closed"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "RemoteDisconnected",
+            ),
+            (
+                lambda: http.client.IncompleteRead(b"partial"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "IncompleteRead",
+            ),
+            (
+                lambda: http.client.BadStatusLine("bad status"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "BadStatusLine",
+            ),
+        ],
+        ids=[
+            "timeout",
+            "reset",
+            "remote_disconnected",
+            "incomplete_read",
+            "bad_status",
+        ],
+    )
+    def test_protection_fallback_transport_timeout_or_disconnect_keeps_pending(
+        fx, stack, monkeypatch, exc_factory, expected_category, expected_class
+    ):
+        """F-85：read timeout/连接中断与 5xx 同语义：动作保持 PENDING，不重复下单。
+    
+        同时校验 R30/F-85 诊断格式：分类码 + 异常类名 + 脱敏摘要，不含令牌/URL 凭据。
+        """
+        import tradepulse_runtime.execution_engine.admission_api as admission_mod
+    
+        seed = _entry_and_position(fx, stack)
+        pid = seed["protection_id"]
+        stack.fake.set_trigger_behavior(
+            "reject:44",
+            protection.format_trigger_client_order_id(pid, "STOP_LOSS", 1),
+        )
+    
+        def raise_transport(*args, **kwargs):
+            raise exc_factory()
+    
+        monkeypatch.setattr(
+            admission_mod, "_post_protection_action", raise_transport
+        )
+        counts = _scan(fx)
+        assert counts["errors"] == 0
+        assert counts["fallback_unavailable"] == 1
+        assert counts["fallback_failed"] == 0
+        p = _protection(fx.conn, pid)
+        assert p["status"] == "FALLBACK_CLOSE"
+        action = _query_one(
+            fx.conn,
+            """
+            SELECT * FROM protection_actions
+            WHERE protection_id = %s AND action = 'FALLBACK_CLOSE'
+            ORDER BY id DESC LIMIT 1
+            """,
+            (pid,),
+        )
+        assert action["status"] == "PENDING"
+        assert action["applied_at"] is None
+        assert int(action["result"]["attempts"]) == 1
+        last_error = str(action["result"]["lastError"])
+>       assert last_error.startswith(f"{expected_category}: {expected_class}")
+E       AssertionError: assert False
+E        +  where False = <built-in method startswith of str object at 0x72e27b51a880>('TRANSPORT_REMOTEPROTOCOLERROR: RemoteDisconnected')
+E        +    where <built-in method startswith of str object at 0x72e27b51a880> = 'request error: RemoteDisconnected'.startswith
+
+tests/test_protection_integration.py:5920: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  tradepulse_runtime.execution_engine.protection:protection.py:4378 protection 15 fallback action unavailable: request error: RemoteDisconnected
+_ test_protection_fallback_transport_timeout_or_disconnect_keeps_pending[incomplete_read] _
+
+fx = <test_real_execution_integration._Fixture object at 0x72e27b5358e0>
+stack = <test_real_execution_integration._Stack object at 0x72e27b537a70>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27b534050>
+exc_factory = <function <lambda> at 0x72e27ba1ede0>
+expected_category = 'TRANSPORT_REMOTEPROTOCOLERROR'
+expected_class = 'IncompleteRead'
+
+    @pytest.mark.parametrize(
+        "exc_factory, expected_category, expected_class",
+        [
+            (
+                lambda: TimeoutError(
+                    f"read timed out token={base.ADMISSION_TOKEN}"
+                ),
+                "TRANSPORT_TIMEOUTERROR",
+                "TimeoutError",
+            ),
+            (
+                lambda: ConnectionResetError(
+                    f"connection reset https://user:{base.ADMISSION_TOKEN}@host"
+                ),
+                "TRANSPORT_CONNECTIONRESETERROR",
+                "ConnectionResetError",
+            ),
+            (
+                lambda: http.client.RemoteDisconnected("remote closed"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "RemoteDisconnected",
+            ),
+            (
+                lambda: http.client.IncompleteRead(b"partial"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "IncompleteRead",
+            ),
+            (
+                lambda: http.client.BadStatusLine("bad status"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "BadStatusLine",
+            ),
+        ],
+        ids=[
+            "timeout",
+            "reset",
+            "remote_disconnected",
+            "incomplete_read",
+            "bad_status",
+        ],
+    )
+    def test_protection_fallback_transport_timeout_or_disconnect_keeps_pending(
+        fx, stack, monkeypatch, exc_factory, expected_category, expected_class
+    ):
+        """F-85：read timeout/连接中断与 5xx 同语义：动作保持 PENDING，不重复下单。
+    
+        同时校验 R30/F-85 诊断格式：分类码 + 异常类名 + 脱敏摘要，不含令牌/URL 凭据。
+        """
+        import tradepulse_runtime.execution_engine.admission_api as admission_mod
+    
+        seed = _entry_and_position(fx, stack)
+        pid = seed["protection_id"]
+        stack.fake.set_trigger_behavior(
+            "reject:44",
+            protection.format_trigger_client_order_id(pid, "STOP_LOSS", 1),
+        )
+    
+        def raise_transport(*args, **kwargs):
+            raise exc_factory()
+    
+        monkeypatch.setattr(
+            admission_mod, "_post_protection_action", raise_transport
+        )
+        counts = _scan(fx)
+        assert counts["errors"] == 0
+        assert counts["fallback_unavailable"] == 1
+        assert counts["fallback_failed"] == 0
+        p = _protection(fx.conn, pid)
+        assert p["status"] == "FALLBACK_CLOSE"
+        action = _query_one(
+            fx.conn,
+            """
+            SELECT * FROM protection_actions
+            WHERE protection_id = %s AND action = 'FALLBACK_CLOSE'
+            ORDER BY id DESC LIMIT 1
+            """,
+            (pid,),
+        )
+        assert action["status"] == "PENDING"
+        assert action["applied_at"] is None
+        assert int(action["result"]["attempts"]) == 1
+        last_error = str(action["result"]["lastError"])
+>       assert last_error.startswith(f"{expected_category}: {expected_class}")
+E       AssertionError: assert False
+E        +  where False = <built-in method startswith of str object at 0x72e27629d480>('TRANSPORT_REMOTEPROTOCOLERROR: IncompleteRead')
+E        +    where <built-in method startswith of str object at 0x72e27629d480> = 'request error: IncompleteRead'.startswith
+
+tests/test_protection_integration.py:5920: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  tradepulse_runtime.execution_engine.protection:protection.py:4378 protection 16 fallback action unavailable: request error: IncompleteRead
+_ test_protection_fallback_transport_timeout_or_disconnect_keeps_pending[bad_status] _
+
+fx = <test_real_execution_integration._Fixture object at 0x72e27c900830>
+stack = <test_real_execution_integration._Stack object at 0x72e27c980ce0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27b96dbe0>
+exc_factory = <function <lambda> at 0x72e27ba1ee80>
+expected_category = 'TRANSPORT_REMOTEPROTOCOLERROR'
+expected_class = 'BadStatusLine'
+
+    @pytest.mark.parametrize(
+        "exc_factory, expected_category, expected_class",
+        [
+            (
+                lambda: TimeoutError(
+                    f"read timed out token={base.ADMISSION_TOKEN}"
+                ),
+                "TRANSPORT_TIMEOUTERROR",
+                "TimeoutError",
+            ),
+            (
+                lambda: ConnectionResetError(
+                    f"connection reset https://user:{base.ADMISSION_TOKEN}@host"
+                ),
+                "TRANSPORT_CONNECTIONRESETERROR",
+                "ConnectionResetError",
+            ),
+            (
+                lambda: http.client.RemoteDisconnected("remote closed"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "RemoteDisconnected",
+            ),
+            (
+                lambda: http.client.IncompleteRead(b"partial"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "IncompleteRead",
+            ),
+            (
+                lambda: http.client.BadStatusLine("bad status"),
+                "TRANSPORT_REMOTEPROTOCOLERROR",
+                "BadStatusLine",
+            ),
+        ],
+        ids=[
+            "timeout",
+            "reset",
+            "remote_disconnected",
+            "incomplete_read",
+            "bad_status",
+        ],
+    )
+    def test_protection_fallback_transport_timeout_or_disconnect_keeps_pending(
+        fx, stack, monkeypatch, exc_factory, expected_category, expected_class
+    ):
+        """F-85：read timeout/连接中断与 5xx 同语义：动作保持 PENDING，不重复下单。
+    
+        同时校验 R30/F-85 诊断格式：分类码 + 异常类名 + 脱敏摘要，不含令牌/URL 凭据。
+        """
+        import tradepulse_runtime.execution_engine.admission_api as admission_mod
+    
+        seed = _entry_and_position(fx, stack)
+        pid = seed["protection_id"]
+        stack.fake.set_trigger_behavior(
+            "reject:44",
+            protection.format_trigger_client_order_id(pid, "STOP_LOSS", 1),
+        )
+    
+        def raise_transport(*args, **kwargs):
+            raise exc_factory()
+    
+        monkeypatch.setattr(
+            admission_mod, "_post_protection_action", raise_transport
+        )
+        counts = _scan(fx)
+        assert counts["errors"] == 0
+        assert counts["fallback_unavailable"] == 1
+        assert counts["fallback_failed"] == 0
+        p = _protection(fx.conn, pid)
+        assert p["status"] == "FALLBACK_CLOSE"
+        action = _query_one(
+            fx.conn,
+            """
+            SELECT * FROM protection_actions
+            WHERE protection_id = %s AND action = 'FALLBACK_CLOSE'
+            ORDER BY id DESC LIMIT 1
+            """,
+            (pid,),
+        )
+        assert action["status"] == "PENDING"
+        assert action["applied_at"] is None
+        assert int(action["result"]["attempts"]) == 1
+        last_error = str(action["result"]["lastError"])
+>       assert last_error.startswith(f"{expected_category}: {expected_class}")
+E       AssertionError: assert False
+E        +  where False = <built-in method startswith of str object at 0x72e2763e79b0>('TRANSPORT_REMOTEPROTOCOLERROR: BadStatusLine')
+E        +    where <built-in method startswith of str object at 0x72e2763e79b0> = 'request error: BadStatusLine'.startswith
+
+tests/test_protection_integration.py:5920: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  tradepulse_runtime.execution_engine.protection:protection.py:4378 protection 17 fallback action unavailable: request error: BadStatusLine
+_______ test_protection_fallback_waiting_code_repeatedly_never_escalates _______
+
+fx = <test_real_execution_integration._Fixture object at 0x72e27b96d550>
+stack = <test_real_execution_integration._Stack object at 0x72e27c980b00>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27c901640>
+
+    def test_protection_fallback_waiting_code_repeatedly_never_escalates(
+        fx, stack, monkeypatch
+    ):
+        """F-77：连续等待型 PARTIAL_CLOSE_IN_FLIGHT 不计入冲突阈值、不升级。"""
+        monkeypatch.setenv(
+            "TRADEPULSE_PROTECTION_FALLBACK_CONFLICT_LIMIT", "2"
+        )
+        seed = _entry_and_position(fx, stack)
+        pid = seed["protection_id"]
+        stack.fake.set_trigger_behavior(
+            "reject:44",
+            protection.format_trigger_client_order_id(pid, "STOP_LOSS", 1),
+        )
+        handler = _sequence_retryable_handler(["PARTIAL_CLOSE_IN_FLIGHT"] * 5)
+        stack.admission.protection_actions_handler = handler
+        for expected in range(1, 5):
+            counts = _scan(fx)
+            assert counts["errors"] == 0
+            assert len(handler.seen) == expected
+        p = _protection(fx.conn, pid)
+        assert p["status"] == "FALLBACK_CLOSE"
+        action = _query_one(
+            fx.conn,
+            """
+            SELECT * FROM protection_actions
+            WHERE protection_id = %s AND action = 'FALLBACK_CLOSE'
+            ORDER BY id DESC LIMIT 1
+            """,
+            (pid,),
+        )
+        assert action["status"] == "PENDING"
+        assert int(action["result"]["attempts"]) == 4
+>       assert int(action["result"]["consecutiveConflicts"]) == 0
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'consecutiveConflicts'
+
+tests/test_protection_integration.py:5619: KeyError
+________ test_protection_fallback_waiting_code_resets_conflict_counter _________
+
+fx = <test_real_execution_integration._Fixture object at 0x72e27c967440>
+stack = <test_real_execution_integration._Stack object at 0x72e27c966fc0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27c967bc0>
+
+    def test_protection_fallback_waiting_code_resets_conflict_counter(
+        fx, stack, monkeypatch
+    ):
+        """F-77：N-1 次冲突后出现等待型结果 -> 连续冲突计数归零、不升级。"""
+        monkeypatch.setenv(
+            "TRADEPULSE_PROTECTION_FALLBACK_CONFLICT_LIMIT", "3"
+        )
+        seed = _entry_and_position(fx, stack)
+        pid = seed["protection_id"]
+        stack.fake.set_trigger_behavior(
+            "reject:44",
+            protection.format_trigger_client_order_id(pid, "STOP_LOSS", 1),
+        )
+        handler = _sequence_retryable_handler(
+            [
+                "VENUE_POSITION_MISMATCH",
+                "VENUE_POSITION_MISMATCH",
+                "PARTIAL_CLOSE_IN_FLIGHT",
+                "VENUE_POSITION_MISMATCH",
+                "VENUE_POSITION_MISMATCH",
+                "VENUE_POSITION_MISMATCH",
+            ]
+        )
+        stack.admission.protection_actions_handler = handler
+        for expected in range(1, 6):
+            counts = _scan(fx)
+            assert counts["errors"] == 0
+            assert len(handler.seen) == expected
+        p = _protection(fx.conn, pid)
+        assert p["status"] == "FALLBACK_CLOSE"
+        action = _query_one(
+            fx.conn,
+            """
+            SELECT * FROM protection_actions
+            WHERE protection_id = %s AND action = 'FALLBACK_CLOSE'
+            ORDER BY id DESC LIMIT 1
+            """,
+            (pid,),
+        )
+        assert action["status"] == "PENDING"
+        assert int(action["result"]["attempts"]) == 5
+>       assert int(action["result"]["consecutiveConflicts"]) == 2
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'consecutiveConflicts'
+
+tests/test_protection_integration.py:5579: KeyError
+_ test_protection_half_rearm_without_action_row_does_not_backfill_old_fallback _
+
+fx = <test_real_execution_integration._Fixture object at 0x72e27ba4aab0>
+stack = <test_real_execution_integration._Stack object at 0x72e27ba4b2f0>
+
+    def test_protection_half_rearm_without_action_row_does_not_backfill_old_fallback(
+        fx, stack
+    ):
+        """F-71 二次校验：只改字段不写 REARM 动作行 / fallback_requested_at 为空
+        都不回填旧周期 APPLIED 兜底单。"""
+        seed = _entry_and_position(fx, stack)
+        pid = seed["protection_id"]
+        p = _protection(fx.conn, pid)
+        order_id, _intent_id, _cl, order_pub = _insert_close_order_and_intent(
+            fx.conn, stack, p
+        )
+        with fx.conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE position_protections
+                SET status = 'FALLBACK_CLOSE',
+                    fallback_order_id = %s,
+                    fallback_requested_at = NOW(),
+                    updated_at = NOW()
+                WHERE id = %s
+                """,
+                (order_id, pid),
+            )
+            cur.execute(
+                """
+                INSERT INTO protection_actions (
+                    public_id, protection_id, action, actor, reason,
+                    idempotency_key, status, status_before, status_after,
+                    result, created_at, applied_at
+                ) VALUES (
+                    %s::uuid, %s, 'FALLBACK_CLOSE', 'SYSTEM', 'RETRY_EXHAUSTED',
+                    'auto-fallback-1', 'APPLIED', 'RETRY_EXHAUSTED', 'FALLBACK_CLOSE',
+                    %s::jsonb, NOW(), NOW()
+                )
+                """,
+                (
+                    str(uuid.uuid4()),
+                    pid,
+                    json.dumps({"applied": True, "orderPublicId": order_pub}),
+                ),
+            )
+        fx.conn.commit()
+        assert (
+            protection._resolve_fallback_order_id(fx.conn, _protection(fx.conn, pid))
+            == order_id
+        )
+    
+        # 半截 REARM A：清 fallback_order_id 并把 fallback_requested_at 推后，无 REARM 行
+        with fx.conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE position_protections
+                SET fallback_order_id = NULL,
+                    fallback_requested_at = NOW() + INTERVAL '1 minute',
+                    updated_at = NOW()
+                WHERE id = %s
+                """,
+                (pid,),
+            )
+        fx.conn.commit()
+>       assert (
+            protection._resolve_fallback_order_id(fx.conn, _protection(fx.conn, pid))
+            is None
+        )
+E       AssertionError: assert 41 is None
+E        +  where 41 = <function _resolve_fallback_order_id at 0x72e27ba7a7a0>(<psycopg.Connection [IDLE] (host=127.0.0.1 port=32774 user=postgres database=tradepulse_r30_base) at 0x72e27c982330>, {'id': 20, 'public_id': UUID('e6082513-5d5c-4172-87f6-43809077d68a'), 'account_id': 19, 'trade_task_id': 19, ...})
+E        +    where <function _resolve_fallback_order_id at 0x72e27ba7a7a0> = protection._resolve_fallback_order_id
+E        +    and   <psycopg.Connection [IDLE] (host=127.0.0.1 port=32774 user=postgres database=tradepulse_r30_base) at 0x72e27c982330> = <test_real_execution_integration._Fixture object at 0x72e27ba4aab0>.conn
+E        +    and   {'id': 20, 'public_id': UUID('e6082513-5d5c-4172-87f6-43809077d68a'), 'account_id': 19, 'trade_task_id': 19, ...} = _protection(<psycopg.Connection [IDLE] (host=127.0.0.1 port=32774 user=postgres database=tradepulse_r30_base) at 0x72e27c982330>, 20)
+E        +      where <psycopg.Connection [IDLE] (host=127.0.0.1 port=32774 user=postgres database=tradepulse_r30_base) at 0x72e27c982330> = <test_real_execution_integration._Fixture object at 0x72e27ba4aab0>.conn
+
+tests/test_protection_integration.py:5239: AssertionError
+______ test_protection_rearm_new_cycle_ignores_old_applied_fallback_order ______
+
+fx = <test_real_execution_integration._Fixture object at 0x72e27c97be30>
+stack = <test_real_execution_integration._Stack object at 0x72e27c97b470>
+
+    def test_protection_rearm_new_cycle_ignores_old_applied_fallback_order(
+        fx, stack
+    ):
+        """F-71：旧周期 APPLIED 终态 -> REARM -> 新周期兜底指向新单，不因旧单终态误转人工。"""
+        seed = _entry_and_position(fx, stack)
+        pid = seed["protection_id"]
+        stack.fake.set_trigger_behavior(
+            "reject:44",
+            protection.format_trigger_client_order_id(pid, "STOP_LOSS", 1),
+        )
+        calls: list[dict] = []
+        stack.admission.protection_actions_handler = _make_fallback_handler(
+            seed["protection_public_id"], stack, calls
+        )
+        counts1 = _scan(fx)
+        assert counts1["errors"] == 0
+        assert counts1["fallbacks_submitted"] == 1
+        p1 = _protection(fx.conn, pid)
+        assert p1["status"] == "FALLBACK_CLOSE"
+        old_order = int(p1["fallback_order_id"])
+        first_action = _query_one(
+            fx.conn,
+            """
+            SELECT * FROM protection_actions
+            WHERE protection_id = %s AND action = 'FALLBACK_CLOSE'
+            ORDER BY id DESC LIMIT 1
+            """,
+            (pid,),
+        )
+        assert first_action["idempotency_key"] == "auto-fallback-1"
+        assert first_action["status"] == "APPLIED"
+        assert len(calls) == 1
+    
+        # 旧兜底单终态（CANCELED）：_monitor_fallback -> MANUAL_REVIEW/FALLBACK_REJECTED
+        with fx.conn.cursor() as cur:
+            cur.execute(
+                "UPDATE order_submit_intents SET state = 'CANCELED' WHERE order_id = %s",
+                (old_order,),
+            )
+            cur.execute(
+                "UPDATE orders SET status = 'CANCELLED' WHERE id = %s",
+                (old_order,),
+            )
+        fx.conn.commit()
+        counts_fail = _scan(fx)
+        assert counts_fail["errors"] == 0
+        p_fail = _protection(fx.conn, pid)
+        assert p_fail["status"] == "MANUAL_REVIEW"
+        assert p_fail["last_error"] == "FALLBACK_REJECTED"
+    
+        # 真实 Java REARM 落库等效：APPLIED REARM 动作行 + 保护字段重置
+        with fx.conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO protection_actions (
+                    public_id, protection_id, action, actor, reason,
+                    idempotency_key, status, status_before, status_after,
+                    result, created_at, applied_at
+                ) VALUES (
+                    %s::uuid, %s, 'REARM', 'USER', 'test rearm',
+                    'rearm-r30-f71', 'APPLIED', 'MANUAL_REVIEW', 'ATTACHING',
+                    %s::jsonb, NOW(), NOW()
+                )
+                """,
+                (str(uuid.uuid4()), pid, json.dumps({"outcome": "REARMED"})),
+            )
+            cur.execute(
+                """
+                UPDATE position_protections
+                SET status = 'ATTACHING',
+                    retry_count = 0,
+                    next_retry_at = NOW(),
+                    last_error = NULL,
+                    last_detail = NULL,
+                    cancel_requested_at = NULL,
+                    fallback_order_id = NULL,
+                    fallback_requested_at = NULL,
+                    updated_at = NOW()
+                WHERE id = %s
+                """,
+                (pid,),
+            )
+        fx.conn.commit()
+        p_rearm = _protection(fx.conn, pid)
+        # REARM 后尚未派发新兜底：_resolve_fallback_order_id 返回 None 且不回填旧单
+>       assert protection._resolve_fallback_order_id(fx.conn, p_rearm) is None
+E       AssertionError: assert 43 is None
+E        +  where 43 = <function _resolve_fallback_order_id at 0x72e27ba7a7a0>(<psycopg.Connection [IDLE] (host=127.0.0.1 port=32774 user=postgres database=tradepulse_r30_base) at 0x72e27c979610>, {'id': 21, 'public_id': UUID('4b7974fe-16a9-4189-8df1-8d379e02a1c7'), 'account_id': 20, 'trade_task_id': 20, ...})
+E        +    where <function _resolve_fallback_order_id at 0x72e27ba7a7a0> = protection._resolve_fallback_order_id
+E        +    and   <psycopg.Connection [IDLE] (host=127.0.0.1 port=32774 user=postgres database=tradepulse_r30_base) at 0x72e27c979610> = <test_real_execution_integration._Fixture object at 0x72e27c97be30>.conn
+
+tests/test_protection_integration.py:5133: AssertionError
+_ test_protection_terminal_with_position_and_all_legs_terminal_reopens_closed_with_open_position[CLOSED] _
+
+fx = <test_real_execution_integration._Fixture object at 0x72e27b534380>
+stack = <test_real_execution_integration._Stack object at 0x72e27c900440>
+terminal_status = 'CLOSED'
+
+    @pytest.mark.parametrize("terminal_status", ["CLOSED", "VOIDED"])
+    def test_protection_terminal_with_position_and_all_legs_terminal_reopens_closed_with_open_position(
+        fx, stack, terminal_status
+    ):
+        """F-69：历史 CLOSED/VOIDED 腿全终态但仍有正持仓且无其它保护行 ->
+        MANUAL_REVIEW/CLOSED_WITH_OPEN_POSITION + 裸仓告警，重开清 closed_at、不清告警字段。"""
+        seed = _entry_and_position(fx, stack)
+        pid = seed["protection_id"]
+        _scan(fx)
+        with fx.conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE protection_legs
+                SET status = 'CANCELLED', cancelled_at = NOW(), updated_at = NOW()
+                WHERE protection_id = %s
+                """,
+                (pid,),
+            )
+            cur.execute(
+                """
+                UPDATE position_protections
+                SET status = %s, closed_at = NOW(), updated_at = NOW()
+                WHERE id = %s
+                """,
+                (terminal_status, pid),
+            )
+        fx.conn.commit()
+        before = _protection(fx.conn, pid)
+        assert before["closed_at"] is not None
+        counts = _scan(fx)
+        assert counts["errors"] == 0
+>       assert counts["manual_review"] == 1
+E       assert 0 == 1
+
+tests/test_protection_integration.py:5010: AssertionError
+_ test_protection_terminal_with_position_and_all_legs_terminal_reopens_closed_with_open_position[VOIDED] _
+
+fx = <test_real_execution_integration._Fixture object at 0x72e27c978bf0>
+stack = <test_real_execution_integration._Stack object at 0x72e27c979160>
+terminal_status = 'VOIDED'
+
+    @pytest.mark.parametrize("terminal_status", ["CLOSED", "VOIDED"])
+    def test_protection_terminal_with_position_and_all_legs_terminal_reopens_closed_with_open_position(
+        fx, stack, terminal_status
+    ):
+        """F-69：历史 CLOSED/VOIDED 腿全终态但仍有正持仓且无其它保护行 ->
+        MANUAL_REVIEW/CLOSED_WITH_OPEN_POSITION + 裸仓告警，重开清 closed_at、不清告警字段。"""
+        seed = _entry_and_position(fx, stack)
+        pid = seed["protection_id"]
+        _scan(fx)
+        with fx.conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE protection_legs
+                SET status = 'CANCELLED', cancelled_at = NOW(), updated_at = NOW()
+                WHERE protection_id = %s
+                """,
+                (pid,),
+            )
+            cur.execute(
+                """
+                UPDATE position_protections
+                SET status = %s, closed_at = NOW(), updated_at = NOW()
+                WHERE id = %s
+                """,
+                (terminal_status, pid),
+            )
+        fx.conn.commit()
+        before = _protection(fx.conn, pid)
+        assert before["closed_at"] is not None
+        counts = _scan(fx)
+        assert counts["errors"] == 0
+>       assert counts["manual_review"] == 1
+E       assert 0 == 1
+
+tests/test_protection_integration.py:5010: AssertionError
+_ test_protection_zero_position_fallback_close_without_fill_evidence_closes_other _
+
+fx = <test_real_execution_integration._Fixture object at 0x72e27c9023c0>
+stack = <test_real_execution_integration._Stack object at 0x72e27c9802c0>
+
+    def test_protection_zero_position_fallback_close_without_fill_evidence_closes_other(
+        fx, stack
+    ):
+        """F-68：无当前周期成交证据的 FALLBACK_CLOSE + 零持仓 -> 正常 CLOSED，
+        fallback_filled=0，closed 事件 detail 写 positionClosedBy=OTHER。"""
+        entry_order_id, _intent, _cl = fx.insert_order_intent(fx.conn)
+        pid, _pub = _seed_protection(
+            fx.conn, fx, entry_order_id, status="FALLBACK_CLOSE"
+        )
+        with fx.conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE position_protections
+                SET fallback_requested_at = NOW(), updated_at = NOW()
+                WHERE id = %s
+                """,
+                (pid,),
+            )
+        fx.conn.commit()
+        counts = _scan(fx)
+        assert counts["errors"] == 0
+        assert counts["closed"] == 1
+        assert counts["fallback_filled"] == 0
+        p = _protection(fx.conn, pid)
+        assert p["status"] == "CLOSED"
+        assert p["closed_at"] is not None
+        assert _events(fx.conn, pid, "fallback_filled") == []
+        closed_events = _events(fx.conn, pid, "closed")
+        assert len(closed_events) == 1
+>       assert closed_events[0]["detail"]["positionClosedBy"] == "OTHER"
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'positionClosedBy'
+
+tests/test_protection_integration.py:4892: KeyError
+_ test_protection_zero_position_in_flight_applied_fallback_keeps_fallback_then_terminal[CANCELED] _
+
+fx = <test_real_execution_integration._Fixture object at 0x72e27ba480e0>
+stack = <test_real_execution_integration._Stack object at 0x72e27c980a70>
+terminal_intent_state = 'CANCELED'
+
+    @pytest.mark.parametrize("terminal_intent_state", ["CANCELED", "REJECTED"])
+    def test_protection_zero_position_in_flight_applied_fallback_keeps_fallback_then_terminal(
+        fx, stack, terminal_intent_state
+    ):
+        """F-68：在途 APPLIED 兜底单 + 持仓归零不得 CLOSED/发 fallback_filled；
+        节流告警；随后 intent CANCELED/REJECTED -> MANUAL_REVIEW/FALLBACK_REJECTED。"""
+        seed, pid, order_id, intent_id = _seed_fallback_close_applied(fx, stack)
+        _zero_task_position(fx)
+        t0 = _now_utc()
+        counts1 = _scan(fx, now=t0)
+        assert counts1["errors"] == 0
+>       assert counts1["closed"] == 0
+E       assert 1 == 0
+
+tests/test_protection_integration.py:4772: AssertionError
+_ test_protection_zero_position_in_flight_applied_fallback_keeps_fallback_then_terminal[REJECTED] _
+
+fx = <test_real_execution_integration._Fixture object at 0x72e27b90cf50>
+stack = <test_real_execution_integration._Stack object at 0x72e27b90f200>
+terminal_intent_state = 'REJECTED'
+
+    @pytest.mark.parametrize("terminal_intent_state", ["CANCELED", "REJECTED"])
+    def test_protection_zero_position_in_flight_applied_fallback_keeps_fallback_then_terminal(
+        fx, stack, terminal_intent_state
+    ):
+        """F-68：在途 APPLIED 兜底单 + 持仓归零不得 CLOSED/发 fallback_filled；
+        节流告警；随后 intent CANCELED/REJECTED -> MANUAL_REVIEW/FALLBACK_REJECTED。"""
+        seed, pid, order_id, intent_id = _seed_fallback_close_applied(fx, stack)
+        _zero_task_position(fx)
+        t0 = _now_utc()
+        counts1 = _scan(fx, now=t0)
+        assert counts1["errors"] == 0
+>       assert counts1["closed"] == 0
+E       assert 1 == 0
+
+tests/test_protection_integration.py:4772: AssertionError
+_ test_protection_zero_position_in_flight_applied_fallback_then_filled_marks_manual_review _
+
+fx = <test_real_execution_integration._Fixture object at 0x72e27c964f20>
+stack = <test_real_execution_integration._Stack object at 0x72e27c967ad0>
+
+    def test_protection_zero_position_in_flight_applied_fallback_then_filled_marks_manual_review(
+        fx, stack
+    ):
+        """F-68：持仓先归零、兜底单随后 FILLED(filled>0) -> MANUAL_REVIEW/
+        FALLBACK_FILLED_ON_ZERO + fallback_filled_on_zero + naked_alert，不发 fallback_filled。"""
+        seed, pid, order_id, intent_id = _seed_fallback_close_applied(fx, stack)
+        _zero_task_position(fx)
+        t0 = _now_utc()
+        _scan(fx, now=t0)
+        with fx.conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE order_submit_intents
+                SET state = 'FILLED', filled_contracts = 3
+                WHERE id = %s
+                """,
+                (int(intent_id),),
+            )
+            cur.execute(
+                "UPDATE orders SET status = 'FILLED' WHERE id = %s", (order_id,)
+            )
+        fx.conn.commit()
+        counts = _scan(fx, now=t0 + timedelta(seconds=1))
+        assert counts["errors"] == 0
+        assert counts["closed"] == 0
+        assert counts["fallback_filled"] == 0
+>       assert counts["manual_review"] == 1
+E       assert 0 == 1
+
+tests/test_protection_integration.py:4842: AssertionError
+__________ test_set_manual_review_state_guard_skips_concurrent_rearm ___________
+
+fx = <test_real_execution_integration._Fixture object at 0x72e27b90f7a0>
+stack = <test_real_execution_integration._Stack object at 0x72e27b548b90>
+
+    def test_set_manual_review_state_guard_skips_concurrent_rearm(fx, stack):
+        """F-84：A 持旧快照写回遇 B 的 REARM（ATTACHING）不覆盖；同轮 updated_at
+        变化不自失效；同一连接用新快照仍可正常升级。"""
+        seed = _entry_and_position(fx, stack)
+        pid = seed["protection_id"]
+        _scan(fx)
+        assert _protection(fx.conn, pid)["status"] == "ATTACHED"
+    
+        # 对照：先取快照，再更新 updated_at（如写告警字段），仍能升级（不按 updated_at 校验）
+        snapshot = _protection(fx.conn, pid)
+        with fx.conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE position_protections
+                SET last_naked_alert_at = NOW(), updated_at = NOW()
+                WHERE id = %s
+                """,
+                (pid,),
+            )
+        fx.conn.commit()
+        counts1 = protection._empty_counts()
+>       assert protection._set_manual_review(
+            fx.conn,
+            pid,
+            now=_now_utc(),
+            error="ESCALATE_CONTROL",
+            detail="control",
+            counts=counts1,
+            observed_status=snapshot["status"],
+        ) is True
+E       TypeError: _set_manual_review() got an unexpected keyword argument 'observed_status'
+
+tests/test_protection_integration.py:5724: TypeError
+_ test_protection_unknown_without_clordid_echo_stays_unknown_until_manual_review _
+
+fx = <test_real_execution_integration._Fixture object at 0x72e27b5346e0>
+stack = <test_real_execution_integration._Stack object at 0x72e27b537830>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27b537230>
+
+    def test_protection_unknown_without_clordid_echo_stays_unknown_until_manual_review(
+        fx, stack, monkeypatch
+    ):
+        seed = _entry_and_position(fx, stack)
+        pid = seed["protection_id"]
+        sl_cl = protection.format_trigger_client_order_id(pid, "STOP_LOSS", 1)
+        stack.fake.set_trigger_behavior("timeout", sl_cl)
+        stack.fake.timeout_hold_sec = 0.25
+        stack.fake.set_trigger_echo_client_order_id(False)
+        monkeypatch.setattr(protection, "HTTP_TIMEOUT_SEC", 0.05)
+        _scan(fx)
+        legs = _legs(fx.conn, pid)
+        assert len(legs) == 1 and legs[0]["status"] == "UNKNOWN"
+        assert _post_count(stack.fake, "/deepcoin/trade/trigger-order") == 1
+        # 挂单存在但响应不回显 clOrdId 且无 ordId 可比对 -> 保持 UNKNOWN
+        with fx.conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE position_protections
+                SET last_error = 'SUBMITTING_TIMEOUT', updated_at = NOW()
+                WHERE id = %s
+                """,
+                (pid,),
+            )
+        fx.conn.commit()
+        monkeypatch.setenv(
+            "TRADEPULSE_PROTECTION_UNKNOWN_MANUAL_REVIEW_AFTER_SEC", "0"
+        )
+        counts = _scan(fx)
+        assert counts["errors"] == 0
+        assert counts["manual_review"] == 1
+        p = _protection(fx.conn, pid)
+        assert p["status"] == "MANUAL_REVIEW"
+        assert p["last_error"] == "LEG_UNKNOWN_TIMEOUT"
+        legs2 = _legs(fx.conn, pid)
+        assert len(legs2) == 1
+        assert legs2[0]["status"] == "UNKNOWN"
+        assert legs2[0]["venue_order_id"] is None
+        unresolved = [
+            e
+            for e in _events(fx.conn, pid, "leg_reconciled")
+            if (e["detail"] or {}).get("unresolved") is True
+        ]
+        assert len(unresolved) == 1
+>       assert unresolved[0]["detail"]["previousError"] == "SUBMITTING_TIMEOUT"
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'previousError'
+
+tests/test_protection_integration.py:2002: KeyError
+___________ test_protection_runtime_executor_role_minimal_privileges ___________
+
+fx = <test_real_execution_integration._Fixture object at 0x72e27b54f410>
+stack = <test_real_execution_integration._Stack object at 0x72e27c902870>
+
+    def test_protection_runtime_executor_role_minimal_privileges(fx, stack):
+        """⑫/F-61/C7：runtime_executor 最小权限角色可跑完整保护场景且越权被拒。"""
+        password = uuid.uuid4().hex
+        base._install_runtime_executor_role(password)
+        executor_conn = psycopg.connect(
+            base._runtime_executor_dsn(password), row_factory=dict_row
+        )
+        try:
+            with executor_conn.cursor() as cur:
+                cur.execute("SELECT current_user AS role")
+                assert cur.fetchone()["role"] == "runtime_executor"
+            executor_conn.commit()
+    
+            # 场景 1：挂腿 + 撤腿 + 成交入账 + CLOSED（全部以最小权限角色执行）
+            entry_order_id, _intent_id, entry_cl = fx.insert_order_intent(fx.conn)
+            pid, _pub = _seed_protection(fx.conn, fx, entry_order_id)
+            base._claim_and_process(fx.conn, entry_order_id)
+            stack.fake.fill_order(entry_cl, 3, "100000", "0.09")
+            real_execution.reconcile_real_intents(fx.conn)
+            counts = protection.run_protection_scan(executor_conn)
+            assert counts["errors"] == 0
+            assert counts["attached"] == 1
+            assert _protection(fx.conn, pid)["status"] == "ATTACHED"
+            legs = _legs(fx.conn, pid)
+            assert len(legs) == 2 and all(l["status"] == "OPEN" for l in legs)
+            stack.fake.tick("110000", DEEPCOIN_INST)
+            counts2 = protection.run_protection_scan(executor_conn)
+            assert counts2["errors"] == 0
+            assert counts2["closed"] == 1
+            assert _protection(fx.conn, pid)["status"] == "CLOSED"
+            assert base._positions(fx.conn, fx.account_id) == []
+            tp = _latest_leg(_legs(fx.conn, pid), "TAKE_PROFIT")
+            assert len(base._fills(fx.conn, tp["order_id"])) == 1
+    
+            # 场景 2：重试耗尽 -> 兜底动作行写入（INSERT protection_actions + UPDATE + 事件）
+            entry2, _intent2, entry2_cl = fx.insert_order_intent(fx.conn)
+            pid2, _pub2 = _seed_protection(fx.conn, fx, entry2)
+            base._claim_and_process(fx.conn, entry2)
+            stack.fake.fill_order(entry2_cl, 3, "100000", "0.09")
+            real_execution.reconcile_real_intents(fx.conn)
+            stack.fake.set_trigger_behavior(
+                "reject:44",
+                protection.format_trigger_client_order_id(pid2, "STOP_LOSS", 1),
+            )
+            calls: list[dict] = []
+            stack.admission.protection_actions_handler = _make_fallback_handler(
+                _pub2, stack, calls
+            )
+            counts3 = protection.run_protection_scan(executor_conn)
+            assert counts3["errors"] == 0
+            assert counts3["fallback_requested"] == 1
+            assert _protection(fx.conn, pid2)["status"] == "FALLBACK_CLOSE"
+            action = _query_one(
+                fx.conn,
+                """
+                SELECT status, idempotency_key FROM protection_actions
+                WHERE protection_id = %s AND action = 'FALLBACK_CLOSE'
+                """,
+                (pid2,),
+            )
+            assert action["status"] == "APPLIED"
+            assert action["idempotency_key"] == "auto-fallback-1"
+    
+            # 越权断言：角色不得 UPDATE protection_events、不得 DELETE 保护表行
+            for statement, params in (
+                ("UPDATE protection_events SET reason = reason WHERE protection_id = %s", (pid,)),
+                ("DELETE FROM protection_legs WHERE protection_id = %s", (pid,)),
+                ("DELETE FROM position_protections WHERE id = %s", (pid,)),
+                ("DELETE FROM protection_actions WHERE protection_id = %s", (pid,)),
+            ):
+                with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                    with executor_conn.cursor() as cur:
+                        cur.execute(statement, params)
+                executor_conn.rollback()
+            with executor_conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT has_table_privilege(current_user, 'protection_events', 'UPDATE') AS ev_upd,
+                           has_table_privilege(current_user, 'protection_events', 'DELETE') AS ev_del,
+                           has_table_privilege(current_user, 'position_protections', 'DELETE') AS pp_del,
+                           has_table_privilege(current_user, 'position_protections', 'INSERT') AS pp_ins,
+                           has_table_privilege(current_user, 'protection_legs', 'DELETE') AS pl_del,
+                           has_table_privilege(current_user, 'protection_actions', 'DELETE') AS pa_del
+                    """
+                )
+                row = cur.fetchone()
+            executor_conn.commit()
+            assert row["ev_upd"] is False
+            assert row["ev_del"] is False
+            assert row["pp_del"] is False
+>           assert row["pp_ins"] is False
+E           assert True is False
+
+tests/test_protection_integration.py:3960: AssertionError
+_ test_protection_fallback_no_position_local_zero_closes_without_fallback_filled _
+
+fx = <test_real_execution_integration._Fixture object at 0x72e27c980c20>
+stack = <test_real_execution_integration._Stack object at 0x72e27c982720>
+
+    def test_protection_fallback_no_position_local_zero_closes_without_fallback_filled(
+        fx, stack
+    ):
+        """⑨/C2：本地持仓 <=0 + NO_POSITION -> 不记 APPLIED、无 fallback_filled、正常 CLOSED。"""
+        entry_order_id, _intent, _cl = fx.insert_order_intent(fx.conn)
+        pid, _pub = _seed_protection(
+            fx.conn, fx, entry_order_id, status="FALLBACK_CLOSE"
+        )
+        with fx.conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE position_protections
+                SET fallback_requested_at = NOW(), updated_at = NOW()
+                WHERE id = %s
+                """,
+                (pid,),
+            )
+            cur.execute(
+                """
+                INSERT INTO protection_actions (
+                    public_id, protection_id, action, actor, reason,
+                    idempotency_key, status, status_before, status_after, created_at
+                ) VALUES (
+                    %s::uuid, %s, 'FALLBACK_CLOSE', 'SYSTEM', 'RETRY_EXHAUSTED',
+                    'auto-fallback-1', 'PENDING', 'RETRY_EXHAUSTED', 'FALLBACK_CLOSE', NOW()
+                )
+                """,
+                (str(uuid.uuid4()), pid),
+            )
+        fx.conn.commit()
+        stack.admission.protection_actions_response = {
+            "applied": False,
+            "code": "NO_POSITION",
+            "retryable": False,
+            "statusBefore": "FALLBACK_CLOSE",
+            "statusAfter": "FALLBACK_CLOSE",
+            "orderPublicId": None,
+        }
+        counts = protection._empty_counts()
+        protection._dispatch_fallback_action(
+            fx.conn, pid, now=_now_utc(), counts=counts
+        )
+        p = _protection(fx.conn, pid)
+        assert p["status"] == "FALLBACK_CLOSE"  # 不记 APPLIED / 不改保护状态
+        action = _query_one(
+            fx.conn,
+            """
+            SELECT status FROM protection_actions
+            WHERE protection_id = %s AND action = 'FALLBACK_CLOSE'
+            """,
+            (pid,),
+        )
+        assert action["status"] == "REJECTED"
+        outcome_events = _events(fx.conn, pid, "fallback_dispatch_outcome")
+        assert len(outcome_events) == 1
+        assert outcome_events[0]["detail"]["applied"] is False
+        assert outcome_events[0]["detail"]["code"] == "NO_POSITION"
+    
+        protection._handle_zero_position(
+            fx.conn,
+            protection._load_protection(fx.conn, pid),
+            now=_now_utc(),
+            client=None,
+            counts=protection._empty_counts(),
+        )
+        p2 = _protection(fx.conn, pid)
+        assert p2["status"] == "CLOSED"
+        event_types = [e["event_type"] for e in _events(fx.conn, pid)]
+        assert "fallback_filled" not in event_types
+        assert "closed" in event_types
+        assert "fallback_failed" not in event_types
+        closed_events = _events(fx.conn, pid, "closed")
+        assert len(closed_events) == 1
+>       assert closed_events[0]["detail"]["positionClosedBy"] == "OTHER"
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'positionClosedBy'
+
+tests/test_protection_integration.py:3564: KeyError
+_ test_r30_seam_http_fallback_dispatch_failure_retryable_then_recovers[http_429_retry_after] _
+
+fx = <test_real_execution_integration._Fixture object at 0x72e27b5609e0>
+stack = <test_real_execution_integration._Stack object at 0x72e27c9a8200>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x72e27b5634d0>
+mode = 'http_429_retry_after'
+
+    @pytest.mark.parametrize(
+        "mode",
+        ["read_timeout", "disconnect", "http_500", "http_429_retry_after"],
+    )
+    def test_r30_seam_http_fallback_dispatch_failure_retryable_then_recovers(
+        fx, stack, monkeypatch, mode
+    ):
+        server = SeamHttpServer().start()
+        try:
+            seed = pit._entry_and_position(fx, stack, max_retries=3)
+            pid = seed["protection_id"]
+    
+            # 第一次可重试拒绝 -> RETRY_WAIT（不触发兜底，仍走 FakeAdmissionServer）
+            stack.fake.set_trigger_behavior(
+                "reject:31", protection.format_trigger_client_order_id(pid, "STOP_LOSS", 1)
+            )
+            counts1 = _scan_target(fx, pid)
+            assert counts1["errors"] == 0, counts1
+            assert counts1["retry_scheduled"] >= 1, counts1
+            assert pit._protection(fx.conn, pid)["status"] == "RETRY_WAIT"
+            legs1 = pit._legs(fx.conn, pid)
+            assert legs1 and all(
+                leg["leg_type"] == "STOP_LOSS" and leg["status"] == "REJECTED"
+                for leg in legs1
+            ), legs1
+    
+            # 第二次不可重试拒绝 -> RETRY_EXHAUSTED -> 撤 TP -> FALLBACK_CLOSE；
+            # 保护动作接口改指向真实套接字故障服务。
+            stack.fake.set_trigger_behavior(
+                "reject:44", protection.format_trigger_client_order_id(pid, "STOP_LOSS", 2)
+            )
+            monkeypatch.setenv("TRADEPULSE_RISK_API_BASE_URL", server.base_url)
+            monkeypatch.setenv(
+                "TRADEPULSE_RISK_API_TIMEOUT_SEC", "0.4" if mode == "read_timeout" else "5"
+            )
+            server.set_mode(mode)
+    
+            counts2 = _scan_target(fx, pid)
+            assert counts2["errors"] == 0, (mode, counts2)
+            p = pit._protection(fx.conn, pid)
+>           assert p["status"] == "FALLBACK_CLOSE", (mode, p)
+E           AssertionError: ('http_429_retry_after', {'id': 40, 'public_id': UUID('65126445-bfd8-4d02-a6e4-5e449485a1a6'), 'account_id': 38, 'trade_task_id': 38, ...})
+E           assert 'MANUAL_REVIEW' == 'FALLBACK_CLOSE'
+E             
+E             - FALLBACK_CLOSE
+E             + MANUAL_REVIEW
+
+tests/test_r30_seam_http.py:428: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_admission_api.py::test_protection_action_retryable_http_status_without_retry_after_is_unavailable[408]
+FAILED tests/test_admission_api.py::test_protection_action_retryable_http_status_without_retry_after_is_unavailable[425]
+FAILED tests/test_admission_api.py::test_protection_action_retryable_http_status_without_retry_after_is_unavailable[429]
+FAILED tests/test_admission_api.py::test_protection_action_429_parses_retry_after_seconds
+FAILED tests/test_admission_api.py::test_protection_action_408_parses_retry_after_http_date
+FAILED tests/test_admission_api.py::test_protection_action_retry_after_over_fallback_timeout_is_permanent[408]
+FAILED tests/test_admission_api.py::test_protection_action_retry_after_over_fallback_timeout_is_permanent[425]
+FAILED tests/test_admission_api.py::test_protection_action_retry_after_over_fallback_timeout_is_permanent[429]
+FAILED tests/test_admission_api.py::test_protection_action_5xx_retry_after_over_fallback_timeout_is_permanent
+FAILED tests/test_admission_api.py::test_protection_action_transport_errors_are_retryable_unavailable[timeout]
+FAILED tests/test_admission_api.py::test_protection_action_transport_errors_are_retryable_unavailable[reset]
+FAILED tests/test_admission_api.py::test_protection_action_transport_errors_are_retryable_unavailable[refused]
+FAILED tests/test_admission_api.py::test_protection_action_transport_errors_are_retryable_unavailable[urlerror_refused]
+FAILED tests/test_admission_api.py::test_protection_action_transport_errors_are_retryable_unavailable[urlerror_timeout]
+FAILED tests/test_admission_api.py::test_protection_action_transport_errors_are_retryable_unavailable[remote_disconnected]
+FAILED tests/test_admission_api.py::test_protection_action_transport_errors_are_retryable_unavailable[incomplete_read]
+FAILED tests/test_admission_api.py::test_protection_action_transport_errors_are_retryable_unavailable[bad_status_line]
+FAILED tests/test_admission_api.py::test_protection_action_transport_errors_are_retryable_unavailable[httpx_read_timeout]
+FAILED tests/test_admission_api.py::test_protection_action_transport_errors_are_retryable_unavailable[httpx_connect_timeout]
+FAILED tests/test_admission_api.py::test_protection_action_transport_errors_are_retryable_unavailable[httpx_connect_error]
+FAILED tests/test_admission_api.py::test_protection_action_transport_diagnostic_sanitizes_explicit_token
+FAILED tests/test_admission_api.py::test_protection_action_config_errors_are_permanent_without_token[urlerror_unknown_scheme]
+FAILED tests/test_admission_api.py::test_protection_action_config_errors_are_permanent_without_token[urlerror_unknown_scheme_2]
+FAILED tests/test_admission_api.py::test_protection_action_config_errors_are_permanent_without_token[urlerror_cert]
+FAILED tests/test_admission_api.py::test_protection_action_config_errors_are_permanent_without_token[ssl_cert]
+FAILED tests/test_admission_api.py::test_protection_action_config_errors_are_permanent_without_token[httpx_unsupported_protocol]
+FAILED tests/test_admission_api.py::test_protection_action_config_errors_are_permanent_without_token[httpx_invalid_url]
+FAILED tests/test_admission_api.py::test_protection_action_outcome_from_exception_classifies
+FAILED tests/test_r29_scripts_unit.py::test_preflight_live_trading_unset_defaults_off
+FAILED tests/test_r29_scripts_unit.py::test_preflight_live_trading_on_fails_disarmed[1]
+FAILED tests/test_r29_scripts_unit.py::test_preflight_live_trading_on_fails_disarmed[true]
+FAILED tests/test_r29_scripts_unit.py::test_preflight_live_trading_on_fails_disarmed[TRUE]
+FAILED tests/test_r29_scripts_unit.py::test_preflight_live_trading_invalid_value_fails_without_echo
+FAILED tests/test_r29_scripts_unit.py::test_preflight_java_live_switches_on_fail_disarmed[TRADEPULSE_EXCHANGE_ALLOW_MAINNET]
+FAILED tests/test_r29_scripts_unit.py::test_preflight_java_live_switches_on_fail_disarmed[TRADEPULSE_LADDER_ALLOW_BOOK_LIVE]
+FAILED tests/test_r29_scripts_unit.py::test_preflight_yaml_exchange_and_ladder_defaults_true_fail_disarmed
+FAILED tests/test_r29_scripts_unit.py::test_preflight_invalid_existing_switch_value_fails_without_echo
+FAILED tests/test_r29_scripts_unit.py::test_preflight_missing_application_yml_fails_closed
+FAILED tests/test_r29_scripts_unit.py::test_preflight_application_yml_unexpected_exception_fails_closed_without_leak
+FAILED tests/test_r29_scripts_unit.py::test_preflight_unexpected_exception_fails_closed_without_leak
+FAILED tests/test_r29_scripts_unit.py::test_preflight_allow_mainnet_unset_fails
+FAILED tests/test_r29_scripts_unit.py::test_preflight_allow_mainnet_invalid_fails_without_echo[maybe-mainnet-marker]
+FAILED tests/test_r29_scripts_unit.py::test_preflight_allow_mainnet_invalid_fails_without_echo[yes]
+FAILED tests/test_r29_scripts_unit.py::test_preflight_allow_mainnet_invalid_fails_without_echo[True]
+FAILED tests/test_r29_scripts_unit.py::test_preflight_allow_mainnet_invalid_fails_without_echo[False]
+FAILED tests/test_r29_scripts_unit.py::test_preflight_allow_mainnet_valid_false_passes[false]
+FAILED tests/test_r29_scripts_unit.py::test_preflight_allow_mainnet_valid_false_passes[0]
+FAILED tests/test_r29_scripts_unit.py::test_preflight_allow_mainnet_true_armed_send_allowed
+FAILED tests/test_r29_scripts_unit.py::test_preflight_protection_switch_without_main_switch_fails[TRADEPULSE_PROTECTION_SCAN_ARMED]
+FAILED tests/test_r29_scripts_unit.py::test_preflight_protection_switch_without_main_switch_fails[TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED]
+FAILED tests/test_r29_scripts_unit.py::test_preflight_protection_switch_with_main_switch_passes
+FAILED tests/test_r29_scripts_unit.py::test_preflight_protection_switch_non_loopback_without_mainnet_fails
+FAILED tests/test_r29_scripts_unit.py::test_preflight_protection_switch_loopback_without_mainnet_passes
+FAILED tests/test_r29_scripts_unit.py::test_preflight_protection_switch_non_loopback_with_mainnet_passes
+FAILED tests/test_r29_scripts_unit.py::test_plan_text_has_v71_v72_minimal_privileges_and_correct_table_name
+FAILED tests/test_r29_scripts_unit.py::test_deepcoin_trigger_payload_docstring_marks_clordid_unverified
+FAILED tests/test_protection_executor_unit.py::test_fallback_conflict_limit_env_and_retry_code_classification
+FAILED tests/test_protection_executor_unit.py::test_manual_review_incident_key_distinguishes_incidents
+FAILED tests/test_protection_integration.py::test_manual_review_records_new_incident_per_event_key
+FAILED tests/test_protection_integration.py::test_protection_cancel_reject_empty_lists_keeps_cancel_unknown
+FAILED tests/test_protection_integration.py::test_protection_cancel_reject_window_not_covering_keeps_cancel_unknown
+FAILED tests/test_protection_integration.py::test_protection_cancel_reject_without_clordid_echo_keeps_cancel_unknown
+FAILED tests/test_protection_integration.py::test_protection_closed_triggered_fill_is_booked_via_monitor
+FAILED tests/test_protection_integration.py::test_protection_closed_with_live_legs_and_position_escalates_not_cancels
+FAILED tests/test_protection_integration.py::test_protection_fallback_429_uses_retry_after_and_waits
+FAILED tests/test_protection_integration.py::test_protection_fallback_config_error_is_permanent_failure
+FAILED tests/test_protection_integration.py::test_protection_fallback_conflict_retry_limit_escalates
+FAILED tests/test_protection_integration.py::test_protection_fallback_transport_timeout_or_disconnect_keeps_pending[timeout]
+FAILED tests/test_protection_integration.py::test_protection_fallback_transport_timeout_or_disconnect_keeps_pending[reset]
+FAILED tests/test_protection_integration.py::test_protection_fallback_transport_timeout_or_disconnect_keeps_pending[remote_disconnected]
+FAILED tests/test_protection_integration.py::test_protection_fallback_transport_timeout_or_disconnect_keeps_pending[incomplete_read]
+FAILED tests/test_protection_integration.py::test_protection_fallback_transport_timeout_or_disconnect_keeps_pending[bad_status]
+FAILED tests/test_protection_integration.py::test_protection_fallback_waiting_code_repeatedly_never_escalates
+FAILED tests/test_protection_integration.py::test_protection_fallback_waiting_code_resets_conflict_counter
+FAILED tests/test_protection_integration.py::test_protection_half_rearm_without_action_row_does_not_backfill_old_fallback
+FAILED tests/test_protection_integration.py::test_protection_rearm_new_cycle_ignores_old_applied_fallback_order
+FAILED tests/test_protection_integration.py::test_protection_terminal_with_position_and_all_legs_terminal_reopens_closed_with_open_position[CLOSED]
+FAILED tests/test_protection_integration.py::test_protection_terminal_with_position_and_all_legs_terminal_reopens_closed_with_open_position[VOIDED]
+FAILED tests/test_protection_integration.py::test_protection_zero_position_fallback_close_without_fill_evidence_closes_other
+FAILED tests/test_protection_integration.py::test_protection_zero_position_in_flight_applied_fallback_keeps_fallback_then_terminal[CANCELED]
+FAILED tests/test_protection_integration.py::test_protection_zero_position_in_flight_applied_fallback_keeps_fallback_then_terminal[REJECTED]
+FAILED tests/test_protection_integration.py::test_protection_zero_position_in_flight_applied_fallback_then_filled_marks_manual_review
+FAILED tests/test_protection_integration.py::test_set_manual_review_state_guard_skips_concurrent_rearm
+FAILED tests/test_protection_integration.py::test_protection_unknown_without_clordid_echo_stays_unknown_until_manual_review
+FAILED tests/test_protection_integration.py::test_protection_runtime_executor_role_minimal_privileges
+FAILED tests/test_protection_integration.py::test_protection_fallback_no_position_local_zero_closes_without_fallback_filled
+FAILED tests/test_r30_seam_http.py::test_r30_seam_http_fallback_dispatch_failure_retryable_then_recovers[http_429_retry_after]
+PASSED tests/test_admission_api.py::test_evaluate_order_allowed_sends_order_id_and_token
+PASSED tests/test_admission_api.py::test_evaluate_order_parses_authorization_token_expiry_and_gate
+PASSED tests/test_admission_api.py::test_evaluate_order_allowed_without_valid_authorization_is_permit_missing[None]
+PASSED tests/test_admission_api.py::test_evaluate_order_allowed_without_valid_authorization_is_permit_missing[authorization1]
+PASSED tests/test_admission_api.py::test_evaluate_order_allowed_without_valid_authorization_is_permit_missing[authorization2]
+PASSED tests/test_admission_api.py::test_evaluate_order_allowed_without_valid_authorization_is_permit_missing[authorization3]
+PASSED tests/test_admission_api.py::test_evaluate_order_allowed_without_valid_authorization_is_permit_missing[authorization4]
+PASSED tests/test_admission_api.py::test_evaluate_order_allowed_without_valid_authorization_is_permit_missing[authorization5]
+PASSED tests/test_admission_api.py::test_evaluate_order_allowed_without_valid_authorization_is_permit_missing[authorization6]
+PASSED tests/test_admission_api.py::test_evaluate_order_allowed_without_valid_authorization_is_permit_missing[authorization7]
+PASSED tests/test_admission_api.py::test_evaluate_order_allowed_without_valid_authorization_is_permit_missing[not-an-object]
+PASSED tests/test_admission_api.py::test_evaluate_order_denied_keeps_original_code_without_authorization
+PASSED tests/test_admission_api.py::test_evaluate_order_denied_returns_blocking_code
+PASSED tests/test_admission_api.py::test_evaluate_order_issue_busy_is_retryable_flag
+PASSED tests/test_admission_api.py::test_issue_busy_flag_requires_failed_check_and_disallowed
+PASSED tests/test_admission_api.py::test_evaluate_order_missing_token_is_fail_closed
+PASSED tests/test_admission_api.py::test_evaluate_order_http_or_payload_failure_is_unavailable[500-internal error-None]
+PASSED tests/test_admission_api.py::test_evaluate_order_http_or_payload_failure_is_unavailable[404-{"code":"NOT_FOUND"}-None]
+PASSED tests/test_admission_api.py::test_evaluate_order_http_or_payload_failure_is_unavailable[200-not json-None]
+PASSED tests/test_admission_api.py::test_evaluate_order_http_or_payload_failure_is_unavailable[200-{"checks":[]}-None]
+PASSED tests/test_admission_api.py::test_evaluate_order_http_or_payload_failure_is_unavailable[200-{"allowed":"yes","checks":[]}-None]
+PASSED tests/test_admission_api.py::test_evaluate_order_transport_failure_is_unavailable
+PASSED tests/test_admission_api.py::test_consume_order_allowed_posts_order_id_and_permit_token
+PASSED tests/test_admission_api.py::test_consume_order_denial_parses_code_and_message
+PASSED tests/test_admission_api.py::test_consume_order_missing_internal_token_is_fail_closed
+PASSED tests/test_admission_api.py::test_consume_order_http_or_payload_failure_is_unavailable[500-internal error]
+PASSED tests/test_admission_api.py::test_consume_order_http_or_payload_failure_is_unavailable[404-{"code":"NOT_FOUND"}]
+PASSED tests/test_admission_api.py::test_consume_order_http_or_payload_failure_is_unavailable[200-not json]
+PASSED tests/test_admission_api.py::test_consume_order_http_or_payload_failure_is_unavailable[200-{"code":"TASK_CHANGED"}]
+PASSED tests/test_admission_api.py::test_consume_order_http_or_payload_failure_is_unavailable[200-{"allowed":"yes"}]
+PASSED tests/test_admission_api.py::test_consume_order_http_or_payload_failure_is_unavailable[200-[]]
+PASSED tests/test_admission_api.py::test_consume_order_disconnect_is_unavailable
+PASSED tests/test_admission_api.py::test_consume_order_transport_failure_is_unavailable
+PASSED tests/test_admission_api.py::test_blocking_code_fallbacks
+PASSED tests/test_r29_scripts_unit.py::test_control_api_disabled_returns_404
+PASSED tests/test_r29_scripts_unit.py::test_control_api_enabled_state_and_config_endpoints
+PASSED tests/test_r29_scripts_unit.py::test_control_api_order_behavior_scope_order_and_trigger
+PASSED tests/test_r29_scripts_unit.py::test_control_api_fill_tick_cancel_trigger_echo_and_reset
+PASSED tests/test_r29_scripts_unit.py::test_control_api_requires_loopback_host
+PASSED tests/test_r29_scripts_unit.py::test_preflight_disarmed_passes_and_never_prints_secret
+PASSED tests/test_r29_scripts_unit.py::test_preflight_real_switch_on_fails_disarmed_check
+PASSED tests/test_r29_scripts_unit.py::test_preflight_protection_or_mainnet_switch_on_fails_disarmed[TRADEPULSE_PROTECTION_SCAN_ARMED]
+PASSED tests/test_r29_scripts_unit.py::test_preflight_protection_or_mainnet_switch_on_fails_disarmed[TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED]
+PASSED tests/test_r29_scripts_unit.py::test_preflight_protection_or_mainnet_switch_on_fails_disarmed[TRADEPULSE_ALLOW_MAINNET]
+PASSED tests/test_r29_scripts_unit.py::test_preflight_reads_yaml_defaults_and_parses_protection_keys
+PASSED tests/test_r29_scripts_unit.py::test_preflight_network_none_comes_from_static_source_analysis
+PASSED tests/test_r29_scripts_unit.py::test_preflight_internal_token_empty_reports_boolean_only
+PASSED tests/test_r29_scripts_unit.py::test_preflight_source_read_oserror_fails_closed
+PASSED tests/test_protection_executor_unit.py::test_run_protection_scan_gate_requires_scan_switch_and_real_send_allowed
+PASSED tests/test_protection_integration.py::test_protection_cancel_reject_confirmed_cancelled_marks_cancelled
+PASSED tests/test_protection_integration.py::test_protection_closed_with_newer_active_protection_row_does_not_raise_alert
+PASSED tests/test_protection_integration.py::test_protection_unknown_creation_rejected_marks_rejected_and_rearmable
+PASSED tests/test_protection_integration.py::test_protection_unknown_pagination_incomplete_keeps_unknown_no_resend
+PASSED tests/test_protection_integration.py::test_protection_unknown_read_failure_keeps_unknown_no_resend
+PASSED tests/test_protection_integration.py::test_protection_stop_trigger_single_scan_books_and_closes
+PASSED tests/test_r30_seam_http.py::test_r30_seam_http_fallback_dispatch_failure_retryable_then_recovers[read_timeout]
+PASSED tests/test_r30_seam_http.py::test_r30_seam_http_fallback_dispatch_failure_retryable_then_recovers[disconnect]
+PASSED tests/test_r30_seam_http.py::test_r30_seam_http_fallback_dispatch_failure_retryable_then_recovers[http_500]
+87 failed, 58 passed in 76.97s (0:01:16)
+# EXIT=1
+# git status --porcelain (after): [ M runtime/python/tests/test_admission_api.py; M runtime/python/tests/test_protection_executor_unit.py; M runtime/python/tests/test_protection_integration.py; M runtime/python/tests/test_r29_scripts_unit.py; M tradepulse-bootstrap/src/test/java/com/tradepulse/exchange/deepcoin/DeepcoinMigrationSmokeTest.java; M tradepulse-bootstrap/src/test/java/com/tradepulse/execution/support/RealExecutionFixtureService.java; M tradepulse-bootstrap/src/test/java/com/tradepulse/protection/PositionProtectionApiIntegrationTest.java;?? runtime/python/tests/test_r30_seam_http.py;?? tradepulse-bootstrap/src/test/java/com/tradepulse/alert/AlertOutboundDisabledInTestsTest.java;?? tradepulse-bootstrap/src/test/java/com/tradepulse/protection/PositionProtectionCancelLatchConcurrencyIntegrationTest.java;]
+# finished 2026-12-23T13:53:31+08:00

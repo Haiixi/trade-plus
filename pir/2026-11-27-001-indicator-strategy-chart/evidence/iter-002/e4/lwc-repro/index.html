@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8">
+<style>body{margin:0;background:#fff}#main{width:1142px;height:332px}</style>
+</head>
+<body>
+<div id="main"></div>
+<script src="./lightweight-charts.standalone.development.js"></script>
+<script>
+// 独立最小复现：只用本仓库安装的 lightweight-charts 5.2.0。
+// 结构复刻本次实施中失败的场景：蜡烛序列 + 两条各拆成多段的折线
+// （数据中段起始、含空白点），随后对**内容不变的数据**反复 setData。
+const { createChart, CandlestickSeries, LineSeries } = window.LightweightCharts;
+
+const N = 420;
+const bars = [];
+let price = 100;
+for (let i = 0; i < N; i++) {
+  const t = 1767225600 + i * 300;
+  const drift = Math.sin(i / 22) * 2;
+  const open = price;
+  const close = 100 + drift;
+  bars.push({ time: t, open, high: Math.max(open, close) + 0.3, low: Math.min(open, close) - 0.3, close });
+  price = close;
+}
+function seg(map, from, to, base) { for (let i = from; i <= to; i++) map.set(i, base + Math.sin(i / 9) * 0.8); }
+const bear = new Map();
+seg(bear, 120, 144, 105); seg(bear, 169, 190, 105.6); seg(bear, 218, 240, 106);
+seg(bear, 265, 287, 100.5); seg(bear, 316, 340, 103); seg(bear, 365, 389, 104);
+bear.set(418, 104.2); bear.set(419, 104.2);
+const bull = new Map();
+seg(bull, 145, 168, 88); seg(bull, 191, 217, 90); seg(bull, 241, 264, 89);
+seg(bull, 288, 315, 88); seg(bull, 341, 364, 90); seg(bull, 390, 417, 92);
+
+function toLineData(map) {
+  const out = [];
+  for (let i = 0; i < N; i++) {
+    const v = map.has(i) ? map.get(i) : null;
+    out.push(v == null ? { time: bars[i].time } : { time: bars[i].time, value: v });
+  }
+  return out;
+}
+function splitRuns(data) {
+  const runs = []; let cur = [];
+  for (const p of data) {
+    if (p.value != null) cur.push(p);
+    else if (cur.length) { runs.push(cur); cur = []; }
+  }
+  if (cur.length) runs.push(cur);
+  return runs;
+}
+const chart = createChart(document.getElementById('main'), { width: 1142, height: 332, autoSize: false });
+const candles = chart.addSeries(CandlestickSeries, {
+  upColor: '#4d8f5a', downColor: '#b84c4c', borderVisible: false,
+  wickUpColor: '#4d8f5a', wickDownColor: '#b84c4c',
+});
+candles.setData(bars);
+const common = { lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false, lineWidth: 2 };
+// 与实施中一致：每条折线按空白点拆成多段独立 LineSeries
+const runSeries = [];
+for (const run of splitRuns(toLineData(bull))) {
+  const s = chart.addSeries(LineSeries, Object.assign({ color: '#E84A54' }, common));
+  s.setData(run);
+  runSeries.push([s, run]);
+}
+for (const run of splitRuns(toLineData(bear))) {
+  const s = chart.addSeries(LineSeries, Object.assign({ color: '#00B883' }, common));
+  s.setData(run);
+  runSeries.push([s, run]);
+}
+chart.timeScale().setVisibleLogicalRange({ from: 0, to: 420 });
+
+// 内容不变的重复 setData（新数组、相同内容），模拟研究层每次状态变化都全量重设
+window.__repeatSetData = (times) => {
+  for (let k = 0; k < times; k++) {
+    for (const [s, run] of runSeries) {
+      // 逐序列保留创建时的颜色：color 由各段所属折线决定，不得在重复 setData 时重新分配
+      s.applyOptions({ lineWidth: 2, visible: true });
+      s.setData(run.map((p) => ({ ...p })));
+    }
+  }
+  return runSeries.length;
+};
+function cols(pred) {
+  const out = [];
+  for (const cv of document.querySelectorAll('#main canvas')) {
+    const ctx = cv.getContext('2d');
+    if (!ctx) continue;
+    const img = ctx.getImageData(0, 0, cv.width, cv.height);
+    const d = img.data, w = cv.width, h = cv.height;
+    const acc = new Array(w).fill(0);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      if (d[i + 3] >= 200 && pred(d[i], d[i + 1], d[i + 2])) acc[x] += 1;
+    }
+    for (let x = 0; x < w; x++) out[x] = (out[x] ?? 0) + acc[x];
+  }
+  return out;
+}
+function segments(arr) {
+  const out = []; let st = -1;
+  for (let i = 0; i < arr.length; i++) {
+    if (arr[i] > 0) { if (st < 0) st = i; } else if (st >= 0) { out.push([st, i - 1]); st = -1; }
+  }
+  if (st >= 0) out.push([st, arr.length - 1]);
+  return out;
+}
+window.__measure = () => ({
+  bear: segments(cols((r, g, b) => Math.abs(r - 0) <= 10 && Math.abs(g - 184) <= 10 && Math.abs(b - 131) <= 10)),
+  bull: segments(cols((r, g, b) => Math.abs(r - 232) <= 10 && Math.abs(g - 74) <= 10 && Math.abs(b - 84) <= 10)),
+});
+document.title = 'ready';
+</script>
+</body>
+</html>

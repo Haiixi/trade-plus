@@ -1,0 +1,8 @@
+离线验证通过（内置 MACD 12/26/9 公式 + ATR14 回退止损 + 收敛前提）：
+  bar#1 close=3060.00000000 prev Dif/Dea=-1.3166/-1.3166 Dif/Dea=3.4847/-0.3563 -> GOLDEN (BUY) ATR=54.789 stop=41.092 minimal beforeNotional=744.67 cap=240.00 converge=True max200 before=744.67 cap=200.00
+  bar#2 close=2940.00000000 prev Dif/Dea=3.4847/-0.3563 Dif/Dea=-2.3659/-0.7583 -> DEAD (SELL) ATR=64.005 stop=48.004 minimal beforeNotional=612.45 cap=240.00 converge=True
+  bar#3 close=3060.00000000 prev Dif/Dea=-2.3659/-0.7583 Dif/Dea=2.6499/-0.0766 -> GOLDEN (BUY) ATR=73.222 stop=54.916 minimal beforeNotional=557.21 cap=240.00 converge=True max200 before=557.21 cap=200.00
+  bar#4 close=2940.00000000 prev Dif/Dea=2.6499/-0.0766 Dif/Dea=-3.0232/-0.6660 -> DEAD (SELL) ATR=82.438 stop=61.828 minimal beforeNotional=475.51 cap=240.00 converge=True
+  bar#5 close=3060.00000000 prev Dif/Dea=-3.0232/-0.6660 Dif/Dea=2.1391/-0.1049 -> GOLDEN (BUY) ATR=91.654 stop=68.741 minimal beforeNotional=445.15 cap=240.00 converge=True max200 before=445.15 cap=200.00
+  bar#6 close=2940.00000000 prev Dif/Dea=2.1391/-0.1049 Dif/Dea=-3.4133/-0.7666 -> DEAD (SELL) ATR=100.871 stop=75.653 minimal beforeNotional=388.62 cap=240.00 converge=True
+DRY-RUN OK

@@ -14,7 +14,7 @@ public final class CryptoSyncIntervals {
      * ones. Interval 1y stays rejected because exchanges do not expose a native 1y kline;
      * aggregating 12 monthly bars is out of P1 sync scope.
      */
-    public static final Set<String> SYNC_SUPPORTED = Set.of("5m", "15m", "1h", "4h", "1d", "1w", "1M");
+    public static final Set<String> SYNC_SUPPORTED = Set.of("1m", "5m", "15m", "1h", "4h", "1d", "1w", "1M");
 
     private CryptoSyncIntervals() {}
 
@@ -24,7 +24,8 @@ public final class CryptoSyncIntervals {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "interval 1y is not supported for crypto sync; use 5m, 15m, 1h, 4h, 1d, 1w, or 1M");
+                    "interval 1y is not supported for crypto sync; use 5m, 15m, 1h, 4h, 1d, 1w, or 1M")
+                    .withMessageZh("加密货币同步不支持 interval 1y；请使用 5m、15m、1h、4h、1d、1w 或 1M");
         }
         return interval;
     }
@@ -36,6 +37,7 @@ public final class CryptoSyncIntervals {
 
     public static String toOkxBar(String interval) {
         return switch (requireSyncSupported(interval)) {
+            case "1m" -> "1m";
             case "5m" -> "5m";
             case "15m" -> "15m";
             case "1h" -> "1H";
@@ -46,7 +48,8 @@ public final class CryptoSyncIntervals {
             default -> throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "interval must be one of 5m, 15m, 1h, 4h, 1d, 1w, 1M for crypto sync");
+                    "interval must be one of 1m, 5m, 15m, 1h, 4h, 1d, 1w, 1M for crypto sync")
+                    .withMessageZh("加密货币同步的 interval 仅支持 1m、5m、15m、1h、4h、1d、1w、1M");
         };
     }
 }

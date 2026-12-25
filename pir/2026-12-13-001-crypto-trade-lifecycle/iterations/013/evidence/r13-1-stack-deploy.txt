@@ -1,0 +1,68 @@
+== 第 13 轮部署（主会话；隔离栈） ==
+生成时间（本地）: 2026-12-17 20:57:45 CST
+HEAD: e0d5e0dca4e0a096ea669d0227f6309c6ee54904（工作区含本轮未提交改动）
+jar: /root/.cache/pir-acceptance/r13/deploy/tradepulse-bootstrap-r13.jar
+jar sha256: 87dfe00cb709a9c6d9eb113d2bf4ddeaf35b4d54165d9b1b618e4f5037367045  size: 66657336
+外部 8080 监听进程（部署前，应全程不变）: pid=1551
+
+-- 0) 授权（DCL，仅隔离库 runtime_sandbox 角色；与仓库角色脚本新增的 GRANT 同一句） --
+ phase  | sel | ins | upd 
+--------+-----+-----+-----
+ before | f   | f   | f
+(1 row)
+
+ phase | sel | ins | upd 
+-------+-----+-----+-----
+ after | t   | t   | t
+(1 row)
+
+grant_exit=0
+
+-- 1) 部署前状态 --
+
+== PAPER 验收隔离环境状态 ==
+postgres        : 容器 tradepulse-paper-e2e-pg running
+pg-ownership     : created_by_script=0（复用，非本脚本创建；down 将保留容器）
+postgres        : 就绪（127.0.0.1:55432/tradepulse_e2e）
+java-api         : 127.0.0.1:18080 监听，http://127.0.0.1:18080/actuator/health HTTP 200
+python-runtime   : 127.0.0.1:18091 监听，http://127.0.0.1:18091/health HTTP 200
+strategy-runner  : 运行中（pid 93653）
+execution-engine : 运行中（pid 116246）
+
+结论：healthy
+
+-- 2) 重启隔离 Java（新 jar） --
+java_pid(before)=328953 java_cmd(before)=/root/.cache/pir-acceptance/r12/deploy/tradepulse-bootstrap-r12.jar
+[e2e-env] 停止 java-api（pid 328953，starttime 与命令行归属已核对）
+[e2e-env] 启动 Java（/root/.cache/pir-acceptance/r13/deploy/tradepulse-bootstrap-r13.jar，端口 18080）
+[e2e-env] Java pid 566688，日志 /tmp/tradepulse-paper-e2e/java.log
+[e2e-env] 等待 /actuator/health 为 UP（最长 180s）…
+[e2e-env] Java 就绪：http://127.0.0.1:18080/actuator/health
+java_pid(after)=566688 java_cmd(after)=/root/.cache/pir-acceptance/r13/deploy/tradepulse-bootstrap-r13.jar
+
+-- 3) 重启隔离 strategy runner（工作区 runtime/python 新代码） --
+runner_pid(before)=93653
+[e2e-env] 停止 strategy runner（pid 93653，starttime 与命令行归属已核对）
+[e2e-env] 启动 strategy runner（runtime_sandbox，RUNNER_ID=paper-e2e-runner）
+[e2e-env] strategy runner pid 567026，日志 /tmp/tradepulse-paper-e2e/runner.log
+runner_pid(after)=567026
+
+-- 4) 部署后状态 --
+[e2e-env] strategy runner / execution engine 已就绪（LISTEN 已注册）
+
+== PAPER 验收隔离环境状态 ==
+postgres        : 容器 tradepulse-paper-e2e-pg running
+pg-ownership     : created_by_script=0（复用，非本脚本创建；down 将保留容器）
+postgres        : 就绪（127.0.0.1:55432/tradepulse_e2e）
+java-api         : 127.0.0.1:18080 监听，http://127.0.0.1:18080/actuator/health HTTP 200
+python-runtime   : 127.0.0.1:18091 监听，http://127.0.0.1:18091/health HTTP 200
+strategy-runner  : 运行中（pid 567026）
+execution-engine : 运行中（pid 116246）
+
+结论：healthy
+
+外部 8080 监听进程（部署后，应与部署前一致）: pid=1551
+runner.log 末尾（脱敏）：
+2026-12-17 20:58:00,691 INFO tradepulse_runtime.strategy_runner.registry registry refreshed: 45 ACTIVE strategies
+2026-12-17 20:58:00,700 INFO strategy_runner strategy_runner started runner_id=paper-e2e-runner bars_window=300 exec_timeout=2.0
+2026-12-17 20:58:00,723 INFO strategy_runner LISTEN candle_updated, strategy_changed

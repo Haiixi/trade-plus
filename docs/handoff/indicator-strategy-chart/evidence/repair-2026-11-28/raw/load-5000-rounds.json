@@ -1,0 +1,96 @@
+{
+  "generatedAt": "2026-11-28T23:33:13.460Z",
+  "api": "http://127.0.0.1:8080",
+  "instrument": "BINANCE:SPOT:LDMX11Q5PU1A0",
+  "interval": "5m",
+  "bars": 2000,
+  "sessions": 10,
+  "node": "v24.21.0",
+  "steps": {
+    "seed": {
+      "bars": 2000,
+      "importMs": 4965
+    },
+    "firstScreen": {
+      "coldMs": 786,
+      "warm": {
+        "n": 9,
+        "p50": 92.5,
+        "p95": 105.6,
+        "max": 105.6
+      },
+      "sessionsCreated": 10
+    },
+    "closeToPush": {
+      "note": "from import request start to chart.patch arrival (ingest + notify + compute + broadcast)",
+      "fullWindow": {
+        "path": "published window is full (limit == bars), every new bar slides it",
+        "stats": {
+          "n": 3,
+          "p50": 538.4,
+          "p95": 553.6,
+          "max": 553.6
+        },
+        "samples": [
+          554,
+          535,
+          538
+        ],
+        "importMs": [
+          8,
+          17,
+          10
+        ]
+      },
+      "headroom": {
+        "path": "second session, same limit (2000 cap), measured for cross-check",
+        "stats": {
+          "n": 5,
+          "p50": 592.6,
+          "p95": 634.7,
+          "max": 634.7
+        },
+        "samples": [
+          497,
+          601,
+          635,
+          507,
+          593
+        ],
+        "importMs": [
+          9,
+          14,
+          10,
+          11,
+          9
+        ]
+      }
+    },
+    "soak": {
+      "rounds": 5000,
+      "delivered": 4975,
+      "errors": 1,
+      "reconnects": 0,
+      "firstError": "no patch at round 2992 (ws 1)",
+      "all": {
+        "n": 4975,
+        "p50": 602,
+        "p95": 715.1,
+        "max": 1465.9
+      },
+      "firstHalf": {
+        "n": 2487,
+        "p50": 595,
+        "p95": 706.4,
+        "max": 864.6
+      },
+      "secondHalf": {
+        "n": 2488,
+        "p50": 607.9,
+        "p95": 722,
+        "max": 1465.9
+      },
+      "partialAtRound": 4975
+    }
+  }
+}

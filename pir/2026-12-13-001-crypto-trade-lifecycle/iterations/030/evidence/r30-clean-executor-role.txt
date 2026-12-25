@@ -1,0 +1,15 @@
+# r30 clean tree: runtime executor role script applied with psql to the isolated database, then privilege assertions (F-75)
+# started 2026-12-23T13:28:59+08:00
+# git rev-parse HEAD: 12fee0db24b1a310d308921e87c76edaffe6280a
+# expected source commit S: 12fee0db24b1a310d308921e87c76edaffe6280a
+# worktree: /tmp/r30-clean (detached; created with: git worktree add --detach /tmp/r30-clean 12fee0db24b1a310d308921e87c76edaffe6280a)
+# git status --porcelain (before): []
+# cmd: docker exec -i tradepulse-r30-py-pg-clean psql -v ON_ERROR_STOP=1 -U postgres -d tradepulse_r30_clean -f - < tradepulse-bootstrap/scripts/create_runtime_executor_role.sql ; docker exec tradepulse-r30-py-pg-clean psql -U postgres -d tradepulse_r30_clean -Atc <has_table_privilege assertions>
+psql:<stdin>:21: ERROR:  database "tradepulse" does not exist
+position_protections insert=false select=false update=false delete=false
+protection_legs insert=false update=false delete=false
+protection_actions insert=false update=false delete=false
+protection_events insert=false update=false delete=false
+# EXIT=3
+# git status --porcelain (after): []
+# finished 2026-12-23T13:28:59+08:00

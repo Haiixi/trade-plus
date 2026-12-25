@@ -1,0 +1,117 @@
+2026-12-18T11:41:07Z R13-2 B0（对齐边界）= 2026-12-18T11:45:00Z，当前 2026-12-18T11:41:07Z
+2026-12-18T11:41:07Z [PASS] 预热 6 根 K 线（过去；收盘 105..100） 签名摄入返回 200（received=6, changed=6, unchanged=0）: status=200 raw={"received": 6, "changed": 6, "unchanged": 0, "checkpoints": [{"symbol": "PIRWLXOMUSDT", "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT", "interval": "5m", "latestOpenTime": "2026-12-18T11:30:00Z", "missingBarsIn72h": 858, "lagSeconds": 367}]}
+2026-12-18T11:41:07Z [PASS] 注册用户 201（pir-r13-indicator-ref-20261218114107-****@tradepulse.local）且已装 token: status=201 email=pir-r13-indicator-ref-20261218114107-****@***.local
+2026-12-18T11:41:08Z [PASS] R13-2 POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）: status=201 body={"publicId": "ec1caa32-d967-4538-a294-54cd95fae5a6", "category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE", "status": "ACTIVE", "cash": "10000"}
+2026-12-18T11:41:08Z [PASS] R13-2 POST /api/v1/custom-indicators 返回 201（ACTIVE/overlay/warmup=3）: status=201 body={"publicId": "c71219b1-0fd7-4614-82d3-c2c43d7c70f2", "name": "PIRWLXOMUSDT SMA3", "status": "ACTIVE", "overlay": true, "warmup": 3, "lastError": null}
+2026-12-18T11:41:08Z [PASS] R13-2 POST /api/v1/strategies 返回 201（ACTIVE/publicId）: status=201 body={"publicId": "c426737d-36e0-48a1-b89e-91d392678ecf", "status": "ACTIVE", "name": "PIRWLXOMUSDT sma-cross"}
+2026-12-18T11:41:08Z [PASS] R13-2 POST /api/v1/trade-tasks 返回 201（默认 OFF/enabled=false/AUTO）: status=201 body={"publicId": "1df369f2-c4c0-4472-bb7b-ab4aa0623fea", "enabled": false, "status": "OFF", "executionMode": "AUTO", "riskPct": "0.5"}
+2026-12-18T11:41:08Z [PASS] R13-2 POST /enable 返回 200（ok=true、RUNNING、allocationPublicId 非空）: status=200 body={"ok": true, "failures": [], "task": {"status": "RUNNING", "enabled": true, "pauseReason": null, "allocationPublicId": "b9e5bd08-80e5-4684-94bf-e9946e1b8c62"}}
+2026-12-18T11:41:08Z [PASS] 开启时间早于 B0（K1 为开启后第一根收盘 K 线）: enabledAt=2026-12-18T11:41:08.576951652Z B0=2026-12-18T11:45:00Z
+2026-12-18T11:41:08Z [PASS] 路径A PUT 指标改名返回 200（name 更新、status 仍 ACTIVE）: status=200 body={"publicId": "c71219b1-0fd7-4614-82d3-c2c43d7c70f2", "name": "PIRWLXOMUSDT SMA3 renamed", "status": "ACTIVE"}
+2026-12-18T11:41:08Z [wait] 等待 533s 到 2026-12-18T11:50:02Z（K1 收盘 + 2s）
+2026-12-18T11:50:02Z [PASS] 路径A 投递 K1（open B0, close 110） 签名摄入返回 200（received=1, changed=1, unchanged=0）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRWLXOMUSDT", "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT", "interval": "5m", "latestOpenTime": "2026-12-18T11:45:00Z", "missingBarsIn72h": 857, "lagSeconds": 2}]}
+2026-12-18T11:50:02Z   … 等待 15s 观察策略收盘事件处理报错
+2026-12-18T11:50:17Z [PASS] 路径A 只读 SQL 策略 error_count >= 1（实测 1）: strategy={"status": "ACTIVE", "errorCount": "1", "lastError": "策略引用的指标「PIRWLXOMUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:45:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）"}
+2026-12-18T11:50:17Z [PASS] 路径A 只读 SQL last_error 含「指标「<原名>」不存在（已删除或已改名）」与「收盘事件」: lastError=策略引用的指标「PIRWLXOMUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:45:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）
+2026-12-18T11:50:17Z [PASS] 路径A 指标失效后零信号/计划/订单/成交/持仓，cash 仍 10000: signals=0 plans=0 orders=0 fills=0 positions=0 cash=10000
+2026-12-18T11:50:17Z [PASS] 路径A 诊断 STRATEGY_ERROR WARN 含「报错」与指标名「PIRWLXOMUSDT SMA3」: 期望 code=STRATEGY_ERROR level=WARN message含['报错', 'PIRWLXOMUSDT SMA3'] message不含[] hint含[]；实际同 code=[{"code": "STRATEGY_ERROR", "level": "WARN", "message": "策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRWLXOMUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:45:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）", "hint": "按报错内容处理策略或它引用的指标；连续 5 次报错后策略会自动暂停", "at": "2026-12-18T11:50:02.556654Z"}]；全部 checks=[{"code": "ENABLED", "level": "OK", "message": "交易已开启"}, {"code": "ACCOUNT", "level": "OK", "message": "账户状态正常"}, {"code": "RISK", "level": "OK", "message": "风控状态正常"}, {"code": "STRATEGY", "level": "OK", "message": "策略运行中"}, {"code": "STRATEGY_ERROR", "level": "WARN", "message": "策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRWLXOMUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:45:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）"}, {"code": "CANDLE", "level": "OK", "message": "K 线数据正常：最近一根 K 线 2026-12-18T11:45:00Z"}, {"code": "SIGNAL", "level": "INFO", "message": "最新 K 线 2026-12-18T11:45:00Z 已处理：策略报错，未产生信号"}, {"code": "BUCKET", "level": "OK", "message": "整桶型交易，额度上限为资金桶金额"}, {"code": "TODAY_ORDERS
+2026-12-18T11:50:17Z [PASS] 路径A 诊断 SIGNAL INFO 含「策略报错」: 期望 code=SIGNAL level=INFO message含['策略报错'] message不含[] hint含[]；实际同 code=[{"code": "SIGNAL", "level": "INFO", "message": "最新 K 线 2026-12-18T11:45:00Z 已处理：策略报错，未产生信号", "hint": null, "at": "2026-12-18T11:45:00Z"}]；全部 checks=[{"code": "ENABLED", "level": "OK", "message": "交易已开启"}, {"code": "ACCOUNT", "level": "OK", "message": "账户状态正常"}, {"code": "RISK", "level": "OK", "message": "风控状态正常"}, {"code": "STRATEGY", "level": "OK", "message": "策略运行中"}, {"code": "STRATEGY_ERROR", "level": "WARN", "message": "策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRWLXOMUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-18T11:45:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）"}, {"code": "CANDLE", "level": "OK", "message": "K 线数据正常：最近一根 K 线 2026-12-18T11:45:00Z"}, {"code": "SIGNAL", "level": "INFO", "message": "最新 K 线 2026-12-18T11:45:00Z 已处理：策略报错，未产生信号"}, {"code": "BUCKET", "level": "OK", "message": "整桶型交易，额度上限为资金桶金额"}, {"code": "TODAY_ORDERS
+2026-12-18T11:50:17Z [PASS] 路径A 诊断 SIGNAL 不含「无触发」: 不应出现 code=SIGNAL level=None message含='无触发'；实际=未出现
+2026-12-18T11:50:17Z [STATE] pathA-error signals=0 plans=0 orders=0 fills=0 positions=0 cash=10000 cursor=1797594300 diag=WARNING
+2026-12-18T11:50:17Z [UI-CAPTURE] uiCapture.strategyError diagnosis.httpStatus=200 checks=9 detail.httpStatus=200
+2026-12-18T11:50:17Z [PASS] 路径A PUT 恢复指标原名返回 200（name=原名、status=ACTIVE）: status=200 body={"publicId": "c71219b1-0fd7-4614-82d3-c2c43d7c70f2", "name": "PIRWLXOMUSDT SMA3", "status": "ACTIVE"}
+2026-12-18T11:50:17Z [wait] 等待 284s 到 2026-12-18T11:55:02Z（K2 收盘 + 2s）
+2026-12-18T11:55:02Z [PASS] 路径A 恢复后投递 K2（open B0+5m, close 115） 签名摄入返回 200（received=1, changed=1, unchanged=0）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRWLXOMUSDT", "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT", "interval": "5m", "latestOpenTime": "2026-12-18T11:50:00Z", "missingBarsIn72h": 856, "lagSeconds": 2}]}
+  … access token 已刷新
+2026-12-18T11:55:05Z [PASS] 路径A 恢复后 K2 产生 BUY 信号且恰好 1 张 FILLED: signals=1 plans=1 orders=1 fills=1
+2026-12-18T11:55:05Z [PASS] 路径A 恢复成功后 SQL error_count 回 0、last_error 清空、status=ACTIVE: strategy={"status": "ACTIVE", "errorCount": "0", "lastError": ""}
+2026-12-18T11:55:05Z [PASS] 路径A 恢复后诊断不再出现 STRATEGY_ERROR: 不应出现 code=STRATEGY_ERROR level=None message含=None；实际=未出现
+2026-12-18T11:55:05Z [STATE] pathA-recovered-k2 signals=1 plans=1 orders=1 fills=1 positions=1 cash=9964.285714425 cursor=1797594600 diag=HEALTHY
+2026-12-18T11:55:05Z [PASS] 路径A 恢复后 计数：signals=1 plans=1 orders=1 fills=1 positions=1: signals=1 plans=1 orders=1 fills=1 positions=1
+2026-12-18T11:55:05Z [PASS] 路径A 恢复后 订单归属本交易/账户/标的且 FILLED/AUTO/PAPER/BUY: orders=1 bad=[]
+2026-12-18T11:55:05Z [PASS] 路径A 恢复后 成交归属订单/标的且为一致方向，名义额与费用可读: fills=1 notional=71.42857115 fees=0 bad=[]
+2026-12-18T11:55:05Z [PASS] 路径A 恢复后 计划 EXECUTED 的 orderPublicId 都对应本交易订单: plans=1 bad=[]
+2026-12-18T11:55:05Z [PASS] 路径A 恢复后 持仓归属本交易标的/资金桶且数量=成交数量之和: positions=1 posQty=0.62111801 fillsQty=0.62111801 posNotional=71.42857115 bad=[]
+2026-12-18T11:55:05Z [PASS] 路径A 恢复后 持仓名义额与成交名义额一致（容差 1e-6）: posNotional=71.42857115 fillsNotional=71.42857115
+2026-12-18T11:55:05Z [PASS] 路径A 恢复后 账务核对：fills(price×qty)+fee 按杠杆折算 == 10000 − cash（容差 1e-6）: notional=71.42857115 fees=0 leverage=2 expectedSpent=35.714285575 actualSpent=35.714285575 cash=9964.285714425 (原始未折算差额=35.714285575)
+2026-12-18T11:55:05Z [PASS] 路径A 恢复后 账务恒等式 cash + 持仓 margin == 10000（容差 1e-6）: cash=9964.285714425 margin=35.714285575
+2026-12-18T11:55:05Z [PASS] 路径A 恢复后 持仓 margin == 名义额 / leverage（容差 1e-6）: margin=35.714285575 expected=35.714285575 leverage=2
+2026-12-18T11:55:05Z [PASS] 路径A 恢复后 资金桶统计归属一致（publicId/ordersCount=订单数/usedAmount=持仓名义额）: httpStatus=200 stats={"publicId": "b9e5bd08-80e5-4684-94bf-e9946e1b8c62", "allocatedAmount": 1000.0, "usedAmount": 71.42857115, "ordersCount": 1} posNotional=71.42857115
+2026-12-18T11:55:05Z [wait] 等待 296s 到 2026-12-18T12:00:02Z（K3 收盘 + 2s（路径B 复位））
+2026-12-18T12:00:02Z [PASS] 路径B 投递 K3（open B0+10m, close 80 复位） 签名摄入返回 200（received=1, changed=1, unchanged=0）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRWLXOMUSDT", "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT", "interval": "5m", "latestOpenTime": "2026-12-18T11:55:00Z", "missingBarsIn72h": 855, "lagSeconds": 2}]}
+2026-12-18T12:00:03Z [PASS] 路径B K3 复位无新增信号/订单（signals=1 plans=1 orders=1）: signals=1 plans=1 orders=1
+2026-12-18T12:00:03Z [NOTE] 路径B PUT 非法 sourceText 响应：httpStatus=200 status=ERROR lastError="syntax error (line 2): '(' was never closed (<unknown>, line 2)"
+2026-12-18T12:00:03Z [PASS] 路径B PUT 非法 sourceText 返回 200 且 status=ERROR（现实现支持该路径）: httpStatus=200 status=ERROR lastError="syntax error (line 2): '(' was never closed (<unknown>, line 2)"
+2026-12-18T12:00:03Z [STATE] pathB-indicator-error signals=1 plans=1 orders=1 fills=1 positions=1 cash=9964.285714425 cursor=1797594900 diag=HEALTHY
+2026-12-18T12:00:03Z [wait] 等待 298s 到 2026-12-18T12:05:02Z（K4 收盘 + 2s）
+2026-12-18T12:05:02Z [PASS] 路径B 投递 K4（open B0+15m, close 118） 签名摄入返回 200（received=1, changed=1, unchanged=0）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRWLXOMUSDT", "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT", "interval": "5m", "latestOpenTime": "2026-12-18T12:00:00Z", "missingBarsIn72h": 854, "lagSeconds": 2}]}
+2026-12-18T12:05:02Z   … 等待 15s 观察指标 ERROR 下的收盘处理报错
+2026-12-18T12:05:17Z [PASS] 路径B 只读 SQL last_error 含「状态为 ERROR」与「收盘事件」、error_count >= 1: strategy={"status": "ACTIVE", "errorCount": "1", "lastError": "策略引用的指标「PIRWLXOMUSDT SMA3」状态为 ERROR，不可用（指标错误：syntax error (line 2): '(' was never closed (<unknown>, line 2)）；当前有效指标 0 个（K 线 2026-12-18T12:00:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）"}
+2026-12-18T12:05:17Z [PASS] 路径B 无新信号/计划/订单（signals=1 plans=1 orders=1 fills=1）: signals=1 plans=1 orders=1 fills=1
+2026-12-18T12:05:17Z [PASS] 路径B 诊断 STRATEGY_ERROR WARN 含「报错」与指标名「PIRWLXOMUSDT SMA3」: 期望 code=STRATEGY_ERROR level=WARN message含['报错', 'PIRWLXOMUSDT SMA3'] message不含[] hint含[]；实际同 code=[{"code": "STRATEGY_ERROR", "level": "WARN", "message": "策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRWLXOMUSDT SMA3」状态为 ERROR，不可用（指标错误：syntax error (line 2): '(' was never closed (<unknown>, line 2)）；当前有效指标 0 个（K 线 2026-12-18T12:00:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）", "hint": "按报错内容处理策略或它引用的指标；连续 5 次报错后策略会自动暂停", "at": "2026-12-18T12:05:02.422061Z"}]；全部 checks=[{"code": "ENABLED", "level": "OK", "message": "交易已开启"}, {"code": "ACCOUNT", "level": "OK", "message": "账户状态正常"}, {"code": "RISK", "level": "OK", "message": "风控状态正常"}, {"code": "STRATEGY", "level": "OK", "message": "策略运行中"}, {"code": "STRATEGY_ERROR", "level": "WARN", "message": "策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRWLXOMUSDT SMA3」状态为 ERROR，不可用（指标错误：syntax error (line 2): '(' was never closed (<unknown>, line 2)）；当前有效指标 0 个（K 线 2026-12-18T12:00:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）"}, {"code": "CANDLE", "level": "OK", "message": "K 线数据正常：最近一根 K 线 2026-12-18T12:00:00Z"}, {"code": "SIGNAL", "level": "INFO", "message": "最新 K 线 2026-12-18T12:00:00Z 已处理：策略报错，未产生信号"}, {"code": "BUCKET"
+2026-12-18T12:05:17Z [PASS] 路径B 诊断 SIGNAL INFO 含「策略报错」: 期望 code=SIGNAL level=INFO message含['策略报错'] message不含[] hint含[]；实际同 code=[{"code": "SIGNAL", "level": "INFO", "message": "最新 K 线 2026-12-18T12:00:00Z 已处理：策略报错，未产生信号", "hint": null, "at": "2026-12-18T12:00:00Z"}]；全部 checks=[{"code": "ENABLED", "level": "OK", "message": "交易已开启"}, {"code": "ACCOUNT", "level": "OK", "message": "账户状态正常"}, {"code": "RISK", "level": "OK", "message": "风控状态正常"}, {"code": "STRATEGY", "level": "OK", "message": "策略运行中"}, {"code": "STRATEGY_ERROR", "level": "WARN", "message": "策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRWLXOMUSDT SMA3」状态为 ERROR，不可用（指标错误：syntax error (line 2): '(' was never closed (<unknown>, line 2)）；当前有效指标 0 个（K 线 2026-12-18T12:00:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）"}, {"code": "CANDLE", "level": "OK", "message": "K 线数据正常：最近一根 K 线 2026-12-18T12:00:00Z"}, {"code": "SIGNAL", "level": "INFO", "message": "最新 K 线 2026-12-18T12:00:00Z 已处理：策略报错，未产生信号"}, {"code": "BUCKET"
+2026-12-18T12:05:17Z [PASS] 路径B 诊断 SIGNAL 不含「无触发」: 不应出现 code=SIGNAL level=None message含='无触发'；实际=未出现
+2026-12-18T12:05:17Z [STATE] pathB-error signals=1 plans=1 orders=1 fills=1 positions=1 cash=9964.285714425 cursor=1797595200 diag=WARNING
+2026-12-18T12:05:18Z [PASS] 路径B PUT 恢复 INDICATOR_SOURCE 返回 200 且 status=ACTIVE: status=200 body={"publicId": "c71219b1-0fd7-4614-82d3-c2c43d7c70f2", "name": "PIRWLXOMUSDT SMA3", "status": "ACTIVE", "lastError": null}
+2026-12-18T12:05:18Z [wait] 等待 284s 到 2026-12-18T12:10:02Z（K5 收盘 + 2s（路径B 复位））
+2026-12-18T12:10:02Z [PASS] 路径B 恢复后投递 K5（open B0+20m, close 70 复位） 签名摄入返回 200（received=1, changed=1, unchanged=0）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRWLXOMUSDT", "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT", "interval": "5m", "latestOpenTime": "2026-12-18T12:05:00Z", "missingBarsIn72h": 853, "lagSeconds": 2}]}
+2026-12-18T12:10:03Z [PASS] 路径B K5 成功处理后 error_count 回 0、last_error 清空: strategy={"status": "ACTIVE", "errorCount": "0", "lastError": ""}
+  … access token 已刷新
+2026-12-18T12:10:03Z [PASS] 路径B K5 复位无新增信号/订单（signals=1、K5 无信号）: signals=1 k5=0
+2026-12-18T12:10:03Z [STATE] pathB-reset-k5 signals=1 plans=1 orders=1 fills=1 positions=1 cash=9964.285714425 cursor=1797595500 diag=HEALTHY
+2026-12-18T12:10:03Z [wait] 等待 298s 到 2026-12-18T12:15:02Z（K6 收盘 + 2s（路径B 触发））
+2026-12-18T12:15:02Z [PASS] 路径B 投递 K6（open B0+25m, close 120 触发） 签名摄入返回 200（received=1, changed=1, unchanged=0）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRWLXOMUSDT", "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT", "interval": "5m", "latestOpenTime": "2026-12-18T12:10:00Z", "missingBarsIn72h": 852, "lagSeconds": 2}]}
+2026-12-18T12:15:04Z [PASS] 路径B 恢复后 K6 恰好 1 张新 FILLED（orders=2 fills=2 plans=2 signals=2）: signals=2 plans=2 orders=2 fills=2
+2026-12-18T12:15:04Z [STATE] pathB-k6-fill signals=2 plans=2 orders=2 fills=2 positions=1 cash=9928.571429025 cursor=1797595800 diag=HEALTHY
+2026-12-18T12:15:04Z [PASS] 路径B 恢复后 计数：signals=2 plans=2 orders=2 fills=2 positions=1: signals=2 plans=2 orders=2 fills=2 positions=1
+2026-12-18T12:15:04Z [PASS] 路径B 恢复后 订单归属本交易/账户/标的且 FILLED/AUTO/PAPER/BUY: orders=2 bad=[]
+2026-12-18T12:15:04Z [PASS] 路径B 恢复后 成交归属订单/标的且为一致方向，名义额与费用可读: fills=2 notional=142.85714195 fees=0 bad=[]
+2026-12-18T12:15:04Z [PASS] 路径B 恢复后 计划 EXECUTED 的 orderPublicId 都对应本交易订单: plans=2 bad=[]
+2026-12-18T12:15:04Z [PASS] 路径B 恢复后 持仓归属本交易标的/资金桶且数量=成交数量之和: positions=1 posQty=1.2163561 fillsQty=1.21635610 posNotional=142.8571419500000000004462502 bad=[]
+2026-12-18T12:15:04Z [PASS] 路径B 恢复后 持仓名义额与成交名义额一致（容差 1e-6）: posNotional=142.8571419500000000004462502 fillsNotional=142.85714195
+2026-12-18T12:15:04Z [PASS] 路径B 恢复后 账务核对：fills(price×qty)+fee 按杠杆折算 == 10000 − cash（容差 1e-6）: notional=142.85714195 fees=0 leverage=2 expectedSpent=71.428570975 actualSpent=71.428570975 cash=9928.571429025 (原始未折算差额=71.428570975)
+2026-12-18T12:15:04Z [PASS] 路径B 恢复后 账务恒等式 cash + 持仓 margin == 10000（容差 1e-6）: cash=9928.571429025 margin=71.428570975
+2026-12-18T12:15:04Z [PASS] 路径B 恢复后 持仓 margin == 名义额 / leverage（容差 1e-6）: margin=71.428570975 expected=71.4285709750000000002231251 leverage=2
+2026-12-18T12:15:04Z [PASS] 路径B 恢复后 资金桶统计归属一致（publicId/ordersCount=订单数/usedAmount=持仓名义额）: httpStatus=200 stats={"publicId": "b9e5bd08-80e5-4684-94bf-e9946e1b8c62", "allocatedAmount": 1000.0, "usedAmount": 142.85714195, "ordersCount": 2} posNotional=142.8571419500000000004462502
+2026-12-18T12:15:04Z [PASS] 路径C DELETE 指标返回 204（不存在）: httpStatus=204 body=null
+2026-12-18T12:15:04Z [wait] 等待 297s 到 2026-12-18T12:20:02Z（K7 收盘 + 2s）
+2026-12-18T12:20:02Z [PASS] 路径C 删除后投递 K7（open B0+30m, close 125） 签名摄入返回 200（received=1, changed=1, unchanged=0）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRWLXOMUSDT", "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT", "interval": "5m", "latestOpenTime": "2026-12-18T12:15:00Z", "missingBarsIn72h": 851, "lagSeconds": 2}]}
+2026-12-18T12:20:02Z   … 等待 15s 观察指标删除后的收盘处理报错
+2026-12-18T12:20:17Z [PASS] 路径C 只读 SQL last_error 含「不存在（已删除或已改名）」与「收盘事件」、error_count >= 1: strategy={"status": "ACTIVE", "errorCount": "1", "lastError": "策略引用的指标「PIRWLXOMUSDT SMA3」不存在（已删除或已改名）；当前有效指标 0 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）"}
+2026-12-18T12:20:17Z [PASS] 路径C 删除后无新信号/订单（signals=2 plans=2 orders=2）: signals=2 plans=2 orders=2
+2026-12-18T12:20:17Z [PASS] 路径C 诊断 STRATEGY_ERROR WARN 含「报错」与指标名「PIRWLXOMUSDT SMA3」: 期望 code=STRATEGY_ERROR level=WARN message含['报错', 'PIRWLXOMUSDT SMA3'] message不含[] hint含[]；实际同 code=[{"code": "STRATEGY_ERROR", "level": "WARN", "message": "策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRWLXOMUSDT SMA3」不存在（已删除或已改名）；当前有效指标 0 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）", "hint": "按报错内容处理策略或它引用的指标；连续 5 次报错后策略会自动暂停", "at": "2026-12-18T12:20:02.161551Z"}]；全部 checks=[{"code": "ENABLED", "level": "OK", "message": "交易已开启"}, {"code": "ACCOUNT", "level": "OK", "message": "账户状态正常"}, {"code": "RISK", "level": "OK", "message": "风控状态正常"}, {"code": "STRATEGY", "level": "OK", "message": "策略运行中"}, {"code": "STRATEGY_ERROR", "level": "WARN", "message": "策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRWLXOMUSDT SMA3」不存在（已删除或已改名）；当前有效指标 0 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）"}, {"code": "CANDLE", "level": "OK", "message": "K 线数据正常：最近一根 K 线 2026-12-18T12:15:00Z"}, {"code": "SIGNAL", "level": "INFO", "message": "最新 K 线 2026-12-18T12:15:00Z 已处理：策略报错，未产生信号"}, {"code": "BUCKET", "level": "OK", "message": "整桶型交易，额度上限为资金桶金额"}, {"code": "TODAY_ORDERS
+2026-12-18T12:20:17Z [PASS] 路径C 诊断 SIGNAL INFO 含「策略报错」: 期望 code=SIGNAL level=INFO message含['策略报错'] message不含[] hint含[]；实际同 code=[{"code": "SIGNAL", "level": "INFO", "message": "最新 K 线 2026-12-18T12:15:00Z 已处理：策略报错，未产生信号", "hint": null, "at": "2026-12-18T12:15:00Z"}]；全部 checks=[{"code": "ENABLED", "level": "OK", "message": "交易已开启"}, {"code": "ACCOUNT", "level": "OK", "message": "账户状态正常"}, {"code": "RISK", "level": "OK", "message": "风控状态正常"}, {"code": "STRATEGY", "level": "OK", "message": "策略运行中"}, {"code": "STRATEGY_ERROR", "level": "WARN", "message": "策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRWLXOMUSDT SMA3」不存在（已删除或已改名）；当前有效指标 0 个（K 线 2026-12-18T12:15:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRWLXOMUSDT）"}, {"code": "CANDLE", "level": "OK", "message": "K 线数据正常：最近一根 K 线 2026-12-18T12:15:00Z"}, {"code": "SIGNAL", "level": "INFO", "message": "最新 K 线 2026-12-18T12:15:00Z 已处理：策略报错，未产生信号"}, {"code": "BUCKET", "level": "OK", "message": "整桶型交易，额度上限为资金桶金额"}, {"code": "TODAY_ORDERS
+2026-12-18T12:20:17Z [PASS] 路径C 诊断 SIGNAL 不含「无触发」: 不应出现 code=SIGNAL level=None message含='无触发'；实际=未出现
+2026-12-18T12:20:17Z [STATE] pathC-error signals=2 plans=2 orders=2 fills=2 positions=1 cash=9928.571429025 cursor=1797596100 diag=WARNING
+2026-12-18T12:20:17Z [PASS] 路径C 重建 POST /api/v1/custom-indicators 返回 201（ACTIVE/overlay/warmup=3）: status=201 body={"publicId": "a78018bc-d241-4ea3-8a27-855cec2a776e", "name": "PIRWLXOMUSDT SMA3", "status": "ACTIVE", "overlay": true, "warmup": 3, "lastError": null}
+2026-12-18T12:20:17Z [PASS] 路径C 同名重建指标返回 201 且 publicId 为新的: old=c71219b1-0fd7-4614-82d3-c2c43d7c70f2 new=a78018bc-d241-4ea3-8a27-855cec2a776e status=ACTIVE
+2026-12-18T12:20:17Z [wait] 等待 284s 到 2026-12-18T12:25:02Z（K8 收盘 + 2s（路径C 复位））
+2026-12-18T12:25:02Z [PASS] 路径C 重建后投递 K8（open B0+35m, close 65 复位） 签名摄入返回 200（received=1, changed=1, unchanged=0）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRWLXOMUSDT", "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT", "interval": "5m", "latestOpenTime": "2026-12-18T12:20:00Z", "missingBarsIn72h": 850, "lagSeconds": 2}]}
+2026-12-18T12:25:03Z [PASS] 路径C K8 成功处理后 error_count 回 0、last_error 清空: strategy={"status": "ACTIVE", "errorCount": "0", "lastError": ""}
+  … access token 已刷新
+2026-12-18T12:25:03Z [PASS] 路径C K8 复位无新增信号/订单: signals=2 k8=0
+2026-12-18T12:25:03Z [wait] 等待 299s 到 2026-12-18T12:30:02Z（K9 收盘 + 2s（路径C 触发））
+2026-12-18T12:30:02Z [PASS] 路径C 投递 K9（open B0+40m, close 126 触发） 签名摄入返回 200（received=1, changed=1, unchanged=0）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRWLXOMUSDT", "instrumentId": "BINANCE:SPOT:PIRWLXOMUSDT", "interval": "5m", "latestOpenTime": "2026-12-18T12:25:00Z", "missingBarsIn72h": 849, "lagSeconds": 2}]}
+2026-12-18T12:30:04Z [PASS] 路径C 重建后 K9 恰好 1 张新 FILLED（orders=3 fills=3 plans=3 signals=3）: signals=3 plans=3 orders=3 fills=3
+2026-12-18T12:30:04Z [STATE] pathC-k9-fill signals=3 plans=3 orders=3 fills=3 positions=1 cash=9892.857143565 cursor=1797596700 diag=HEALTHY
+2026-12-18T12:30:04Z [PASS] 路径C 恢复后 计数：signals=3 plans=3 orders=3 fills=3 positions=1: signals=3 plans=3 orders=3 fills=3 positions=1
+2026-12-18T12:30:04Z [PASS] 路径C 恢复后 订单归属本交易/账户/标的且 FILLED/AUTO/PAPER/BUY: orders=3 bad=[]
+2026-12-18T12:30:04Z [PASS] 路径C 恢复后 成交归属订单/标的且为一致方向，名义额与费用可读: fills=3 notional=214.28571287 fees=0 bad=[]
+2026-12-18T12:30:04Z [PASS] 路径C 恢复后 计划 EXECUTED 的 orderPublicId 都对应本交易订单: plans=3 bad=[]
+2026-12-18T12:30:04Z [PASS] 路径C 恢复后 持仓归属本交易标的/资金桶且数量=成交数量之和: positions=1 posQty=1.78324952 fillsQty=1.78324952 posNotional=214.2857128700000000003942262 bad=[]
+2026-12-18T12:30:04Z [PASS] 路径C 恢复后 持仓名义额与成交名义额一致（容差 1e-6）: posNotional=214.2857128700000000003942262 fillsNotional=214.28571287
+2026-12-18T12:30:04Z [PASS] 路径C 恢复后 账务核对：fills(price×qty)+fee 按杠杆折算 == 10000 − cash（容差 1e-6）: notional=214.28571287 fees=0 leverage=2 expectedSpent=107.142856435 actualSpent=107.142856435 cash=9892.857143565 (原始未折算差额=107.142856435)
+2026-12-18T12:30:04Z [PASS] 路径C 恢复后 账务恒等式 cash + 持仓 margin == 10000（容差 1e-6）: cash=9892.857143565 margin=107.142856435
+2026-12-18T12:30:04Z [PASS] 路径C 恢复后 持仓 margin == 名义额 / leverage（容差 1e-6）: margin=107.142856435 expected=107.1428564350000000001971131 leverage=2
+2026-12-18T12:30:04Z [PASS] 路径C 恢复后 资金桶统计归属一致（publicId/ordersCount=订单数/usedAmount=持仓名义额）: httpStatus=200 stats={"publicId": "b9e5bd08-80e5-4684-94bf-e9946e1b8c62", "allocatedAmount": 1000.0, "usedAmount": 214.28571287, "ordersCount": 3} posNotional=214.2857128700000000003942262
+2026-12-18T12:30:04Z [PASS] R13-2 finally 关闭交易后 OFF/enabled=false: status=200 after=OFF/False/None
+2026-12-18T12:30:04Z 结果 JSON：/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-2-indicator-ref-20261218T114107Z.json
+2026-12-18T12:30:04Z RESIDUAL_SECRET_SCAN(json)=clean
+
+[NOTE] 路径B PUT 非法 sourceText 响应：httpStatus=200 status=ERROR lastError="syntax error (line 2): '(' was never closed (<unknown>, line 2)"
+UTC_END=2026-12-18T12:30:04Z
+checksSummary: total=81 pass=81 fail=0 skipped=0
+81 PASS / 0 FAIL
+RESULT: PASS
+RESIDUAL_SECRET_SCAN: clean
+JSON_SCAN=RESIDUAL_SECRET_SCAN: clean

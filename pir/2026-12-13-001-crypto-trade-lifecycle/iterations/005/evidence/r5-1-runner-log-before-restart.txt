@@ -1,0 +1,11 @@
+2026-12-14 23:29:18,771 INFO tradepulse_runtime.strategy_runner.registry registry refreshed: 7 ACTIVE strategies
+2026-12-14 23:29:18,772 INFO strategy_runner strategy_runner started runner_id=paper-e2e-runner bars_window=300 exec_timeout=2.0
+2026-12-14 23:29:18,785 INFO strategy_runner LISTEN candle_updated, strategy_changed
+2026-12-14 23:29:21,792 INFO strategy_runner sweep catch-up BINANCE:SPOT:PIRLOS5AUSDT 5m: 6 bar(s) after None
+2026-12-14 23:29:22,051 INFO strategy_runner sweep catch-up BINANCE:SPOT:PIRLOS5BUSDT 5m: 6 bar(s) after None
+2026-12-14 23:29:22,317 INFO strategy_runner sweep catch-up BINANCE:SPOT:PIR5G03HUSDT 5m: 10 bar(s) after None
+2026-12-14 23:29:22,747 INFO strategy_runner sweep catch-up BINANCE:SPOT:PIRFEKDWUSDT 5m: 10 bar(s) after None
+2026-12-14 23:29:23,160 INFO strategy_runner sweep catch-up BINANCE:SPOT:PIRQGGCORDEREDUSDT 5m: 1 bar(s) after None
+2026-12-14 23:29:23,225 INFO strategy_runner sweep catch-up BINANCE:SPOT:PIRQGGCSKIPPEDUSDT 5m: 1 bar(s) after None
+2026-12-14 23:29:23,311 INFO strategy_runner sweep catch-up BINANCE:SPOT:PIRU9EDDUSDT 5m: 10 bar(s) after None
+2026-12-14 23:30:18,799 INFO tradepulse_runtime.strategy_runner.registry registry refreshed: 7 ACTIVE strategies

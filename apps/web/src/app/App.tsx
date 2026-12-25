@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, LoginPage, ProtectedRoute } from '../features/auth';
 import { useAuth } from '../features/auth/AuthContext';
+import { LanguageProvider } from '../shared/i18n';
 import { AgentWidget } from '../features/agent/components/AgentWidget';
 import { AccountPage } from '../features/auth/pages/AccountPage';
 import { MarketAnalysisPage } from '../features/markets/pages/MarketAnalysisPage';
@@ -9,6 +10,10 @@ import { IndicatorsPage } from '../features/indicators/pages/IndicatorsPage';
 import { StrategiesPage } from '../features/strategies/pages/StrategiesPage';
 import { BooksPage } from '../features/books/pages/BooksPage';
 import { PaperPage } from '../features/paper/pages/PaperPage';
+import { TradesPage } from '../features/trades/pages/TradesPage';
+import { PositionPage } from '../features/position/pages/PositionPage';
+import { AlertsPage } from '../features/alerts/pages/AlertsPage';
+import { lastMarket } from '../features/markets/recentInstruments';
 import { WatchlistsPage } from '../features/watchlists/pages/WatchlistsPage';
 import { TasksPage } from '../features/tasks/pages/TasksPage';
 
@@ -21,8 +26,9 @@ function AgentWidgetGate() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
+    <LanguageProvider>
+      <AuthProvider>
+        <BrowserRouter>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<Navigate to="/login" replace />} />
@@ -91,6 +97,14 @@ export default function App() {
             }
           />
           <Route
+            path="/trades"
+            element={
+              <ProtectedRoute>
+                <TradesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/tasks"
             element={
               <ProtectedRoute>
@@ -103,6 +117,22 @@ export default function App() {
             element={<Navigate to="/markets/cn-stock" replace />}
           />
           <Route
+            path="/position"
+            element={
+              <ProtectedRoute>
+                <PositionPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/alerts"
+            element={
+              <ProtectedRoute>
+                <AlertsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/account"
             element={
               <ProtectedRoute>
@@ -110,11 +140,12 @@ export default function App() {
               </ProtectedRoute>
             }
           />
-          <Route path="/" element={<Navigate to="/markets/cn-stock" replace />} />
-          <Route path="*" element={<Navigate to="/markets/cn-stock" replace />} />
+          <Route path="/" element={<Navigate to={`/markets/${lastMarket()}`} replace />} />
+          <Route path="*" element={<Navigate to={`/markets/${lastMarket()}`} replace />} />
         </Routes>
         <AgentWidgetGate />
-      </BrowserRouter>
-    </AuthProvider>
+        </BrowserRouter>
+      </AuthProvider>
+    </LanguageProvider>
   );
 }

@@ -1,6 +1,7 @@
 package com.tradepulse.strategy;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -202,13 +203,17 @@ class StrategyApiTest {
                 .andExpect(jsonPath("$.items[?(@.publicId=='" + publicId + "')]").exists())
                 .andExpect(
                         jsonPath("$.items[?(@.publicId=='" + publicId + "')].latestVersion.sourceText")
-                                .doesNotExist());
+                                .doesNotExist())
+                // 无阶梯状态行的策略默认 L0（需求 §6.2）
+                .andExpect(jsonPath("$.items[?(@.publicId=='" + publicId + "')].ladderLevel",
+                        hasItem("L0")));
 
         mockMvc.perform(
                         get("/api/v1/strategies/" + publicId)
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.publicId").value(publicId))
+                .andExpect(jsonPath("$.ladderLevel").value("L0"))
                 .andExpect(jsonPath("$.latestVersion.sourceText").exists());
     }
 

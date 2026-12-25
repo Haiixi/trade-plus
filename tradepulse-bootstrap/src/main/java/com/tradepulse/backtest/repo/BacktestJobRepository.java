@@ -15,4 +15,5 @@ public interface BacktestJobRepository extends JpaRepository<BacktestJob, Long> 
     List<BacktestJob> findByUserIdOrderByCreatedAtDesc(Long userId);
 
     List<BacktestJob> findByUserIdAndStatusOrderByCreatedAtDesc(Long userId, String status);
+    void deleteByStrategyId(Long strategyId);
 }

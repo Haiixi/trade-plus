@@ -1,0 +1,35 @@
+== R18 主会话：S7 前后停启隔离栈执行引擎（只作用于 r18-engine 一个临时单元；常驻服务前后只读比对）==
+started_utc=2026-12-20T01:15:01Z
+[2026-12-20T01:15:01Z] == stop-engine（仅 r18-engine 一个临时单元）==
+[2026-12-20T01:15:01Z] 停止 r18-engine（仅此一个临时单元）
+r18-engine after stop: ActiveState=inactive
+r18-engine 单元已回收（无 ControlGroup），按 cgroup 无残留进程处理
+r18-engine 日志未出现新的启动行（1719 -> 1719 行）；故意保留旧的 execution.pid / ownership.env
+-- r18-engine.log 末尾（遮盖后）--
+2026-12-20 09:10:20,223 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-20 09:11:21,189 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-20 09:12:22,107 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-20 09:13:22,122 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+2026-12-20 09:14:23,136 INFO tradepulse_runtime.execution_engine.reconcile live reconcile skipped: LIVE_TRADING_DISABLED
+常驻服务在停止 r18-engine 前后保持不变
+STOP_ENGINE_OK=1
+STOP_ENGINE_EXIT=0
+== restart-engine 2026-12-20T01:35:55Z ==
+[2026-12-20T01:35:55Z] == restart-engine（仅 r18-engine 一个临时单元）==
+上一次的启动日志另存为 r18-engine.attempt-1.log（1719 行）
+Running as unit: r18-engine.service; invocation ID: c65b65704f264b80a02a3938004bfdcc
+started r18-engine: working_directory=/root/workspace/projects/trade-pulse/runtime/python environment_keys=['PG_DSN', 'RUNNER_ID', 'CLAIM_POLL_SEC', 'TRADEPULSE_INTERNAL_TOKEN', 'TRADEPULSE_RISK_API_BASE_URL'] log=/tmp/tradepulse-paper-e2e/r18-engine.log
+r18-engine: LISTEN signal_created armed (after 2s)
+r18-engine: positions.trade_task_id schema ready (after 1s)
+r18-engine: ActiveState=active MainPID=821427 starttime=25534068 cwd=/root/workspace/projects/trade-pulse/runtime/python
+/root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -m tradepulse_runtime.execution_engine.main 
+
+-- 运行中的引擎加载的源码（启动时磁盘上的字节）--
+sha256 8e11a88dbbf67c3caaf4590e52ebd1b2b553add97681a297fd06dcce8a60a9e8  runtime/python/tradepulse_runtime/execution_engine/db.py  mtime=2026-12-19T22:24:48Z
+sha256 e96ba59ed882ff0df20137a54829d97f573e8a40d0aba4f7d75cb45642525b2b  runtime/python/tradepulse_runtime/execution_engine/engine.py  mtime=2026-12-19T20:55:40Z
+r18-engine process start: 2026-12-20T01:35:55Z（不早于上面两处源码的 mtime，即运行中的引擎编译的是上述字节）
+常驻服务在重启 r18-engine 前后保持不变
+-- 同步 execution.pid 与 ownership.env --
+after: execution.pid=821427
+RESTART_ENGINE_OK=1
+RESTART_ENGINE_EXIT=0

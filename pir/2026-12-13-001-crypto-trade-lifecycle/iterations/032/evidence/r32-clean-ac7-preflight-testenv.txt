@@ -1,0 +1,49 @@
+# r32 clean tree: ac7 acceptance check --preflight with test-only loopback configuration (all write switches off; token and key are dummy test values shown as <test-value>, PG_DSN password redacted)
+# started 2026-12-23T21:43:08+08:00
+# git rev-parse HEAD: f6700248736cf2458c143d867fabd454375d1db9
+# expected source commit S: f6700248736cf2458c143d867fabd454375d1db9
+# worktree: /tmp/r32-clean (detached; created with: git worktree add --detach /tmp/r32-clean f6700248736cf2458c143d867fabd454375d1db9)
+# git status --porcelain (before): []
+# cmd: env PG_DSN=postgresql://postgres:<redacted>@127.0.0.1:32788/tradepulse TRADEPULSE_DEEPCOIN_BASE_URL=http://127.0.0.1:1 TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED=false TRADEPULSE_ALLOW_MAINNET=false TRADEPULSE_LIVE_TRADING=false TRADEPULSE_INTERNAL_TOKEN=<test-value> TRADEPULSE_RISK_API_BASE_URL=http://127.0.0.1:1 TRADEPULSE_SECRETS_AES_KEY=<test-value> /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python scripts/e2e/ac7_acceptance_check.py --preflight
+# note: the command header is the real command with redactions made by the runner: the PG_DSN password (random throwaway container password) and the two dummy test values of TRADEPULSE_INTERNAL_TOKEN / TRADEPULSE_SECRETS_AES_KEY. The dummy values are fixed placeholder strings defined in this runner script (not credentials of any system). The script output itself never prints variable values.
+AC-7 preflight (read-only, offline; environment variable values are never printed)
+[INFO] env.TRADEPULSE_ALLOW_MAINNET: set
+[INFO] env.TRADEPULSE_RISK_API_TIMEOUT_SEC: unset or empty
+[INFO] env.PROTECTION_SCAN_SEC: unset or empty
+[INFO] env.TRADEPULSE_PROTECTION_RETRY_BACKOFF_SEC: unset or empty
+[INFO] env.TRADEPULSE_PROTECTION_MAX_RETRIES: unset or empty
+[INFO] env.TRADEPULSE_PROTECTION_UNKNOWN_MANUAL_REVIEW_AFTER_SEC: unset or empty
+[INFO] env.TRADEPULSE_PROTECTION_NAKED_ALERT_SEC: unset or empty
+[INFO] env.TRADEPULSE_PROTECTION_FALLBACK_TIMEOUT_SEC: unset or empty
+[INFO] env.TRADEPULSE_PROTECTION_SUBMITTING_STALE_SEC: unset or empty
+[INFO] env.TRADEPULSE_PROTECTION_SCAN_LIMIT: unset or empty
+[INFO] env.TRADEPULSE_PROTECTION_SCAN_TIME_BUDGET_SEC: unset or empty
+[INFO] env.TRADEPULSE_PROTECTION_DEFAULT_FALLBACK_MODE: unset or empty
+[INFO] env.TRADEPULSE_PROTECTION_SCAN_ARMED: unset or empty
+[INFO] env.TRADEPULSE_PROTECTION_AUTO_FALLBACK_ARMED: unset or empty
+[INFO] env.TRADEPULSE_LIVE_TRADING: set
+[INFO] env.TRADEPULSE_EXCHANGE_ALLOW_MAINNET: unset or empty
+[INFO] env.TRADEPULSE_LADDER_ALLOW_BOOK_LIVE: unset or empty
+[INFO] env.REAL_RECONCILE_SEC: unset or empty
+[INFO] config.application_yml.protection: tradepulse.protection.default-fallback-mode=FULL_CLOSE, tradepulse.protection.max-retries=3
+[INFO] config.switches: real_submit_armed=false (env_set=true, yaml_default=false), allow_mainnet=false, protection_scan_armed=false (yaml_default=false), protection_auto_fallback_armed=false (yaml_default=false), live_trading=false, exchange_allow_mainnet=false, ladder_allow_book_live=false
+[INFO] deepcoin.base_url: set, loopback=true (host value not printed)
+[INFO] config.internal_token_empty: false
+[INFO] config.credentials_env: secrets_key_present=true (name/boolean only, value not printed)
+[PASS] env.PG_DSN: set
+[PASS] env.TRADEPULSE_DEEPCOIN_BASE_URL: set
+[PASS] env.TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED: set
+[PASS] env.TRADEPULSE_INTERNAL_TOKEN: set
+[PASS] env.TRADEPULSE_RISK_API_BASE_URL: set
+[PASS] env.TRADEPULSE_SECRETS_AES_KEY: set
+[PASS] config.application_yml.readable: application.yml defaults read (paths/values not printed)
+[PASS] config.allow_mainnet_valid: TRADEPULSE_ALLOW_MAINNET set to a valid boolean (value not printed)
+[PASS] config.switch_values: all boolean switch values valid
+[PASS] armed.expect_disarmed: effective_armed=false (env_set=true, yaml_default=false; value not printed)
+[PASS] write_path.disarmed_by_design: real_submit_armed=false, allow_mainnet=false, protection_scan_armed=false, protection_auto_fallback_armed=false, live_trading=false, exchange_allow_mainnet=false, ladder_allow_book_live=false, loopback=true, internal_token_empty=false, credentials_env_present=true, yaml: real-submit-armed=false, scan-armed=false, auto-fallback-armed=false, exchange-allow-mainnet=false, ladder-allow-book-live=false; all real write switches false
+[PASS] protection.switch_requires_main_switch: protection_scan_armed=false, protection_auto_fallback_armed=false, real_submit_armed=false, send_allowed_would_be=false
+[PASS] network.none: static analysis of this script source: no network modules imported
+Summary: 13 passed, 0 failed, 13 total
+# EXIT=0
+# git status --porcelain (after): []
+# finished 2026-12-23T21:43:08+08:00

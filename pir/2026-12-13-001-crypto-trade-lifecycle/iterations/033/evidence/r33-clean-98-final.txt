@@ -1,0 +1,27 @@
+# r33 clean-tree evidence: final state (written BEFORE zero-external-network scan and included in it)
+# started 2026-12-23T23:09:58+08:00
+# git rev-parse HEAD: ad8ce71ccb03c9718458b16e4f8488434309c45c
+# expected source commit S: ad8ce71ccb03c9718458b16e4f8488434309c45c
+# worktree: /tmp/r33-clean (detached; created with: git worktree add --detach /tmp/r33-clean ad8ce71ccb03c9718458b16e4f8488434309c45c)
+# git status --porcelain (before): []
+# cmd: git rev-parse HEAD; git status --porcelain; git log -1 --format='%H %cI %s'; git log -1 --format='%P'; docker rm -f tradepulse-r33-clean-pg; for each r33-clean-*.txt except r33-clean-98-final.txt and r33-clean-99-zero-external-network.txt: grep -H '^# EXIT=' <file>; ls /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/033/evidence/r33-clean-*.txt
+# commit: ad8ce71ccb03c9718458b16e4f8488434309c45c 2026-12-23T22:57:04+08:00 feat(protection): 第33轮 AC-7脱敏证据导出器与离线全链路演练测试
+# parent: d9cef671bc09a7b19538bef55619666eaa2c2b9c
+# connection sampler process exit code: 0
+# cleanup: docker rm -f tradepulse-r33-clean-pg -> exit 0 (temporary PostgreSQL container removed before this file was written)
+# EXIT codes of every log written before this file (this file and r33-clean-99-zero-external-network.txt excluded):
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/033/evidence/r33-clean-00-worktree.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/033/evidence/r33-clean-ac7-preflight-unconfigured.txt:# EXIT=1
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/033/evidence/r33-clean-ac7-rehearsal.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/033/evidence/r33-clean-connections-observed.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/033/evidence/r33-clean-pg-migrate.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/033/evidence/r33-clean-python-full.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/033/evidence/r33-clean-python-integration.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/033/evidence/r33-clean-python-unit.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/033/evidence/r33-clean-r33-tests.txt:# EXIT=0
+# logs present at this point: r33-clean-00-worktree.txt r33-clean-98-final.txt r33-clean-ac7-preflight-unconfigured.txt r33-clean-ac7-rehearsal.txt r33-clean-connections-observed.txt r33-clean-pg-migrate.txt r33-clean-python-full.txt r33-clean-python-integration.txt r33-clean-python-unit.txt r33-clean-r33-tests.txt 
+# Java/Maven was not re-run (no Java source/migration change in S; not applicable).
+# temporary worktree /tmp/r33-clean will be removed immediately after the zero-external-network scan is written; no log file is generated after that scan.
+# EXIT=0
+# git status --porcelain (after): []
+# finished 2026-12-23T23:09:58+08:00

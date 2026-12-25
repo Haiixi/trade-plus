@@ -1,0 +1,33 @@
+{
+  "script": "r13-1-stale-market",
+  "ok": false,
+  "fatalError": "RunFailure: 预热 6 根 K 线（过去；收盘 105..100） 签名摄入返回 200（received=6, changed=6, unchanged=0）: status=400 body={\"received\": null, \"changed\": null, \"unchanged\": null}",
+  "startedAt": "2026-12-17T12:59:03Z",
+  "finishedAt": "2026-12-17T12:59:03Z",
+  "durationSec": 0.2,
+  "checks": [
+    {
+      "name": "预热 6 根 K 线（过去；收盘 105..100） 签名摄入返回 200（received=6, changed=6, unchanged=0）",
+      "ok": false,
+      "detail": "status=400 body={\"received\": null, \"changed\": null, \"unchanged\": null}"
+    }
+  ],
+  "checksSummary": {
+    "total": 1,
+    "pass": 0,
+    "fail": 1,
+    "skipped": 0
+  },
+  "skips": [],
+  "notes": [],
+  "stages": [],
+  "uiCapture": {},
+  "B0": "2026-12-17T13:05:00Z",
+  "config": {
+    "apiBase": "http://127.0.0.1:18080",
+    "scenario": "R13-1",
+    "b0": "2026-12-17T13:05:00Z"
+  },
+  "symbol": "PIR0N7UMUSDT",
+  "instrumentId": "BINANCE:SPOT:PIR0N7UMUSDT"
+}

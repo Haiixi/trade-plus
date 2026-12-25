@@ -1,0 +1,144 @@
+# r28 main: AC-7 acceptance check script — B acceptance re-run on final r28 tree (pure stdlib; no network/DB)
+# rerun at 2026-12-22T22:24:20+08:00
+
+===== cmd: ac7_acceptance_check.py --plan  (expected exit 0) =====
+AC-7 验收准备计划（真实 Testnet/Demo 环境执行；当前 AC-7 = UNVERIFIED）
+
+重要：本脚本离线运行，不访问网络/交易所/数据库，--rehearsal 的假数据不能作为 AC-7 证据。
+真实 AC-7 必须由用户提供 Testnet/Demo 环境、测试账户/测试资产并另行书面授权。
+
+前置条件（见 docs/superpowers/specs/2026-12-22-ac7-acceptance-checklist.md）：
+  1. 用户提供可用 Testnet/Demo 环境与测试账户/资产；确认不是生产主网、不含真实资金。
+  2. 凭据只经环境变量/密钥注入，不入库、不入日志、不入证据；API Key 最小权限、禁止提现。
+  3. Java/Python 武装开关与基址按授权配置；非回环基址需书面确认 TRADEPULSE_ALLOW_MAINNET=true。
+  4. 数据库已迁移到 V71；执行器角色已授予四表权限；Java/Python 执行器与真实提交/对账在运行。
+  5. 用户风险告知与另行书面授权（环境/账户/标的/最大数量/时间窗/是否允许触发平仓）。
+  6. 离线自检通过：--plan、--preflight --expect-armed armed、--rehearsal。
+
+操作步骤：
+  1. 建测试账户（LIVE/CRYPTO/USDT）并绑定 Deepcoin 测试连接（ACTIVE）。
+  2. 准备带 stop/target 的指标/策略/信号；创建 REAL 交易（BTC-USDT-SWAP 或 ETH-USDT-SWAP，杠杆 1-10）。
+  3. enable 交易：确认 RUNNING、realSubmitArmed=true；记录 enabled 时间。
+  4. 等信号 -> 计划（input 带 entry/stop/target）-> 真实开仓单 + order_submit_intents。
+  5. 核对入场成交：交易所 ordId/clOrdId/tradeId/fillSz/fillPx/fee 与本地 orders/fills/positions/accounts。
+  6. 核对保护登记：protection_protections PENDING->ATTACHING->ATTACHED；两腿 STOP_LOSS/TAKE_PROFIT
+     clientOrderId 符合 TPP+7位+S/T+3位（14 字符），本地 orders=PROTECTION/MARKET/CLOSE/SUBMITTED
+     且无 order_submit_intents；交易所触发挂单可见（ordId/triggerPx/sz/clOrdId 若回显）。
+  7. 触发一腿：交易所成交；保护 TRIGGERED -> 另一腿撤销（CANCELLED）-> 成交入账（tradeId 唯一）
+     -> 持仓归零 -> 保护 CLOSED；核对手续费/已实现盈亏/余额/持仓/两腿互斥（不超卖）。
+  8. 停用交易：记录 disabledAt；等待/触发新信号，确认无新真实 orders/intents（停用后无新提交）。
+  9. 导出脱敏证据 ac7-evidence.json（字段见清单 §4/模板 sample）并运行 --verify，要求退出码 0。
+ 10. 提交证据与完整命令输出给 A 独立评审；AC-7 状态只在真实证据评审后改变。
+
+失败判定（任一即不通过/阻塞）：preflight 非 0；入场未成交；保护未 ATTACHED 或两腿未 OPEN；
+触发单被拒/未触发/字段不符；另一腿未撤；成交/手续费/余额/持仓不一致；超卖；停用后仍有新提交；
+证据含凭据；--verify 出现 FAIL；超出授权范围。
+
+回滚：立即关闭武装开关并重启服务 -> 停用测试交易 -> 平掉/撤销仅本任务残余测试持仓与触发单
+（人工动作按 API 处置）-> 冻结脱敏失败证据 -> 修复后重新授权与重跑；不得改 DB 伪造通过。
+
+未验证项（只能在真实测试网/Demo 完成）：
+  真实触发单路径/字段/clOrdId 接受与回显、挂单/历史分页与 triggerTime 语义、触发条件、
+  触发后同 ordId 成交查询、真实手续费/余额/持仓变化、停用后交易所侧无新提交、真实波动下兜底表现。
+EXIT=0
+
+===== cmd: ac7_acceptance_check.py --rehearsal  (expected exit 0) =====
+AC-7 rehearsal: built-in fake evidence only (no PG/network); NOT real AC-7 evidence
+
+== rehearsal step 1: verify built-in good fake evidence (must PASS) ==
+verify /tmp/ac7-rehearsal-c53wz5ht/ac7_rehearsal_good.json
+[PASS] schema.version: schemaVersion=1, kind='ac7_offline_evidence'
+[PASS] sanitized.no_secret_fields: no forbidden credential fields/patterns
+[PASS] evidence.account_task: task/account present
+[PASS] orders.present_identity: orders=3
+[PASS] fills.integrity: fills=2
+[PASS] orders.amounts_status: orders=3
+[PASS] accounting.match_fills: fees/realizedPnL match fills
+[PASS] accounting.cash_reconcile: cash change reconciles
+[PASS] accounting.position_flat: position flows reconcile to zero
+[PASS] accounting.venue_balance: venue balance delta matches local cash delta
+[PASS] protections.present_identity: protections=1
+[PASS] protections.entry_link: entry links and quantities ok
+[PASS] protections.price_direction: stop/takeProfit direction ok
+[PASS] protections.legs_integrity: legs/order/fill consistency ok
+[PASS] protections.leg_fills_total: leg fill totals/close path ok
+[PASS] protections.two_leg_mutex: two-leg mutex/no oversell ok
+[PASS] protections.close_state: closed state/events ok
+[PASS] disableCheck.no_new_submissions: no new submissions after disable
+Summary: 18 passed, 0 failed, 18 total
+
+== rehearsal step 2: verify deliberately corrupted evidence (must FAIL) ==
+verify /tmp/ac7-rehearsal-c53wz5ht/ac7_rehearsal_corrupted.json
+[PASS] schema.version: schemaVersion=1, kind='ac7_offline_evidence'
+[PASS] sanitized.no_secret_fields: no forbidden credential fields/patterns
+[PASS] evidence.account_task: task/account present
+[PASS] orders.present_identity: orders=3
+[FAIL] fills.integrity: duplicate venueTradeId DEMO-TRADE-ENTRY-0001 (fills[0] & fills[1])
+[PASS] orders.amounts_status: orders=3
+[PASS] accounting.match_fills: fees/realizedPnL match fills
+[FAIL] accounting.cash_reconcile: cashAfter 1000 != cashBefore + realizedPnl - fees + marginNetChange (1029.811)
+[PASS] accounting.position_flat: position flows reconcile to zero
+[FAIL] accounting.venue_balance: venue balance delta 29.811 != local cash delta 0
+[PASS] protections.present_identity: protections=1
+[PASS] protections.entry_link: entry links and quantities ok
+[PASS] protections.price_direction: stop/takeProfit direction ok
+[PASS] protections.legs_integrity: legs/order/fill consistency ok
+[PASS] protections.leg_fills_total: leg fill totals/close path ok
+[PASS] protections.two_leg_mutex: two-leg mutex/no oversell ok
+[PASS] protections.close_state: closed state/events ok
+[FAIL] disableCheck.no_new_submissions: disableCheck.newSubmissionsAfterDisable=1 != 0
+Summary: 14 passed, 4 failed, 18 total
+
+Rehearsal PASS: good fake evidence accepted (exit 0); corrupted evidence rejected (exit 1). This only proves the checker wiring; it does NOT replace real AC-7.
+EXIT=0
+
+===== cmd: ac7_acceptance_check.py --verify scripts/e2e/ac7_acceptance_evidence_sample.json  (expected exit 0) =====
+AC-7 offline evidence verification (no network, no DB): scripts/e2e/ac7_acceptance_evidence_sample.json
+[PASS] schema.version: schemaVersion=1, kind='ac7_offline_evidence'
+[PASS] sanitized.no_secret_fields: no forbidden credential fields/patterns
+[PASS] evidence.account_task: task/account present
+[PASS] orders.present_identity: orders=3
+[PASS] fills.integrity: fills=2
+[PASS] orders.amounts_status: orders=3
+[PASS] accounting.match_fills: fees/realizedPnL match fills
+[PASS] accounting.cash_reconcile: cash change reconciles
+[PASS] accounting.position_flat: position flows reconcile to zero
+[PASS] accounting.venue_balance: venue balance delta matches local cash delta
+[PASS] protections.present_identity: protections=1
+[PASS] protections.entry_link: entry links and quantities ok
+[PASS] protections.price_direction: stop/takeProfit direction ok
+[PASS] protections.legs_integrity: legs/order/fill consistency ok
+[PASS] protections.leg_fills_total: leg fill totals/close path ok
+[PASS] protections.two_leg_mutex: two-leg mutex/no oversell ok
+[PASS] protections.close_state: closed state/events ok
+[PASS] disableCheck.no_new_submissions: no new submissions after disable
+Summary: 18 passed, 0 failed, 18 total
+EXIT=0
+
+===== cmd: env -i ac7_acceptance_check.py --preflight  (expected exit 1: env unset) =====
+AC-7 preflight (read-only, offline; environment variable values are never printed)
+[INFO] env.TRADEPULSE_ALLOW_MAINNET: unset or empty
+[INFO] env.TRADEPULSE_RISK_API_TIMEOUT_SEC: unset or empty
+[INFO] env.PROTECTION_SCAN_SEC: unset or empty
+[INFO] env.TRADEPULSE_PROTECTION_RETRY_BACKOFF_SEC: unset or empty
+[INFO] env.TRADEPULSE_PROTECTION_MAX_RETRIES: unset or empty
+[INFO] env.TRADEPULSE_PROTECTION_UNKNOWN_MANUAL_REVIEW_AFTER_SEC: unset or empty
+[INFO] env.TRADEPULSE_PROTECTION_NAKED_ALERT_SEC: unset or empty
+[INFO] env.TRADEPULSE_PROTECTION_FALLBACK_TIMEOUT_SEC: unset or empty
+[INFO] env.TRADEPULSE_PROTECTION_SUBMITTING_STALE_SEC: unset or empty
+[INFO] env.TRADEPULSE_PROTECTION_SCAN_LIMIT: unset or empty
+[INFO] env.TRADEPULSE_PROTECTION_SCAN_TIME_BUDGET_SEC: unset or empty
+[INFO] env.TRADEPULSE_PROTECTION_DEFAULT_FALLBACK_MODE: unset or empty
+[INFO] env.REAL_RECONCILE_SEC: unset or empty
+[INFO] deepcoin.base_url: unset or empty, loopback=false (host value not printed)
+[FAIL] env.PG_DSN: unset or empty (value not printed)
+[FAIL] env.TRADEPULSE_DEEPCOIN_BASE_URL: unset or empty (value not printed)
+[FAIL] env.TRADEPULSE_DEEPCOIN_REAL_SUBMIT_ARMED: unset or empty (value not printed)
+[FAIL] env.TRADEPULSE_INTERNAL_TOKEN: unset or empty (value not printed)
+[FAIL] env.TRADEPULSE_RISK_API_BASE_URL: unset or empty (value not printed)
+[FAIL] env.TRADEPULSE_SECRETS_AES_KEY: unset or empty (value not printed)
+[PASS] armed.expect_disarmed: python armed=false (value not printed)
+[PASS] write_path.disarmed_by_design: armed=false; real write path disabled by design
+[PASS] network.none: this script performs no network I/O; preflight only checks env names/booleans
+Summary: 3 passed, 6 failed, 9 total
+EXIT=1

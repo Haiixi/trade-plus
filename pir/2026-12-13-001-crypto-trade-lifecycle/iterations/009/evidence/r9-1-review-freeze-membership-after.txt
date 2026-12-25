@@ -1,0 +1,23 @@
+# command: python3 -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/008/evidence/review-freeze-membership.py
+# utc: 2026-12-16T02:43:51Z
+# head: be198625602b82572dfd27949afd4f08a233f338
+# exit_code: 1
+---
+REVIEW switch waiting
+REVIEW switch committed before freeze: startAnother=false
+REVIEW frozen: enabled=false pause=null
+REVIEW unfrozen without resume: enabled=false pause=null
+[ERROR] com.tradepulse.trade.TradeTaskOpeningInterleaveApiTest.reviewFreezeAndEnable -- Time elapsed: 5.230 s <<< ERROR!
+[ERROR] Errors: 
+[ERROR]   TradeTaskOpeningInterleaveApiTest.reviewFreezeAndEnable:971->freezeWithConcurrentSwitch:1022 » Execution java.lang.AssertionError: Status expected:<200> but was:<422>
+[ERROR] Tests run: 9, Failures: 0, Errors: 1, Skipped: 0
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project tradepulse-bootstrap: 
+[ERROR] 
+[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException

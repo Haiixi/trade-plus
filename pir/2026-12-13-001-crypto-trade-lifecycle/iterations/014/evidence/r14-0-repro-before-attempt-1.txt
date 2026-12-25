@@ -1,0 +1,32 @@
+2026-12-18T02:19:21Z [PASS] R14-REPRO POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）: status=201 body={"publicId": "b2df6ed6-f70d-4c14-a186-f9b5f4ebb122", "category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE", "status": "ACTIVE", "cash": "10000"}
+2026-12-18T02:19:21Z [PASS] R14-REPRO 预热 签名摄入返回 200（received=6, changed=6）: status=200 raw={"received": 6, "changed": 6, "unchanged": 0, "checkpoints": [{"symbol": "PIRYVKW1USDT", "instrumentId": "BINANCE:SPOT:PIRYVKW1USDT", "interval": "5m", "latestOpenTime": "2026-12-18T02:05:00Z", "missingBarsIn72h": 858, "lagSeconds": 561}]}
+2026-12-18T02:19:21Z [PASS] R14-REPRO POST /api/v1/custom-indicators 返回 201（ACTIVE/overlay/warmup=3）: status=201 body={"publicId": "6b6e052f-2e4d-48fc-97e0-a5b3d6f74dea", "name": "PIRYVKW1USDT SMA3", "status": "ACTIVE", "overlay": true, "warmup": 3, "lastError": null}
+2026-12-18T02:19:21Z [PASS] R14-REPRO POST /api/v1/strategies 返回 201（ACTIVE/publicId）: status=201 body={"publicId": "779ddabb-1289-4e47-8982-ab22d7121ea7", "status": "ACTIVE", "name": "PIRYVKW1USDT sma"}
+2026-12-18T02:19:21Z [PASS] R14-REPRO POST /api/v1/trade-tasks 返回 201（默认 OFF/enabled=false/AUTO）: status=201 body={"publicId": "98feb24c-78bc-44f5-b7b7-62cf7aefaa4f", "enabled": false, "status": "OFF", "executionMode": "AUTO", "riskPct": "0.5"}
+2026-12-18T02:19:21Z [PASS] R14-REPRO POST /enable 返回 200（ok=true、RUNNING、allocationPublicId 非空）: status=200 body={"ok": true, "failures": [], "task": {"status": "RUNNING", "enabled": true, "pauseReason": null, "allocationPublicId": "0268f507-33ce-44d1-95a4-e47b083ca284"}}
+2026-12-18T02:19:21Z [wait] 已过 2026-12-18T02:15:04Z（K1 收盘 + 4s（投递不触发的已收盘 K 线），已过 258s）
+2026-12-18T02:19:21Z [PASS] R14-REPRO 投递 K1（close 70，不触发） 签名摄入返回 200（received=1, changed=1）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRYVKW1USDT", "instrumentId": "BINANCE:SPOT:PIRYVKW1USDT", "interval": "5m", "latestOpenTime": "2026-12-18T02:10:00Z", "missingBarsIn72h": 857, "lagSeconds": 261}]}
+2026-12-18T02:19:23Z [PASS] K1 已被 runner 处理（进度行 last_id = K1 开盘 epoch 秒）: cursor={'name': 'strategy_runner:BINANCE:SPOT:PIRYVKW1USDT:5m', 'lastId': '1797559800', 'updatedAt': '2026-12-18T02:19:21Z'} expected=1797559800
+2026-12-18T02:19:23Z [PASS] K1 不触发：signals=0 orders=0: signals=0 orders=0
+2026-12-18T02:19:23Z [OBS] 1-active: status=HEALTHY
+2026-12-18T02:19:23Z        STRATEGY OK | 策略运行中
+2026-12-18T02:19:23Z        SIGNAL   INFO | 行情正常：最新 K 线 2026-12-18T02:10:00Z 已评估，未触发信号（无触发）
+2026-12-18T02:19:23Z        F13_REPRODUCED=False
+2026-12-18T02:19:23Z [PASS] 正式 API 暂停策略返回 200 且 status=PAUSED: status=200 body={"publicId": "779ddabb-1289-4e47-8982-ab22d7121ea7", "name": "PIRYVKW1USDT sma", "assetClass": "CRYPTO", "instrumentId": null, "interval": null, "status": "PAUSED", "errorCount": 0, "lastError": null, "latestVersion": {"versionNo": 1, "dialect": "PYTHON", "sourceText": "\ndef on_bar(ctx):\n    pts =
+2026-12-18T02:19:23Z [OBS] 2-paused: status=BLOCKED
+2026-12-18T02:19:23Z        STRATEGY BLOCK | 策略状态为 PAUSED，不会产生新信号
+2026-12-18T02:19:23Z        SIGNAL   INFO | 行情正常：最新 K 线 2026-12-18T02:10:00Z 已评估，未触发信号（无触发）
+2026-12-18T02:19:23Z        F13_REPRODUCED=True
+2026-12-18T02:19:23Z [FAIL] 隔离库写入与 bump_error 等价的状态（单条 UPDATE，仅本脚本自建策略）: rc=0 out= err=
+2026-12-18T02:19:23Z [finally] 正式 API 恢复策略：status=200
+2026-12-18T02:19:23Z [PASS] R14-REPRO finally 关闭交易后 OFF/enabled=false: status=200 after=OFF/False/None
+Traceback (most recent call last):
+  File "/root/.cache/pir-acceptance/r14/repro-before.py", line 161, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/root/.cache/pir-acceptance/r14/repro-before.py", line 127, in main
+    report.require("隔离库写入与 bump_error 等价的状态（单条 UPDATE，仅本脚本自建策略）", proc.returncode == 0 and proc.stdout.strip() == "UPDATE 1", f"rc={proc.returncode} out={common.sanitize_text(proc.stdout.strip())[:80]} err={common.sanitize_text(proc.stderr.strip())[:200]}")
+  File "/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-probe-common.py", line 190, in require
+    raise RunFailure(f"{name}{': ' + sanitize_text(detail) if detail else ''}")
+r13_plc_helpers.RunFailure: 隔离库写入与 bump_error 等价的状态（单条 UPDATE，仅本脚本自建策略）: rc=0 out= err=
+{ command: runtime/python/.venv/bin/python -B /root/.cache/pir-acceptance/r14/repro-before.py r14-0-repro-before; exit_code: 1; finished_utc: 2026-12-18T02:19:23Z; }

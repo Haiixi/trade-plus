@@ -1,0 +1,11 @@
+== R16-1 变异检查（一次性副本；诊断退回第 15 轮口径：事实到位即『已评估 / 无触发』；2026-12-18 UTC） ==
+副本: /root/.cache/pir-acceptance/r16/mutcopy（当前工作区源码复制后仅改 TradeTaskDiagnosisService SIGNAL 分支回第 15 轮逻辑）
+命令: mvn -o -B -pl tradepulse-bootstrap -Dtest=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest test
+结果: MVN_EXIT=1；Tests run: 118, Failures: 14, Errors: 0, Skipped: 0；判定: DETECTED
+失败摘要:
+Tests run: 13, Failures: 2, Errors: 0, Skipped: 0, Time elapsed: 21.01 s <<< FAILURE! -- in com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest
+Tests run: 105, Failures: 12, Errors: 0, Skipped: 0, Time elapsed: 3.367 s <<< FAILURE! -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+Tests run: 118, Failures: 14, Errors: 0, Skipped: 0
+[INFO] BUILD FAILURE
+新增用例失败覆盖：参数矩阵 8 例 + 入口 (a)/(b)/(c)/UNKNOWN 及 API r16a/r16b；第 15 轮既有用例保持通过（变异只影响新增结果判定用例）
+工作区源码未被变异副本改动（副本位于仓库外）

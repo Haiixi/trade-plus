@@ -1,0 +1,17 @@
+bar#0 close=3000.000 dif=  -3.1021 dea=  -1.6737 hist=  -1.4284 DEAD
+bar#1 close=3060.000 dif=  +0.3207 dea=  -1.2748 hist=  +1.5955 GOLDEN
+bar#2 close=2940.000 dif=  -6.5740 dea=  -2.3347 hist=  -4.2393 DEAD
+bar#3 close=3060.000 dif=  -2.3282 dea=  -2.3334 hist=  +0.0052 GOLDEN
+bar#4 close=2940.000 dif=  -8.5478 dea=  -3.5763 hist=  -4.9716 DEAD
+bar#5 close=3060.000 dif=  -3.7507 dea=  -3.6111 hist=  -0.1396 -
+bar#6 close=2940.000 dif=  -9.5222 dea=  -4.7934 hist=  -4.7288 -
+
+runner-recorded signal values vs independent recomputation:
+ bar#1 signal#1 BUY  payload dif=+0.320676 dea=-1.274835 | recomputed dif=+0.320676 dea=-1.274835 | values_match=True side_matches_cross=True
+ bar#2 signal#3 SELL payload dif=-6.573958 dea=-2.334660 | recomputed dif=-6.573958 dea=-2.334660 | values_match=True side_matches_cross=True
+ bar#2 signal#2 SELL payload dif=-6.573958 dea=-2.334660 | recomputed dif=-6.573958 dea=-2.334660 | values_match=True side_matches_cross=True
+ bar#3 signal#5 BUY  payload dif=-2.328171 dea=-2.333362 | recomputed dif=-2.328171 dea=-2.333362 | values_match=True side_matches_cross=True
+ bar#3 signal#4 BUY  payload dif=-2.328171 dea=-2.333362 | recomputed dif=-2.328171 dea=-2.333362 | values_match=True side_matches_cross=True
+ bar#4 signal#7 SELL payload dif=-8.547818 dea=-3.576253 | recomputed dif=-8.547818 dea=-3.576253 | values_match=True side_matches_cross=True
+ bar#4 signal#6 SELL payload dif=-8.547818 dea=-3.576253 | recomputed dif=-8.547818 dea=-3.576253 | values_match=True side_matches_cross=True
+ALL_MATCH

@@ -1,0 +1,80 @@
+R18 mutation check r18-1-mutation-3-java: global LIMIT 50 first, then in-memory attribution filter (F-18 pattern)
+date_utc: 2026-12-19T22:22:15Z
+files: tradepulse-bootstrap/src/main/java/com/tradepulse/position/repo/PositionPlanRepository.java
+
+--- diff (before -> mutated): tradepulse-bootstrap/src/main/java/com/tradepulse/position/repo/PositionPlanRepository.java ---
+--- a/tradepulse-bootstrap/src/main/java/com/tradepulse/position/repo/PositionPlanRepository.java
++++ b/tradepulse-bootstrap/src/main/java/com/tradepulse/position/repo/PositionPlanRepository.java
+@@ -37,9 +37,12 @@
+         Pageable pageable = PageRequest.of(0, 50);
+-        if (tradeTaskId == null) {
+-            return repository.findByAccountIdAndInstrumentIdAndStatusAndTradeTaskIdIsNullOrderByCreatedAtDesc(
+-                    accountId, instrumentId, PositionPlan.Status.EXECUTED.name(), pageable);
+-        }
+-        return repository.findByAccountIdAndInstrumentIdAndStatusAndTradeTaskIdOrderByCreatedAtDesc(
+-                accountId, instrumentId, PositionPlan.Status.EXECUTED.name(), tradeTaskId, pageable);
++        // MUTATION R18-3: global LIMIT 50 first, then in-memory attribution filter (the F-18 pattern)
++        return repository.findByAccountIdAndInstrumentIdAndStatusOrderByCreatedAtDesc(
++                        accountId, instrumentId, PositionPlan.Status.EXECUTED.name(), pageable)
++                .stream()
++                .filter(plan -> java.util.Objects.equals(plan.getTradeTaskId(), tradeTaskId))
++                .toList();
+     }
++
++    List<PositionPlan> findByAccountIdAndInstrumentIdAndStatusOrderByCreatedAtDesc(
++            Long accountId, String instrumentId, String status, Pageable pageable);
+ 
+sha256 before mutation: 0e4e67c9df50f0c0a12acb3606b9e822202ed439c1a2984d59f720da26f333b5
+
+command: mvn -o -B -pl tradepulse-bootstrap -Dtest=PositionPlanMatcherTest,PositionRiskMonitorTest,PositionTagReconcilerTest,PaperPositionViewServiceTest,PositionPlanLifecycleApiTest test
+MVN_EXIT=1 (expected non-zero: the mutated code must be caught)
+Tests run 68, Failures 22, Errors 0, Skipped 0
+failing test methods (44):
+  FAILED com.tradepulse.position.service.PositionTagReconcilerTest.twoTradesInSameBucketGetOwnPlanTag
+  FAILED com.tradepulse.position.service.PositionTagReconcilerTest.multiDirectionRowsUsePlanOfOwnDirection
+  FAILED com.tradepulse.position.service.PositionRiskMonitorTest.twoTradesSameBucketPublishSeparateAlerts
+  FAILED com.tradepulse.position.service.PositionRiskMonitorTest.clearingOneTradePlanKeepsOtherTradeActiveAlert
+  FAILED com.tradepulse.position.service.PositionRiskMonitorTest.shortTakeProfitTriggersWhenMarkDropsBelowTarget
+  FAILED com.tradepulse.position.service.PositionRiskMonitorTest.slTpAlertIsDeduplicatedWhileConditionPersists
+  FAILED com.tradepulse.position.service.PositionRiskMonitorTest.colonInstrumentClosedClearsDedupAndRealertsOnReopen
+  FAILED com.tradepulse.position.service.PositionRiskMonitorTest.twoTradesSameBucketTriggerIndependently
+  FAILED com.tradepulse.position.service.PositionRiskMonitorTest.slTpAlertRepublishedWhenExecutedPlanChanges
+  FAILED com.tradepulse.position.service.PositionRiskMonitorTest.multiDirectionUsesPlanOfMatchingDirection
+  FAILED com.tradepulse.position.service.PositionRiskMonitorTest.closingOnePositionShareKeepsOtherActiveAlert
+  FAILED com.tradepulse.position.service.PositionRiskMonitorTest.longTakeProfitTriggersWhenMarkRisesAboveTarget
+  FAILED com.tradepulse.position.service.PositionRiskMonitorTest.samePlanRepeatedPollingDoesNotDuplicateAlert
+  FAILED com.tradepulse.position.service.PositionRiskMonitorTest.unownedPositionMatchesUnownedPlan
+  FAILED com.tradepulse.position.service.PositionRiskMonitorTest.shortStopLossTriggersWhenMarkRisesAboveStop
+  FAILED com.tradepulse.position.service.PositionRiskMonitorTest.colonInstrumentStopAlertDeduplicatedAcrossRounds
+  FAILED com.tradepulse.position.service.PositionRiskMonitorTest.longStopLossTriggersWhenMarkDropsBelowStop
+  FAILED com.tradepulse.position.service.PositionRiskMonitorTest.slTpAlertRepublishedAfterPositionClosedAndReopened
+  FAILED com.tradepulse.position.service.PositionRiskMonitorTest.sameDirectionDifferentBucketsUseOwnPlan
+  FAILED com.tradepulse.position.api.PositionPlanLifecycleApiTest.scopedPlanQueryFiltersTradeTaskBeforeLimit50
+  FAILED com.tradepulse.paper.service.PaperPositionViewServiceTest.unownedPositionReadsStopTargetOnlyFromUnownedPlan
+  FAILED com.tradepulse.paper.service.PaperPositionViewServiceTest.ownedPositionReadsStopTargetFromOwnTradePlanViaScopedQuery
+  FAILED PaperPositionViewServiceTest.ownedPositionReadsStopTargetFromOwnTradePlanViaScopedQuery
+  FAILED PaperPositionViewServiceTest.unownedPositionReadsStopTargetOnlyFromUnownedPlan
+  FAILED PositionPlanLifecycleApiTest.scopedPlanQueryFiltersTradeTaskBeforeLimit50
+  FAILED PositionRiskMonitorTest.clearingOneTradePlanKeepsOtherTradeActiveAlert
+  FAILED PositionRiskMonitorTest.closingOnePositionShareKeepsOtherActiveAlert
+  FAILED PositionRiskMonitorTest.colonInstrumentClosedClearsDedupAndRealertsOnReopen
+  FAILED PositionRiskMonitorTest.colonInstrumentStopAlertDeduplicatedAcrossRounds
+  FAILED PositionRiskMonitorTest.longStopLossTriggersWhenMarkDropsBelowStop
+  FAILED PositionRiskMonitorTest.longTakeProfitTriggersWhenMarkRisesAboveTarget
+  FAILED PositionRiskMonitorTest.multiDirectionUsesPlanOfMatchingDirection
+  FAILED PositionRiskMonitorTest.sameDirectionDifferentBucketsUseOwnPlan
+  FAILED PositionRiskMonitorTest.samePlanRepeatedPollingDoesNotDuplicateAlert
+  FAILED PositionRiskMonitorTest.shortStopLossTriggersWhenMarkRisesAboveStop
+  FAILED PositionRiskMonitorTest.shortTakeProfitTriggersWhenMarkDropsBelowTarget
+  FAILED PositionRiskMonitorTest.slTpAlertIsDeduplicatedWhileConditionPersists
+  FAILED PositionRiskMonitorTest.slTpAlertRepublishedAfterPositionClosedAndReopened
+  FAILED PositionRiskMonitorTest.slTpAlertRepublishedWhenExecutedPlanChanges
+  FAILED PositionRiskMonitorTest.twoTradesSameBucketPublishSeparateAlerts
+  FAILED PositionRiskMonitorTest.twoTradesSameBucketTriggerIndependently
+  FAILED PositionRiskMonitorTest.unownedPositionMatchesUnownedPlan
+  FAILED PositionTagReconcilerTest.multiDirectionRowsUsePlanOfOwnDirection
+  FAILED PositionTagReconcilerTest.twoTradesInSameBucketGetOwnPlanTag
+MUTATION_CAUGHT=True
+--- restore check ---
+after restore sha256: 0e4e67c9df50f0c0a12acb3606b9e822202ed439c1a2984d59f720da26f333b5  tradepulse-bootstrap/src/main/java/com/tradepulse/position/repo/PositionPlanRepository.java
+restored_byte_identical=yes

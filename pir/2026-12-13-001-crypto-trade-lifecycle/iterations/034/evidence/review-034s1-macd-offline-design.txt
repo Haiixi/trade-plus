@@ -1,0 +1,21 @@
+# offline MACD(12,26,9) cross design using the platform's built-in MACD template formula (SMA-seeded EMA; DIF from slow-1; DEA=EMA(DIF,9)) and the runner's sliding 300-bar window
+# captured 2026-12-24 11:15:06 +0800
+
+## warmup only (linear decline 3060->3000 over 320 bars), then flat at 3000
+--- amplitude +60 on a single bar ---
+bar#1 close= 3000.000 dif=  -1.3166 dea=  -1.3166 hist=  +0.0000 prev_hist=  +0.0000
+bar#2 close= 3060.000 dif=  +3.4847 dea=  -0.3563 hist=  +3.8411 prev_hist=  +0.0000  <== GOLDEN CROSS (expect BUY)
+bar#3 close= 3000.000 dif=  +2.4204 dea=  +0.1990 hist=  +2.2214 prev_hist=  +3.8411
+bar#4 close= 3060.000 dif=  +6.3453 dea=  +1.4283 hist=  +4.9170 prev_hist=  +2.2214
+bar#5 close= 3000.000 dif=  +4.5617 dea=  +2.0549 hist=  +2.5067 prev_hist=  +4.9170
+bar#6 close= 3060.000 dif=  +7.8986 dea=  +3.2237 hist=  +4.6750 prev_hist=  +2.5067
+bar#7 close= 3000.000 dif=  +5.6367 dea=  +3.7063 hist=  +1.9304 prev_hist=  +4.6750
+PLAN_JSON={"amp": 60.0, "warmup": 320, "base": 3000.0, "top": 3060.0, "signal_closes": [3060.0, 3000.0, 3060.0, 3000.0, 3060.0]}
+
+## zigzag +-60 around 3000 after warmup (bar#1 = +60)
+bar#1 close= 3060.000 dif=  +3.4697 dea=  -0.3593 hist=  +3.8291 GOLDEN
+bar#2 close= 2940.000 dif=  -2.3925 dea=  -0.7660 hist=  -1.6265 DEAD
+bar#3 close= 3060.000 dif=  +2.6145 dea=  -0.0899 hist=  +2.7044 GOLDEN
+bar#4 close= 2940.000 dif=  -3.0651 dea=  -0.6849 hist=  -2.3802 DEAD
+bar#5 close= 3060.000 dif=  +2.0927 dea=  -0.1294 hist=  +2.2221 GOLDEN
+bar#6 close= 2940.000 dif=  -3.4628 dea=  -0.7961 hist=  -2.6667 DEAD

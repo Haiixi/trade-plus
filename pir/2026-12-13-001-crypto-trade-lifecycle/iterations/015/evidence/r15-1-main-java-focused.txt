@@ -1,0 +1,9 @@
+== 第 15 轮主会话复跑 Java 聚焦测试 ==
+生成时间（UTC）: 2026-12-18T08:08:19Z
+命令: cd /root/workspace/projects/trade-pulse && mvn -o -B -pl tradepulse-bootstrap -Dtest=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest,TradeTaskApiTest test
+MVN_EXIT=0 elapsed=47s (see /tmp/r15-main-java-focused.log raw)
+[INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 22.20 s -- in com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest
+[INFO] Tests run: 27, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.575 s -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+[INFO] Tests run: 36, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 9.914 s -- in com.tradepulse.trade.TradeTaskApiTest
+[INFO] Tests run: 74, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS

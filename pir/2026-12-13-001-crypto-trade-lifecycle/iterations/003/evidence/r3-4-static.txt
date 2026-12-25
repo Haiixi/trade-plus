@@ -1,0 +1,121 @@
+== R3-4 静态证据（最终版本）==
+时间: 2026-12-14T09:32:38Z
+分支: features/261213-trend-smc-full-chain  HEAD: be19862
+脚本: scripts/e2e/paper_lifecycle_check.py (1860 行, sha256 128ba15d9542f656335982277b6c2a3fe0cb53d54f19e4d6affebbc25202e0bc)
+
+== 1) py_compile ==
+py_compile: PASS
+
+== 2) --help ==
+usage: paper_lifecycle_check.py [-h] [--out DIR] [--skip-boundary-wait]
+
+PAPER 生命周期自检：开启前/陈旧零单 → 阈值复位 → 复位后首次有效上穿唯一成交 → 复投仍一单（仅走 HTTP API）。
+
+options:
+  -h, --help            show this help message and exit
+  --out DIR             证据 JSON 写入目录（文件名带 UTC 时间戳）
+  --skip-boundary-wait  跳过对齐下一个 5 分钟边界；B 取当前 5 分钟块起点，开启前新鲜度未保证
+
+环境变量：
+  API_BASE                                    默认 http://127.0.0.1:18080
+  TRADEPULSE_CRYPTO_MARKETDATA_INGEST_SECRET  必填，与 Java 进程一致
+  WAIT_TIMEOUT_SEC                            每次条件等待上限，默认 120
+  JAVA_LOG_PATH                               可选，给出时断言日志原因码
+
+== 3) 新增时间线=期望 SMA 自检（替身，不连服务）=
+  timeline sma: {"P(close=110)": "103.66666666666667", "S(close=111)": "107.0", "R(close=90)": "103.66666666666667", "F(close=112)": "104.33333333333333"}
+[PASS] P close>sma 且 sma≈103.667: (110, Decimal('103.66666666666667'), True)
+[PASS] S close>sma 且 sma=107: (111, Decimal('107.0'), True)
+[PASS] R close<sma（零信号）、sma≈103.667: (90, Decimal('103.66666666666667'), False)
+[PASS] F close>sma（唯一上穿）、sma≈104.3333: (112, Decimal('104.33333333333333'), True)
+[PASS] 订阅按 标的/周期 过滤后恰 1 条: found=1
+[PASS] 订阅证据含 publicId/status 与 ExecutionConfigResponse 六字段: {"publicId": "sub-1", "strategyPublicId": "strategy-1", "instrumentId": "BINANCE:SPOT:TESTUSDT", "interval": "5m", "status": "ACTIVE", "execution": {"mode": "PAPER", "accountPublicId": "account-1", "qty": null, "connectionPublicId": null, "allocationPublicId": "bucket-1", "maxNotional": null}, "updatedAt": "2026-01-01T00:00:00Z"}
+[PASS] 复投快照归集成交总量/订单/计划/持仓/桶统计/现金: {"signalsTotal": 3, "plansTotal": 1, "ordersTotal": 1, "fillsTotal": 1, "positionsTotal": 1, "shadowOrdersTotal": 0, "fillsQuantitySum": "10", "fillsNotional": "1120", "fillOrderPublicIds": ["order-1"], "orderPublicIds": ["order-1"], "planQty": "10", "planOrderPublicId": "order-1", "positionQuantity": "10", "positionAllocationPublicId": "bucket-1", "taskAllocationPublicId": "bucket-1", "bucketPublicId": "bucket-1", "bucketOrdersCount": 1, "bucketUsedAmount": "560", "cash": "9440"}
+[PASS] 缺字段/归属不符即失败（成交缺 orderPublicId）: 复投前快照：fills[0] 含 quantity/price/orderPublicId: {"quantity": "10", "price": "112", "fee": "0"}
+[PASS] 缺字段/归属不符即失败（成交为空）: 复投前快照：成交非空（fills 至少 1 条）: fills=0
+[PASS] 缺字段/归属不符即失败（持仓桶归属不符）: 复投前快照：持仓 allocationPublicId == 交易资金桶: position=bucket-other task=bucket-1
+[PASS] 缺字段/归属不符即失败（桶 publicId 不符）: 复投前快照：资金桶统计为对象且 publicId 匹配: {"publicId": "bucket-other", "ordersCount": 1, "usedAmount": "560", "allocatedAmount": "100
+[PASS] 复投前后完全相同 → 全部通过: checks=19
+[PASS] 成交总量不同 → 恰该一项失败: [('复投前后成交总量（fills.quantity 求和）一致', False, "before='10' after='20'")]
+RESULT: PASS (3/3 groups)
+
+== 4) DTO 字段静态核对（解析 Java record 组件名）=
+R3-4 DTO 字段静态核对
+仓库: /root/workspace/projects/trade-pulse
+[PASS] TradeTaskFillItem (8 组件) 缺失=无
+[PASS] TradeTaskPlanItem (13 组件) 缺失=无
+[PASS] TradeTaskSignalItem (10 组件) 缺失=无
+[PASS] TradeTaskDetailPageResponse (4 组件) 缺失=无
+[PASS] TradeTaskView (46 组件) 缺失=无
+[PASS] OrderResponse (27 组件) 缺失=无
+[PASS] PositionResponse (22 组件) 缺失=无
+[PASS] AccountDetailResponse (23 组件) 缺失=无
+[PASS] AllocationStats (13 组件) 缺失=无
+[PASS] SubscriptionListResponse (1 组件) 缺失=无
+[PASS] SubscriptionResponse (10 组件) 缺失=无
+[PASS] ExecutionConfigResponse (6 组件) 缺失=无
+[PASS] UserSignalListResponse (1 组件) 缺失=无
+[PASS] UserSignalResponse (11 组件) 缺失=无
+[PASS] CryptoIngestResponse (4 组件) 缺失=无
+[PASS] CryptoCheckpointResponse (1 组件) 缺失=无
+[PASS] CryptoCheckpoint (6 组件) 缺失=无
+[PASS] OrderResponse.SignalLink 缺失=无
+RESULT: PASS（18 个 DTO 核对）
+
+== 5) 新增时间线关键行 ==
+889:    p_open = b_time - BAR
+890:    s_open = b_time
+892:    r_open = s_close
+893:    r_close = r_open + BAR
+894:    f_open = r_close
+895:    f_close = f_open + BAR
+1148:    p_candle = make_candle(symbol, p_open, 110)
+1220:    s_candle = make_candle(symbol, s_open, 111)
+1221:    r_candle = make_candle(symbol, r_open, 90)
+1355:    f_candle = make_candle(symbol, f_open, 112)
+
+== 6) 订阅/复投/信号 payload 断言入口 ==
+538:def subscription_evidence(subscription: dict[str, Any]) -> dict[str, Any]:
+572:def collect_bar_signals(
+583:def collect_repost_snapshot(
+719:def compare_repost_snapshots(report: Report, before: dict[str, Any], after: dict[str, Any]) -> None:
+1054:    subscriptions = find_subscriptions(api, strategy_id, instrument_id, "5m")
+1067:        json.dumps(subscription_evidence(subscription), ensure_ascii=False),
+1070:    context["subscriptionBeforeEnable"] = subscription_evidence(subscription)
+1128:    subscriptions_after = find_subscriptions(api, strategy_id, instrument_id, "5m")
+1143:        json.dumps(subscription_evidence(subscription_after), ensure_ascii=False),
+1145:    context["subscriptionAfterEnable"] = subscription_evidence(subscription_after)
+1279:    bar_signals = collect_bar_signals(
+1456:    expected_f_sma = (Decimal("111") + Decimal("90") + Decimal("112")) / Decimal("3")
+1457:    bar_signals = collect_bar_signals(
+1491:        abs(f_payload_sma - expected_f_sma) <= SMA_TOLERANCE,
+1492:        f"sma={f_payload_sma} expected≈{expected_f_sma}",
+1526:    _, before_repost_evidence = collect_repost_snapshot(
+1560:    after_repost, after_repost_evidence = collect_repost_snapshot(
+1571:    compare_repost_snapshots(report, before_repost_evidence, after_repost_evidence)
+
+== 7) 离线全流程模拟（替身后端，不连服务；baseline + 4 反例）=
+注意：这是对脚本自身逻辑的替身模拟，不替代主会话的真实端到端验收。
+--- scenario=baseline ---
+exit_code=0 checks=142 failed=0
+RESULT: PASS
+--- scenario=no-threshold-reset ---
+exit_code=1 checks=39 failed=1
+failed checks: ['S 信号已写入（signals=2）']
+RESULT: FAIL
+NEGATIVE-CHECK: PASS (expect failure containing any of ('R 阈值复位段', 'S 信号已写入（signals=2）'))
+--- scenario=repost-duplicate-fill ---
+exit_code=1 checks=95 failed=1
+failed checks: ['复投前后成交总量（fills.quantity 求和）一致']
+RESULT: FAIL
+NEGATIVE-CHECK: PASS (expect failure containing any of ('复投前后成交总量',))
+--- scenario=subscription-stays-paused ---
+exit_code=1 checks=29 failed=1
+failed checks: ['开启后订阅为 ACTIVE、执行模式 PAPER、账户与资金桶指向本次对象']
+RESULT: FAIL
+NEGATIVE-CHECK: PASS (expect failure containing any of ('开启后订阅为 ACTIVE',))
+--- scenario=bucket-mismatch ---
+exit_code=1 checks=68 failed=1
+failed checks: ['复投前快照：持仓 allocationPublicId == 交易资金桶']
+RESULT: FAIL
+NEGATIVE-CHECK: PASS (expect failure containing any of ('持仓 allocationPublicId == 交易资金桶',))

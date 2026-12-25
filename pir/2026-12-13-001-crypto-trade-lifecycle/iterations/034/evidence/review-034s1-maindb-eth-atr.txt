@@ -1,0 +1,7 @@
+# main DB read-only: ETH-USDT-SWAP ATR(14) of the most recent 14 closed bars per interval (captured 2026-12-24 12:35:59 +0800)
+# columns: interval | ATR14 | last close
+5m | 2.3300 | 1533.58
+15m | 5.1907 | 1535.18
+1h | 14.3964 | 1534.41
+4h | 38.1929 | 1546.23
+1d | 87.8507 | 1563.16

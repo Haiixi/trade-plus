@@ -1,0 +1,30 @@
+UTC=2026-12-16T07:23:45Z
+=== iterations/008/evidence/review-freeze-membership.py ===
+REVIEW switch waiting
+REVIEW switch committed before freeze: startAnother=false
+REVIEW frozen: enabled=false pause=null
+REVIEW unfrozen without resume: enabled=false pause=null
+[ERROR] com.tradepulse.trade.TradeTaskOpeningInterleaveApiTest.reviewFreezeAndEnable -- Time elapsed: 5.235 s <<< ERROR!
+[ERROR] Errors: 
+[ERROR]   TradeTaskOpeningInterleaveApiTest.reviewFreezeAndEnable:971->freezeWithConcurrentSwitch:1022 » Execution java.lang.AssertionError: Status expected:<200> but was:<422>
+[ERROR] Tests run: 9, Failures: 0, Errors: 1, Skipped: 0
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project tradepulse-bootstrap: 
+[ERROR] 
+[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException
+exit=1
+=== iterations/007/evidence/review-interleave.py ===
+REVIEW rejected order after reconcile=APPROVED note=订单被拒：review；已回退为待执行，需重新预检
+REVIEW rejected order retry HTTP=409 after=REJECTED note=原订单已被拒，未重复下单；计划不再执行 orders=[REJECTED]
+REVIEW disable waiting for execution
+REVIEW execute HTTP=200 final enabled=false orders=[CANCELLED]
+Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.044 s -- in com.tradepulse.position.service.PositionPlanReconcilerTest
+Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 28.14 s -- in com.tradepulse.trade.TradePlanOpeningGuardApiTest
+Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.996 s -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+exit=0

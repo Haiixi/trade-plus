@@ -1,0 +1,14 @@
+incremental after failed 4: 2026-12-14 09:10:00+00:00 {datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc): 1}
+incremental final: 2026-12-14 09:20:00+00:00 bar 4 calls: 2 rows: [(datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc), 'SELL')]
+sweep-first after failed 4: None {}
+sweep-first final: 2026-12-14 09:20:00+00:00 bar 4 calls: 2 rows: [(datetime.datetime(2026, 12, 14, 9, 15, tzinfo=datetime.timezone.utc), 'SELL')]
+notify-first after failed 4: None {}
+notify-first final: 2026-12-14 09:20:00+00:00 bar 4 calls: 1 rows: []
+late after failed 4: 2026-12-14 09:20:00+00:00 {}
+late final: 2026-12-14 09:20:00+00:00 bar 4 calls: 1 rows: []
+Traceback (most recent call last):
+  File "/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/004/evidence/review-first-write.py", line 48, in <module>
+    assert all(results.values()), results
+           ^^^^^^^^^^^^^^^^^^^^^
+AssertionError: {'incremental': True, 'sweep-first': True, 'notify-first': False, 'late': False}
+EXIT=1

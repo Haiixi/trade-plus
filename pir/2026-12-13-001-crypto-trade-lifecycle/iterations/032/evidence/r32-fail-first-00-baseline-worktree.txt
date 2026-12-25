@@ -1,0 +1,26 @@
+# r32 fail-first: baseline worktree proof (S Python test files on BASE production code)
+# started 2026-12-23T21:43:47+08:00
+# git rev-parse HEAD: 902a3a3ac8139ce4d9d3f049d74fee7d073e8789
+# expected baseline BASE: 902a3a3ac8139ce4d9d3f049d74fee7d073e8789
+# expected source commit S: f6700248736cf2458c143d867fabd454375d1db9 (test files overlaid from S; production code is the untouched BASE)
+# overlaid test files from S (path | sha256): runtime/python/tests/test_protection_integration.py|sha256=246fe195e366f2f826df54f1c3d577f6e9194dbc029763b3eb92723641fff45d; runtime/python/tests/test_protection_executor_unit.py|sha256=fbc241145ec1b332148e9cf570da98a01799d989d037ad94ff6127b84e126571
+# worktree: /tmp/r32-base (detached; created with: git worktree add --detach /tmp/r32-base 902a3a3ac8139ce4d9d3f049d74fee7d073e8789)
+# git status --porcelain (before): [ M runtime/python/tests/test_protection_integration.py;]
+# cmd: setup: git -C /root/workspace/projects/trade-pulse worktree remove --force /tmp/r32-base; rm -rf /tmp/r32-base; rm -f /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/032/evidence/r32-fail-first-*.txt; git -C /root/workspace/projects/trade-pulse worktree add --detach /tmp/r32-base 902a3a3ac8139ce4d9d3f049d74fee7d073e8789; overlay: for p in runtime/python/tests/test_protection_integration.py runtime/python/tests/test_protection_executor_unit.py: git -C /root/workspace/projects/trade-pulse show f6700248736cf2458c143d867fabd454375d1db9:$p > /tmp/r32-base/$p; toolchain: mkdir -p /tmp/r32-base/runtime/python/.venv; for e in bin lib lib64 pyvenv.cfg include share; do ln -sfn /root/workspace/projects/trade-pulse/runtime/python/.venv/$e /tmp/r32-base/runtime/python/.venv/$e; done; ln -sfn /root/workspace/projects/trade-pulse/apps/web/node_modules /tmp/r32-base/apps/web/node_modules (if present); rm -rf /tmp/r32-base/tradepulse-bootstrap/target; proof: git rev-parse HEAD; git status --porcelain; git log -1 --format='%H %cI %s'; git -C /root/workspace/projects/trade-pulse rev-parse f6700248736cf2458c143d867fabd454375d1db9^; git diff --stat HEAD -- tradepulse-bootstrap/src/main runtime/python/tradepulse_runtime scripts docs; git -C /root/workspace/projects/trade-pulse diff --stat 902a3a3ac8139ce4d9d3f049d74fee7d073e8789 f6700248736cf2458c143d867fabd454375d1db9 -- tradepulse-bootstrap/src/main/resources/db/migration; sha256sum /tmp/r32-base/<overlaid file>; (cd /tmp/r32-base/runtime/python && /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -c "import tradepulse_runtime; print('#   tradepulse_runtime from', tradepulse_runtime.__file__)")
+# commit (baseline): 902a3a3ac8139ce4d9d3f049d74fee7d073e8789 2026-12-23T19:14:49+08:00 test(execution): 第31轮F-84用例基线判别力修正：REARM后进入3796调用点(PIR 2026-12-13-001 r31 实施)
+# parent of S: 428cdd09404a69d18c5024621c2f4df10465ce07 (expected BASE: 902a3a3ac8139ce4d9d3f049d74fee7d073e8789)
+# HEAD equals expected baseline BASE: yes
+# overlaid test files (path | sha256 of the content taken from S):
+#   runtime/python/tests/test_protection_integration.py | 246fe195e366f2f826df54f1c3d577f6e9194dbc029763b3eb92723641fff45d
+#   runtime/python/tests/test_protection_executor_unit.py | fbc241145ec1b332148e9cf570da98a01799d989d037ad94ff6127b84e126571
+# proof that production code is the untouched baseline - git diff --stat HEAD -- tradepulse-bootstrap/src/main runtime/python/tradepulse_runtime scripts docs:
+#   []
+#   (empty brackets = no production file differs from the baseline)
+# db/migration identical between baseline and S: [] (empty = identical)
+# porcelain entries (NOT empty by design: exactly the overlaid test files whose content differs from BASE; overlaid files identical to BASE are not listed; gitignored toolchain links under runtime/python/.venv are not listed):
+#    M runtime/python/tests/test_protection_integration.py
+# python used: /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python (interpreter of the main checkout); tradepulse_runtime is imported from this worktree:
+#   tradepulse_runtime from /tmp/r32-base/runtime/python/tradepulse_runtime/__init__.py
+# EXIT=0
+# git status --porcelain (after): [ M runtime/python/tests/test_protection_integration.py;]
+# finished 2026-12-23T21:43:48+08:00

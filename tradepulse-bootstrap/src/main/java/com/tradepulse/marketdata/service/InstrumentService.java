@@ -66,7 +66,8 @@ public class InstrumentService {
                                         new ApiException(
                                                 ErrorCode.NOT_FOUND,
                                                 HttpStatus.NOT_FOUND,
-                                                "Instrument not found"));
+                                                "Instrument not found")
+                                                .withMessageZh("品种不存在"));
         return toDetail(instrument);
     }
 

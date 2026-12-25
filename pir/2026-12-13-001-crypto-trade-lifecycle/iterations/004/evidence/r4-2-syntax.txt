@@ -1,0 +1,50 @@
+$ bash -n scripts/e2e/paper_lifecycle_env.sh
+[bash -n exit=0]
+
+$ bash scripts/e2e/paper_lifecycle_env.sh --help | sed -E "s/(默认 )(tradepulse_[a-z]+)/\1***/"  # 脱敏帮助中的本地开发默认口令占位符
+=============================================================================
+PAPER 验收隔离环境一键启停（本机隔离专用）
+
+用法：
+  scripts/e2e/paper_lifecycle_env.sh up       启动隔离环境（幂等，已存在的组件跳过）
+  scripts/e2e/paper_lifecycle_env.sh down     停止本脚本启动的进程并删除本脚本创建的容器（归属与不可变 ID 均可确认时）
+  scripts/e2e/paper_lifecycle_env.sh status   列出端口监听、健康检查结果与容器归属信息
+  scripts/e2e/paper_lifecycle_env.sh --help   同本说明
+
+组成：
+  PostgreSQL 16（docker，默认 127.0.0.1:55432，库 tradepulse_e2e）
+  Java 后端（默认 127.0.0.1:18080，/actuator/health 为 UP 才算就绪）
+  Python Runtime（默认 127.0.0.1:18091，/health）
+  strategy runner（runtime_sandbox 角色，PG_DSN，日志 $E2E_RUN_DIR/runner.log）
+  execution engine（runtime_executor 角色，日志 $E2E_RUN_DIR/execution.log）
+
+环境变量（均有开发缺省值，见下）：
+  E2E_PG_PORT=55432             宿主 PostgreSQL 端口
+  E2E_PG_DB=tradepulse_e2e      数据库名
+  E2E_PG_CONTAINER=tradepulse-paper-e2e-pg
+  E2E_API_PORT=18080            Java 端口
+  E2E_RUNTIME_PORT=18091        Python Runtime 端口
+  E2E_RUN_DIR=/tmp/tradepulse-paper-e2e   PID / 日志 / env.sh / ownership.env 目录
+  E2E_INGEST_SECRET            行情摄入 HMAC 密钥（默认本地开发值）
+  E2E_INTERNAL_TOKEN           内部接口 token（默认本地开发值）
+  E2E_JAR                      后端 jar；缺省取 tradepulse-bootstrap/target/*.jar 第一个匹配
+  E2E_SANDBOX_PASSWORD         runtime_sandbox 口令（默认 ***）
+  E2E_EXECUTOR_PASSWORD        runtime_executor 口令（默认 ***）
+
+安全提示：
+  1. 本文的口令 / token 缺省值只用于本机隔离验收，禁止用于任何共享或生产环境。
+  2. 不要在用户有服务正从仓库 jar 运行时重建该 jar（mvn package 会覆盖正在运行的文件）。
+     需要新构建时，先在别处构建，再用 E2E_JAR 指向那份 jar。
+  3. down 只终止同时具备 pid 文件、归属记录（pid + starttime + 命令行片段）且全部吻合的进程；
+     pid 文件指向他人进程、PID 复用或记录缺失时一律不停止。up 前发现端口被其他进程占用会直接报错。
+  4. up 创建容器后以 `docker run` 返回的完整 ID 作为归属与后续操作依据（名称只用于配置和展示）。
+     down 只删除本脚本创建、归属记录完整且按记录的不可变 ID 核对仍存在且仍使用配置名称的容器；
+     复用、无记录、原 ID 消失或被同名替换的一律保留。删除目标始终是已核对的 ID 而不是名称。
+     匿名数据卷默认保留，不影响其它容器。
+
+启动后的自检入口（完整链路需等后端修复合入后运行）：
+  source "$E2E_RUN_DIR/env.sh"
+  python3 scripts/e2e/paper_lifecycle_check.py --out "$E2E_RUN_DIR/evidence"
+=============================================================================
+
+[--help exit=0]

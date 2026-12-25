@@ -1,0 +1,55 @@
+# A independent verification summary (R35 review) 2026-12-24T18:45:21+08:00
+## git
+HEAD=bf6f3fede41ae8822de2ecf78597b6566cc90354
+remote=bf6f3fede41ae8822de2ecf78597b6566cc90354
+ancestor_3161688=yes
+all_changed_paths_allowed=yes
+diff_files=14 insertions=4095 deletions=73
+## final clean logs
+r35-final-00-worktree.txt | # git rev-parse HEAD: 31616888c656fac0b4fedf55336762441eb3c442 | # EXIT=0
+r35-final-java-full.txt | # git rev-parse HEAD: 31616888c656fac0b4fedf55336762441eb3c442 | # EXIT=0
+r35-final-java-targeted.txt | # git rev-parse HEAD: 31616888c656fac0b4fedf55336762441eb3c442 | # EXIT=0
+r35-final-pg-migrate.txt | # git rev-parse HEAD: 31616888c656fac0b4fedf55336762441eb3c442 | # EXIT=0
+r35-final-python-full.txt | # git rev-parse HEAD: 31616888c656fac0b4fedf55336762441eb3c442 | # EXIT=0
+r35-final-r34-tests-pg.txt | # git rev-parse HEAD: 31616888c656fac0b4fedf55336762441eb3c442 | # EXIT=0
+r35-final-summary.txt | no-head | no-exit
+r35-final-web-tests.txt | # git rev-parse HEAD: 31616888c656fac0b4fedf55336762441eb3c442 | # EXIT=0
+r35-final-web-tsc.txt | # git rev-parse HEAD: 31616888c656fac0b4fedf55336762441eb3c442 | # EXIT=0
+r35-final-java-targeted.txt:[INFO] Tests run: 527, Failures: 0, Errors: 0, Skipped: 0
+r35-final-java-full.txt:[INFO] Tests run: 1628, Failures: 0, Errors: 0, Skipped: 0
+1519 passed, 14 skipped, 35 warnings in 423.96s (0:07:03)
+21 passed in 26.92s
+# tests 471
+# pass 470
+# fail 0
+# skipped 1
+# v73 column: reversal_pending_confirmation:boolean:NO:false
+# EXIT=0
+# git status --porcelain (after): []
+# finished 2026-12-24T16:51:33+08:00
+SUMMARY targeted=0 java_full=0 r34=0 py_full=0 web_test=0 tsc=0
+## baseline fail logs
+=== baseline R35-1 run 2026-12-24T13:59:25+08:00 ===
+[ERROR] Tests run: 7, Failures: 4, Errors: 0, Skipped: 0
+=== baseline R35-2 run 2026-12-24T13:58:28+08:00 ===
+[ERROR] Tests run: 6, Failures: 5, Errors: 0, Skipped: 0
+## e2e
+exitCode 0 durationSec 2142.0 startedAt 2026-12-24T07:59:29Z finishedAt 2026-12-24T08:35:11Z
+checks 264 all_ok True
+fixedAssertions {'R35-4-1 golden cross -> BUY -> plan -> FILLED -> long position': ('PASS', 54, 0), 'R35-4-2 dead cross while long -> close FILLED, no auto short, reversal DRAFT': ('PASS', 48, 0), 'R35-4-3a R35-1 minimal ATR default layer-cap convergence -> FILLED': ('PASS', 24, 0), 'R35-4-3b R35-1 maxNotionalPerOrder convergence -> <= cap & FILLED': ('PASS', 24, 0), 'R35-4-4 R35-2 same-day daily cap closes long + opening shadow DAILY_SIGNAL_LIMIT': ('PASS', 15, 0), 'R35-4 freshness <= 300s': ('PASS', 24, 0)}
+riskResets 9
+# sampler start 2026-12-24T15:59:29+08:00 pids=[809533, 810071, 810354, 810373]
+# sampler end 2026-12-24T16:35:13+08:00 samples=1055 loopback_connections=13756 non_loopback_connections=0 peers={}
+## A rerun R35 java test classes
+[INFO] Total time:  31.889 s
+[INFO] Finished at: 2026-12-24T18:37:38+08:00
+[INFO] ------------------------------------------------------------------------
+# EXIT=0
+# git status --porcelain (after): [ M pir/2026-12-13-001-crypto-trade-lifecycle/state.yaml;?? docs/issues/2026-12-24-pir-2026-12-13-001-regression-audit.md;?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-2-indicator-ref-attempt-4.txt;?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/035/evidence/review-035-a-java-r35-tests.txt;]
+# finished 2026-12-24T18:37:38+08:00
+## untracked / status
+ M pir/2026-12-13-001-crypto-trade-lifecycle/state.yaml
+?? docs/issues/2026-12-24-pir-2026-12-13-001-regression-audit.md
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-2-indicator-ref-attempt-4.txt
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/035/evidence/review-035-a-java-r35-tests.txt
+?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/035/evidence/review-035-a-web-flow.txt

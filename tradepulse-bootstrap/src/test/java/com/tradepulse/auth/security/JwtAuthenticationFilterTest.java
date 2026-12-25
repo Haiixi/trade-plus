@@ -36,6 +36,7 @@ class JwtAuthenticationFilterTest {
                 new TradePulseProperties.Cors(List.of("http://localhost:5173")),
                 new TradePulseProperties.Marketdata(null, null, null, null, null),
                 new TradePulseProperties.CnPostMarket(false, null),
+                null,
                 null);
         JwtService jwtService = new JwtService(properties);
         UserRepository userRepository = null; // not reached when JWT parse fails
@@ -66,6 +67,31 @@ class JwtAuthenticationFilterTest {
         assertThat(chainContinued).isFalse();
         assertThat(response.getStatus()).isEqualTo(401);
         assertThat(response.getContentAsString()).contains("UNAUTHORIZED");
+    }
+
+    /** 指标端点不再当作公开路径：带无效令牌直接 401，不把请求放给后面的安全配置。 */
+    @Test
+    void invalidBearerOnMetricsPath_returnsUnauthorized() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/actuator/metrics");
+        request.addHeader("Authorization", "Bearer not-a-jwt");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, recordingChain());
+
+        assertThat(chainContinued).isFalse();
+        assertThat(response.getStatus()).isEqualTo(401);
+    }
+
+    /** 不带 Authorization 头：过滤器直接放行（不写 401），由安全配置决定匿名是否可访问。 */
+    @Test
+    void noBearerOnMetricsPath_delegatesToSecurityConfig() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/actuator/metrics");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, recordingChain());
+
+        assertThat(chainContinued).isTrue();
+        assertThat(response.getStatus()).isEqualTo(200);
     }
 
     private FilterChain recordingChain() {

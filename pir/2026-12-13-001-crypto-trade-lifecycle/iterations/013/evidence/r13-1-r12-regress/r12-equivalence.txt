@@ -1,0 +1,106 @@
+# 第 12 轮隔离栈探测在第 13 轮复跑：原脚本与运行副本的对照（2026-12-17T14:18:33Z）
+# 原脚本目录（未修改）：/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/012/evidence
+# 运行副本目录：/root/.cache/pir-acceptance/r13/r12copy
+# .py 副本与原文件逐字节相同；.sh 副本仅 REPO_ROOT / EVIDENCE_DIR / SCRIPT 三行不同（见 diff）。
+# 原脚本目录 git 状态（应为空）：
+
+## r12-1-trade-control
+原 .py sha256=3cd84b8238ea9b5f68eb9602c7852e19f567584522ce3bc99cf9d9b2c59eeac5 行数=3868
+副 .py sha256=3cd84b8238ea9b5f68eb9602c7852e19f567584522ce3bc99cf9d9b2c59eeac5 行数=3868 对照=IDENTICAL
+原 .sh sha256=0a87baf3503b4be30d77ee14f0e0ecc6141c20a88e927e8374aec388fadd932a 行数=422
+副 .sh sha256=b6d6035f2d66a59478281959a3a275db7d91a964d23d86e9895d2cfb02ac289b 行数=422 差异行数=6
+    --- /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/012/evidence/r12-1-trade-control.sh	2026-12-17 14:15:10.297060056 +0800
+    +++ /root/.cache/pir-acceptance/r13/r12copy/r12-1-trade-control.sh	2026-12-17 22:18:33.230681586 +0800
+    @@ -15,13 +15,13 @@
+     # =============================================================================
+     set -uo pipefail
+     
+    -REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../../.." && pwd)"
+    +REPO_ROOT="/root/workspace/projects/trade-pulse"
+     cd "$REPO_ROOT"
+     
+    -EVIDENCE_DIR="$REPO_ROOT/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/012/evidence"
+    +EVIDENCE_DIR="/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-1-r12-regress"
+     RUN_DIR="${E2E_RUN_DIR:-/tmp/tradepulse-paper-e2e}"
+     PY_BIN="$REPO_ROOT/runtime/python/.venv/bin/python"
+    -SCRIPT="$EVIDENCE_DIR/r12-1-trade-control.py"
+    +SCRIPT="/root/.cache/pir-acceptance/r13/r12copy/r12-1-trade-control.py"
+     
+     load_env() {
+         if [ ! -f "$RUN_DIR/env.sh" ]; then
+
+## r12-1-entry-probe
+原 .py sha256=841f33296427706c0f050d48dbdefce33e7bd57771b75457e4b6759f88c9868b 行数=2146
+副 .py sha256=841f33296427706c0f050d48dbdefce33e7bd57771b75457e4b6759f88c9868b 行数=2146 对照=IDENTICAL
+原 .sh sha256=9a14cb8fe4b824186857ec208729e74c84c141ee8cea08f1a1b36ad6998fe064 行数=327
+副 .sh sha256=6d1ff3023c8a0d0d6959dfafef3214721cdda0d6d89b060674120d933497c833 行数=327 差异行数=6
+    --- /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/012/evidence/r12-1-entry-probe.sh	2026-12-17 14:15:10.311060391 +0800
+    +++ /root/.cache/pir-acceptance/r13/r12copy/r12-1-entry-probe.sh	2026-12-17 22:18:33.235681706 +0800
+    @@ -13,13 +13,13 @@
+     # =============================================================================
+     set -uo pipefail
+     
+    -REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../../.." && pwd)"
+    +REPO_ROOT="/root/workspace/projects/trade-pulse"
+     cd "$REPO_ROOT"
+     
+    -EVIDENCE_DIR="$REPO_ROOT/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/012/evidence"
+    +EVIDENCE_DIR="/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-1-r12-regress"
+     RUN_DIR="${E2E_RUN_DIR:-/tmp/tradepulse-paper-e2e}"
+     PY_BIN="$REPO_ROOT/runtime/python/.venv/bin/python"
+    -SCRIPT="$EVIDENCE_DIR/r12-1-entry-probe.py"
+    +SCRIPT="/root/.cache/pir-acceptance/r13/r12copy/r12-1-entry-probe.py"
+     
+     load_env() {
+         if [ ! -f "$RUN_DIR/env.sh" ]; then
+
+## r12-1-legacy-freeze-chain
+原 .py sha256=bb94fd1f936b70a08aac7e0197732decf61e21b273a44a0f8f0a8c0bcd51dfa7 行数=2382
+副 .py sha256=bb94fd1f936b70a08aac7e0197732decf61e21b273a44a0f8f0a8c0bcd51dfa7 行数=2382 对照=IDENTICAL
+原 .sh sha256=b65498b1b469cf82fc3a86b19edb7c5ae07409c302d8e5bd538bfd7f27f7cf41 行数=370
+副 .sh sha256=79c614781447b19d43bdd4898c1c54f973cda9c6d7bcbf9b8ec2db3f858e1423 行数=370 差异行数=6
+    --- /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/012/evidence/r12-1-legacy-freeze-chain.sh	2026-12-17 14:15:10.304060223 +0800
+    +++ /root/.cache/pir-acceptance/r13/r12copy/r12-1-legacy-freeze-chain.sh	2026-12-17 22:18:33.239681802 +0800
+    @@ -14,13 +14,13 @@
+     # =============================================================================
+     set -uo pipefail
+     
+    -REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../../.." && pwd)"
+    +REPO_ROOT="/root/workspace/projects/trade-pulse"
+     cd "$REPO_ROOT"
+     
+    -EVIDENCE_DIR="$REPO_ROOT/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/012/evidence"
+    +EVIDENCE_DIR="/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-1-r12-regress"
+     RUN_DIR="${E2E_RUN_DIR:-/tmp/tradepulse-paper-e2e}"
+     PY_BIN="$REPO_ROOT/runtime/python/.venv/bin/python"
+    -SCRIPT="$EVIDENCE_DIR/r12-1-legacy-freeze-chain.py"
+    +SCRIPT="/root/.cache/pir-acceptance/r13/r12copy/r12-1-legacy-freeze-chain.py"
+     
+     load_env() {
+         if [ ! -f "$RUN_DIR/env.sh" ]; then
+
+## r12-1-legacy-plan-opening
+原 .py sha256=30ed64125168fc71bb6656e8345d14d5d9c68935d7e6f063899b7b819b73da92 行数=2805
+副 .py sha256=30ed64125168fc71bb6656e8345d14d5d9c68935d7e6f063899b7b819b73da92 行数=2805 对照=IDENTICAL
+原 .sh sha256=9fa7144b9cf946eb5b7fbe3cac31686a549fd0d6e431cfc4a94649ce46b53bd0 行数=478
+副 .sh sha256=5982f6baf5bc1114839b97db95810e99d935e3d89dc946ae732b81c8c12584cb 行数=478 差异行数=6
+    --- /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/012/evidence/r12-1-legacy-plan-opening.sh	2026-12-17 17:01:05.554126986 +0800
+    +++ /root/.cache/pir-acceptance/r13/r12copy/r12-1-legacy-plan-opening.sh	2026-12-17 22:18:33.244681922 +0800
+    @@ -14,13 +14,13 @@
+     # =============================================================================
+     set -uo pipefail
+     
+    -REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../../.." && pwd)"
+    +REPO_ROOT="/root/workspace/projects/trade-pulse"
+     cd "$REPO_ROOT"
+     
+    -EVIDENCE_DIR="$REPO_ROOT/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/012/evidence"
+    +EVIDENCE_DIR="/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-1-r12-regress"
+     RUN_DIR="${E2E_RUN_DIR:-/tmp/tradepulse-paper-e2e}"
+     PY_BIN="$REPO_ROOT/runtime/python/.venv/bin/python"
+    -SCRIPT="$EVIDENCE_DIR/r12-1-legacy-plan-opening.py"
+    +SCRIPT="/root/.cache/pir-acceptance/r13/r12copy/r12-1-legacy-plan-opening.py"
+     
+     load_env() {
+         if [ ! -f "$RUN_DIR/env.sh" ]; then
+

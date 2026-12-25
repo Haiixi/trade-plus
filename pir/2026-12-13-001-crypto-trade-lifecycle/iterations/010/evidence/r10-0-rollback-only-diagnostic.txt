@@ -1,0 +1,11 @@
+UTC=2026-12-16T06:53:07Z
+诊断类仅位于一次性副本 /tmp/pir-r10-test-build/diag-before（未进入仓库）
+场景：主事务加载开启交易 -> 另一线程独立事务先删 trade_task_logs 行再原生 delete trade_tasks 并提交 -> 主事务执行加锁刷新/加锁查询
+expected(before fix): refresh(task, PESSIMISTIC_WRITE) -> EntityNotFoundException, springTransactionRollbackOnly=true, entityTransactionRollbackOnly=true
+UTC_START=2026-12-16T06:38:50Z
+attempt=5 (共享 EntityManager 拦截 getTransaction()；改为从 TransactionSynchronizationManager 取绑定的实际 EntityManagerHolder 读 EntityTransaction.getRollbackOnly())
+cmd=mvn -o -pl tradepulse-bootstrap -Dtest=R10RollbackOnlyDiagnosticTest test
+copy=/tmp/pir-r10-test-build/diag-before (仅一次性副本，诊断类不进仓库)
+R10 diag mode=refresh-pessimistic-write exception=EntityNotFoundException springTransactionRollbackOnly=true entityTransactionRollbackOnly=true
+R10 diag mode=tradeTaskLock.lock exception=EntityNotFoundException springTransactionRollbackOnly=true entityTransactionRollbackOnly=true
+exit=0

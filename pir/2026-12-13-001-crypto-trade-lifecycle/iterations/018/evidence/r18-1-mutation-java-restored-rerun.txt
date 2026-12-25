@@ -1,0 +1,6 @@
+R18 mutation checks: re-run on restored code
+date_utc: 2026-12-19T22:23:00Z
+command: mvn -o -B -pl tradepulse-bootstrap -Dtest=PositionPlanMatcherTest,PositionRiskMonitorTest,PositionTagReconcilerTest,PaperPositionViewServiceTest,PositionPlanLifecycleApiTest test
+MVN_EXIT=0
+Tests run 68, Failures 0, Errors 0, Skipped 0
+RESTORED_RERUN_PASS=True

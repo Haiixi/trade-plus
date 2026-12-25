@@ -1,0 +1,572 @@
+{
+  "ok": true,
+  "error": null,
+  "startedAt": "2026-12-14T05:00:08Z",
+  "finishedAt": "2026-12-14T05:15:47Z",
+  "durationSec": 939.3,
+  "config": {
+    "apiBase": "http://127.0.0.1:18080",
+    "waitTimeoutSec": 120.0,
+    "javaLogPath": "/tmp/tradepulse-paper-e2e/java.log",
+    "skipBoundaryWait": false
+  },
+  "freshnessGuaranteed": true,
+  "B": "2026-12-14T05:05:00Z",
+  "objects": {
+    "symbol": "PIRYID2XUSDT",
+    "instrumentId": "BINANCE:SPOT:PIRYID2XUSDT",
+    "email": "pir-r2-20261214050008-****@tradepulse.local",
+    "accountPublicId": "06201258-2950-4fb1-814b-6ead74ccaabc",
+    "indicatorPublicId": "2afbfb28-6567-4c85-8fb2-4ee2335e3606",
+    "strategyPublicId": "5acbe2b7-aad5-4fd8-9fc0-57da74532828",
+    "strategyVersionNo": 1,
+    "strategySourceSha256": "9b643aaf68f060afd9cce2b308346d0404a4dba60cc962d9e2843cc33ab9cb62",
+    "tradeTaskPublicId": "c3d3ef7f-dc6b-4412-b8a7-934f6936876f",
+    "allocationPublicId": "011ddb45-bf0f-435e-9485-90adf8797bae",
+    "enabledAt": "2026-12-14T05:05:02Z",
+    "pOpen": "2026-12-14T05:00:00Z",
+    "sOpen": "2026-12-14T05:05:00Z",
+    "fOpen": "2026-12-14T05:10:00Z",
+    "fSignalId": 3,
+    "orderPublicId": "3b93d708-61e0-4afc-839a-45a496f9cb6c",
+    "orderBucketProof": "indirect-allocation-stats"
+  },
+  "signatureCheck": {
+    "status": 200,
+    "items": [
+      {
+        "symbol": "BTCUSDT",
+        "instrumentId": "BINANCE:SPOT:BTCUSDT",
+        "interval": "5m",
+        "latestOpenTime": null,
+        "missingBarsIn72h": 864,
+        "lagSeconds": -1
+      }
+    ]
+  },
+  "repostResponse": {
+    "received": 1,
+    "changed": 0,
+    "unchanged": 1,
+    "checkpoints": [
+      {
+        "symbol": "PIRYID2XUSDT",
+        "instrumentId": "BINANCE:SPOT:PIRYID2XUSDT",
+        "interval": "5m",
+        "latestOpenTime": "2026-12-14T05:10:00Z",
+        "missingBarsIn72h": 855,
+        "lagSeconds": 35
+      }
+    ]
+  },
+  "amounts": {
+    "planEntry": "112",
+    "planQty": "1.2755102",
+    "planStop": "104.16",
+    "planTarget": "135.52",
+    "orderQuantity": "1.2755102",
+    "orderPrice": "112",
+    "fillFee": "0",
+    "positionQuantity": "1.2755102",
+    "positionAvgPrice": "112",
+    "leverage": 2,
+    "margin": "71.4285712",
+    "cashBefore": "10000",
+    "cashAfter": "9928.5714288"
+  },
+  "stages": [
+    {
+      "stage": "setup (OFF)",
+      "signals": 0,
+      "plans": 0,
+      "orders": 0,
+      "fills": 0,
+      "positions": 0,
+      "shadows": 0,
+      "cash": "10000"
+    },
+    {
+      "stage": "zero-order (P)",
+      "signals": 1,
+      "plans": 0,
+      "orders": 0,
+      "fills": 0,
+      "positions": 0,
+      "shadows": 0,
+      "cash": "10000"
+    },
+    {
+      "stage": "stale (S)",
+      "signals": 2,
+      "plans": 0,
+      "orders": 0,
+      "fills": 0,
+      "positions": 0,
+      "shadows": 0,
+      "cash": "10000"
+    },
+    {
+      "stage": "one-order (F)",
+      "signals": 3,
+      "plans": 1,
+      "orders": 1,
+      "fills": 1,
+      "positions": 1,
+      "shadows": 0,
+      "cash": "9928.5714288"
+    },
+    {
+      "stage": "repost (F again)",
+      "signals": 3,
+      "plans": 1,
+      "orders": 1,
+      "fills": 1,
+      "positions": 1,
+      "shadows": 0,
+      "cash": "9928.5714288"
+    }
+  ],
+  "checks": [
+    {
+      "name": "签名接口 checkpoints 返回 200",
+      "ok": true,
+      "detail": "status=200 body={'items': [{'symbol': 'BTCUSDT', 'instrumentId': 'BINANCE:SPOT:BTCUSDT', 'interval': '5m', 'latestOpenTime': None, 'missingBarsIn72h': 864, 'lagSeconds': -1}]}"
+    },
+    {
+      "name": "checkpoints 回显 BTCUSDT",
+      "ok": true,
+      "detail": "[{\"symbol\": \"BTCUSDT\", \"instrumentId\": \"BINANCE:SPOT:BTCUSDT\", \"interval\": \"5m\", \"latestOpenTime\": null, \"missingBarsIn72h\": 864, \"lagSeconds\": -1}]"
+    },
+    {
+      "name": "预热 K 线投递返回 200",
+      "ok": true,
+      "detail": "status=200 body={\"received\": 6, \"changed\": 6, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRYID2XUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRYID2XUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-14T04:55:00Z\", \"missingBarsIn72h\": 858, \"lagSeconds\": 8}]}"
+    },
+    {
+      "name": "预热 6 根 K 线全部写入（创建新标的）",
+      "ok": true,
+      "detail": "{\"received\": 6, \"changed\": 6, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRYID2XUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRYID2XUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-14T04:55:00Z\", \"missingBarsIn72h\": 858, \"lagSeconds\": 8}]}"
+    },
+    {
+      "name": "POST /api/v1/accounts 返回 201",
+      "ok": true,
+      "detail": "status=201"
+    },
+    {
+      "name": "账户 publicId 非空",
+      "ok": true,
+      "detail": "{\"publicId\": \"06201258-2950-4fb1-814b-6ead74ccaabc\", \"name\": \"PIRYID2XUSDT PAPER 050008\", \"category\": \"CRYPTO\", \"mode\": \"PAPER\", \"status\": \"ACTIVE\", \"assetClass\": \"CRYPTO\", \"currency\": \"USDT\", \"cash\": \"10000\", \"venue\": \"BINANCE\", \"balanceSource\": \"SYSTEM\", \"notes\": null, \"testAccount\": false, \"froze"
+    },
+    {
+      "name": "账户为 CRYPTO/PAPER/BINANCE、现金 10000",
+      "ok": true,
+      "detail": "{\"category\": \"CRYPTO\", \"mode\": \"PAPER\", \"venue\": \"BINANCE\", \"cash\": \"10000\"}"
+    },
+    {
+      "name": "GET 账户详情现金为 10000",
+      "ok": true,
+      "detail": "cash=10000"
+    },
+    {
+      "name": "POST /api/v1/custom-indicators 返回 201",
+      "ok": true,
+      "detail": "status=201"
+    },
+    {
+      "name": "指标为 ACTIVE、overlay=True、warmup=3",
+      "ok": true,
+      "detail": "{\"status\": \"ACTIVE\", \"overlay\": true, \"warmup\": 3, \"lastError\": null}"
+    },
+    {
+      "name": "指标 publicId 非空",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "POST /api/v1/strategies 返回 201",
+      "ok": true,
+      "detail": "status=201"
+    },
+    {
+      "name": "策略为 ACTIVE",
+      "ok": true,
+      "detail": "status=ACTIVE"
+    },
+    {
+      "name": "策略最新版本源码 sha256 与提交一致",
+      "ok": true,
+      "detail": "versionNo=1"
+    },
+    {
+      "name": "策略 publicId 非空",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "POST /api/v1/trade-tasks 返回 201",
+      "ok": true,
+      "detail": "status=201"
+    },
+    {
+      "name": "交易 publicId 非空",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "新交易默认关闭：enabled=false / status=OFF / ordersCount=0",
+      "ok": true,
+      "detail": "{\"enabled\": false, \"status\": \"OFF\", \"ordersCount\": 0, \"allocationPublicId\": null}"
+    },
+    {
+      "name": "启用时刻不早于 P 的收盘时间 B",
+      "ok": true,
+      "detail": "now=2026-12-14T05:05:02Z B=2026-12-14T05:05:00Z"
+    },
+    {
+      "name": "POST /enable 返回 200",
+      "ok": true,
+      "detail": "status=200 body={'ok': True, 'task': {'publicId': 'c3d3ef7f-dc6b-4412-b8a7-934f6936876f', 'name': 'PIRYID2XUSDT e2e task', 'origin': 'MANUAL', 'archived': False, 'accountPublicId': '06201258-2950-4fb1-814b-6ead74ccaabc', 'accountName': 'PIRYID2XUSDT PAPER 050008', 'accountCategory': 'CRYPTO', 'accountMode': 'PAPER', 'accountStatus': 'ACTIVE', 'strategyPublicId': '5acbe2b7-aad5-4fd8-9fc0-57da74532828', 'strategyName': 'PIRYID2XUSDT sma-cross', 'strategyStatus': 'ACTIVE', 'instrumentId': 'BINANCE:SPOT:PIRYID2XUSDT', 'interval': '5m', 'executionMode': 'AUTO', 'amount': '1000', 'usedAmount': '0', 'allocatedAmount': '1000', 'sharedBucket': True, 'allocationPublicId': '011ddb45-bf0f-435e-9485-90adf8797bae', 'riskPct': None, 'maxNotionalPerOrder': None, 'maxAutoOrdersPerDay': None, 'enabled': True, 'status': 'RUNNING', 'pauseReason': None, 'authStatus': None, 'lastSignalAt': None, 'lastOrderAt': None, 'ordersCount': 0, 'realizedPnl': '0', 'unrealizedPnl': '0', 'todayRealizedPnl': '0', 'fees': '0', 'closedTrades': 0, 'winCount': 0, 'maxDrawdown': '0', 'blockedCount': 0, 'profitFactor': None, 'expectancy': None, 'notes': None, 'scheduledStartAt': None, 'expiresAt': None, 'autoStartAttemptedAt': None, 'createdAt': '2026-12-14T05:00:08.970030Z', 'updatedAt': '2026-12-14T05:05:02.044726618Z'}, 'noticeZh': None, 'failures': []}"
+    },
+    {
+      "name": "开启响应 ok=true",
+      "ok": true,
+      "detail": "{\"ok\": true, \"task\": {\"publicId\": \"c3d3ef7f-dc6b-4412-b8a7-934f6936876f\", \"name\": \"PIRYID2XUSDT e2e task\", \"origin\": \"MANUAL\", \"archived\": false, \"accountPublicId\": \"06201258-2950-4fb1-814b-6ead74ccaabc\", \"accountName\": \"PIRYID2XUSDT PAPER 050008\", \"accountCategory\": \"CRYPTO\", \"accountMode\": \"PAPER\", \"accountStatus\": \"ACTIVE\", \"strategyPublicId\": \"5acbe2b7-aad5-4fd8-9fc0-57da74532828\", \"strategyNa"
+    },
+    {
+      "name": "开启后 status=RUNNING、enabled=true、资金桶非空",
+      "ok": true,
+      "detail": "{\"enabled\": true, \"status\": \"RUNNING\", \"allocationPublicId\": \"011ddb45-bf0f-435e-9485-90adf8797bae\"}"
+    },
+    {
+      "name": "服务端启用时间晚于 P 的收盘时间 B",
+      "ok": true,
+      "detail": "enabledAt=2026-12-14T05:05:02Z B=2026-12-14T05:05:00Z"
+    },
+    {
+      "name": "GET 交易详情：RUNNING、资金桶一致、未产生订单",
+      "ok": true,
+      "detail": "{\"status\": \"RUNNING\", \"allocationPublicId\": \"011ddb45-bf0f-435e-9485-90adf8797bae\", \"ordersCount\": 0}"
+    },
+    {
+      "name": "投递 P（开启前已收盘）返回 200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "P 为新增 K 线（received=1 changed=1 unchanged=0）",
+      "ok": true,
+      "detail": "{\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRYID2XUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRYID2XUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-14T05:00:00Z\", \"missingBarsIn72h\": 857, \"lagSeconds\": 2}]}"
+    },
+    {
+      "name": "P 信号已补算且仅 1 条（开启后补算写出信号）",
+      "ok": true,
+      "detail": "signals=1"
+    },
+    {
+      "name": "零单：plans / orders / shadow-orders 均为 0",
+      "ok": true,
+      "detail": "plans=0 orders=0 shadows=0"
+    },
+    {
+      "name": "零单后账户现金不变",
+      "ok": true,
+      "detail": "cash=10000"
+    },
+    {
+      "name": "Java 日志出现 SIGNAL_BEFORE_TASK_ENABLED",
+      "ok": true,
+      "detail": "2026-12-14T13:05:03.267+08:00  INFO 1541125 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #1 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-14T05:05:00Z 早于交易 1 生效时间 2026-12-14T05:05:02.044739Z"
+    },
+    {
+      "name": "S 距收盘已超过 300 秒",
+      "ok": true,
+      "detail": "age=320s"
+    },
+    {
+      "name": "投递 S（开启后陈旧）返回 200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "S 为新增 K 线（received=1 changed=1 unchanged=0）",
+      "ok": true,
+      "detail": "{\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRYID2XUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRYID2XUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-14T05:05:00Z\", \"missingBarsIn72h\": 856, \"lagSeconds\": 320}]}"
+    },
+    {
+      "name": "S 信号已写入（signals=2）",
+      "ok": true,
+      "detail": "signals=2"
+    },
+    {
+      "name": "陈旧行情仍零单：plans / orders / shadow-orders 均为 0",
+      "ok": true,
+      "detail": "plans=0 orders=0 shadows=0"
+    },
+    {
+      "name": "陈旧行情后账户现金不变",
+      "ok": true,
+      "detail": "cash=10000"
+    },
+    {
+      "name": "Java 日志出现 SIGNAL_STALE",
+      "ok": true,
+      "detail": "2026-12-14T13:15:24.128+08:00  INFO 1541125 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #2 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-14T05:10:00Z 距今 324 秒 > 300"
+    },
+    {
+      "name": "F 已收盘且仍在新鲜窗口内（0 < age < 240s）",
+      "ok": true,
+      "detail": "age=33s"
+    },
+    {
+      "name": "投递 F（开启后新鲜）返回 200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "F 为新增 K 线（received=1 changed=1 unchanged=0）",
+      "ok": true,
+      "detail": "{\"received\": 1, \"changed\": 1, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRYID2XUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRYID2XUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-14T05:10:00Z\", \"missingBarsIn72h\": 855, \"lagSeconds\": 33}]}"
+    },
+    {
+      "name": "一单：signals=3 plans=1 orders=1 fills=1 positions=1 shadow-orders=0",
+      "ok": true,
+      "detail": "signals=3 plans=1 orders=1 fills=1 positions=1 shadows=0"
+    },
+    {
+      "name": "唯一订单状态 FILLED",
+      "ok": true,
+      "detail": "status=FILLED"
+    },
+    {
+      "name": "唯一计划关联的信号指向 F（order.signal.barTime == F open）",
+      "ok": true,
+      "detail": "order.signal={\"id\": 3, \"side\": \"BUY\", \"strength\": \"0.6\", \"barTime\": \"2026-12-14T05:10:00Z\", \"createdAt\": \"2026-12-14T05:15:33.190298Z\"}"
+    },
+    {
+      "name": "F 信号存在于信号页签",
+      "ok": true,
+      "detail": "signals=3"
+    },
+    {
+      "name": "订单关联信号 id 等于 F 信号 id",
+      "ok": true,
+      "detail": "order.signal.id=3 f_signal.id=3"
+    },
+    {
+      "name": "F 成交后账户现金减少",
+      "ok": true,
+      "detail": "10000 -> 9928.5714288"
+    },
+    {
+      "name": "任务详情统计与成交一致（ordersCount=1、allocatedAmount=1000）",
+      "ok": true,
+      "detail": "{\"ordersCount\": 1, \"allocatedAmount\": \"1000\", \"fees\": \"0\"}"
+    },
+    {
+      "name": "复投 F 返回 200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "复投 F 响应 changed=0 且 unchanged=1",
+      "ok": true,
+      "detail": "{\"received\": 1, \"changed\": 0, \"unchanged\": 1, \"checkpoints\": [{\"symbol\": \"PIRYID2XUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRYID2XUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-14T05:10:00Z\", \"missingBarsIn72h\": 855, \"lagSeconds\": 35}]}"
+    },
+    {
+      "name": "复投后 signals 计数不变（3）",
+      "ok": true,
+      "detail": "before=3 after=3"
+    },
+    {
+      "name": "复投后 plans 计数不变（1）",
+      "ok": true,
+      "detail": "before=1 after=1"
+    },
+    {
+      "name": "复投后 orders 计数不变（1）",
+      "ok": true,
+      "detail": "before=1 after=1"
+    },
+    {
+      "name": "复投后 fills 计数不变（1）",
+      "ok": true,
+      "detail": "before=1 after=1"
+    },
+    {
+      "name": "复投后 positions 计数不变（1）",
+      "ok": true,
+      "detail": "before=1 after=1"
+    },
+    {
+      "name": "复投后 shadow-orders 计数不变（0）",
+      "ok": true,
+      "detail": "before=0 after=0"
+    },
+    {
+      "name": "复投后持仓数量不变且非空",
+      "ok": true,
+      "detail": "before=1.2755102 after=1.2755102"
+    },
+    {
+      "name": "复投后账户现金不变",
+      "ok": true,
+      "detail": "before=9928.5714288 after=9928.5714288"
+    },
+    {
+      "name": "复投后唯一订单 publicId 不变",
+      "ok": true,
+      "detail": "order=3b93d708-61e0-4afc-839a-45a496f9cb6c"
+    },
+    {
+      "name": "金额核对：计划 1 条",
+      "ok": true,
+      "detail": "plans=1"
+    },
+    {
+      "name": "金额核对：订单 1 条",
+      "ok": true,
+      "detail": "orders=1"
+    },
+    {
+      "name": "金额核对：成交 1 条",
+      "ok": true,
+      "detail": "fills=1"
+    },
+    {
+      "name": "金额核对：持仓 1 条",
+      "ok": true,
+      "detail": "positions=1"
+    },
+    {
+      "name": "唯一计划的 orderPublicId 等于唯一订单 publicId",
+      "ok": true,
+      "detail": "plan=3b93d708-61e0-4afc-839a-45a496f9cb6c order=3b93d708-61e0-4afc-839a-45a496f9cb6c"
+    },
+    {
+      "name": "计划 entry == 112",
+      "ok": true,
+      "detail": "entry=112"
+    },
+    {
+      "name": "计划 qty > 0",
+      "ok": true,
+      "detail": "qty=1.2755102"
+    },
+    {
+      "name": "计划 stop 与策略公式一致（112×0.93=104.16）",
+      "ok": true,
+      "detail": "stop=104.16"
+    },
+    {
+      "name": "计划 target 与策略公式一致（112×1.21=135.52）",
+      "ok": true,
+      "detail": "target=135.52"
+    },
+    {
+      "name": "订单 side == BUY",
+      "ok": true,
+      "detail": "side=BUY"
+    },
+    {
+      "name": "订单 status == FILLED",
+      "ok": true,
+      "detail": "status=FILLED"
+    },
+    {
+      "name": "订单 autoExecuted == true",
+      "ok": true,
+      "detail": "autoExecuted=True"
+    },
+    {
+      "name": "订单 quantity 等于计划 qty",
+      "ok": true,
+      "detail": "order=1.2755102 plan=1.2755102"
+    },
+    {
+      "name": "订单 price == 112",
+      "ok": true,
+      "detail": "price=112"
+    },
+    {
+      "name": "订单关联信号 id 等于 F 信号 id（金额核对复核）",
+      "ok": true,
+      "detail": "order.signal.id=3 f_signal.id=3"
+    },
+    {
+      "name": "成交 quantity 等于订单 quantity",
+      "ok": true,
+      "detail": "fill=1.2755102 order=1.2755102"
+    },
+    {
+      "name": "成交 price 等于订单 price",
+      "ok": true,
+      "detail": "fill=112 order=112"
+    },
+    {
+      "name": "成交 fee 非空且为 0（PAPER 撮合按设计记 0）",
+      "ok": true,
+      "detail": "fee=0"
+    },
+    {
+      "name": "持仓标的一致",
+      "ok": true,
+      "detail": "position=BINANCE:SPOT:PIRYID2XUSDT expected=BINANCE:SPOT:PIRYID2XUSDT"
+    },
+    {
+      "name": "持仓方向为多",
+      "ok": true,
+      "detail": "side=LONG"
+    },
+    {
+      "name": "持仓 quantity 等于成交数量之和",
+      "ok": true,
+      "detail": "position=1.2755102 fills=1.2755102"
+    },
+    {
+      "name": "持仓 avgPrice 等于成交价",
+      "ok": true,
+      "detail": "avg=112 fill=112"
+    },
+    {
+      "name": "持仓杠杆在 1..10",
+      "ok": true,
+      "detail": "leverage=2"
+    },
+    {
+      "name": "持仓 margin 等于名义额 / 杠杆",
+      "ok": true,
+      "detail": "margin=71.4285712 expected=71.4285712 leverage=2"
+    },
+    {
+      "name": "持仓资金桶等于交易 allocationPublicId",
+      "ok": true,
+      "detail": "position=011ddb45-bf0f-435e-9485-90adf8797bae task=011ddb45-bf0f-435e-9485-90adf8797bae"
+    },
+    {
+      "name": "订单资金桶归属（间接：交易资金桶订单数 = 1）",
+      "ok": true,
+      "detail": "订单响应无 allocationPublicId 字段；allocation 011ddb45-bf0f-435e-9485-90adf8797bae ordersCount=1"
+    },
+    {
+      "name": "资金桶 usedAmount 等于持仓名义额（绑定成交与桶）",
+      "ok": true,
+      "detail": "used=142.8571424 positionNotional=142.8571424"
+    },
+    {
+      "name": "资金桶额度为交易金额 1000",
+      "ok": true,
+      "detail": "allocated=1000.0"
+    },
+    {
+      "name": "订单 margin 等于持仓 margin",
+      "ok": true,
+      "detail": "order=71.4285712 position=71.4285712"
+    },
+    {
+      "name": "账户 cash_after == cash_before − margin",
+      "ok": true,
+      "detail": "cash_after=9928.5714288 cash_before=10000 margin=71.4285712"
+    }
+  ],
+  "notes": []
+}

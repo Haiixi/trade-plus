@@ -1,0 +1,25 @@
+R18 mutation detail for r18-1-mutation-1Q-java: candidate query reverted to the unscoped global finder
+date_utc: 2026-12-19T22:25:27Z
+command: mvn -o -B -pl tradepulse-bootstrap -Dtest=PositionPlanLifecycleApiTest test (real Testcontainers PostgreSQL)
+sha256 before mutation: 0e4e67c9df50f0c0a12acb3606b9e822202ed439c1a2984d59f720da26f333b5
+MVN_EXIT=1
+Tests run 9, Failures 1, Errors 0, Skipped 0
+failing test methods (1): com.tradepulse.position.api.PositionPlanLifecycleApiTest.scopedPlanQueryFiltersTradeTaskBeforeLimit50
+--- assertion messages ---
+[ERROR] com.tradepulse.position.api.PositionPlanLifecycleApiTest.scopedPlanQueryFiltersTradeTaskBeforeLimit50 -- Time elapsed: 0.266 s <<< FAILURE!
+    org.opentest4j.AssertionFailedError: 
+    Expecting actual:
+      [61L,
+        60L,
+        59L,
+        58L,
+        57L,
+        56L,
+        55L,
+        54L,
+        53L,
+        52L,
+        51L,
+        50L,
+after restore sha256: 0e4e67c9df50f0c0a12acb3606b9e822202ed439c1a2984d59f720da26f333b5
+restored_byte_identical=yes

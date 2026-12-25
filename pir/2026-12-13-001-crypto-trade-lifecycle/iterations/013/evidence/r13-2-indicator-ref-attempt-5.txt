@@ -1,0 +1,11 @@
+2026-12-18T10:09:47Z R13-2 B0（对齐边界）= 2026-12-18T10:15:00Z，当前 2026-12-18T10:09:47Z
+2026-12-18T10:09:47Z [PASS] 预热 6 根 K 线（过去；收盘 105..100） 签名摄入返回 200（received=6, changed=6, unchanged=0）: status=200 raw={"received": 6, "changed": 6, "unchanged": 0, "checkpoints": [{"symbol": "PIRSOSFAUSDT", "instrumentId": "BINANCE:SPOT:PIRSOSFAUSDT", "interval": "5m", "latestOpenTime": "2026-12-18T09:55:00Z", "missingBarsIn72h": 858, "lagSeconds": 587}]}
+2026-12-18T10:09:47Z [PASS] 注册用户 201（pir-r13-indicator-ref-20261218100947-****@tradepulse.local）且已装 token: status=201 email=pir-r13-indicator-ref-20261218100947-****@***.local
+2026-12-18T10:09:47Z [PASS] R13-2 POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）: status=201 body={"publicId": "c9f722a2-7acc-40f2-86d3-dcb4aaa97668", "category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE", "status": "ACTIVE", "cash": "10000"}
+2026-12-18T10:09:47Z [PASS] R13-2 POST /api/v1/custom-indicators 返回 201（ACTIVE/overlay/warmup=3）: status=201 body={"publicId": "e35f9a8b-224a-442a-95fb-f3bf063a186a", "name": "PIRSOSFAUSDT SMA3", "status": "ACTIVE", "overlay": true, "warmup": 3, "lastError": null}
+2026-12-18T10:09:48Z [PASS] R13-2 POST /api/v1/strategies 返回 201（ACTIVE/publicId）: status=201 body={"publicId": "fd0a1f35-802d-462e-a1ef-662feea4084d", "status": "ACTIVE", "name": "PIRSOSFAUSDT sma-cross"}
+2026-12-18T10:09:48Z [PASS] R13-2 POST /api/v1/trade-tasks 返回 201（默认 OFF/enabled=false/AUTO）: status=201 body={"publicId": "4fe5da94-0bd8-4fdc-b9a1-ba3068f9dcac", "enabled": false, "status": "OFF", "executionMode": "AUTO", "riskPct": "0.5"}
+2026-12-18T10:09:48Z [PASS] R13-2 POST /enable 返回 200（ok=true、RUNNING、allocationPublicId 非空）: status=200 body={"ok": true, "failures": [], "task": {"status": "RUNNING", "enabled": true, "pauseReason": null, "allocationPublicId": "cd6322de-bcd6-4d8f-9e0c-f8bcae7ae204"}}
+2026-12-18T10:09:48Z [PASS] 开启时间早于 B0（K1 为开启后第一根收盘 K 线）: enabledAt=2026-12-18T10:09:48.320303726Z B0=2026-12-18T10:15:00Z
+2026-12-18T10:09:48Z [PASS] 路径A PUT 指标改名返回 200（name 更新、status 仍 ACTIVE）: status=200 body={"publicId": "e35f9a8b-224a-442a-95fb-f3bf063a186a", "name": "PIRSOSFAUSDT SMA3 renamed", "status": "ACTIVE"}
+2026-12-18T10:09:48Z [wait] 等待 614s 到 2026-12-18T10:20:02Z（K1 收盘 + 2s）

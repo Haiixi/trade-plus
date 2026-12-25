@@ -14,7 +14,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.tradepulse.auth.security.AuthUserPrincipal;
+import com.tradepulse.backtest.dto.request.CompareBacktestsRequest;
 import com.tradepulse.backtest.dto.request.CreateBacktestRequest;
+import com.tradepulse.backtest.dto.response.BacktestComparisonResponse;
 import com.tradepulse.backtest.dto.response.BacktestJobListResponse;
 import com.tradepulse.backtest.dto.response.BacktestJobResponse;
 import com.tradepulse.backtest.dto.response.BacktestResultResponse;
@@ -37,6 +39,14 @@ public class BacktestController {
             @Valid @RequestBody CreateBacktestRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(backtestService.create(principal, request));
+    }
+
+    @PostMapping("/compare")
+    public ResponseEntity<BacktestComparisonResponse> compare(
+            @AuthenticationPrincipal AuthUserPrincipal principal,
+            @Valid @RequestBody CompareBacktestsRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(backtestService.createComparison(principal, request));
     }
 
     @GetMapping

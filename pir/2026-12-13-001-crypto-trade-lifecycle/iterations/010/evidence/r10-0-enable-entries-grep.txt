@@ -1,0 +1,27 @@
+UTC=2026-12-16T06:47:25Z
+COMMAND=grep -rnE "\\.setEnabled\\(|importExistingSafely|resumeByReason\\(|\\.enable\\(" tradepulse-bootstrap/src/main/java
+tradepulse-bootstrap/src/main/java/com/tradepulse/trade/api/TradeTaskController.java:93:        tradeTaskService.importExistingSafely(principal);
+tradepulse-bootstrap/src/main/java/com/tradepulse/trade/api/TradeTaskController.java:197:        EnableTradeTaskResponse response = tradeTaskService.enable(
+tradepulse-bootstrap/src/main/java/com/tradepulse/trade/api/TradeTaskController.java:242:    public ResponseEntity<?> resumeByReason(
+tradepulse-bootstrap/src/main/java/com/tradepulse/trade/api/TradeTaskController.java:245:        return ResponseEntity.ok(tradeTaskService.resumeByReason(principal, request));
+tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskBatchService.java:76:                        tradeTaskService.enable(principal, publicId, enableRequest);
+tradepulse-bootstrap/src/main/java/com/tradepulse/alert/service/AlertConfigService.java:50:            channel.setEnabled(request.enabled());
+tradepulse-bootstrap/src/main/java/com/tradepulse/alert/service/AlertConfigService.java:69:            channel.setEnabled(request.enabled());
+tradepulse-bootstrap/src/main/java/com/tradepulse/alert/service/AlertConfigService.java:125:                rule.setEnabled(item.enabled());
+tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java:509:        task.setEnabled(true);
+tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java:589:        task.setEnabled(false);
+tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java:708:    public ResumeByReasonResponse resumeByReason(AuthUserPrincipal principal, ResumeByReasonRequest request) {
+tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java:746:    public void importExistingSafely(AuthUserPrincipal principal) {
+tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java:844:        task.setEnabled(true);
+tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskScheduleJob.java:86:            EnableTradeTaskResponse response = tradeTaskService.enable(
+tradepulse-bootstrap/src/main/java/com/tradepulse/agent/service/AgentSettingsService.java:92:        settings.setEnabled(body.enabled());
+
+COMMAND=grep -rn "tradeTaskLock.lock" tradepulse-bootstrap/src/main/java
+tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java:192:        tradeTaskLock.lock(task);
+tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java:367:        tradeTaskLock.lock(task);
+tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java:529:        tradeTaskLock.lock(task);
+tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java:658:        tradeTaskLock.lock(task);
+tradepulse-bootstrap/src/main/java/com/tradepulse/account/service/AccountManagementService.java:368:                tradeTaskLock.lock(task);
+tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/TradePlanOpeningGuard.java:47:            tradeTaskLock.lock(task);
+
+COMMAND=grep -rn "tradeTaskLock.lock" tradepulse-bootstrap/src/test/java

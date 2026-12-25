@@ -1,0 +1,101 @@
+E5 改动说明
+===========
+
+改动文件与关键行（行号为改后当前工作区；未提交，工作区字节见最终消息 SHA-256）
+
+1. tradepulse-bootstrap/src/main/java/com/tradepulse/chart/service/ChartIncrementService.java
+   - 缺陷 1 修复：fold()（约 278–293 行）——candle.upsert 不再对整批 newBars 无差别发出，
+     仅对 fullIndex >= newFirstPublishedIndex（最终发布窗口）内的 bar 发出；滑出删除仍在
+     前、upsert 在后，同一 openTime 不会先删后加回。整批输入的计算推进路径未动。
+   - 缺陷 2 服务端：op 顺序注释与帧尾追加 study.status（约 278–280、311–315 行）；
+     FoldOutcome 增加 statusChange 字段（约 663–670 行）；foldArtifactStudy（约 490–500 行）
+     与 foldV1Study（约 596 行）经 statusChange(study, newFragment)（约 502–508 行）比较
+     新旧 ready/warmingUp，变化时产出 op。
+   - 类 javadoc 折叠分支说明同步（约 44–45 行）。
+
+2. tradepulse-bootstrap/src/main/java/com/tradepulse/chart/ws/ChartWsFrames.java
+   - 新 op 装配器 studyStatus(instanceId, status)（约 147–155 行）；类 javadoc 的 ops
+     列表补 study.status（约 24–25 行）。补丁帧外层字段与 revision 语义未改。
+
+3. apps/web/src/features/markets/chartStudiesApi.ts
+   - ChartPatchOp 联合类型新增 { op: 'study.status'; instanceId: string; status: 'ready' | 'warmingUp' }
+     （约 216 行）。
+
+4. apps/web/src/features/markets/chartStudyState.ts
+   - applyOp 新增 case 'study.status'（约 202–206 行）：按 instanceId 找实例、整体替换
+     studyStatus；图层面板读取的 studyStatus 据此更新，无需改组件。applyPatch 文档注释
+     同步（约 209–214 行）。未知 op 仍静默忽略，isGap 判定未改。
+
+5. tradepulse-bootstrap/src/test/java/com/tradepulse/chart/ChartWsTestSupport.java
+   - Java 测试客户端模型 applyPatch 支持 study.status（约 424–438 行）：按 instanceId 找
+     快照 study 并替换 status 字段；找不到实例抛 AssertionError（与既有模型口径一致）。
+
+6. tradepulse-bootstrap/src/test/java/com/tradepulse/chart/ChartIncrementFoldEndStateTest.java（新增）
+   - 四个场景：2+3（limit 2）、2000+2001（limit 2000）、预热 120+1（limit 125）、
+     归档样本 420+26（limit 300）。经真实 HTTP 建会话、真实 WS 订阅抓 chart.patch，
+     整批用例「先整批入库，再 onCandleChanged 通知一次」；420+26 逐根入库逐根通知。
+   - 断言：candle.upsert/delete 恰数与窗口位置、baseRevision/revision 链、Java 测试客户端
+     模型归并后 == 最终服务端快照 == 固定起点全新会话快照（candles/studies/asOf/page）、
+     study.status op 数、事件不变式（id 唯一、同根 order 0..n-1）。
+   - 夹具与 Node 测试串联：每个场景把「initial-snapshot.json / patches.json /
+     final-snapshot.json / fresh-snapshot.json / meta.json（含期望 patchCount、candleCount、
+     studyStatus、statusOpCount；归档场景另含 reference.csv 副本与窗口行数）」写到构建目录
+     tradepulse-bootstrap/target/chart-fold-fixtures/<用例>/，随后 ProcessBuilder 调
+     「node --experimental-strip-types apps/web/tests/chartIncrementFold.test.ts <夹具目录>」
+     （cwd=仓根，180s 超时保护）；node 不可用/文件缺失时按 JUnit Assumptions 明确跳过并
+     写明原因，不静默通过。
+   - 归档样本数据来自批次 evidence/r1/dataset-1500-5m.json（经 cwd 向上定位批次目录），
+     Candle 直接以数据集字符串构造 BigDecimal（OHLCV 数值保真）；修正后 Pine 参考为
+     evidence/iter-002/e3/reference_run.csv（副本进夹具，源文件不改）。
+
+7. apps/web/tests/chartIncrementFold.test.ts（新增）
+   - import 真实 chartStudyState.ts（applySnapshot/applyPatch/isGap），按序应用初始快照 +
+     全部补丁（同一条路径即断线重连「快照 + 重放补丁原文」），把归并结果与
+     「最终服务端快照」「固定起点快照」（各自先经 applySnapshot 结构化）逐值比较：
+     candles、每实例 studyStatus/params/fills/series（decl 与点，含段 id）/events；
+     另断言蜡烛数量、study 状态与 meta 期望一致、isGap 逐帧 false、重复补丁 ignored、
+     asOf 相等。规范化只做排序/键控/结构对齐（decl 内嵌的旧 points 副本剥除），不改取值。
+   - reference 段（归档场景）：读夹具内 reference.csv，对第 146–445 根（恰 300 行）逐行
+     核对 bull/bear/hl2 曲线值与 na（1e-9 容差，空单元格 ⇄ v:null）、蜡烛 OHLCV
+     （1e-9 容差；数据库 DECIMAL 规整尾零故不做字符串比较）、事件 kinds 集合与同根
+     order 0..n-1 —— 即按修正后 Pine 结果核对。
+   - 未提供夹具参数时（仓库根汇总命令）该测试 skip。
+
+8. apps/web/tests/chartStudyState.test.ts
+   - 新增两个用例：study.status 翻转 studyStatus（warmingUp→ready）供图层面板使用；
+     同帧重放/重复补丁（revision <= 已应用）忽略后状态保持。
+
+9. docs/superpowers/api/2026-11-27-indicator-strategy-chart-api.md（仅图表补丁协议相关段落）
+   - 「支持 op」清单补 study.status 及其替换键/取值（约 165 行）；
+   - 「patch 构造与 op 顺序」：第 2 步改为「只含落在最终发布窗口内的 bar」（约 341 行），
+     新增第 5 步 study.status（约 346 行）。
+
+新 op 定义与发送时机
+--------------------
+- 定义：{"op":"study.status","instanceId":"<实例 id>","status":"ready"|"warmingUp"}，
+  status 与快照内该 study 的 status 字段同义；Java 侧 ChartWsFrames.studyStatus() 装配。
+- 发送时机：选择「仅在状态变化时发出」而非每帧携带——每个补丁只在某 study 的
+  ready/warmingUp 相对上一状态变化时追加一条（每实例至多一条，排在帧尾）；理由：补丁
+  语义是最小差量，未变化时重复携带会放大 512 帧重放缓冲与高频收盘场景的体积；重放缓冲
+  保存补丁原文，按序归并后断线补发终态与不重连一致（node 夹具回放已验证），快照仍是
+  权威状态。归档场景 26 帧无状态变化 → 0 条，预热场景 1 帧内 trend/ma 各 1 条。
+- candle.upsert 窗口化：批内早于 newFirstPublishedIndex 的新 bar 已被滑出删除覆盖，
+  重发会让客户端多出快照没有的蜡烛（缺陷 1 根因）；修复后补丁只写最终发布窗口内 bar，
+  计算仍消费整批输入。
+
+420+26 对照里修正后 Pine 结果的核对方式
+----------------------------------------
+- 期望来源：evidence/iter-002/e3/reference_run.csv（E3 修正后脚本输出，1500 行固定样本）。
+- 数据集：evidence/r1/dataset-1500-5m.json（2026-01-01T00:00:00Z 起 5m，1500 根；第 445 根
+  2026-01-02T13:05:00Z 有 reversalUp;openLong）。
+- Java：种 420 根 → 建会话（limit 300，pin historyStart=第 0 根，真实 Python 计算）→
+  第 420..445 根逐根入库 + 逐根通知 → 26 帧 patch；末帧 event.upsert 锚定 13:05Z（断言）。
+- Node：夹具回放里按 openTime 对齐 CSV 行，仅取 [2026-01-01T12:10:00Z, 2026-01-02T13:05:00Z]
+  （第 146–445 根）核对，恰 300 行：bull/bear/hl2 与事件 kinds/order 逐行一致（1e-9 容差，
+  na ⇄ null），蜡烛 OHLCV 亦逐行一致。
+
+验证与结果
+----------
+见 fold-result.txt（对照表）、mvn-summary.txt（86/86，基线 82 + 新增 4）、
+node-summary.txt（33 pass + 1 设计内 skip + 夹具回放 4/4）、web-build-lint.txt
+（build 通过；lint 2 error/3 warning 为既有遗留，与本次改动无关）。

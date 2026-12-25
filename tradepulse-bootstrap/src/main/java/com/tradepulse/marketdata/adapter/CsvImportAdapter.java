@@ -24,7 +24,7 @@ public class CsvImportAdapter {
                 new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8))) {
             String headerLine = reader.readLine();
             if (headerLine == null || headerLine.isBlank()) {
-                throw validation(fileLabel, 1, "missing header row");
+                throw validation(fileLabel, 1, "missing header row", "缺少表头行");
             }
             // Strip UTF-8 BOM if present
             if (!headerLine.isEmpty() && headerLine.charAt(0) == '\uFEFF') {
@@ -38,7 +38,7 @@ public class CsvImportAdapter {
             }
             for (String required : requiredHeaders) {
                 if (!indexByHeader.containsKey(required)) {
-                    throw validation(fileLabel, 1, "missing required column: " + required);
+                    throw validation(fileLabel, 1, "missing required column: " + required, "缺少必需列：" + required);
                 }
             }
 
@@ -60,7 +60,8 @@ public class CsvImportAdapter {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    fileLabel + ": failed to read CSV (" + ex.getMessage() + ")");
+                    fileLabel + ": failed to read CSV (" + ex.getMessage() + ")")
+                    .withMessageZh(fileLabel + "：CSV 读取失败（" + ex.getMessage() + "）");
         }
     }
 
@@ -94,11 +95,13 @@ public class CsvImportAdapter {
         return fields;
     }
 
-    private static ApiException validation(String fileLabel, int lineNumber, String reason) {
+    private static ApiException validation(
+            String fileLabel, int lineNumber, String reason, String reasonZh) {
         return new ApiException(
                 ErrorCode.VALIDATION_ERROR,
                 HttpStatus.BAD_REQUEST,
-                fileLabel + " line " + lineNumber + ": " + reason);
+                fileLabel + " line " + lineNumber + ": " + reason)
+                .withMessageZh(fileLabel + " 第 " + lineNumber + " 行：" + reasonZh);
     }
 
     public record ParsedCsv(String fileLabel, List<CsvRow> rows) {}
@@ -129,7 +132,7 @@ public class CsvImportAdapter {
         public String require(String column, String fileLabel) {
             String value = get(column);
             if (value == null || value.isBlank()) {
-                throw validation(fileLabel, lineNumber, "missing required value: " + column);
+                throw validation(fileLabel, lineNumber, "missing required value: " + column, "缺少必需值：" + column);
             }
             return value;
         }

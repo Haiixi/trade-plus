@@ -146,16 +146,19 @@ public class AgentWebBrowseService {
             throw new ApiException(
                     ErrorCode.UPSTREAM_ERROR,
                     HttpStatus.BAD_GATEWAY,
-                    "web_fetch HTTP " + ex.getStatusCode().value());
+                    "web_fetch HTTP " + ex.getStatusCode().value())
+                    .withMessageZh("网页抓取失败（HTTP " + ex.getStatusCode().value() + "）");
         } catch (RestClientException ex) {
             throw new ApiException(
                     ErrorCode.UPSTREAM_ERROR,
                     HttpStatus.BAD_GATEWAY,
-                    "web_fetch failed: " + ex.getMessage());
+                    "web_fetch failed: " + ex.getMessage())
+                    .withMessageZh("网页抓取失败：" + ex.getMessage());
         }
         if (body == null || body.isBlank()) {
             throw new ApiException(
-                    ErrorCode.UPSTREAM_ERROR, HttpStatus.BAD_GATEWAY, "web_fetch returned empty body");
+                    ErrorCode.UPSTREAM_ERROR, HttpStatus.BAD_GATEWAY, "web_fetch returned empty body")
+                    .withMessageZh("网页抓取返回空内容");
         }
         String title = extractTitle(body);
         String text = htmlToText(body);
@@ -306,22 +309,26 @@ public class AgentWebBrowseService {
 
     static URI validatePublicHttpUrl(String raw) {
         if (raw == null || raw.isBlank()) {
-            throw new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "url is required");
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "url is required")
+                    .withMessageZh("url 不能为空");
         }
         URI uri;
         try {
             uri = URI.create(raw.trim());
         } catch (Exception ex) {
-            throw new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "invalid url");
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "invalid url")
+                    .withMessageZh("url 格式不合法");
         }
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
         if (!"http".equals(scheme) && !"https".equals(scheme)) {
             throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "url must be http(s)");
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "url must be http(s)")
+                    .withMessageZh("url 必须是 http(s) 地址");
         }
         String host = uri.getHost();
         if (host == null || host.isBlank()) {
-            throw new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "url host required");
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "url host required")
+                    .withMessageZh("url 缺少主机名");
         }
         String hostLower = host.toLowerCase(Locale.ROOT);
         if ("localhost".equals(hostLower)
@@ -329,7 +336,8 @@ public class AgentWebBrowseService {
                 || hostLower.endsWith(".local")
                 || "metadata.google.internal".equals(hostLower)) {
             throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "url host not allowed");
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "url host not allowed")
+                    .withMessageZh("url 主机不被允许");
         }
         try {
             for (InetAddress address : InetAddress.getAllByName(host)) {
@@ -341,14 +349,16 @@ public class AgentWebBrowseService {
                     throw new ApiException(
                             ErrorCode.VALIDATION_ERROR,
                             HttpStatus.BAD_REQUEST,
-                            "url resolves to private/local address");
+                            "url resolves to private/local address")
+                            .withMessageZh("url 解析到内网 / 本机地址，不允许访问");
                 }
             }
         } catch (ApiException ex) {
             throw ex;
         } catch (Exception ex) {
             throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "url host could not be resolved");
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "url host could not be resolved")
+                    .withMessageZh("url 主机名无法解析");
         }
         return uri;
     }
@@ -406,19 +416,22 @@ public class AgentWebBrowseService {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "agent web tools disabled");
+                    "agent web tools disabled")
+                    .withMessageZh("Agent 联网工具未启用");
         }
     }
 
     private static String requireQuery(String query) {
         if (query == null || query.isBlank()) {
             throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "query is required");
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "query is required")
+                    .withMessageZh("query 不能为空");
         }
         String q = query.trim();
         if (q.length() > 300) {
             throw new ApiException(
-                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "query too long");
+                    ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, "query too long")
+                    .withMessageZh("query 过长（最多 300 个字符）");
         }
         return q;
     }

@@ -1,0 +1,14 @@
+com.tradepulse.chart.ChartNotifyChainApiTest tests= 1, Failures: 0, Errors: 0, Skipped: 0,   chart.ChartNotifyChainApiTest
+com.tradepulse.chart.ChartPackageIsolationTest tests= 4, Failures: 0, Errors: 0, Skipped: 0,   chart.ChartPackageIsolationTest
+com.tradepulse.chart.ChartStudiesApiTest tests= 16, Failures: 0, Errors: 0, Skipped: 0,   chart.ChartStudiesApiTest
+com.tradepulse.chart.ChartStudiesBudgetApiTest tests= 2, Failures: 0, Errors: 0, Skipped: 0,   chart.ChartStudiesBudgetApiTest
+com.tradepulse.chart.ChartStudiesIncrementApiTest tests= 9, Failures: 0, Errors: 0, Skipped: 0,   chart.ChartStudiesIncrementApiTest
+com.tradepulse.chart.ChartStudiesNoTradeSideEffectsApiTest tests= 1, Failures: 0, Errors: 0, Skipped: 0,   chart.ChartStudiesNoTradeSideEffectsApiTest
+com.tradepulse.chart.ChartStudiesWsSocketApiTest tests= 1, Failures: 0, Errors: 0, Skipped: 0,   chart.ChartStudiesWsSocketApiTest
+com.tradepulse.chart.service.ChartPythonClientTest tests= 5, Failures: 0, Errors: 0, Skipped: 0,   chart.service.ChartPythonClientTest
+com.tradepulse.chart.service.ChartWorkerEnvironmentIsolationTest tests= 2, Failures: 0, Errors: 0, Skipped: 0,   chart.service.ChartWorkerEnvironmentIsolationTest
+com.tradepulse.marketdata.ws.CandleNotifyListenerApiTest tests= 1, Failures: 0, Errors: 0, Skipped: 0,   marketdata.ws.CandleNotifyListenerApiTest
+com.tradepulse.marketdata.ws.MarketdataWsHandshakeInterceptorTest tests= 3, Failures: 0, Errors: 0, Skipped: 0,   marketdata.ws.MarketdataWsHandshakeInterceptorTest
+com.tradepulse.indicator.CustomIndicatorApiTest tests= 14, Failures: 0, Errors: 0, Skipped: 0,   indicator.CustomIndicatorApiTest
+com.tradepulse.strategy.StrategyApiTest tests= 18, Failures: 0, Errors: 0, Skipped: 0,   strategy.StrategyApiTest
+com.tradepulse.paper.PaperApiTest tests= 17, Failures: 0, Errors: 0, Skipped: 0,   paper.PaperApiTest

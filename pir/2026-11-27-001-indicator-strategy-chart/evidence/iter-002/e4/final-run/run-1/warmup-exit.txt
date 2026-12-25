@@ -1,0 +1,11 @@
+warmup exit (instrument D, 120 bars == strategy warmup 120, product UI)
+session=eb3a53c9-365f-4435-9985-e42f0df2c2ba snapshotBars=120 snapshotStatus=warmingUp
+
+panel text before the extra close (expect 预热中, no 就绪):
+实时超级趋势特殊形态策略预热中趋势看涨趋势看跌填充填充
+
+imported bar (via POST /marketdata/import/csv): openTime=2026-01-01T10:00:00Z
+patch op: {"op":"study.status","instanceId":"s0","status":"ready"} (frame revision=2 baseRevision=1)
+
+panel text after the close (expect 就绪, no 预热中):
+实时超级趋势特殊形态策略就绪趋势看涨趋势看跌填充填充形态 进/出1开仓1

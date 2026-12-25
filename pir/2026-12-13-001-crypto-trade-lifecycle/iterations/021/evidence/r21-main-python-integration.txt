@@ -1,0 +1,9 @@
+# r21 main: Python real-execution integration on isolated PostgreSQL on final r21 tree (B)
+# date: 2026-12-21T07:34:41+08:00
+# db: docker tradepulse-r21-pg (postgres:16-alpine) 127.0.0.1:55436, V1..V69 applied via psql (69 files); throwaway test credentials; no api.deepcoin.com access
+# the fake consume emulates Java locking (SET LOCAL lock_timeout='3s', accounts/positions FOR SHARE) before the intent CAS; runtime_executor role installed from tradepulse-bootstrap/scripts/create_runtime_executor_role.sql and used for open+close send paths
+# cmd: PG_DSN=postgresql://postgres:***@127.0.0.1:55436/tradepulse_r21 .venv/bin/python -m pytest -q -rs tests/test_real_execution_integration.py -m integration
+
+........................                                                 [100%]
+24 passed in 25.01s
+# exit=0

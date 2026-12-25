@@ -1,0 +1,15 @@
+2026-12-17T12:59:03Z R13-2 B0（对齐边界）= 2026-12-17T13:05:00Z，当前 2026-12-17T12:59:03Z
+2026-12-17T12:59:03Z [FAIL] 预热 6 根 K 线（过去；收盘 105..100） 签名摄入返回 200（received=6, changed=6, unchanged=0）: status=400 body={"received": null, "changed": null, "unchanged": null}
+2026-12-17T12:59:03Z [FATAL] RunFailure: 预热 6 根 K 线（过去；收盘 105..100） 签名摄入返回 200（received=6, changed=6, unchanged=0）: status=400 body={"received": null, "changed": null, "unchanged": null}
+2026-12-17T12:59:03Z [note] R13-2 无已创建交易需要关闭
+2026-12-17T12:59:03Z 结果 JSON：/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-2-indicator-ref-20261217T125903Z.json
+2026-12-17T12:59:03Z RESIDUAL_SECRET_SCAN(json)=clean
+
+[FAIL] 预热 6 根 K 线（过去；收盘 105..100） 签名摄入返回 200（received=6, changed=6, unchanged=0）: status=400 body={"received": null, "changed": null, "unchanged": null}
+UTC_END=2026-12-17T12:59:03Z
+checksSummary: total=1 pass=0 fail=1 skipped=0
+0 PASS / 1 FAIL
+RESULT: FAIL
+FATAL=RunFailure: 预热 6 根 K 线（过去；收盘 105..100） 签名摄入返回 200（received=6, changed=6, unchanged=0）: status=400 body={"received": null, "changed": null, "unchanged": null}
+RESIDUAL_SECRET_SCAN: clean
+JSON_SCAN=RESIDUAL_SECRET_SCAN: clean

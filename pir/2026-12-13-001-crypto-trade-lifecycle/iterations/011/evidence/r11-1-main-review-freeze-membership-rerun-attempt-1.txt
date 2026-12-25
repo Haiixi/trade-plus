@@ -1,0 +1,7 @@
+UTC_START=2026-12-16T23:04:24Z
+COMMAND=python3 -B pir/2026-12-13-001-crypto-trade-lifecycle/008/evidence/review-freeze-membership.py
+CWD=/root/workspace/projects/trade-pulse
+HEAD=be198625602b82572dfd27949afd4f08a233f338
+说明: 评审者的第 8 轮原脚本未改。第 9 轮起第一例的开启会等待冻结并得到 422，原脚本对 200 的断言失效（第 9、10 轮结论一致，派工要求以 R9b 等效检查确认原因为 ACCOUNT_FROZEN）；其余 8 项应通过。
+python3: can't open file '/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/008/evidence/review-freeze-membership.py': [Errno 2] No such file or directory
+EXIT=2

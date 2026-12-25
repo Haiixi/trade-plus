@@ -1,0 +1,9 @@
+# 第 20 轮 Java 全量首轮（Java 实施者 J-B，修复「停用并平仓」之前）—— 摘要摘录
+# 原始日志: /tmp/pir-r20/j-b/full.txt（2026-12-21 00:44:40.710772129 +0800，1078097 字节）；完整日志未入库，最终全量见 r20-1-impl-java-full.txt
+
+[INFO] Tests run: 25, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 47.95 s -- in com.tradepulse.paper.PaperPositionCleanupApiTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.005 s -- in com.tradepulse.paper.support.FrozenAccountOrderOpeningGateTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.231 s -- in com.tradepulse.subscription.SubscriptionApiTest
+[INFO] Tests run: 1399, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Total time:  30:23 min

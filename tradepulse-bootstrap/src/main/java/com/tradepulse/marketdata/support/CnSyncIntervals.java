@@ -19,7 +19,8 @@ public final class CnSyncIntervals {
             throw new ApiException(
                     ErrorCode.VALIDATION_ERROR,
                     HttpStatus.BAD_REQUEST,
-                    "interval must be one of 5m, 15m, 1h for CN sync");
+                    "interval must be one of 5m, 15m, 1h for CN sync")
+                    .withMessageZh("A股同步的 interval 仅支持 5m、15m、1h");
         }
         return interval;
     }

@@ -84,6 +84,7 @@ public class CryptoIngestController {
         return new ApiException(
                 ErrorCode.VALIDATION_ERROR,
                 HttpStatus.BAD_REQUEST,
-                "Invalid crypto marketdata JSON");
+                "Invalid crypto marketdata JSON")
+                .withMessageZh("加密行情数据 JSON 不合法");
     }
 }

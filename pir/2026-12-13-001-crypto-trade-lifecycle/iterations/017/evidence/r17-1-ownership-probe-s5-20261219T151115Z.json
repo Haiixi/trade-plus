@@ -1,0 +1,73 @@
+{
+  "script": "r17-1-ownership-probe-s5",
+  "ok": false,
+  "fatalError": "RunFailure: A POST /api/v1/trade-tasks 返回 201（interval=5m amount=1000）: status=404 body={\"code\": \"NOT_FOUND\", \"message\": \"标的不存在\", \"messageZh\": \"标的不存在\"}",
+  "startedAt": "2026-12-19T15:11:15Z",
+  "finishedAt": "2026-12-19T15:12:01Z",
+  "durationSec": 45.9,
+  "checks": [
+    {
+      "name": "S5 准备 POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"cdf9128e-4dfe-4461-acaa-0dad99d0f720\", \"category\": \"CRYPTO\", \"mode\": \"PAPER\", \"venue\": \"BINANCE\", \"status\": \"ACTIVE\", \"cash\": \"10000\"}"
+    },
+    {
+      "name": "S5 预热 5m K 线 6 根（十字星 100，覆盖最近两个完整的 15m 桶）：签名摄入返回 200（received=6）",
+      "ok": true,
+      "detail": "status=200 raw={\"received\": 6, \"changed\": 6, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRROHDWUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRROHDWUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-19T14:55:00Z\", \"missingBarsIn72h\": 858, \"lagSeconds\": 675}]}"
+    },
+    {
+      "name": "预热响应带回 instrumentId",
+      "ok": true,
+      "detail": "{\"received\": 6, \"changed\": 6, \"unchanged\": 0, \"checkpoints\": [{\"symbol\": \"PIRROHDWUSDT\", \"instrumentId\": \"BINANCE:SPOT:PIRROHDWUSDT\", \"interval\": \"5m\", \"latestOpenTime\": \"2026-12-19T14:55:00Z\", \"missingBarsIn72h\": 858, \"lagSeconds\": 675}]}"
+    },
+    {
+      "name": "预热后服务端已聚合出 2 根 15m K 线（未直接摄入 15m）",
+      "ok": true,
+      "detail": "15m rows=2"
+    },
+    {
+      "name": "S5 准备 POST /api/v1/strategies 返回 201（r17-s5-two-PIRROHDWUSDT）",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"843c286b-1d0e-4db3-ad8b-a0d9b79c21c3\", \"name\": \"r17-s5-two-PIRROHDWUSDT\", \"assetClass\": \"CRYPTO\", \"instrumentId\": null, \"interval\": null, \"status\": \"ACTIVE\", \"errorCount\": 0, \"lastError\": null, \"latestVersion\": {\"versionNo\": 1, \"dialect\": \"PYTHON\", \"sourceText\": \"\\ndef on_bar(ctx):\\n  "
+    },
+    {
+      "name": "账户已入库",
+      "ok": true,
+      "detail": "cdf9128e-4dfe-4461-acaa-0dad99d0f720"
+    },
+    {
+      "name": "A POST /api/v1/trade-tasks 返回 201（interval=5m amount=1000）",
+      "ok": false,
+      "detail": "status=404 body={\"code\": \"NOT_FOUND\", \"message\": \"标的不存在\", \"messageZh\": \"标的不存在\"}"
+    }
+  ],
+  "checksSummary": {
+    "total": 7,
+    "pass": 6,
+    "fail": 1,
+    "skipped": 0
+  },
+  "skips": [],
+  "notes": [
+    "S5 准备 策略 r17-s5-two-PIRROHDWUSDT status=ACTIVE"
+  ],
+  "strategies": {
+    "two": "843c286b-1d0e-4db3-ad8b-a0d9b79c21c3"
+  },
+  "trades": [],
+  "cancelOrders": [],
+  "closeUnowned": [],
+  "disableClose": [],
+  "disableOnly": [],
+  "symbol": "PIRROHDWUSDT",
+  "scenario": "S5",
+  "b0Text": "2026-12-19T15:15:00Z",
+  "accountPublicId": "cdf9128e-4dfe-4461-acaa-0dad99d0f720",
+  "instrumentId": "BINANCE:SPOT:PIRROHDWUSDT",
+  "accId": "295",
+  "intervals": {
+    "A": "5m",
+    "B": "15m"
+  }
+}

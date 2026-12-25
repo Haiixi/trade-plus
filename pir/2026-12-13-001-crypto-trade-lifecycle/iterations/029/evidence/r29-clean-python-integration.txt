@@ -1,0 +1,12 @@
+# r29 clean tree: Python protection integration (real isolated PostgreSQL + loopback fake exchange)
+# started 2026-12-23T02:44:28+08:00
+# git rev-parse HEAD: 3036322e619f3a6ec0eb1f7fe1a4ce140f2fd14d
+# expected source commit S: 3036322e619f3a6ec0eb1f7fe1a4ce140f2fd14d
+# git status --porcelain (before): []
+# worktree: /tmp/r29-clean/runtime/python (detached; created with: git worktree add --detach /tmp/r29-clean 3036322e619f3a6ec0eb1f7fe1a4ce140f2fd14d)
+# cmd: /root/workspace/projects/trade-pulse/runtime/python/.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_protection_integration.py
+..........................................................               [100%]
+58 passed in 78.38s (0:01:18)
+# EXIT=0
+# git status --porcelain (after): []
+# finished 2026-12-23T02:45:47+08:00

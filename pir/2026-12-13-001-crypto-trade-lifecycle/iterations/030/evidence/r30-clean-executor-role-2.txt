@@ -1,0 +1,34 @@
+# r30 clean tree: step 4b re-run - runtime executor role script applied unmodified with psql to an isolated database named 'tradepulse', then privilege assertions (F-75)
+# started 2026-12-23T13:40:37+08:00
+# git rev-parse HEAD: 12fee0db24b1a310d308921e87c76edaffe6280a
+# expected source commit S: 12fee0db24b1a310d308921e87c76edaffe6280a
+# git status --porcelain (before): []
+# why a re-run: r30-clean-executor-role.txt stopped at the script line 'GRANT CONNECT ON DATABASE tradepulse' because the Python evidence database is named tradepulse_r30_clean; this step uses the database name the script targets. The script file is the one of S, unmodified.
+# script sha256: cf94c6c571538de1bf754bb27ab7a65bc7db5459f0fc11480f9886b2c010aa26
+# container: tradepulse-r30-py-pg-role postgres:16-alpine, published on 127.0.0.1 with a host port assigned by Docker (printed below), db tradepulse (test-only credentials; password is a random throwaway value, redacted here)
+# cmd (1): docker rm -f tradepulse-r30-py-pg-role
+# cmd (2): docker run -d --name tradepulse-r30-py-pg-role -e POSTGRES_PASSWORD=<redacted test-only password> -p 127.0.0.1::5432 postgres:16-alpine
+# cmd (3): PG_PORT=$(docker port tradepulse-r30-py-pg-role 5432/tcp | head -1 | sed -E 's/.*:([0-9]+)$/\1/')
+# cmd (4): for i in $(seq 1 60); do docker exec tradepulse-r30-py-pg-role pg_isready -U postgres >/dev/null 2>&1 && break; sleep 1; done
+# cmd (5): docker exec tradepulse-r30-py-pg-role psql -U postgres -c "CREATE DATABASE tradepulse"
+# cmd (6): for m in $(ls tradepulse-bootstrap/src/main/resources/db/migration/ | sort -V); do docker exec -i tradepulse-r30-py-pg-role psql -v ON_ERROR_STOP=1 -U postgres -d tradepulse -q -f - < tradepulse-bootstrap/src/main/resources/db/migration/$m; done   (one 'applied <file>' line per migration; a failure prints 'FAILED <file>' and stops with EXIT=1)
+# cmd (7): docker exec -i tradepulse-r30-py-pg-role psql -v ON_ERROR_STOP=1 -U postgres -d tradepulse -q -f - < tradepulse-bootstrap/scripts/create_runtime_executor_role.sql   (the unmodified script of S; any error stops the run)
+# cmd (8): docker exec tradepulse-r30-py-pg-role psql -U postgres -d tradepulse -Atc "select 'table insert=' || has_table_privilege('runtime_executor','<table>','INSERT') || ' select=' || ... || ' update=' || ... || ' delete=' || ... from unnest(array['position_protections','protection_legs','protection_actions','protection_events']) as t(table)"
+# host port assigned by Docker: 32771 (bound on 127.0.0.1)
+CREATE DATABASE
+# migrations applied: 72 of 72 (EXIT=0)
+# tables: 66
+# step (7): applying the unmodified role script with ON_ERROR_STOP=1 (psql -q prints nothing on success):
+# role script EXIT=0
+# step (8): privileges of runtime_executor after the script (1 = granted, 0 = not granted):
+position_protections insert=false select=true update=true delete=false
+protection_legs insert=true select=true update=true delete=false
+protection_actions insert=true select=true update=true delete=false
+protection_events insert=true select=true update=false delete=false
+role login=true superuser=false createrole=false
+normal path still granted: orders select=true orders update=true positions update=true order_submit_intents update=true trade_tasks select=true strategy_allocations select=true strategy_allocations update=false
+# expected: position_protections insert=0 select=1 update=1 delete=0; protection_legs / protection_actions insert=1 select=1 update=1 delete=0; protection_events insert=1 select=1 update=0 delete=0; role login=1 superuser=0 createrole=0; strategy_allocations update=0; all other 'normal path' values 1
+# outbound signs in this log: feishu_send_failed=0 feishu_public_host=0 hosts=[]
+# EXIT=0
+# git status --porcelain (after): []
+# finished 2026-12-23T13:40:50+08:00

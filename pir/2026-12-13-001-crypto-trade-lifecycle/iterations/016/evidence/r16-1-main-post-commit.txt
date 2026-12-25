@@ -1,0 +1,77 @@
+== 第 16 轮源码提交并推送后的核对（主会话；2026-12-18T12:37:08Z） ==
+分支: features/261213-trend-smc-full-chain | 远端: origin git@gitee.com:tp_6/trade-pulse.git | 上游: origin/features/261213-trend-smc-full-chain
+HEAD: b8dedbf1f92b709780b2c3159d10f4484a6e656a
+父提交: 2f9b5cce71bcd7a8d4b89223be669b4ca84b836c
+提交说明首行: fix(trade): 评估事实记录最近结果,恢复动作后报错 K 线诊断不再称已评估无触发(PIR 2026-12-13-001 r16 实施)
+提交文件数: 11
+-- 提交内文件 --
+  M	docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md
+  M	docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md
+  M	runtime/python/tests/test_strategy_runner_evaluation_fact.py
+  M	runtime/python/tests/test_strategy_runner_indicator_ctx.py
+  M	runtime/python/tradepulse_runtime/strategy_runner/db.py
+  M	runtime/python/tradepulse_runtime/strategy_runner/engine.py
+  M	tradepulse-bootstrap/src/main/java/com/tradepulse/strategy/domain/StrategyEvaluation.java
+  M	tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskDiagnosisService.java
+  A	tradepulse-bootstrap/src/main/resources/db/migration/V65__strategy_evaluation_result.sql
+  M	tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeDiagnosisRuntimeStateApiTest.java
+  M	tradepulse-bootstrap/src/test/java/com/tradepulse/trade/service/TradeTaskDiagnosisServiceTest.java
+-- pir/ 是否在本次提交内（应为 0；批次文档另起提交） --
+  0
+-- 推送与远端引用 --
+  推送命令: git push origin features/261213-trend-smc-full-chain（快进 2f9b5cc..b8dedbf，未使用 --force）
+  git ls-remote origin refs/heads/features/261213-trend-smc-full-chain: b8dedbf1f92b709780b2c3159d10f4484a6e656a
+  upstream: b8dedbf1f92b709780b2c3159d10f4484a6e656a
+  本地 HEAD 与远端一致: yes
+  第 15 轮送审源码提交 3b439d8 为 HEAD 祖先: yes
+-- 工作区状态（源码提交之后；pir/ 之外应无任何条目） --
+   M pir/2026-12-13-001-crypto-trade-lifecycle/state.yaml
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-2-indicator-ref-20261218T114107Z.json
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-2-indicator-ref-attempt-4.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-2-indicator-ref-attempt-5.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-2-indicator-ref-attempt-6.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/014/evidence/r14-1-auto-pause-diagnosis-20261218T114107Z.json
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/015/evidence/r15-1-evaluation-fact-probe-20261218T114107Z.json
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-0-main-resume-takeover.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-0-main-takeover.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-0-minimal-localization-check.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-error-resume-probe-20261218T114107Z.json
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-error-resume-probe-attempt-1.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-error-resume-probe-attempt-2.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-error-resume-probe.py
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-error-resume-probe.sh
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-error-resume-probe.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-main-db-result-semantics.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-main-diffstat.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-main-java-focused-rerun.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-main-java-focused.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-main-mutation-check.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-main-post-commit.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-main-python-focused-rerun.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-main-python-focused.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-main-python-full-rerun.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-main-python-full.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-main-stack-deploy.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-main-stack-redeploy.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-regress-r14-1-interrupted-1010Z.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-regress-r14-1-interrupted-1050Z.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-regress-r14-1.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-regress-r15-1-interrupted-1010Z.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-regress-r15-1-interrupted-1050Z.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-regress-r15-1.txt
+  ?? pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-2-indicator-ref-with-delete.txt
+  非 pir/ 条目数（应为 0）: 0
+-- 已跟踪的源码 / 文档改动是否已全部进入提交（应为空） --
+  (以上为空表示已跟踪的源码全部提交)
+-- 提交内文件：工作区字节 SHA-256 与提交内 blob SHA-256（两者应一致） --
+  c0b0ee9165184f7e4254f83e36ecf5eeef188e34b4d1e554a22e0c0cdf408def  docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md  (same)
+  5844292e2bc44fb3fe49d8ccbd5f9404f3895c8fa271dbb675312c7ca06a948d  docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md  (same)
+  7b207480a437d1ae5c1923d75f90322a8d7cd2c5c5d0e26eb5199ed7f82d1c3c  runtime/python/tests/test_strategy_runner_evaluation_fact.py  (same)
+  a97e0006bf7cb5a1327114c061e4a1f863b23919f3938268e72e8af8d23d6c8a  runtime/python/tests/test_strategy_runner_indicator_ctx.py  (same)
+  f0542a53afa9a5960009052f73eb293878f2ac7e0c2184354c0ed633549cba64  runtime/python/tradepulse_runtime/strategy_runner/db.py  (same)
+  7e24f4d5e75fc40f6fda7a4a065bbcff8a8fcdaa03f73adc00e6b01650fb3b70  runtime/python/tradepulse_runtime/strategy_runner/engine.py  (same)
+  70cea9cbe41676538396f17803c034015acc6623d1399bd811574b41c234109f  tradepulse-bootstrap/src/main/java/com/tradepulse/strategy/domain/StrategyEvaluation.java  (same)
+  9f4fe09be41157ae7ef820842d828937b309be346bbf3f594639c4f2d60e501a  tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskDiagnosisService.java  (same)
+  ff727bad470f2b23398a8ac96845ac27da6d50ca936c5598e7a9cfe2cfd1dc01  tradepulse-bootstrap/src/main/resources/db/migration/V65__strategy_evaluation_result.sql  (same)
+  ee226d63cd1de676e650e9bc2db1a2c25b95e2f79de65e57e6b7d1516795ab9a  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/TradeDiagnosisRuntimeStateApiTest.java  (same)
+  97c8a56726f441e4d861b65d9b3ad547fa528b5adc4916e2fcdc8f18422334a1  tradepulse-bootstrap/src/test/java/com/tradepulse/trade/service/TradeTaskDiagnosisServiceTest.java  (same)

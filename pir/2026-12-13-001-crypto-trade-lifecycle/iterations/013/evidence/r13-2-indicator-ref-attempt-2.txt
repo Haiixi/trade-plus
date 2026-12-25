@@ -1,0 +1,31 @@
+2026-12-17T13:03:52Z R13-2 B0（对齐边界）= 2026-12-17T13:10:00Z，当前 2026-12-17T13:03:52Z
+2026-12-17T13:03:52Z [PASS] 预热 6 根 K 线（过去；收盘 105..100） 签名摄入返回 200（received=6, changed=6, unchanged=0）: status=200 raw={"received": 6, "changed": 6, "unchanged": 0, "checkpoints": [{"symbol": "PIRY6HTFUSDT", "instrumentId": "BINANCE:SPOT:PIRY6HTFUSDT", "interval": "5m", "latestOpenTime": "2026-12-17T12:50:00Z", "missingBarsIn72h": 858, "lagSeconds": 532}]}
+2026-12-17T13:03:52Z [PASS] 注册用户 201（pir-r13-indicator-ref-20261217130352-****@tradepulse.local）且已装 token: status=201 email=pir-r13-indicator-ref-20261217130352-****@***.local
+2026-12-17T13:03:52Z [PASS] R13-2 POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）: status=201 body={"publicId": "8a70c378-7b21-413d-98ea-e79ff7201576", "category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE", "status": "ACTIVE", "cash": "10000"}
+2026-12-17T13:03:53Z [PASS] R13-2 POST /api/v1/custom-indicators 返回 201（ACTIVE/overlay/warmup=3）: status=201 body={"publicId": "d096637c-00e0-4328-9cd6-5aa9c3b14968", "name": "PIRY6HTFUSDT SMA3", "status": "ACTIVE", "overlay": true, "warmup": 3, "lastError": null}
+2026-12-17T13:03:53Z [PASS] R13-2 POST /api/v1/strategies 返回 201（ACTIVE/publicId）: status=201 body={"publicId": "8dd8c7e1-3e0b-4585-81dd-f9b47d98dcad", "status": "ACTIVE", "name": "PIRY6HTFUSDT sma-cross"}
+2026-12-17T13:03:53Z [PASS] R13-2 POST /api/v1/trade-tasks 返回 201（默认 OFF/enabled=false/AUTO）: status=201 body={"publicId": "e85f9f4d-0db4-4b6a-8f42-607101684ac9", "enabled": false, "status": "OFF", "executionMode": "AUTO"}
+2026-12-17T13:03:53Z [PASS] R13-2 POST /enable 返回 200（ok=true、RUNNING、allocationPublicId 非空）: status=200 body={"ok": true, "failures": [], "task": {"status": "RUNNING", "enabled": true, "pauseReason": null, "allocationPublicId": "7e1406f3-56fb-495e-bfbc-b2b3a4041a7e"}}
+2026-12-17T13:03:53Z [PASS] 开启时间早于 B0（K1 为开启后第一根收盘 K 线）: enabledAt=2026-12-17T13:03:53.573212260Z B0=2026-12-17T13:10:00Z
+2026-12-17T13:03:53Z [PASS] 路径A PUT 指标改名返回 200（name 更新、status 仍 ACTIVE）: status=200 body={"publicId": "d096637c-00e0-4328-9cd6-5aa9c3b14968", "name": "PIRY6HTFUSDT SMA3 renamed", "status": "ACTIVE"}
+2026-12-17T13:03:53Z [wait] 等待 668s 到 2026-12-17T13:15:02Z（K1 收盘 + 2s）
+2026-12-17T13:15:02Z [PASS] 路径A 投递 K1（open B0, close 110） 签名摄入返回 200（received=1, changed=1, unchanged=0）: status=200 raw={"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRY6HTFUSDT", "instrumentId": "BINANCE:SPOT:PIRY6HTFUSDT", "interval": "5m", "latestOpenTime": "2026-12-17T13:10:00Z", "missingBarsIn72h": 857, "lagSeconds": 2}]}
+2026-12-17T13:15:02Z   … 等待 15s 观察策略收盘事件处理报错
+2026-12-17T13:15:17Z [PASS] 路径A 只读 SQL 策略 error_count >= 1（实测 1）: strategy={"status": "ACTIVE", "errorCount": "1", "lastError": "策略引用的指标「PIRY6HTFUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-17T13:10:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRY6HTFUSDT）"}
+2026-12-17T13:15:17Z [PASS] 路径A 只读 SQL last_error 含「指标「<原名>」不存在（已删除或已改名）」与「收盘事件」: lastError=策略引用的指标「PIRY6HTFUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-17T13:10:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRY6HTFUSDT）
+2026-12-17T13:15:17Z [PASS] 路径A 指标失效后零信号/计划/订单/成交/持仓，cash 仍 10000: signals=0 plans=0 orders=0 fills=0 positions=0 cash=10000
+2026-12-17T13:15:17Z [PASS] 路径A 诊断 STRATEGY_ERROR WARN 含「报错」与指标名「PIRY6HTFUSDT SMA3」: 期望 code=STRATEGY_ERROR level=WARN message含['报错', 'PIRY6HTFUSDT SMA3'] message不含[] hint含[]；实际同 code=[{"code": "STRATEGY_ERROR", "level": "WARN", "message": "策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRY6HTFUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-17T13:10:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRY6HTFUSDT）", "hint": "按报错内容处理策略或它引用的指标；连续 5 次报错后策略会自动暂停", "at": "2026-12-17T13:15:02.198017Z"}]；全部 checks=[{"code": "ENABLED", "level": "OK", "message": "交易已开启"}, {"code": "ACCOUNT", "level": "OK", "message": "账户状态正常"}, {"code": "RISK", "level": "OK", "message": "风控状态正常"}, {"code": "STRATEGY", "level": "OK", "message": "策略运行中"}, {"code": "STRATEGY_ERROR", "level": "WARN", "message": "策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRY6HTFUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-17T13:10:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRY6HTFUSDT）"}, {"code": "CANDLE", "level": "OK", "message": "K 线数据正常：最近一根 K 线 2026-12-17T13:10:00Z"}, {"code": "SIGNAL", "level": "INFO", "message": "最新 K 线 2026-12-17T13:10:00Z 已处理：策略报错，未产生信号"}, {"code": "BUCKET", "level": "OK", "message": "整桶型交易，额度上限为资金桶金额"}, {"code": "TODAY_ORDERS
+2026-12-17T13:15:17Z [PASS] 路径A 诊断 SIGNAL INFO 含「策略报错」: 期望 code=SIGNAL level=INFO message含['策略报错'] message不含[] hint含[]；实际同 code=[{"code": "SIGNAL", "level": "INFO", "message": "最新 K 线 2026-12-17T13:10:00Z 已处理：策略报错，未产生信号", "hint": null, "at": "2026-12-17T13:10:00Z"}]；全部 checks=[{"code": "ENABLED", "level": "OK", "message": "交易已开启"}, {"code": "ACCOUNT", "level": "OK", "message": "账户状态正常"}, {"code": "RISK", "level": "OK", "message": "风控状态正常"}, {"code": "STRATEGY", "level": "OK", "message": "策略运行中"}, {"code": "STRATEGY_ERROR", "level": "WARN", "message": "策略在最近一次 K 线收盘处理时报错（连续 1 次）：策略引用的指标「PIRY6HTFUSDT SMA3」不存在（已删除或已改名）；当前有效指标 1 个（K 线 2026-12-17T13:10:00+00:00 的 5m 收盘事件，标的 BINANCE:SPOT:PIRY6HTFUSDT）"}, {"code": "CANDLE", "level": "OK", "message": "K 线数据正常：最近一根 K 线 2026-12-17T13:10:00Z"}, {"code": "SIGNAL", "level": "INFO", "message": "最新 K 线 2026-12-17T13:10:00Z 已处理：策略报错，未产生信号"}, {"code": "BUCKET", "level": "OK", "message": "整桶型交易，额度上限为资金桶金额"}, {"code": "TODAY_ORDERS
+2026-12-17T13:15:17Z [PASS] 路径A 诊断 SIGNAL 不含「无触发」: 不应出现 code=SIGNAL level=None message含='无触发'；实际=未出现
+2026-12-17T13:15:17Z [FATAL] KeyError: 'taskPublicId'
+2026-12-17T13:15:17Z [PASS] R13-2 finally 关闭交易后 OFF/enabled=false: status=200 after=OFF/False/None
+2026-12-17T13:15:17Z 结果 JSON：/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-2-indicator-ref-20261217T130352Z.json
+2026-12-17T13:15:17Z RESIDUAL_SECRET_SCAN(json)=clean
+
+UTC_END=2026-12-17T13:15:17Z
+checksSummary: total=17 pass=17 fail=0 skipped=0
+17 PASS / 0 FAIL
+RESULT: FAIL
+FATAL=KeyError: 'taskPublicId'
+RESIDUAL_SECRET_SCAN: clean
+JSON_SCAN=RESIDUAL_SECRET_SCAN: clean

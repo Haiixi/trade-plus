@@ -1,0 +1,468 @@
+[PASS] 签名接口 checkpoints 返回 200: status=200 body={'items': [{'symbol': 'BTCUSDT', 'instrumentId': 'BINANCE:SPOT:BTCUSDT', 'interval': '5m', 'latestOpenTime': None, 'missingBarsIn72h': 864, 'lagSeconds': -1}]}
+[PASS] checkpoints 回显 BTCUSDT: [{"symbol": "BTCUSDT", "instrumentId": "BINANCE:SPOT:BTCUSDT", "interval": "5m", "latestOpenTime": null, "missingBarsIn72h": 864, "lagSeconds": -1}]
+[ok] 签名校验通过（checkpoints 200）：[{"symbol": "BTCUSDT", "instrumentId": "BINANCE:SPOT:BTCUSDT", "interval": "5m", "latestOpenTime": null, "missingBarsIn72h": 864, "lagSeconds": -1}]
+B（对齐边界）= 2026-12-17T00:40:00Z
+本次标的：BINANCE:SPOT:PIRY1AGHUSDT
+[PASS] 预热 K 线投递返回 200: status=200 body={"received": 6, "changed": 6, "unchanged": 0, "checkpoints": [{"symbol": "PIRY1AGHUSDT", "instrumentId": "BINANCE:SPOT:PIRY1AGHUSDT", "interval": "5m", "latestOpenTime": "2026-12-17T00:30:00Z", "missingBarsIn72h": 858, "lagSeconds": 2}]}
+[PASS] 预热 6 根 K 线全部写入（创建新标的）: {"received": 6, "changed": 6, "unchanged": 0, "checkpoints": [{"symbol": "PIRY1AGHUSDT", "instrumentId": "BINANCE:SPOT:PIRY1AGHUSDT", "interval": "5m", "latestOpenTime": "2026-12-17T00:30:00Z", "missingBarsIn72h": 858, "lagSeconds": 2}]}
+[ok] 预热 K 线：2026-12-17T00:05:00Z … 2026-12-17T00:30:00Z
+[ok] 注册用户：pir-r2-20261217003502-****@tradepulse.local
+[PASS] POST /api/v1/accounts 返回 201: status=201
+[PASS] 账户 publicId 非空: {"publicId": "8b7d92d3-c582-4619-85c5-7dd2b6b05859", "name": "PIRY1AGHUSDT PAPER 003502", "category": "CRYPTO", "mode": "PAPER", "status": "ACTIVE", "assetClass": "CRYPTO", "currency": "USDT", "cash": "10000", "venue": "BINANCE", "balanceSource": "SYSTEM", "notes": null, "testAccount": false, "froze
+[PASS] 账户为 CRYPTO/PAPER/BINANCE、现金 10000: {"category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE", "cash": "10000"}
+[PASS] GET 账户详情现金为 10000: cash=10000
+[PASS] POST /api/v1/custom-indicators 返回 201: status=201
+[PASS] 指标为 ACTIVE、overlay=True、warmup=3: {"status": "ACTIVE", "overlay": true, "warmup": 3, "lastError": null}
+[PASS] 指标 publicId 非空
+[PASS] POST /api/v1/strategies 返回 201: status=201
+[PASS] 策略为 ACTIVE: status=ACTIVE
+[PASS] 策略最新版本源码 sha256 与提交一致: versionNo=1
+[PASS] 策略 publicId 非空
+[PASS] POST /api/v1/trade-tasks 返回 201: status=201
+[PASS] 交易 publicId 非空
+[PASS] 新交易默认关闭：enabled=false / status=OFF / ordersCount=0: {"enabled": false, "status": "OFF", "ordersCount": 0, "allocationPublicId": null}
+[PASS] GET /api/v1/strategy-subscriptions 找到本标的/周期订阅: matches=1 strategy=37e837b0-1a68-4b68-9697-99573e75b265 instrument=BINANCE:SPOT:PIRY1AGHUSDT
+[PASS] 订阅 publicId 非空: {"publicId": "094a75b5-8a7c-4e25-89ca-1df5f75487dd", "strategyPublicId": "37e837b0-1a68-4b68-9697-99573e75b265", "strategyName": "PIRY1AGHUSDT sma-cross", "assetClass": "CRYPTO", "instrumentId": "BINANCE:SPOT:PIRY1AGHUSDT", "interval": "5m", "status": "PAUSED", "execution": {"mode": "OFF", "accountP
+[PASS] 开启前订阅为 PAUSED、执行模式 OFF: {"publicId": "094a75b5-8a7c-4e25-89ca-1df5f75487dd", "strategyPublicId": "37e837b0-1a68-4b68-9697-99573e75b265", "instrumentId": "BINANCE:SPOT:PIRY1AGHUSDT", "interval": "5m", "status": "PAUSED", "execution": {"mode": "OFF", "accountPublicId": null, "qty": null, "connectionPublicId": null, "allocationPublicId": null, "maxNotional": null}, "updatedAt": "2026-12-17T00:35:02.988837Z"}
+[ok] 对象已创建：account=8b7d92d3-c582-4619-85c5-7dd2b6b05859 indicator=9f0170fe-0935-4496-acbb-1b3fb97ada86 strategy=37e837b0-1a68-4b68-9697-99573e75b265 v1 task=d448a377-e72c-4b32-80d9-50d0fa46feec subscription=094a75b5-8a7c-4e25-89ca-1df5f75487dd
+  … 等待 299s 到 2026-12-17T00:40:02Z（对齐边界 B+2s，P 已收盘）
+[PASS] 启用时刻不早于 P 的收盘时间 B: now=2026-12-17T00:40:02Z B=2026-12-17T00:40:00Z
+[PASS] POST /enable 返回 200: status=200 body={'ok': True, 'task': {'publicId': 'd448a377-e72c-4b32-80d9-50d0fa46feec', 'name': 'PIRY1AGHUSDT e2e task', 'origin': 'MANUAL', 'archived': False, 'accountPublicId': '8b7d92d3-c582-4619-85c5-7dd2b6b05859', 'accountName': 'PIRY1AGHUSDT PAPER 003502', 'accountCategory': 'CRYPTO', 'accountMode': 'PAPER', 'accountStatus': 'ACTIVE', 'strategyPublicId': '37e837b0-1a68-4b68-9697-99573e75b265', 'strategyName': 'PIRY1AGHUSDT sma-cross', 'strategyStatus': 'ACTIVE', 'instrumentId': 'BINANCE:SPOT:PIRY1AGHUSDT', 'interval': '5m', 'executionMode': 'AUTO', 'amount': '1000', 'usedAmount': '0', 'allocatedAmount': '1000', 'sharedBucket': True, 'allocationPublicId': '00414f96-e5d5-4824-b767-84ce63b0ee9c', 'riskPct': None, 'maxNotionalPerOrder': None, 'maxAutoOrdersPerDay': None, 'enabled': True, 'status': 'RUNNING', 'pauseReason': None, 'authStatus': None, 'lastSignalAt': None, 'lastOrderAt': None, 'ordersCount': 0, 'realizedPnl': '0', 'unrealizedPnl': '0', 'todayRealizedPnl': '0', 'fees': '0', 'closedTrades': 0, 'winCount': 0, 'maxDrawdown': '0', 'blockedCount': 0, 'profitFactor': None, 'expectancy': None, 'notes': None, 'scheduledStartAt': None, 'expiresAt': None, 'autoStartAttemptedAt': None, 'createdAt': '2026-12-17T00:35:02.989848Z', 'updatedAt': '2026-12-17T00:40:02.033365801Z'}, 'noticeZh': None, 'failures': []}
+[PASS] 开启响应 ok=true: {"ok": true, "task": {"publicId": "d448a377-e72c-4b32-80d9-50d0fa46feec", "name": "PIRY1AGHUSDT e2e task", "origin": "MANUAL", "archived": false, "accountPublicId": "8b7d92d3-c582-4619-85c5-7dd2b6b05859", "accountName": "PIRY1AGHUSDT PAPER 003502", "accountCategory": "CRYPTO", "accountMode": "PAPER", "accountStatus": "ACTIVE", "strategyPublicId": "37e837b0-1a68-4b68-9697-99573e75b265", "strategyNa
+[PASS] 开启后 status=RUNNING、enabled=true、资金桶非空: {"enabled": true, "status": "RUNNING", "allocationPublicId": "00414f96-e5d5-4824-b767-84ce63b0ee9c"}
+[PASS] 服务端启用时间晚于 P 的收盘时间 B: enabledAt=2026-12-17T00:40:02Z B=2026-12-17T00:40:00Z
+[PASS] GET 交易详情：RUNNING、资金桶一致、未产生订单: {"status": "RUNNING", "allocationPublicId": "00414f96-e5d5-4824-b767-84ce63b0ee9c", "ordersCount": 0}
+[PASS] 开启后仍能找到唯一本标的/周期订阅: matches=1 before=094a75b5-8a7c-4e25-89ca-1df5f75487dd
+[PASS] 开启后订阅为 ACTIVE、执行模式 PAPER、账户与资金桶指向本次对象: {"publicId": "094a75b5-8a7c-4e25-89ca-1df5f75487dd", "strategyPublicId": "37e837b0-1a68-4b68-9697-99573e75b265", "instrumentId": "BINANCE:SPOT:PIRY1AGHUSDT", "interval": "5m", "status": "ACTIVE", "execution": {"mode": "PAPER", "accountPublicId": "8b7d92d3-c582-4619-85c5-7dd2b6b05859", "qty": null, "connectionPublicId": null, "allocationPublicId": "00414f96-e5d5-4824-b767-84ce63b0ee9c", "maxNotional": null}, "updatedAt": "2026-12-17T00:40:02.020669Z"}
+[ok] 任务已开启：enabledAt=2026-12-17T00:40:02Z 资金桶=00414f96-e5d5-4824-b767-84ce63b0ee9c
+[PASS] 投递 P（开启前已收盘）返回 200: status=200
+[PASS] P 为新增 K 线（received=1 changed=1 unchanged=0）: {"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRY1AGHUSDT", "instrumentId": "BINANCE:SPOT:PIRY1AGHUSDT", "interval": "5m", "latestOpenTime": "2026-12-17T00:35:00Z", "missingBarsIn72h": 857, "lagSeconds": 2}]}
+  … 已见 P 信号，等待 12s 观察是否建计划/下单
+[PASS] P 信号已补算且仅 1 条（开启后补算写出信号）: signals=1
+[PASS] 零单：plans / orders / shadow-orders 均为 0: plans=0 orders=0 shadows=0
+[PASS] 零单后账户现金不变: cash=10000
+[PASS] Java 日志出现 SIGNAL_BEFORE_TASK_ENABLED: 2026-12-17T08:40:04.087+08:00  INFO 3834876 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #378 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-17T00:40:00Z 早于交易 219 生效时间 2026-12-17T00:40:02.033375Z
+  … 等待 605s 到 2026-12-17T00:50:20Z（S 已陈旧 >300s 且 R 刚收盘 20s）
+[PASS] S 距收盘已超过 300 秒: age=320s
+[PASS] R 已收盘且仍在新鲜窗口内（0 < age < 240s）: age=20s
+[PASS] 投递 S+R（S 陈旧、R 阈值复位）返回 200: status=200
+[PASS] S+R 均为新增 K 线（received=2 changed=2 unchanged=0）: {"received": 2, "changed": 2, "unchanged": 0, "checkpoints": [{"symbol": "PIRY1AGHUSDT", "instrumentId": "BINANCE:SPOT:PIRY1AGHUSDT", "interval": "5m", "latestOpenTime": "2026-12-17T00:45:00Z", "missingBarsIn72h": 855, "lagSeconds": 20}]}
+  … access token 已刷新
+  … 已见 S 信号，等待 12s 观察 S/R 是否建计划/下单
+[PASS] S 信号已写入（signals=2）: signals=2
+[PASS] 陈旧行情仍零单：plans / orders / shadow-orders 均为 0: plans=0 orders=0 shadows=0
+[PASS] 陈旧行情后账户现金不变: cash=10000
+[PASS] Java 日志出现 SIGNAL_STALE: 2026-12-17T08:50:20.881+08:00  INFO 3834876 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #379 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-17T00:45:00Z 距今 320 秒 > 300
+[PASS] R 阈值复位段：无信号、零单（signals 仍为 2，plans/orders/shadows 为 0）: signals=2 barSignals={'P': 1, 'S': 1, 'R': 0, 'F': 0} plans=0 orders=0 shadows=0
+[PASS] R 已入库（行情检查点 latestOpenTime == R open）: status=200 latestOpenTime=2026-12-17T00:45:00Z expected=2026-12-17T00:45:00Z
+[PASS] 阈值复位段前 P/S 旧反例仍在证据中（P、S 各 1 条 BUY 信号）: {"P": [{"id": 378, "side": "BUY", "barTime": "2026-12-17T00:35:00Z"}], "S": [{"id": 379, "side": "BUY", "barTime": "2026-12-17T00:40:00Z"}]}
+[PASS] 阈值复位后账户现金不变: cash=10000
+  … R 处理完成：signals=2、R 无信号、零单（P/S 反例保留）
+  … 等待 275s 到 2026-12-17T00:55:20Z（F 刚收盘 20s（复位后首次上穿））
+[PASS] F 已收盘且仍在新鲜窗口内（0 < age < 240s）: age=20s
+[PASS] 投递 F（复位后新鲜上穿）返回 200: status=200
+[PASS] F 为新增 K 线（received=1 changed=1 unchanged=0）: {"received": 1, "changed": 1, "unchanged": 0, "checkpoints": [{"symbol": "PIRY1AGHUSDT", "instrumentId": "BINANCE:SPOT:PIRY1AGHUSDT", "interval": "5m", "latestOpenTime": "2026-12-17T00:50:00Z", "missingBarsIn72h": 854, "lagSeconds": 20}]}
+[PASS] 一单：signals=3 plans=1 orders=1 fills=1 positions=1 shadow-orders=0: signals=3 plans=1 orders=1 fills=1 positions=1 shadows=0
+[PASS] 唯一订单状态 FILLED: status=FILLED
+[PASS] 唯一计划关联的信号指向 F（order.signal.barTime == F open）: order.signal={"id": 380, "side": "BUY", "strength": "0.6", "barTime": "2026-12-17T00:50:00Z", "createdAt": "2026-12-17T00:55:20.096220Z"}
+[PASS] F 信号存在于信号页签: signals=3
+[PASS] 订单关联信号 id 等于 F 信号 id: order.signal.id=380 f_signal.id=380
+[PASS] 信号入口按 barTime 恰有 P/S/F 三条 BUY、R 为零（复位证据）: {"P": [{"id": 378, "side": "BUY", "payload": {"sma": 103.66666666666667, "stop": 102.3, "target": 133.1}}], "S": [{"id": 379, "side": "BUY", "payload": {"sma": 107.0, "stop": 103.23, "target": 134.31}}], "R": [], "F": [{"id": 380, "side": "BUY", "payload": {"sma": 104.33333333333333, "stop": 104.16, "target": 135.52}}]}
+[PASS] F 信号 payload 含 sma 字段（策略写入，证明窗口包含 R）: payload={"sma": 104.33333333333333, "stop": 104.16, "target": 135.52}
+[PASS] F 信号 sma ≈ (111+90+112)/3 = 104.3333（包含 R、阈值复位后上穿）: sma=104.33333333333333 expected≈104.3333333333333333333333333
+[PASS] F 成交后账户现金减少: 10000 -> 9928.5714288
+[PASS] 任务详情统计与成交一致（ordersCount=1、allocatedAmount=1000）: {"ordersCount": 1, "allocatedAmount": "1000", "fees": "0"}
+[PASS] 复投前快照：成交非空（fills 至少 1 条）: fills=1
+[PASS] 复投前快照：fills[0] 含 quantity/price/orderPublicId: {"id": 56, "orderPublicId": "84b21fba-a422-4dec-9593-f0eab1eb7507", "instrumentId": "BINANCE:SPOT:PIRY1AGHUSDT", "side": "BUY", "quantity": "1.2755102", "price": "112", "fee": "0", "createdAt": "2026-12-17T00:55:24.669899Z"}
+[PASS] 复投前快照：订单非空（orders 至少 1 条）: orders=1
+[PASS] 复投前快照：orders[0].publicId 非空: {"publicId": "84b21fba-a422-4dec-9593-f0eab1eb7507", "accountPublicId": "8b7d92d3-c582-4619-85c5-7dd2b6b05859", "instrumentId": "BINANCE:SPOT:PIRY1AGHUSDT", "side": "BUY", "quantity": "1.2755102", "price": "112", "orderType": "MARKET", "limitPrice": null, "status": "FILLED", "mode": "PAPER", "autoEx
+[PASS] 复投前快照：计划非空（plans 至少 1 条）: plans=1
+[PASS] 复投前快照：plans[0] 含 qty/orderPublicId: {"publicId": "a4c558c9-b195-4295-9715-bee064aed37e", "instrumentId": "BINANCE:SPOT:PIRY1AGHUSDT", "side": "LONG", "status": "EXECUTED", "origin": "SIGNAL", "executionMode": "PAPER", "entry": "112", "stop": "104.16", "target": "135.52", "qty": "1.2755102", "executionNote": null, "orderPublicId": "84b
+[PASS] 复投前快照：计划 qty > 0: qty=1.2755102
+[PASS] 复投前快照：持仓非空（positions 至少 1 条）: positions=1
+[PASS] 复投前快照：持仓数量 > 0: quantity=1.2755102
+[PASS] 复投前快照：持仓 allocationPublicId == 交易资金桶: position=00414f96-e5d5-4824-b767-84ce63b0ee9c task=00414f96-e5d5-4824-b767-84ce63b0ee9c
+[PASS] 复投前快照：交易 allocationPublicId == 资金桶: task=00414f96-e5d5-4824-b767-84ce63b0ee9c expected=00414f96-e5d5-4824-b767-84ce63b0ee9c
+[PASS] 复投前快照：资金桶统计为对象且 publicId 匹配: {"publicId": "00414f96-e5d5-4824-b767-84ce63b0ee9c", "allocatedAmount": 1000.0, "usedAmount": 142.8571424, "availableAmount": 857.1428576, "equity": 1000.0, "realizedPnl": -0.07142857, "unrealizedPnl": 0.0, "fees": 0.07142857, "closedTrades": 0, "winCount": 0, "winRate": null, "maxDrawdown": 0, "ord
+[PASS] 复投前快照：资金桶 ordersCount 字段存在: ordersCount=1
+[PASS] 复投前快照：资金桶 usedAmount 字段存在: usedAmount=142.8571424
+[PASS] 复投前快照：账户 cash 字段存在: cash='9928.5714288'
+[PASS] 复投前快照：成交总量 > 0 且桶归属一致: {"signalsTotal": 3, "plansTotal": 1, "ordersTotal": 1, "fillsTotal": 1, "positionsTotal": 1, "shadowOrdersTotal": 0, "fillsQuantitySum": "1.2755102", "fillsNotional": "142.8571424", "fillOrderPublicIds": ["84b21fba-a422-4dec-9593-f0eab1eb7507"], "orderPublicIds": ["84b21fba-a422-4dec-9593-f0eab1eb7507"], "planQty": "1.2755102", "planOrderPublicId": "84b21fba-a422-4dec-9593-f0eab1eb7507", "positionQuantity": "1.2755102", "positionAllocationPublicId": "00414f96-e5d5-4824-b767-84ce63b0ee9c", "taskAllocationPublicId": "00414f96-e5d5-4824-b767-84ce63b0ee9c", "bucketPublicId": "00414f96-e5d5-4824-b767-84ce63b0ee9c", "bucketOrdersCount": 1, "bucketUsedAmount": "142.8571424", "cash": "9928.5714288"}
+[PASS] 复投前快照的唯一订单即 F 成交订单: orders=['84b21fba-a422-4dec-9593-f0eab1eb7507'] fillOrders=['84b21fba-a422-4dec-9593-f0eab1eb7507'] planOrder=84b21fba-a422-4dec-9593-f0eab1eb7507 order=84b21fba-a422-4dec-9593-f0eab1eb7507
+[PASS] 复投 F 返回 200: status=200
+[PASS] 复投 F 响应 changed=0 且 unchanged=1: {"received": 1, "changed": 0, "unchanged": 1, "checkpoints": [{"symbol": "PIRY1AGHUSDT", "instrumentId": "BINANCE:SPOT:PIRY1AGHUSDT", "interval": "5m", "latestOpenTime": "2026-12-17T00:50:00Z", "missingBarsIn72h": 854, "lagSeconds": 25}]}
+  … 复投完成，等待 12s 复核计数与账务
+[PASS] 复投后快照：成交非空（fills 至少 1 条）: fills=1
+[PASS] 复投后快照：fills[0] 含 quantity/price/orderPublicId: {"id": 56, "orderPublicId": "84b21fba-a422-4dec-9593-f0eab1eb7507", "instrumentId": "BINANCE:SPOT:PIRY1AGHUSDT", "side": "BUY", "quantity": "1.2755102", "price": "112", "fee": "0", "createdAt": "2026-12-17T00:55:24.669899Z"}
+[PASS] 复投后快照：订单非空（orders 至少 1 条）: orders=1
+[PASS] 复投后快照：orders[0].publicId 非空: {"publicId": "84b21fba-a422-4dec-9593-f0eab1eb7507", "accountPublicId": "8b7d92d3-c582-4619-85c5-7dd2b6b05859", "instrumentId": "BINANCE:SPOT:PIRY1AGHUSDT", "side": "BUY", "quantity": "1.2755102", "price": "112", "orderType": "MARKET", "limitPrice": null, "status": "FILLED", "mode": "PAPER", "autoEx
+[PASS] 复投后快照：计划非空（plans 至少 1 条）: plans=1
+[PASS] 复投后快照：plans[0] 含 qty/orderPublicId: {"publicId": "a4c558c9-b195-4295-9715-bee064aed37e", "instrumentId": "BINANCE:SPOT:PIRY1AGHUSDT", "side": "LONG", "status": "EXECUTED", "origin": "SIGNAL", "executionMode": "PAPER", "entry": "112", "stop": "104.16", "target": "135.52", "qty": "1.2755102", "executionNote": null, "orderPublicId": "84b
+[PASS] 复投后快照：计划 qty > 0: qty=1.2755102
+[PASS] 复投后快照：持仓非空（positions 至少 1 条）: positions=1
+[PASS] 复投后快照：持仓数量 > 0: quantity=1.2755102
+[PASS] 复投后快照：持仓 allocationPublicId == 交易资金桶: position=00414f96-e5d5-4824-b767-84ce63b0ee9c task=00414f96-e5d5-4824-b767-84ce63b0ee9c
+[PASS] 复投后快照：交易 allocationPublicId == 资金桶: task=00414f96-e5d5-4824-b767-84ce63b0ee9c expected=00414f96-e5d5-4824-b767-84ce63b0ee9c
+[PASS] 复投后快照：资金桶统计为对象且 publicId 匹配: {"publicId": "00414f96-e5d5-4824-b767-84ce63b0ee9c", "allocatedAmount": 1000.0, "usedAmount": 142.8571424, "availableAmount": 857.1428576, "equity": 1000.0, "realizedPnl": -0.07142857, "unrealizedPnl": 0.0, "fees": 0.07142857, "closedTrades": 0, "winCount": 0, "winRate": null, "maxDrawdown": 0, "ord
+[PASS] 复投后快照：资金桶 ordersCount 字段存在: ordersCount=1
+[PASS] 复投后快照：资金桶 usedAmount 字段存在: usedAmount=142.8571424
+[PASS] 复投后快照：账户 cash 字段存在: cash='9928.5714288'
+[PASS] 复投后快照：成交总量 > 0 且桶归属一致: {"signalsTotal": 3, "plansTotal": 1, "ordersTotal": 1, "fillsTotal": 1, "positionsTotal": 1, "shadowOrdersTotal": 0, "fillsQuantitySum": "1.2755102", "fillsNotional": "142.8571424", "fillOrderPublicIds": ["84b21fba-a422-4dec-9593-f0eab1eb7507"], "orderPublicIds": ["84b21fba-a422-4dec-9593-f0eab1eb7507"], "planQty": "1.2755102", "planOrderPublicId": "84b21fba-a422-4dec-9593-f0eab1eb7507", "positionQuantity": "1.2755102", "positionAllocationPublicId": "00414f96-e5d5-4824-b767-84ce63b0ee9c", "taskAllocationPublicId": "00414f96-e5d5-4824-b767-84ce63b0ee9c", "bucketPublicId": "00414f96-e5d5-4824-b767-84ce63b0ee9c", "bucketOrdersCount": 1, "bucketUsedAmount": "142.8571424", "cash": "9928.5714288"}
+[PASS] 复投前后成交总量（fills.quantity 求和）一致: before='1.2755102' after='1.2755102'
+[PASS] 复投前后成交名义额（fills.quantity×price 求和）一致: before='142.8571424' after='142.8571424'
+[PASS] 复投前后成交归属订单 publicId一致: before=['84b21fba-a422-4dec-9593-f0eab1eb7507'] after=['84b21fba-a422-4dec-9593-f0eab1eb7507']
+[PASS] 复投前后signals 计数一致: before=3 after=3
+[PASS] 复投前后plans 计数一致: before=1 after=1
+[PASS] 复投前后orders 计数一致: before=1 after=1
+[PASS] 复投前后fills 计数一致: before=1 after=1
+[PASS] 复投前后positions 计数一致: before=1 after=1
+[PASS] 复投前后shadow-orders 计数一致: before=0 after=0
+[PASS] 复投前后订单 publicId一致: before=['84b21fba-a422-4dec-9593-f0eab1eb7507'] after=['84b21fba-a422-4dec-9593-f0eab1eb7507']
+[PASS] 复投前后计划 qty一致: before='1.2755102' after='1.2755102'
+[PASS] 复投前后计划 orderPublicId一致: before='84b21fba-a422-4dec-9593-f0eab1eb7507' after='84b21fba-a422-4dec-9593-f0eab1eb7507'
+[PASS] 复投前后持仓数量一致: before='1.2755102' after='1.2755102'
+[PASS] 复投前后持仓资金桶归属一致: before='00414f96-e5d5-4824-b767-84ce63b0ee9c' after='00414f96-e5d5-4824-b767-84ce63b0ee9c'
+[PASS] 复投前后交易资金桶归属一致: before='00414f96-e5d5-4824-b767-84ce63b0ee9c' after='00414f96-e5d5-4824-b767-84ce63b0ee9c'
+[PASS] 复投前后资金桶 publicId一致: before='00414f96-e5d5-4824-b767-84ce63b0ee9c' after='00414f96-e5d5-4824-b767-84ce63b0ee9c'
+[PASS] 复投前后资金桶 ordersCount一致: before=1 after=1
+[PASS] 复投前后资金桶 usedAmount一致: before='142.8571424' after='142.8571424'
+[PASS] 复投前后账户现金一致: before='9928.5714288' after='9928.5714288'
+[PASS] 金额核对：计划 1 条: plans=1
+[PASS] 金额核对：订单 1 条: orders=1
+[PASS] 金额核对：成交 1 条: fills=1
+[PASS] 金额核对：持仓 1 条: positions=1
+[PASS] 唯一计划的 orderPublicId 等于唯一订单 publicId: plan=84b21fba-a422-4dec-9593-f0eab1eb7507 order=84b21fba-a422-4dec-9593-f0eab1eb7507
+[PASS] 计划 entry == 112: entry=112
+[PASS] 计划 qty > 0: qty=1.2755102
+[PASS] 计划 stop 与策略公式一致（112×0.93=104.16）: stop=104.16
+[PASS] 计划 target 与策略公式一致（112×1.21=135.52）: target=135.52
+[PASS] 订单 side == BUY: side=BUY
+[PASS] 订单 status == FILLED: status=FILLED
+[PASS] 订单 autoExecuted == true: autoExecuted=True
+[PASS] 订单 quantity 等于计划 qty: order=1.2755102 plan=1.2755102
+[PASS] 订单 price == 112: price=112
+[PASS] 订单关联信号 id 等于 F 信号 id（金额核对复核）: order.signal.id=380 f_signal.id=380
+[PASS] 成交 quantity 等于订单 quantity: fill=1.2755102 order=1.2755102
+[PASS] 成交 price 等于订单 price: fill=112 order=112
+[PASS] 成交 fee 非空且为 0（PAPER 撮合按设计记 0）: fee=0
+[PASS] 持仓标的一致: position=BINANCE:SPOT:PIRY1AGHUSDT expected=BINANCE:SPOT:PIRY1AGHUSDT
+[PASS] 持仓方向为多: side=LONG
+[PASS] 持仓 quantity 等于成交数量之和: position=1.2755102 fills=1.2755102
+[PASS] 持仓 avgPrice 等于成交价: avg=112 fill=112
+[PASS] 持仓杠杆在 1..10: leverage=2
+[PASS] 持仓 margin 等于名义额 / 杠杆: margin=71.4285712 expected=71.4285712 leverage=2
+[PASS] 持仓资金桶等于交易 allocationPublicId: position=00414f96-e5d5-4824-b767-84ce63b0ee9c task=00414f96-e5d5-4824-b767-84ce63b0ee9c
+[PASS] 订单资金桶归属（间接：交易资金桶订单数 = 1）: 订单响应无 allocationPublicId 字段；allocation 00414f96-e5d5-4824-b767-84ce63b0ee9c ordersCount=1
+[PASS] 资金桶 usedAmount 等于持仓名义额（绑定成交与桶）: used=142.8571424 positionNotional=142.8571424
+[PASS] 资金桶额度为交易金额 1000: allocated=1000.0
+[PASS] 订单 margin 等于持仓 margin: order=71.4285712 position=71.4285712
+[PASS] 账户 cash_after == cash_before − margin: cash_after=9928.5714288 cash_before=10000 margin=71.4285712
+
+stage               signals   plans    orders   fills    positions   shadows   cash                
+------------------  --------  -------  -------  -------  ----------  --------  --------------------
+setup (OFF)         0         0        0        0        0           0         10000               
+zero-order (P)      1         0        0        0        0           0         10000               
+stale (S)           2         0        0        0        0           0         10000               
+reset (R)           2         0        0        0        0           0         10000               
+one-order (F)       3         1        1        1        1           0         9928.5714288        
+repost (F again)    3         1        1        1        1           0         9928.5714288        
+
+证据 JSON：pir/2026-12-13-001-crypto-trade-lifecycle/iterations/011/evidence/r11-1-real-chain/paper_lifecycle_20261217T003502Z.json
+
+JSON 汇总：
+{
+  "ok": true,
+  "error": null,
+  "startedAt": "2026-12-17T00:35:02Z",
+  "finishedAt": "2026-12-17T00:55:37Z",
+  "durationSec": 1234.6,
+  "config": {
+    "apiBase": "http://127.0.0.1:18080",
+    "waitTimeoutSec": 120.0,
+    "javaLogPath": "/tmp/tradepulse-paper-e2e/java.log",
+    "skipBoundaryWait": false
+  },
+  "freshnessGuaranteed": true,
+  "B": "2026-12-17T00:40:00Z",
+  "objects": {
+    "symbol": "PIRY1AGHUSDT",
+    "instrumentId": "BINANCE:SPOT:PIRY1AGHUSDT",
+    "email": "pir-r2-20261217003502-****@tradepulse.local",
+    "accountPublicId": "8b7d92d3-c582-4619-85c5-7dd2b6b05859",
+    "indicatorPublicId": "9f0170fe-0935-4496-acbb-1b3fb97ada86",
+    "strategyPublicId": "37e837b0-1a68-4b68-9697-99573e75b265",
+    "strategyVersionNo": 1,
+    "strategySourceSha256": "fad9dc9c54ca15112580474b65c155a945e583ad6548b247c16dab465dff8a30",
+    "tradeTaskPublicId": "d448a377-e72c-4b32-80d9-50d0fa46feec",
+    "subscriptionPublicId": "094a75b5-8a7c-4e25-89ca-1df5f75487dd",
+    "allocationPublicId": "00414f96-e5d5-4824-b767-84ce63b0ee9c",
+    "enabledAt": "2026-12-17T00:40:02Z",
+    "pOpen": "2026-12-17T00:35:00Z",
+    "sOpen": "2026-12-17T00:40:00Z",
+    "rOpen": "2026-12-17T00:45:00Z",
+    "rClose": "2026-12-17T00:50:00Z",
+    "fOpen": "2026-12-17T00:50:00Z",
+    "fSignalId": 380,
+    "orderPublicId": "84b21fba-a422-4dec-9593-f0eab1eb7507",
+    "orderBucketProof": "indirect-allocation-stats"
+  },
+  "subscription": {
+    "beforeEnable": {
+      "publicId": "094a75b5-8a7c-4e25-89ca-1df5f75487dd",
+      "strategyPublicId": "37e837b0-1a68-4b68-9697-99573e75b265",
+      "instrumentId": "BINANCE:SPOT:PIRY1AGHUSDT",
+      "interval": "5m",
+      "status": "PAUSED",
+      "execution": {
+        "mode": "OFF",
+        "accountPublicId": null,
+        "qty": null,
+        "connectionPublicId": null,
+        "allocationPublicId": null,
+        "maxNotional": null
+      },
+      "updatedAt": "2026-12-17T00:35:02.988837Z"
+    },
+    "afterEnable": {
+      "publicId": "094a75b5-8a7c-4e25-89ca-1df5f75487dd",
+      "strategyPublicId": "37e837b0-1a68-4b68-9697-99573e75b265",
+      "instrumentId": "BINANCE:SPOT:PIRY1AGHUSDT",
+      "interval": "5m",
+      "status": "ACTIVE",
+      "execution": {
+        "mode": "PAPER",
+        "accountPublicId": "8b7d92d3-c582-4619-85c5-7dd2b6b05859",
+        "qty": null,
+        "connectionPublicId": null,
+        "allocationPublicId": "00414f96-e5d5-4824-b767-84ce63b0ee9c",
+        "maxNotional": null
+      },
+      "updatedAt": "2026-12-17T00:40:02.020669Z"
+    }
+  },
+  "repost": {
+    "response": {
+      "received": 1,
+      "changed": 0,
+      "unchanged": 1,
+      "checkpoints": [
+        {
+          "symbol": "PIRY1AGHUSDT",
+          "instrumentId": "BINANCE:SPOT:PIRY1AGHUSDT",
+          "interval": "5m",
+          "latestOpenTime": "2026-12-17T00:50:00Z",
+          "missingBarsIn72h": 854,
+          "lagSeconds": 25
+        }
+      ]
+    },
+    "beforeRepost": {
+      "signalsTotal": 3,
+      "plansTotal": 1,
+      "ordersTotal": 1,
+      "fillsTotal": 1,
+      "positionsTotal": 1,
+      "shadowOrdersTotal": 0,
+      "fillsQuantitySum": "1.2755102",
+      "fillsNotional": "142.8571424",
+      "fillOrderPublicIds": [
+        "84b21fba-a422-4dec-9593-f0eab1eb7507"
+      ],
+      "orderPublicIds": [
+        "84b21fba-a422-4dec-9593-f0eab1eb7507"
+      ],
+      "planQty": "1.2755102",
+      "planOrderPublicId": "84b21fba-a422-4dec-9593-f0eab1eb7507",
+      "positionQuantity": "1.2755102",
+      "positionAllocationPublicId": "00414f96-e5d5-4824-b767-84ce63b0ee9c",
+      "taskAllocationPublicId": "00414f96-e5d5-4824-b767-84ce63b0ee9c",
+      "bucketPublicId": "00414f96-e5d5-4824-b767-84ce63b0ee9c",
+      "bucketOrdersCount": 1,
+      "bucketUsedAmount": "142.8571424",
+      "cash": "9928.5714288"
+    },
+    "afterRepost": {
+      "signalsTotal": 3,
+      "plansTotal": 1,
+      "ordersTotal": 1,
+      "fillsTotal": 1,
+      "positionsTotal": 1,
+      "shadowOrdersTotal": 0,
+      "fillsQuantitySum": "1.2755102",
+      "fillsNotional": "142.8571424",
+      "fillOrderPublicIds": [
+        "84b21fba-a422-4dec-9593-f0eab1eb7507"
+      ],
+      "orderPublicIds": [
+        "84b21fba-a422-4dec-9593-f0eab1eb7507"
+      ],
+      "planQty": "1.2755102",
+      "planOrderPublicId": "84b21fba-a422-4dec-9593-f0eab1eb7507",
+      "positionQuantity": "1.2755102",
+      "positionAllocationPublicId": "00414f96-e5d5-4824-b767-84ce63b0ee9c",
+      "taskAllocationPublicId": "00414f96-e5d5-4824-b767-84ce63b0ee9c",
+      "bucketPublicId": "00414f96-e5d5-4824-b767-84ce63b0ee9c",
+      "bucketOrdersCount": 1,
+      "bucketUsedAmount": "142.8571424",
+      "cash": "9928.5714288"
+    }
+  },
+  "signalPayloads": {
+    "P": {
+      "sma": 103.66666666666667,
+      "stop": 102.3,
+      "target": 133.1
+    },
+    "S": {
+      "sma": 107.0,
+      "stop": 103.23,
+      "target": 134.31
+    },
+    "R": null,
+    "F": {
+      "sma": 104.33333333333333,
+      "stop": 104.16,
+      "target": 135.52
+    }
+  },
+  "barSignalsAtReset": {
+    "P": [
+      {
+        "id": 378,
+        "side": "BUY",
+        "barTime": "2026-12-17T00:35:00Z",
+        "payload": {
+          "sma": 103.66666666666667,
+          "stop": 102.3,
+          "target": 133.1
+        }
+      }
+    ],
+    "S": [
+      {
+        "id": 379,
+        "side": "BUY",
+        "barTime": "2026-12-17T00:40:00Z",
+        "payload": {
+          "sma": 107.0,
+          "stop": 103.23,
+          "target": 134.31
+        }
+      }
+    ],
+    "R": [],
+    "F": []
+  },
+  "signatureCheck": {
+    "status": 200,
+    "items": [
+      {
+        "symbol": "BTCUSDT",
+        "instrumentId": "BINANCE:SPOT:BTCUSDT",
+        "interval": "5m",
+        "latestOpenTime": null,
+        "missingBarsIn72h": 864,
+        "lagSeconds": -1
+      }
+    ]
+  },
+  "repostResponse": {
+    "received": 1,
+    "changed": 0,
+    "unchanged": 1,
+    "checkpoints": [
+      {
+        "symbol": "PIRY1AGHUSDT",
+        "instrumentId": "BINANCE:SPOT:PIRY1AGHUSDT",
+        "interval": "5m",
+        "latestOpenTime": "2026-12-17T00:50:00Z",
+        "missingBarsIn72h": 854,
+        "lagSeconds": 25
+      }
+    ]
+  },
+  "amounts": {
+    "planEntry": "112",
+    "planQty": "1.2755102",
+    "planStop": "104.16",
+    "planTarget": "135.52",
+    "orderQuantity": "1.2755102",
+    "orderPrice": "112",
+    "fillFee": "0",
+    "positionQuantity": "1.2755102",
+    "positionAvgPrice": "112",
+    "leverage": 2,
+    "margin": "71.4285712",
+    "cashBefore": "10000",
+    "cashAfter": "9928.5714288"
+  },
+  "stages": [
+    {
+      "stage": "setup (OFF)",
+      "signals": 0,
+      "plans": 0,
+      "orders": 0,
+      "fills": 0,
+      "positions": 0,
+      "shadows": 0,
+      "cash": "10000"
+    },
+    {
+      "stage": "zero-order (P)",
+      "signals": 1,
+      "plans": 0,
+      "orders": 0,
+      "fills": 0,
+      "positions": 0,
+      "shadows": 0,
+      "cash": "10000"
+    },
+    {
+      "stage": "stale (S)",
+      "signals": 2,
+      "plans": 0,
+      "orders": 0,
+      "fills": 0,
+      "positions": 0,
+      "shadows": 0,
+      "cash": "10000"
+    },
+    {
+      "stage": "reset (R)",
+      "signals": 2,
+      "plans": 0,
+      "orders": 0,
+      "fills": 0,
+      "positions": 0,
+      "shadows": 0,
+      "cash": "10000"
+    },
+    {
+      "stage": "one-order (F)",
+      "signals": 3,
+      "plans": 1,
+      "orders": 1,
+      "fills": 1,
+      "positions": 1,
+      "shadows": 0,
+      "cash": "9928.5714288"
+    },
+    {
+      "stage": "repost (F again)",
+      "signals": 3,
+      "plans": 1,
+      "orders": 1,
+      "fills": 1,
+      "positions": 1,
+      "shadows": 0,
+      "cash": "9928.5714288"
+    }
+  ],
+  "notes": [],
+  "checksSummary": {
+    "total": 144,
+    "failed": 0
+  }
+}
+
+RESULT: PASS（复位后首次有效上穿唯一成交，复投仍一单，金额核对全部通过）

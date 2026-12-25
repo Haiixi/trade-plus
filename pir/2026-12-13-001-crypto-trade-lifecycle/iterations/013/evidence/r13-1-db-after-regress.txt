@@ -1,0 +1,41 @@
+UTC=2026-12-17T14:30:35Z
+QUERY=trade_tasks.id > 263 与 accounts.id > 221 的新建对象（只读）
+ total_tasks | enabled_tasks 
+-------------+---------------
+          11 |             3
+(1 row)
+
+ total_accounts | non_active_accounts 
+----------------+---------------------
+             10 |                   0
+(1 row)
+
+ id  |  origin  | enabled | suspended_reason | execution_mode |       instrument_id        | account_id | account_status | frozen_at | orders_count 
+-----+----------+---------+------------------+----------------+----------------------------+------------+----------------+-----------+--------------
+ 264 | MANUAL   | t       |                  | AUTO           | BINANCE:SPOT:PIRQILA7USDT  |        221 | ACTIVE         |           |            1
+ 265 | MANUAL   | t       |                  | AUTO           | BINANCE:SPOT:PIRG4C3VUSDT  |        222 | ACTIVE         |           |            1
+ 266 | MANUAL   | t       |                  | AUTO           | BINANCE:SPOT:PIRFOPL3USDT  |        223 | ACTIVE         |           |            1
+ 267 | MANUAL   | f       |                  | AUTO           | BINANCE:SPOT:PIRL7VZNDUSDT |        229 | ACTIVE         |           |            0
+ 268 | MANUAL   | f       |                  | AUTO           | BINANCE:SPOT:PIRL2EZI5USDT |        230 | ACTIVE         |           |            0
+ 269 | IMPORTED | f       |                  | AUTO           | BINANCE:SPOT:PIRLJET8XUSDT |        228 | ACTIVE         |           |            0
+ 270 | IMPORTED | f       |                  | AUTO           | BINANCE:SPOT:PIRLFKUE9USDT |        230 | ACTIVE         |           |            0
+ 271 | IMPORTED | f       |                  | AUTO           | BINANCE:SPOT:PIRL0Q5GHUSDT |        224 | ACTIVE         |           |            0
+ 272 | IMPORTED | f       |                  | AUTO           | BINANCE:SPOT:PIRLQY5Y6USDT |        225 | ACTIVE         |           |            0
+ 273 | IMPORTED | f       |                  | AUTO           | BINANCE:SPOT:PIRL9O7OFUSDT |        226 | ACTIVE         |           |            0
+ 274 | IMPORTED | f       |                  | AUTO           | BINANCE:SPOT:PIRLG9R6AUSDT |        227 | ACTIVE         |           |            1
+(11 rows)
+
+ id  | status | mode  | frozen_at | frozen_reason 
+-----+--------+-------+-----------+---------------
+ 222 | ACTIVE | PAPER |           | 
+ 223 | ACTIVE | PAPER |           | 
+ 224 | ACTIVE | PAPER |           | 
+ 225 | ACTIVE | PAPER |           | 
+ 226 | ACTIVE | PAPER |           | 
+ 227 | ACTIVE | PAPER |           | 
+ 228 | ACTIVE | PAPER |           | 
+ 229 | ACTIVE | PAPER |           | 
+ 230 | ACTIVE | PAPER |           | 
+ 231 | ACTIVE | PAPER |           | 
+(10 rows)
+

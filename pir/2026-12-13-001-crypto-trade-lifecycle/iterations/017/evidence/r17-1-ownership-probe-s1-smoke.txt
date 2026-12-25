@@ -1,0 +1,23 @@
+== R17-1 持仓按交易归属真实链路探测 scenario=S1 (smoke) ==
+repo=/root/workspace/projects/trade-pulse
+run_dir=/tmp/tradepulse-paper-e2e
+output=/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/017/evidence/r17-1-ownership-probe-s1-smoke.txt
+started_utc=2026-12-19T14:31:02Z
+2026-12-19T14:31:02Z 场景 S1：B0=2026-12-19T14:45:00Z，A 周期 5m，B 周期 15m，K_B=3，标的 PIR4IMGOUSDT
+2026-12-19T14:31:02Z [PASS] S1 准备 POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）: status=201 body={"publicId": "2ecfde26-4341-4892-a32f-f1ba67fdb6ba", "category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE", "status": "ACTIVE", "cash": "10000"}
+2026-12-19T14:31:02Z [PASS] S1 预热 5m K 线 6 根（十字星，已收盘）：签名摄入返回 200（received=6）: status=200 raw={"received": 6, "changed": 6, "unchanged": 0, "checkpoints": [{"symbol": "PIR4IMGOUSDT", "instrumentId": "BINANCE:SPOT:PIR4IMGOUSDT", "interval": "5m", "latestOpenTime": "2026-12-19T14:20:00Z", "missingBarsIn72h": 858, "lagSeconds": 362}]}
+2026-12-19T14:31:02Z [FAIL] S1 预热 15m K 线 6 根（十字星，已收盘）：签名摄入返回 200（received=6）: status=400 raw={"code": "VALIDATION_ERROR", "message": "candles[0].interval must be 5m", "messageZh": "candles[0].interval 必须为 5m"}
+2026-12-19T14:31:02Z [FATAL] RunFailure: S1 预热 15m K 线 6 根（十字星，已收盘）：签名摄入返回 200（received=6）: status=400 raw={"code": "VALIDATION_ERROR", "message": "candles[0].interval must be 5m", "messageZh": "candles[0].interval 必须为 5m"}
+2026-12-19T14:31:47Z 结果 JSON：/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/017/evidence/r17-1-ownership-probe-s1-smoke-20261219T143102Z.json
+2026-12-19T14:31:47Z RESIDUAL_SECRET_SCAN(json)=clean
+
+[FAIL] S1 预热 15m K 线 6 根（十字星，已收盘）：签名摄入返回 200（received=6）: status=400 raw={"code": "VALIDATION_ERROR", "message": "candles[0].interval must be 5m", "messageZh": "candles[0].interval 必须为 5m"}
+UTC_END=2026-12-19T14:31:47Z
+checksSummary: total=3 pass=2 fail=1 skipped=0
+2 PASS / 1 FAIL
+RESULT: FAIL
+FATAL=RunFailure: S1 预热 15m K 线 6 根（十字星，已收盘）：签名摄入返回 200（received=6）: status=400 raw={"code": "VALIDATION_ERROR", "message": "candles[0].interval must be 5m", "messageZh": "candles[0].interval 必须为 5m"}
+RESIDUAL_SECRET_SCAN: clean
+JSON_SCAN=RESIDUAL_SECRET_SCAN: clean
+FAILED_OUTPUT_KEPT=/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/017/evidence/r17-1-ownership-probe-s1-smoke.txt
+WRAPPER_EXIT=1

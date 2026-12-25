@@ -1,0 +1,20 @@
+﻿# AC-06 完整 Pine 原稿导入 · 真实链路探针（2026-11-28，本机 8080 后端 + 8091 Runtime）
+# 输入：docs/references/strategy/超级趋势特殊形态策略.txt（168 行 Pine v5 strategy）
+# 命令：python _tmp/probe_pine_e2e.py（login → compile language=pine → 建会话 → 读快照 → 释放）
+
+login: 200
+compile: 200
+  language: pine | generated: python
+  name: Pine strategy | artifactId: a95d6244-2619-4106-ab6a-ad755b3b14dd
+  pineSourceDigest: c5e53fa356c2087d62527a285f27460e893972afd1682e99773c36afca692856
+  params: [('factor', 6.0), ('usually_profit', 3.3), ('min_profit', 0.8), ('max_profit', 3.6), ('other_profit_limit', 1.2)]
+  series: [('p1', '趋势看涨', True), ('p2', '趋势看跌', True), ('p3', 'pS', False)]
+  events: ['reversalUp', 'reversalDown', 'openLong', 'openShort', 'closeLong', 'closeShort']
+  warmup: 180 | capabilities: ['fillBetween', 'line', 'marker', 'segments']
+session: 201
+  sessionId: 50ba6cfd-f058-4959-a20e-125838723b60 | candles: 120
+  study: pine ready ['p1', 'p2', 'p3']
+  fills: [('f1', 'p1', 'p3'), ('f2', 'p2', 'p3')]
+  events: 14 ['reversalUp', 'openLong', 'closeLong', 'reversalDown', 'openShort', 'closeShort']
+  points: 360
+release: 204

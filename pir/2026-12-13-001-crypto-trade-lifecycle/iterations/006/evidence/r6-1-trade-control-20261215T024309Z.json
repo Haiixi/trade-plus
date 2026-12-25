@@ -1,0 +1,4045 @@
+{
+  "scenario": "R6-1 trade run-control (AC-4)",
+  "mode": "full",
+  "ok": false,
+  "fatalError": null,
+  "startedAt": "2026-12-15T02:43:09Z",
+  "finishedAt": "2026-12-15T03:27:20Z",
+  "durationSec": 2651.9,
+  "config": {
+    "apiBase": "http://127.0.0.1:18080",
+    "mode": "full",
+    "T0": "2026-12-15T02:50:00Z",
+    "freezeReason": "暂停观察（R6 验证）",
+    "barSeconds": 300,
+    "javaLogPath": "/tmp/tradepulse-paper-e2e/java.log"
+  },
+  "T0": "2026-12-15T02:50:00Z",
+  "objects": {
+    "instruments": {
+      "X1": {
+        "symbol": "PIR651ZT3USDT",
+        "instrumentId": "BINANCE:SPOT:PIR651ZT3USDT"
+      },
+      "X2": {
+        "symbol": "PIR6C966VUSDT",
+        "instrumentId": "BINANCE:SPOT:PIR6C966VUSDT"
+      },
+      "X3": {
+        "symbol": "PIR6J038OUSDT",
+        "instrumentId": "BINANCE:SPOT:PIR6J038OUSDT"
+      }
+    },
+    "user": {
+      "email": "pir-r6-20261215024309-****@tradepulse.local"
+    },
+    "accounts": {
+      "A1": {
+        "publicId": "59c3528a-d8e2-499b-93fc-467499b7dedf",
+        "cash": "10000"
+      },
+      "A2": {
+        "publicId": "731c6bd3-5e29-4f07-9f26-9cde89b7939a",
+        "cash": "10000"
+      },
+      "A3": {
+        "publicId": "2792064b-4a34-4b57-9e67-76ded62943cd",
+        "cash": "10000"
+      }
+    },
+    "indicatorPublicId": "d82ffb7d-ae96-496c-9c1e-408462b9146a",
+    "strategies": {
+      "S1": {
+        "publicId": "99ba0d55-1874-46db-9708-b7e6595d9749",
+        "name": "R6 S1 PIR651ZT3USDT sma3"
+      },
+      "S2": {
+        "publicId": "b5beae08-93a1-4a18-81ff-39a2eb492ad5",
+        "name": "R6 S2 PIR6C966VUSDT sma3"
+      },
+      "S3": {
+        "publicId": "13086357-09a0-403a-9b61-cf82c1aaca03",
+        "name": "R6 S3 PIR6J038OUSDT sma3"
+      }
+    },
+    "trades": {
+      "T1": {
+        "publicId": "89c623c2-943d-4f9b-9898-b54ceb5e0006",
+        "accountPublicId": "59c3528a-d8e2-499b-93fc-467499b7dedf",
+        "strategyPublicId": "99ba0d55-1874-46db-9708-b7e6595d9749",
+        "instrumentId": "BINANCE:SPOT:PIR651ZT3USDT",
+        "symbol": "PIR651ZT3USDT",
+        "executionMode": "MANUAL",
+        "name": "R6 T1 PIR651ZT3USDT MANUAL",
+        "allocationPublicId": "194837af-b1a7-47a1-af18-a7808e5b7f09",
+        "initialDiagnosisStatus": "recorded",
+        "subscriptionPublicId": "bbc5752a-34a5-4438-a87f-2e1604a2937b",
+        "subscriptionAfterEnable": {
+          "publicId": "bbc5752a-34a5-4438-a87f-2e1604a2937b",
+          "strategyPublicId": "99ba0d55-1874-46db-9708-b7e6595d9749",
+          "instrumentId": "BINANCE:SPOT:PIR651ZT3USDT",
+          "interval": "5m",
+          "status": "ACTIVE",
+          "execution": {
+            "mode": "PAPER",
+            "accountPublicId": "59c3528a-d8e2-499b-93fc-467499b7dedf",
+            "qty": null,
+            "connectionPublicId": null,
+            "allocationPublicId": "194837af-b1a7-47a1-af18-a7808e5b7f09",
+            "maxNotional": null
+          },
+          "updatedAt": "2026-12-15T02:43:09.563584Z"
+        },
+        "finalAfterCleanup": {
+          "enabled": false,
+          "status": "OFF"
+        }
+      },
+      "T2": {
+        "publicId": "09d30b18-f032-43bc-8bc7-081675151e27",
+        "accountPublicId": "731c6bd3-5e29-4f07-9f26-9cde89b7939a",
+        "strategyPublicId": "b5beae08-93a1-4a18-81ff-39a2eb492ad5",
+        "instrumentId": "BINANCE:SPOT:PIR6C966VUSDT",
+        "symbol": "PIR6C966VUSDT",
+        "executionMode": "AUTO",
+        "name": "R6 T2 PIR6C966VUSDT AUTO",
+        "allocationPublicId": "e87e902d-f2c3-400d-ace3-bf909d5066c9",
+        "initialDiagnosisStatus": "recorded",
+        "subscriptionPublicId": "52fdbc50-c109-4eba-9bbd-cbab31cace38",
+        "subscriptionAfterEnable": {
+          "publicId": "52fdbc50-c109-4eba-9bbd-cbab31cace38",
+          "strategyPublicId": "b5beae08-93a1-4a18-81ff-39a2eb492ad5",
+          "instrumentId": "BINANCE:SPOT:PIR6C966VUSDT",
+          "interval": "5m",
+          "status": "ACTIVE",
+          "execution": {
+            "mode": "PAPER",
+            "accountPublicId": "731c6bd3-5e29-4f07-9f26-9cde89b7939a",
+            "qty": null,
+            "connectionPublicId": null,
+            "allocationPublicId": "e87e902d-f2c3-400d-ace3-bf909d5066c9",
+            "maxNotional": null
+          },
+          "updatedAt": "2026-12-15T02:43:09.588731Z"
+        },
+        "finalAfterCleanup": {
+          "enabled": false,
+          "status": "OFF"
+        }
+      },
+      "T3": {
+        "publicId": "2967d8d8-203c-4a9f-9e02-1e63473dbe96",
+        "accountPublicId": "2792064b-4a34-4b57-9e67-76ded62943cd",
+        "strategyPublicId": "13086357-09a0-403a-9b61-cf82c1aaca03",
+        "instrumentId": "BINANCE:SPOT:PIR6J038OUSDT",
+        "symbol": "PIR6J038OUSDT",
+        "executionMode": "AUTO",
+        "name": "R6 T3 PIR6J038OUSDT AUTO",
+        "allocationPublicId": "0eb57763-f975-4c59-b7bf-b15f6de80749",
+        "initialDiagnosisStatus": "recorded",
+        "subscriptionPublicId": "08c50712-cb8a-4b7b-b0cc-2d0278c79916",
+        "subscriptionAfterEnable": {
+          "publicId": "08c50712-cb8a-4b7b-b0cc-2d0278c79916",
+          "strategyPublicId": "13086357-09a0-403a-9b61-cf82c1aaca03",
+          "instrumentId": "BINANCE:SPOT:PIR6J038OUSDT",
+          "interval": "5m",
+          "status": "ACTIVE",
+          "execution": {
+            "mode": "PAPER",
+            "accountPublicId": "2792064b-4a34-4b57-9e67-76ded62943cd",
+            "qty": null,
+            "connectionPublicId": null,
+            "allocationPublicId": "0eb57763-f975-4c59-b7bf-b15f6de80749",
+            "maxNotional": null
+          },
+          "updatedAt": "2026-12-15T02:43:09.619124Z"
+        },
+        "bar1Cash": "9928.5714288",
+        "bar1PositionQty": "1.2755102",
+        "bar1PositionMargin": "71.4285712",
+        "finalAfterCleanup": {
+          "enabled": false,
+          "status": "OFF"
+        }
+      }
+    }
+  },
+  "warmupPlan": {
+    "X1": {
+      "early": [
+        "2026-12-15T02:20:00Z",
+        "2026-12-15T02:25:00Z",
+        "2026-12-15T02:30:00Z",
+        "2026-12-15T02:35:00Z"
+      ],
+      "late": [
+        "2026-12-15T02:40:00Z",
+        "2026-12-15T02:45:00Z"
+      ]
+    },
+    "X2": {
+      "early": [
+        "2026-12-15T02:20:00Z",
+        "2026-12-15T02:25:00Z",
+        "2026-12-15T02:30:00Z",
+        "2026-12-15T02:35:00Z"
+      ],
+      "late": [
+        "2026-12-15T02:40:00Z",
+        "2026-12-15T02:45:00Z"
+      ]
+    },
+    "X3": {
+      "early": [
+        "2026-12-15T02:20:00Z",
+        "2026-12-15T02:25:00Z",
+        "2026-12-15T02:30:00Z",
+        "2026-12-15T02:35:00Z"
+      ],
+      "late": [
+        "2026-12-15T02:40:00Z",
+        "2026-12-15T02:45:00Z"
+      ]
+    }
+  },
+  "precheckBodies": {
+    "R6-1": {
+      "planInput": {
+        "side": "LONG",
+        "stop": "104.16",
+        "entry": "112.0",
+        "equity": "1000.0",
+        "period": "SCALP",
+        "target": "135.52",
+        "feeRate": "0.0005",
+        "zoneTop": null,
+        "leverage": 2,
+        "stopMode": "PRICE",
+        "riskLevel": "MEDIUM",
+        "stopSource": "MANUAL",
+        "zoneBottom": null,
+        "instrumentId": "BINANCE:SPOT:PIR651ZT3USDT",
+        "zonePublicId": null
+      },
+      "planComputed": {
+        "rr": "3.0",
+        "qty": "1.2755102",
+        "fees": "0.16",
+        "margin": "71.43",
+        "riskPct": "1.0",
+        "stopPct": "7.0",
+        "notional": "142.86",
+        "converged": false,
+        "riskBudget": "10.0",
+        "stopDistance": "7.84",
+        "marginUsagePct": "7.14",
+        "exposureMultiple": "0.1429"
+      },
+      "precheckBody": {
+        "accountPublicId": "59c3528a-d8e2-499b-93fc-467499b7dedf",
+        "instrumentId": "BINANCE:SPOT:PIR651ZT3USDT",
+        "side": "LONG",
+        "qty": "1.2755102",
+        "entry": "112.0",
+        "stop": "104.16",
+        "leverage": 2,
+        "period": "SCALP"
+      }
+    }
+  },
+  "prechecks": {
+    "R6-1": {
+      "httpStatus": 200,
+      "allowed": true,
+      "tokenPresent": true,
+      "riskTier": "LOW",
+      "equity": "10000.0",
+      "notional": "142.86",
+      "margin": "71.43",
+      "checks": [
+        {
+          "code": "KILL_SWITCH",
+          "pass": true,
+          "blocking": true,
+          "detail": "未熔断"
+        },
+        {
+          "code": "COOLDOWN",
+          "pass": true,
+          "blocking": true,
+          "detail": "无冷静期"
+        },
+        {
+          "code": "RISK_LIMIT_BREACH",
+          "pass": true,
+          "blocking": true,
+          "detail": "单笔风险 0.1% ≤ 上限 2.0%（低风险）"
+        },
+        {
+          "code": "EXPOSURE_LIMIT",
+          "pass": true,
+          "blocking": true,
+          "detail": "单笔敞口 0.0143 倍 ≤ 上限 0.5 倍（低风险）"
+        },
+        {
+          "code": "INSTRUMENT_EXPOSURE_LIMIT",
+          "pass": true,
+          "blocking": true,
+          "detail": "标的敞口 0.0143 倍 ≤ 上限 0.5 倍（低风险）"
+        },
+        {
+          "code": "TOTAL_EXPOSURE_LIMIT",
+          "pass": true,
+          "blocking": true,
+          "detail": "总敞口 0.0143 倍 ≤ 上限 1.0 倍（低风险）"
+        },
+        {
+          "code": "POSITION_CAP",
+          "pass": true,
+          "blocking": true,
+          "detail": "分仓余量充足：剩余 8000.0"
+        },
+        {
+          "code": "ORDERS_PER_DAY",
+          "pass": true,
+          "blocking": true,
+          "detail": "今日已下单 0 笔，上限 5 笔（低风险）"
+        },
+        {
+          "code": "DAILY_LOSS_LIMIT",
+          "pass": true,
+          "blocking": true,
+          "detail": "当日亏损 0.0% ≤ 上限 2.0%（低风险）"
+        },
+        {
+          "code": "DRAWDOWN_LIMIT",
+          "pass": true,
+          "blocking": true,
+          "detail": "自权益峰值回撤 0.0% ≤ 上限 10.0%（低风险）"
+        },
+        {
+          "code": "CONSECUTIVE_LOSSES",
+          "pass": true,
+          "blocking": true,
+          "detail": "连亏 0 笔，上限 2 笔（低风险）"
+        },
+        {
+          "code": "LIQUIDITY_GATE",
+          "pass": true,
+          "blocking": true,
+          "detail": "未配置闸门，按放行处理"
+        }
+      ],
+      "blockingFailures": [],
+      "suggestions": [],
+      "repeatSameToken": {
+        "httpStatus": 409,
+        "code": "CONFLICT",
+        "message": "计划未审批，当前 EXECUTED",
+        "messageZh": "计划未审批，当前 EXECUTED",
+        "briefExpected": "400 ORDER_TOKEN_INVALID"
+      },
+      "repeatNewPrecheck": {
+        "httpStatus": 200,
+        "allowed": true,
+        "tokenPresent": true,
+        "riskTier": "LOW",
+        "equity": "10000.0",
+        "notional": "142.86",
+        "margin": "71.43",
+        "checks": [
+          {
+            "code": "KILL_SWITCH",
+            "pass": true,
+            "blocking": true,
+            "detail": "未熔断"
+          },
+          {
+            "code": "COOLDOWN",
+            "pass": true,
+            "blocking": true,
+            "detail": "无冷静期"
+          },
+          {
+            "code": "RISK_LIMIT_BREACH",
+            "pass": true,
+            "blocking": true,
+            "detail": "单笔风险 0.1% ≤ 上限 2.0%（低风险）"
+          },
+          {
+            "code": "EXPOSURE_LIMIT",
+            "pass": true,
+            "blocking": true,
+            "detail": "单笔敞口 0.0143 倍 ≤ 上限 0.5 倍（低风险）"
+          },
+          {
+            "code": "INSTRUMENT_EXPOSURE_LIMIT",
+            "pass": true,
+            "blocking": true,
+            "detail": "标的敞口 0.0286 倍 ≤ 上限 0.5 倍（低风险）"
+          },
+          {
+            "code": "TOTAL_EXPOSURE_LIMIT",
+            "pass": true,
+            "blocking": true,
+            "detail": "总敞口 0.0286 倍 ≤ 上限 1.0 倍（低风险）"
+          },
+          {
+            "code": "POSITION_CAP",
+            "pass": true,
+            "blocking": true,
+            "detail": "分仓余量充足：剩余 7857.14"
+          },
+          {
+            "code": "ORDERS_PER_DAY",
+            "pass": true,
+            "blocking": true,
+            "detail": "今日已下单 1 笔，上限 5 笔（低风险）"
+          },
+          {
+            "code": "DAILY_LOSS_LIMIT",
+            "pass": true,
+            "blocking": true,
+            "detail": "当日亏损 0.0% ≤ 上限 2.0%（低风险）"
+          },
+          {
+            "code": "DRAWDOWN_LIMIT",
+            "pass": true,
+            "blocking": true,
+            "detail": "自权益峰值回撤 0.0% ≤ 上限 10.0%（低风险）"
+          },
+          {
+            "code": "CONSECUTIVE_LOSSES",
+            "pass": true,
+            "blocking": true,
+            "detail": "连亏 0 笔，上限 2 笔（低风险）"
+          },
+          {
+            "code": "LIQUIDITY_GATE",
+            "pass": true,
+            "blocking": true,
+            "detail": "未配置闸门，按放行处理"
+          }
+        ],
+        "blockingFailures": [],
+        "suggestions": []
+      },
+      "repeatNewTokenExecute": {
+        "httpStatus": 409,
+        "error": {
+          "code": "CONFLICT",
+          "message": "计划未审批，当前 EXECUTED",
+          "messageZh": "计划未审批，当前 EXECUTED"
+        }
+      }
+    }
+  },
+  "diagnoses": {
+    "initial": {
+      "T1": {
+        "status": "WARNING",
+        "checks": [
+          {
+            "code": "ENABLED",
+            "level": "OK",
+            "message": "交易已开启",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "ACCOUNT",
+            "level": "OK",
+            "message": "账户状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "RISK",
+            "level": "OK",
+            "message": "风控状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY",
+            "level": "OK",
+            "message": "策略运行中",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "CANDLE",
+            "level": "OK",
+            "message": "K 线数据已就绪",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "SIGNAL",
+            "level": "WARN",
+            "message": "还没有产生信号，交易自然不会下单",
+            "hint": "策略只在 K 线收盘后判断；确认策略运行、周期内有新 K 线",
+            "at": null
+          },
+          {
+            "code": "BUCKET",
+            "level": "OK",
+            "message": "整桶型交易，额度上限为资金桶金额",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "TODAY_ORDERS",
+            "level": "INFO",
+            "message": "今日订单 0 笔",
+            "hint": null,
+            "at": null
+          }
+        ],
+        "recentFlow": null
+      },
+      "T2": {
+        "status": "WARNING",
+        "checks": [
+          {
+            "code": "ENABLED",
+            "level": "OK",
+            "message": "交易已开启",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "ACCOUNT",
+            "level": "OK",
+            "message": "账户状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "RISK",
+            "level": "OK",
+            "message": "风控状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY",
+            "level": "OK",
+            "message": "策略运行中",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "CANDLE",
+            "level": "OK",
+            "message": "K 线数据已就绪",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "SIGNAL",
+            "level": "WARN",
+            "message": "还没有产生信号，交易自然不会下单",
+            "hint": "策略只在 K 线收盘后判断；确认策略运行、周期内有新 K 线",
+            "at": null
+          },
+          {
+            "code": "BUCKET",
+            "level": "OK",
+            "message": "整桶型交易，额度上限为资金桶金额",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "TODAY_ORDERS",
+            "level": "INFO",
+            "message": "今日订单 0 笔",
+            "hint": null,
+            "at": null
+          }
+        ],
+        "recentFlow": null
+      },
+      "T3": {
+        "status": "WARNING",
+        "checks": [
+          {
+            "code": "ENABLED",
+            "level": "OK",
+            "message": "交易已开启",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "ACCOUNT",
+            "level": "OK",
+            "message": "账户状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "RISK",
+            "level": "OK",
+            "message": "风控状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY",
+            "level": "OK",
+            "message": "策略运行中",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "CANDLE",
+            "level": "OK",
+            "message": "K 线数据已就绪",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "SIGNAL",
+            "level": "WARN",
+            "message": "还没有产生信号，交易自然不会下单",
+            "hint": "策略只在 K 线收盘后判断；确认策略运行、周期内有新 K 线",
+            "at": null
+          },
+          {
+            "code": "BUCKET",
+            "level": "OK",
+            "message": "整桶型交易，额度上限为资金桶金额",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "TODAY_ORDERS",
+            "level": "INFO",
+            "message": "今日订单 0 笔",
+            "hint": null,
+            "at": null
+          }
+        ],
+        "recentFlow": null
+      }
+    },
+    "manualWaiting": {
+      "status": "HEALTHY",
+      "checks": [
+        {
+          "code": "ENABLED",
+          "level": "OK",
+          "message": "交易已开启",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "ACCOUNT",
+          "level": "OK",
+          "message": "账户状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "RISK",
+          "level": "OK",
+          "message": "风控状态正常",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "STRATEGY",
+          "level": "OK",
+          "message": "策略运行中",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "CANDLE",
+          "level": "OK",
+          "message": "K 线数据已就绪",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "SIGNAL",
+          "level": "INFO",
+          "message": "最近一次信号已产生",
+          "hint": null,
+          "at": "2026-12-15T03:00:20.088688Z"
+        },
+        {
+          "code": "LAST_REJECTION",
+          "level": "INFO",
+          "message": "执行方式为人工确认，信号生成计划后等待人工执行",
+          "hint": null,
+          "at": "2026-12-15T03:00:20.252779Z"
+        },
+        {
+          "code": "BUCKET",
+          "level": "OK",
+          "message": "整桶型交易，额度上限为资金桶金额",
+          "hint": null,
+          "at": null
+        },
+        {
+          "code": "TODAY_ORDERS",
+          "level": "INFO",
+          "message": "今日订单 0 笔",
+          "hint": null,
+          "at": null
+        }
+      ],
+      "recentFlow": {
+        "signal": {
+          "id": 201,
+          "side": "BUY",
+          "barTime": "2026-12-15T02:55:00Z",
+          "createdAt": "2026-12-15T03:00:20.088688Z"
+        },
+        "plan": {
+          "publicId": "ab0eb67d-300a-4d47-89e6-22bf1c16d6de",
+          "status": "DRAFT",
+          "origin": "SIGNAL",
+          "executionNote": null,
+          "orderPublicId": null,
+          "createdAt": "2026-12-15T03:00:20.235509Z"
+        },
+        "order": null,
+        "lastShadow": {
+          "reason": "MANUAL",
+          "reasonDetail": null,
+          "openedAt": "2026-12-15T03:00:20.252779Z"
+        }
+      }
+    },
+    "afterFreeze": {
+      "T2": {
+        "status": "BLOCKED",
+        "checks": [
+          {
+            "code": "ENABLED",
+            "level": "OK",
+            "message": "交易已开启",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "SUSPENDED",
+            "level": "BLOCK",
+            "message": "交易已暂停：账户已冻结",
+            "hint": "处理暂停原因后恢复交易",
+            "at": null
+          },
+          {
+            "code": "ACCOUNT",
+            "level": "BLOCK",
+            "message": "账户已冻结",
+            "hint": "先解冻账户，再恢复交易",
+            "at": null
+          },
+          {
+            "code": "RISK",
+            "level": "OK",
+            "message": "风控状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY",
+            "level": "OK",
+            "message": "策略运行中",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "CANDLE",
+            "level": "OK",
+            "message": "K 线数据已就绪",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "SIGNAL",
+            "level": "WARN",
+            "message": "还没有产生信号，交易自然不会下单",
+            "hint": "策略只在 K 线收盘后判断；确认策略运行、周期内有新 K 线",
+            "at": null
+          },
+          {
+            "code": "BUCKET",
+            "level": "OK",
+            "message": "整桶型交易，额度上限为资金桶金额",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "TODAY_ORDERS",
+            "level": "INFO",
+            "message": "今日订单 0 笔",
+            "hint": null,
+            "at": null
+          }
+        ]
+      }
+    },
+    "afterUnfreeze": {
+      "T2": {
+        "status": "BLOCKED",
+        "checks": [
+          {
+            "code": "ENABLED",
+            "level": "OK",
+            "message": "交易已开启",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "SUSPENDED",
+            "level": "BLOCK",
+            "message": "交易已暂停：账户已冻结",
+            "hint": "处理暂停原因后恢复交易",
+            "at": null
+          },
+          {
+            "code": "ACCOUNT",
+            "level": "OK",
+            "message": "账户状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "RISK",
+            "level": "OK",
+            "message": "风控状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY",
+            "level": "OK",
+            "message": "策略运行中",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "CANDLE",
+            "level": "OK",
+            "message": "K 线数据已就绪",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "SIGNAL",
+            "level": "INFO",
+            "message": "最近一次信号已产生",
+            "hint": null,
+            "at": "2026-12-15T03:05:20.139819Z"
+          },
+          {
+            "code": "LAST_REJECTION",
+            "level": "INFO",
+            "message": "执行方式为人工确认，信号生成计划后等待人工执行",
+            "hint": null,
+            "at": "2026-12-15T03:05:20.817538Z"
+          },
+          {
+            "code": "BUCKET",
+            "level": "OK",
+            "message": "整桶型交易，额度上限为资金桶金额",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "TODAY_ORDERS",
+            "level": "INFO",
+            "message": "今日订单 0 笔",
+            "hint": null,
+            "at": null
+          }
+        ]
+      }
+    },
+    "afterDisable": {
+      "T3": {
+        "status": "BLOCKED",
+        "checks": [
+          {
+            "code": "ENABLED",
+            "level": "BLOCK",
+            "message": "交易未开启",
+            "hint": "打开交易开关后才会自动下单",
+            "at": null
+          },
+          {
+            "code": "ACCOUNT",
+            "level": "OK",
+            "message": "账户状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "RISK",
+            "level": "OK",
+            "message": "风控状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY",
+            "level": "OK",
+            "message": "策略运行中",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "CANDLE",
+            "level": "OK",
+            "message": "K 线数据已就绪",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "SIGNAL",
+            "level": "INFO",
+            "message": "最近一次信号已产生",
+            "hint": null,
+            "at": "2026-12-15T03:05:20.203085Z"
+          },
+          {
+            "code": "LAST_REJECTION",
+            "level": "WARN",
+            "message": "最近一次自动执行被拦截：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）",
+            "hint": "按原因调整仓位 / 额度，或查看运行日志",
+            "at": "2026-12-15T03:05:20.867007Z"
+          },
+          {
+            "code": "BUCKET",
+            "level": "OK",
+            "message": "整桶型交易，额度上限为资金桶金额",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "TODAY_ORDERS",
+            "level": "INFO",
+            "message": "今日订单 1 笔",
+            "hint": null,
+            "at": null
+          }
+        ]
+      }
+    }
+  },
+  "signals": {
+    "T1": {
+      "bar1": {
+        "planPublicId": "ab0eb67d-300a-4d47-89e6-22bf1c16d6de",
+        "signal": {
+          "id": 201,
+          "instrumentId": "BINANCE:SPOT:PIR651ZT3USDT",
+          "interval": "5m",
+          "side": "BUY",
+          "strength": "0.6",
+          "barTime": "2026-12-15T02:55:00Z",
+          "stop": "104.16",
+          "target": "135.52",
+          "reason": null,
+          "createdAt": "2026-12-15T03:00:20.088688Z"
+        },
+        "orderPublicId": "6fa8c036-ceda-4819-bdc5-acf584cbf319",
+        "planStrategyId": 32,
+        "fill": {
+          "orderPublicId": "6fa8c036-ceda-4819-bdc5-acf584cbf319",
+          "quantity": "1.2755102",
+          "price": "112",
+          "cash": "9928.5714288",
+          "positionQuantity": "1.2755102",
+          "positionMargin": "71.4285712"
+        }
+      },
+      "bar2": {
+        "planPublicId": "9efa72c3-9bcb-41bd-a250-8d0a1b099e8f",
+        "signal": {
+          "id": 204,
+          "instrumentId": "BINANCE:SPOT:PIR651ZT3USDT",
+          "interval": "5m",
+          "side": "BUY",
+          "strength": "0.6",
+          "barTime": "2026-12-15T03:00:00Z",
+          "stop": "105.09",
+          "target": "136.73",
+          "reason": null,
+          "createdAt": "2026-12-15T03:05:20.076402Z"
+        }
+      }
+    },
+    "T2": {
+      "resumedAt": "2026-12-15T03:10:50Z",
+      "bar3": {
+        "signalId": 207,
+        "barTime": "2026-12-15T03:05:00Z",
+        "skipReason": "SIGNAL_BEFORE_TASK_ENABLED"
+      },
+      "bar4": {
+        "planPublicId": "ddc6c715-0a28-4da9-b9e6-de3378e274c0",
+        "orderPublicId": "44da919e-a296-4590-9f0d-bd1614b325bf",
+        "signal": {
+          "id": 208,
+          "instrumentId": "BINANCE:SPOT:PIR6C966VUSDT",
+          "interval": "5m",
+          "side": "BUY",
+          "strength": "0.6",
+          "barTime": "2026-12-15T03:10:00Z",
+          "stop": "106.95",
+          "target": "139.15",
+          "reason": null,
+          "createdAt": "2026-12-15T03:15:20.074817Z"
+        }
+      }
+    },
+    "T3": {
+      "bar1": {
+        "planPublicId": "b79d0f8a-9191-4443-b124-30f12a8a433c",
+        "orderPublicId": "67990b6d-502d-4396-a7b1-35d068fe10c6",
+        "bar1_order_ids": [
+          "67990b6d-502d-4396-a7b1-35d068fe10c6"
+        ],
+        "signal": {
+          "id": 203,
+          "instrumentId": "BINANCE:SPOT:PIR6J038OUSDT",
+          "interval": "5m",
+          "side": "BUY",
+          "strength": "0.6",
+          "barTime": "2026-12-15T02:55:00Z",
+          "stop": "104.16",
+          "target": "135.52",
+          "reason": null,
+          "createdAt": "2026-12-15T03:00:20.216107Z"
+        },
+        "planStrategyId": 34
+      },
+      "bar4_bar5": [
+        {
+          "id": 210,
+          "barTime": "2026-12-15T03:15:00Z",
+          "side": "BUY",
+          "skipReason": "SIGNAL_BEFORE_TASK_ENABLED"
+        },
+        {
+          "id": 209,
+          "barTime": "2026-12-15T03:10:00Z",
+          "side": "BUY",
+          "skipReason": "SIGNAL_STALE"
+        }
+      ]
+    }
+  },
+  "signalsMeta": {
+    "X1": {
+      "symbol": "PIR651ZT3USDT",
+      "instrumentId": "BINANCE:SPOT:PIR651ZT3USDT"
+    },
+    "X2": {
+      "symbol": "PIR6C966VUSDT",
+      "instrumentId": "BINANCE:SPOT:PIR6C966VUSDT"
+    },
+    "X3": {
+      "symbol": "PIR6J038OUSDT",
+      "instrumentId": "BINANCE:SPOT:PIR6J038OUSDT"
+    }
+  },
+  "executionModes": {
+    "T3-after-disable": {
+      "query": "accountPublicId=2792064b-4a34-4b57-9e67-76ded62943cd&instrumentId=BINANCE:SPOT:PIR6J038OUSDT&strategyId=34",
+      "status": 200,
+      "body": {
+        "accountPublicId": "2792064b-4a34-4b57-9e67-76ded62943cd",
+        "strategyId": 34,
+        "instrumentId": "BINANCE:SPOT:PIR6J038OUSDT",
+        "mode": "MANUAL",
+        "maxNotionalPerOrder": null,
+        "maxAutoOrdersPerDay": 3,
+        "acknowledgedRisk": true,
+        "updatedAt": "2026-12-15T03:07:52.063377Z"
+      }
+    }
+  },
+  "subscriptions": {
+    "T3-after-disable": {
+      "publicId": "08c50712-cb8a-4b7b-b0cc-2d0278c79916",
+      "strategyPublicId": "13086357-09a0-403a-9b61-cf82c1aaca03",
+      "instrumentId": "BINANCE:SPOT:PIR6J038OUSDT",
+      "interval": "5m",
+      "status": "PAUSED",
+      "execution": {
+        "mode": "OFF",
+        "accountPublicId": null,
+        "qty": null,
+        "connectionPublicId": null,
+        "allocationPublicId": null,
+        "maxNotional": null
+      },
+      "updatedAt": "2026-12-15T03:07:52.062588Z"
+    },
+    "T3-after-reenable": {
+      "publicId": "08c50712-cb8a-4b7b-b0cc-2d0278c79916",
+      "strategyPublicId": "13086357-09a0-403a-9b61-cf82c1aaca03",
+      "instrumentId": "BINANCE:SPOT:PIR6J038OUSDT",
+      "interval": "5m",
+      "status": "ACTIVE",
+      "execution": {
+        "mode": "PAPER",
+        "accountPublicId": "2792064b-4a34-4b57-9e67-76ded62943cd",
+        "qty": null,
+        "connectionPublicId": null,
+        "allocationPublicId": "0eb57763-f975-4c59-b7bf-b15f6de80749",
+        "maxNotional": null
+      },
+      "updatedAt": "2026-12-15T03:20:50.016265Z"
+    }
+  },
+  "repost": {},
+  "repostBar1Response": {
+    "received": 1,
+    "changed": 0,
+    "unchanged": 1,
+    "checkpoints": [
+      {
+        "symbol": "PIR651ZT3USDT",
+        "instrumentId": "BINANCE:SPOT:PIR651ZT3USDT",
+        "interval": "5m",
+        "latestOpenTime": "2026-12-15T02:55:00Z",
+        "missingBarsIn72h": 856,
+        "lagSeconds": 113
+      }
+    ]
+  },
+  "warmupLateResponse": {
+    "received": 6,
+    "changed": 6,
+    "unchanged": 0,
+    "checkpoints": [
+      {
+        "symbol": "PIR651ZT3USDT",
+        "instrumentId": "BINANCE:SPOT:PIR651ZT3USDT",
+        "interval": "5m",
+        "latestOpenTime": "2026-12-15T02:45:00Z",
+        "missingBarsIn72h": 858,
+        "lagSeconds": 2
+      },
+      {
+        "symbol": "PIR6C966VUSDT",
+        "instrumentId": "BINANCE:SPOT:PIR6C966VUSDT",
+        "interval": "5m",
+        "latestOpenTime": "2026-12-15T02:45:00Z",
+        "missingBarsIn72h": 858,
+        "lagSeconds": 2
+      },
+      {
+        "symbol": "PIR6J038OUSDT",
+        "instrumentId": "BINANCE:SPOT:PIR6J038OUSDT",
+        "interval": "5m",
+        "latestOpenTime": "2026-12-15T02:45:00Z",
+        "missingBarsIn72h": 858,
+        "lagSeconds": 2
+      }
+    ]
+  },
+  "engine": {
+    "stop": {
+      "rc": 0,
+      "output": "OLD_PID=2391358\nexecution_pid=2391358\nexecution_starttime=1155323671\nexecution_cmd=tradepulse_runtime.execution_engine.main\n[e2e-env] 停止 execution engine（pid 2391358，starttime 与命令行归属已核对）\nSTOP_OK=1"
+    },
+    "oldPid": 2391358,
+    "stopOwnership": {
+      "execution_pid": "2391358",
+      "execution_starttime": "1155323671",
+      "execution_cmd": "tradepulse_runtime.execution_engine.main"
+    },
+    "start": {
+      "rc": 0,
+      "output": "[e2e-env] 启动 execution engine（runtime_executor，RUNNER_ID=paper-e2e-exec）\n[e2e-env] execution engine pid 2404187，日志 /tmp/tradepulse-paper-e2e/execution.log\n[e2e-env] strategy runner / execution engine 已就绪（LISTEN 已注册）\nNEW_PID=2404187\nexecution_pid=2404187\nexecution_starttime=1155474936\nexecution_cmd=tradepulse_runtime.execution_engine.main\nCHECK_WORKERS_RC=0\nSTART_OK=1",
+      "newPid": "2404187",
+      "oldPid": "2391358"
+    },
+    "newPid": 2404187,
+    "startOwnership": {
+      "execution_pid": "2404187",
+      "execution_starttime": "1155474936",
+      "execution_cmd": "tradepulse_runtime.execution_engine.main"
+    }
+  },
+  "stages": [
+    {
+      "at": "2026-12-15T02:43:09Z",
+      "label": "setup-done",
+      "trades": {
+        "T1": {
+          "signals": 0,
+          "plans": 0,
+          "orders": 0,
+          "fills": 0,
+          "positions": 0,
+          "shadows": 0,
+          "cash": "10000",
+          "positionQty": "0",
+          "positionMargin": "0",
+          "planStatuses": [],
+          "orderStatuses": [],
+          "shadowReasons": []
+        },
+        "T2": {
+          "signals": 0,
+          "plans": 0,
+          "orders": 0,
+          "fills": 0,
+          "positions": 0,
+          "shadows": 0,
+          "cash": "10000",
+          "positionQty": "0",
+          "positionMargin": "0",
+          "planStatuses": [],
+          "orderStatuses": [],
+          "shadowReasons": []
+        },
+        "T3": {
+          "signals": 0,
+          "plans": 0,
+          "orders": 0,
+          "fills": 0,
+          "positions": 0,
+          "shadows": 0,
+          "cash": "10000",
+          "positionQty": "0",
+          "positionMargin": "0",
+          "planStatuses": [],
+          "orderStatuses": [],
+          "shadowReasons": []
+        }
+      }
+    },
+    {
+      "at": "2026-12-15T02:55:50Z",
+      "label": "bar0-zero",
+      "trades": {
+        "T1": {
+          "signals": 0,
+          "plans": 0,
+          "orders": 0,
+          "fills": 0,
+          "positions": 0,
+          "shadows": 0,
+          "cash": "10000",
+          "positionQty": "0",
+          "positionMargin": "0",
+          "planStatuses": [],
+          "orderStatuses": [],
+          "shadowReasons": []
+        },
+        "T2": {
+          "signals": 0,
+          "plans": 0,
+          "orders": 0,
+          "fills": 0,
+          "positions": 0,
+          "shadows": 0,
+          "cash": "10000",
+          "positionQty": "0",
+          "positionMargin": "0",
+          "planStatuses": [],
+          "orderStatuses": [],
+          "shadowReasons": []
+        },
+        "T3": {
+          "signals": 0,
+          "plans": 0,
+          "orders": 0,
+          "fills": 0,
+          "positions": 0,
+          "shadows": 0,
+          "cash": "10000",
+          "positionQty": "0",
+          "positionMargin": "0",
+          "planStatuses": [],
+          "orderStatuses": [],
+          "shadowReasons": []
+        }
+      }
+    },
+    {
+      "at": "2026-12-15T03:01:52Z",
+      "label": "r6-1-waiting-manual",
+      "trades": {
+        "T1": {
+          "signals": 1,
+          "plans": 1,
+          "orders": 0,
+          "fills": 0,
+          "positions": 0,
+          "shadows": 1,
+          "cash": "10000",
+          "positionQty": "0",
+          "positionMargin": "0",
+          "planStatuses": [
+            "DRAFT"
+          ],
+          "orderStatuses": [],
+          "shadowReasons": [
+            "MANUAL"
+          ]
+        },
+        "T2": {
+          "signals": 1,
+          "plans": 1,
+          "orders": 0,
+          "fills": 0,
+          "positions": 0,
+          "shadows": 1,
+          "cash": "10000",
+          "positionQty": "0",
+          "positionMargin": "0",
+          "planStatuses": [
+            "DRAFT"
+          ],
+          "orderStatuses": [],
+          "shadowReasons": [
+            "MANUAL"
+          ]
+        },
+        "T3": {
+          "signals": 1,
+          "plans": 1,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadows": 0,
+          "cash": "9928.5714288",
+          "positionQty": "1.2755102",
+          "positionMargin": "71.4285712",
+          "planStatuses": [
+            "EXECUTED"
+          ],
+          "orderStatuses": [
+            "FILLED"
+          ],
+          "shadowReasons": []
+        }
+      }
+    },
+    {
+      "at": "2026-12-15T03:01:53Z",
+      "label": "r6-1-filled",
+      "trades": {
+        "T1": {
+          "signals": 1,
+          "plans": 1,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadows": 1,
+          "cash": "9928.5714288",
+          "positionQty": "1.2755102",
+          "positionMargin": "71.4285712",
+          "planStatuses": [
+            "EXECUTED"
+          ],
+          "orderStatuses": [
+            "FILLED"
+          ],
+          "shadowReasons": [
+            "MANUAL"
+          ]
+        },
+        "T2": {
+          "signals": 1,
+          "plans": 1,
+          "orders": 0,
+          "fills": 0,
+          "positions": 0,
+          "shadows": 1,
+          "cash": "10000",
+          "positionQty": "0",
+          "positionMargin": "0",
+          "planStatuses": [
+            "DRAFT"
+          ],
+          "orderStatuses": [],
+          "shadowReasons": [
+            "MANUAL"
+          ]
+        },
+        "T3": {
+          "signals": 1,
+          "plans": 1,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadows": 0,
+          "cash": "9928.5714288",
+          "positionQty": "1.2755102",
+          "positionMargin": "71.4285712",
+          "planStatuses": [
+            "EXECUTED"
+          ],
+          "orderStatuses": [
+            "FILLED"
+          ],
+          "shadowReasons": []
+        }
+      }
+    },
+    {
+      "at": "2026-12-15T03:07:51Z",
+      "label": "bar2-complete",
+      "trades": {
+        "T1": {
+          "signals": 2,
+          "plans": 2,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadows": 2,
+          "cash": "9928.5714288",
+          "positionQty": "1.2755102",
+          "positionMargin": "71.4285712",
+          "planStatuses": [
+            "DRAFT",
+            "EXECUTED"
+          ],
+          "orderStatuses": [
+            "FILLED"
+          ],
+          "shadowReasons": [
+            "MANUAL",
+            "MANUAL"
+          ]
+        },
+        "T2": {
+          "signals": 2,
+          "plans": 2,
+          "orders": 0,
+          "fills": 0,
+          "positions": 0,
+          "shadows": 2,
+          "cash": "10000",
+          "positionQty": "0",
+          "positionMargin": "0",
+          "planStatuses": [
+            "DRAFT",
+            "DRAFT"
+          ],
+          "orderStatuses": [],
+          "shadowReasons": [
+            "MANUAL",
+            "MANUAL"
+          ]
+        },
+        "T3": {
+          "signals": 2,
+          "plans": 2,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadows": 1,
+          "cash": "9928.5714288",
+          "positionQty": "1.2755102",
+          "positionMargin": "71.4285712",
+          "planStatuses": [
+            "DRAFT",
+            "EXECUTED"
+          ],
+          "orderStatuses": [
+            "FILLED"
+          ],
+          "shadowReasons": [
+            "AUTO_REJECTED"
+          ]
+        }
+      }
+    },
+    {
+      "at": "2026-12-15T03:07:52Z",
+      "label": "after-disable-t3",
+      "trades": {
+        "T1": {
+          "signals": 2,
+          "plans": 2,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadows": 2,
+          "cash": "9928.5714288",
+          "positionQty": "1.2755102",
+          "positionMargin": "71.4285712",
+          "planStatuses": [
+            "DRAFT",
+            "EXECUTED"
+          ],
+          "orderStatuses": [
+            "FILLED"
+          ],
+          "shadowReasons": [
+            "MANUAL",
+            "MANUAL"
+          ]
+        },
+        "T2": {
+          "signals": 2,
+          "plans": 2,
+          "orders": 0,
+          "fills": 0,
+          "positions": 0,
+          "shadows": 2,
+          "cash": "10000",
+          "positionQty": "0",
+          "positionMargin": "0",
+          "planStatuses": [
+            "DRAFT",
+            "DRAFT"
+          ],
+          "orderStatuses": [],
+          "shadowReasons": [
+            "MANUAL",
+            "MANUAL"
+          ]
+        },
+        "T3": {
+          "signals": 2,
+          "plans": 2,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadows": 1,
+          "cash": "9928.5714288",
+          "positionQty": "1.2755102",
+          "positionMargin": "71.4285712",
+          "planStatuses": [
+            "DRAFT",
+            "EXECUTED"
+          ],
+          "orderStatuses": [
+            "FILLED"
+          ],
+          "shadowReasons": [
+            "AUTO_REJECTED"
+          ]
+        }
+      }
+    },
+    {
+      "at": "2026-12-15T03:11:22Z",
+      "label": "bar3-skipped",
+      "trades": {
+        "T1": {
+          "signals": 2,
+          "plans": 2,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadows": 2,
+          "cash": "9928.5714288",
+          "positionQty": "1.2755102",
+          "positionMargin": "71.4285712",
+          "planStatuses": [
+            "DRAFT",
+            "EXECUTED"
+          ],
+          "orderStatuses": [
+            "FILLED"
+          ],
+          "shadowReasons": [
+            "MANUAL",
+            "MANUAL"
+          ]
+        },
+        "T2": {
+          "signals": 3,
+          "plans": 2,
+          "orders": 0,
+          "fills": 0,
+          "positions": 0,
+          "shadows": 2,
+          "cash": "10000",
+          "positionQty": "0",
+          "positionMargin": "0",
+          "planStatuses": [
+            "DRAFT",
+            "DRAFT"
+          ],
+          "orderStatuses": [],
+          "shadowReasons": [
+            "MANUAL",
+            "MANUAL"
+          ]
+        },
+        "T3": {
+          "signals": 2,
+          "plans": 2,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadows": 1,
+          "cash": "9928.5714288",
+          "positionQty": "1.2755102",
+          "positionMargin": "71.4285712",
+          "planStatuses": [
+            "DRAFT",
+            "EXECUTED"
+          ],
+          "orderStatuses": [
+            "FILLED"
+          ],
+          "shadowReasons": [
+            "AUTO_REJECTED"
+          ]
+        }
+      }
+    },
+    {
+      "at": "2026-12-15T03:15:23Z",
+      "label": "after-bar4-r6-2",
+      "trades": {
+        "T1": {
+          "signals": 2,
+          "plans": 2,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadows": 2,
+          "cash": "9928.5714288",
+          "positionQty": "1.2755102",
+          "positionMargin": "71.4285712",
+          "planStatuses": [
+            "DRAFT",
+            "EXECUTED"
+          ],
+          "orderStatuses": [
+            "FILLED"
+          ],
+          "shadowReasons": [
+            "MANUAL",
+            "MANUAL"
+          ]
+        },
+        "T2": {
+          "signals": 4,
+          "plans": 3,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadows": 2,
+          "cash": "9928.57142885",
+          "positionQty": "1.24223602",
+          "positionMargin": "71.42857115",
+          "planStatuses": [
+            "EXECUTED",
+            "DRAFT",
+            "DRAFT"
+          ],
+          "orderStatuses": [
+            "FILLED"
+          ],
+          "shadowReasons": [
+            "MANUAL",
+            "MANUAL"
+          ]
+        },
+        "T3": {
+          "signals": 2,
+          "plans": 2,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadows": 1,
+          "cash": "9928.5714288",
+          "positionQty": "1.2755102",
+          "positionMargin": "71.4285712",
+          "planStatuses": [
+            "DRAFT",
+            "EXECUTED"
+          ],
+          "orderStatuses": [
+            "FILLED"
+          ],
+          "shadowReasons": [
+            "AUTO_REJECTED"
+          ]
+        }
+      }
+    },
+    {
+      "at": "2026-12-15T03:21:18Z",
+      "label": "bar4-bar5-skipped",
+      "trades": {
+        "T1": {
+          "signals": 2,
+          "plans": 2,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadows": 2,
+          "cash": "9928.5714288",
+          "positionQty": "1.2755102",
+          "positionMargin": "71.4285712",
+          "planStatuses": [
+            "DRAFT",
+            "EXECUTED"
+          ],
+          "orderStatuses": [
+            "FILLED"
+          ],
+          "shadowReasons": [
+            "MANUAL",
+            "MANUAL"
+          ]
+        },
+        "T2": {
+          "signals": 4,
+          "plans": 3,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadows": 2,
+          "cash": "9928.57142885",
+          "positionQty": "1.24223602",
+          "positionMargin": "71.42857115",
+          "planStatuses": [
+            "EXECUTED",
+            "DRAFT",
+            "DRAFT"
+          ],
+          "orderStatuses": [
+            "FILLED"
+          ],
+          "shadowReasons": [
+            "MANUAL",
+            "MANUAL"
+          ]
+        },
+        "T3": {
+          "signals": 4,
+          "plans": 2,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadows": 1,
+          "cash": "9928.5714288",
+          "positionQty": "1.2755102",
+          "positionMargin": "71.4285712",
+          "planStatuses": [
+            "DRAFT",
+            "EXECUTED"
+          ],
+          "orderStatuses": [
+            "FILLED"
+          ],
+          "shadowReasons": [
+            "AUTO_REJECTED"
+          ]
+        }
+      }
+    },
+    {
+      "at": "2026-12-15T03:27:20Z",
+      "label": "bar6-filled",
+      "trades": {
+        "T1": {
+          "signals": 2,
+          "plans": 2,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadows": 2,
+          "cash": "9928.5714288",
+          "positionQty": "1.2755102",
+          "positionMargin": "71.4285712",
+          "planStatuses": [
+            "DRAFT",
+            "EXECUTED"
+          ],
+          "orderStatuses": [
+            "FILLED"
+          ],
+          "shadowReasons": [
+            "MANUAL",
+            "MANUAL"
+          ]
+        },
+        "T2": {
+          "signals": 4,
+          "plans": 3,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadows": 2,
+          "cash": "9928.57142885",
+          "positionQty": "1.24223602",
+          "positionMargin": "71.42857115",
+          "planStatuses": [
+            "EXECUTED",
+            "DRAFT",
+            "DRAFT"
+          ],
+          "orderStatuses": [
+            "FILLED"
+          ],
+          "shadowReasons": [
+            "MANUAL",
+            "MANUAL"
+          ]
+        },
+        "T3": {
+          "signals": 5,
+          "plans": 3,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadows": 2,
+          "cash": "9928.5714288",
+          "positionQty": "1.2755102",
+          "positionMargin": "71.4285712",
+          "planStatuses": [
+            "DRAFT",
+            "DRAFT",
+            "EXECUTED"
+          ],
+          "orderStatuses": [
+            "FILLED"
+          ],
+          "shadowReasons": [
+            "AUTO_REJECTED",
+            "AUTO_REJECTED"
+          ]
+        }
+      }
+    },
+    {
+      "at": "2026-12-15T03:27:20Z",
+      "label": "repost-bar6",
+      "trades": {
+        "T1": {
+          "signals": 2,
+          "plans": 2,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadows": 2,
+          "cash": "9928.5714288",
+          "positionQty": "1.2755102",
+          "positionMargin": "71.4285712",
+          "planStatuses": [
+            "DRAFT",
+            "EXECUTED"
+          ],
+          "orderStatuses": [
+            "FILLED"
+          ],
+          "shadowReasons": [
+            "MANUAL",
+            "MANUAL"
+          ]
+        },
+        "T2": {
+          "signals": 4,
+          "plans": 3,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadows": 2,
+          "cash": "9928.57142885",
+          "positionQty": "1.24223602",
+          "positionMargin": "71.42857115",
+          "planStatuses": [
+            "EXECUTED",
+            "DRAFT",
+            "DRAFT"
+          ],
+          "orderStatuses": [
+            "FILLED"
+          ],
+          "shadowReasons": [
+            "MANUAL",
+            "MANUAL"
+          ]
+        },
+        "T3": {
+          "signals": 5,
+          "plans": 3,
+          "orders": 1,
+          "fills": 1,
+          "positions": 1,
+          "shadows": 2,
+          "cash": "9928.5714288",
+          "positionQty": "1.2755102",
+          "positionMargin": "71.4285712",
+          "planStatuses": [
+            "DRAFT",
+            "DRAFT",
+            "EXECUTED"
+          ],
+          "orderStatuses": [
+            "FILLED"
+          ],
+          "shadowReasons": [
+            "AUTO_REJECTED",
+            "AUTO_REJECTED"
+          ]
+        }
+      }
+    }
+  ],
+  "timeline": [
+    {
+      "at": "2026-12-15T02:50:02Z",
+      "step": "补齐预热 K 线",
+      "detail": "6 根"
+    },
+    {
+      "at": "2026-12-15T02:55:20Z",
+      "step": "投递 bar0（close=90）",
+      "detail": "X1/X2/X3"
+    },
+    {
+      "at": "2026-12-15T03:00:20Z",
+      "step": "投递 bar1（close=112）",
+      "detail": "X1/X2/X3"
+    },
+    {
+      "at": "2026-12-15T03:00:21Z",
+      "step": "R6-1 bar1 计划首次观测",
+      "detail": ""
+    },
+    {
+      "at": "2026-12-15T03:03:00Z",
+      "step": "停止 execution engine（ownership 核对）",
+      "detail": "要求 R6-1 成交已完成"
+    },
+    {
+      "at": "2026-12-15T03:05:20Z",
+      "step": "投递 bar2（close=113）",
+      "detail": "X1/X2/X3"
+    },
+    {
+      "at": "2026-12-15T03:07:51Z",
+      "step": "解冻 A2",
+      "detail": "校验 T2 仍 PAUSED、诊断 SUSPENDED BLOCK / ACCOUNT OK、无 RESUMED"
+    },
+    {
+      "at": "2026-12-15T03:07:52Z",
+      "step": "disable T3",
+      "detail": "closePositions=false"
+    },
+    {
+      "at": "2026-12-15T03:07:52Z",
+      "step": "启动 execution engine（ownership 核对）",
+      "detail": ""
+    },
+    {
+      "at": "2026-12-15T03:10:20Z",
+      "step": "投递 X3 bar3（关闭期间）",
+      "detail": "close=114"
+    },
+    {
+      "at": "2026-12-15T03:10:50Z",
+      "step": "R6-2 显式恢复 T2",
+      "detail": "POST /trade-tasks/T2/enable {}"
+    },
+    {
+      "at": "2026-12-15T03:11:10Z",
+      "step": "投递 X2 bar3（恢复前已收盘）",
+      "detail": "close=114"
+    },
+    {
+      "at": "2026-12-15T03:15:20Z",
+      "step": "投递 X2 bar4（close=115）",
+      "detail": "恢复后新鲜有效行情"
+    },
+    {
+      "at": "2026-12-15T03:20:50Z",
+      "step": "R6-3 重新开启 T3",
+      "detail": "POST /trade-tasks/T3/enable {}"
+    },
+    {
+      "at": "2026-12-15T03:21:10Z",
+      "step": "投递 X3 bar4（115）+ bar5（116）",
+      "detail": "关闭前/陈旧边界"
+    },
+    {
+      "at": "2026-12-15T03:25:20Z",
+      "step": "投递 X3 bar6（close=117）",
+      "detail": "新鲜有效行情"
+    },
+    {
+      "at": "2026-12-15T03:27:20Z",
+      "step": "复投 X3 bar6（原样）",
+      "detail": "changed=0, unchanged=1"
+    }
+  ],
+  "javaLog": {
+    "skipLines": [
+      "2026-12-15T11:11:11.485+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #207 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-15T03:10:00Z 早于交易 57 生效时间 2026-12-15T03:10:50.014317Z",
+      "2026-12-15T11:21:12.766+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #209 跳过自动交易 SIGNAL_STALE: bar 收盘 2026-12-15T03:15:00Z 距今 372 秒 > 300",
+      "2026-12-15T11:21:12.771+08:00  INFO 1724887 --- [tradepulse] [   scheduling-2] c.t.position.service.SignalPlanPoller    : 信号 #210 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 2026-12-15T03:20:00Z 早于交易 58 生效时间 2026-12-15T03:20:50.026662Z"
+    ],
+    "signalSkipReasons": {
+      "207": "SIGNAL_BEFORE_TASK_ENABLED",
+      "209": "SIGNAL_STALE",
+      "210": "SIGNAL_BEFORE_TASK_ENABLED"
+    }
+  },
+  "final": {
+    "T1": {
+      "detail": {
+        "publicId": "89c623c2-943d-4f9b-9898-b54ceb5e0006",
+        "name": "R6 T1 PIR651ZT3USDT MANUAL",
+        "origin": "MANUAL",
+        "archived": false,
+        "accountPublicId": "59c3528a-d8e2-499b-93fc-467499b7dedf",
+        "accountName": "R6 A1 PIR651ZT3USDT 024309",
+        "accountCategory": "CRYPTO",
+        "accountMode": "PAPER",
+        "accountStatus": "ACTIVE",
+        "strategyPublicId": "99ba0d55-1874-46db-9708-b7e6595d9749",
+        "strategyName": "R6 S1 PIR651ZT3USDT sma3",
+        "strategyStatus": "ACTIVE",
+        "instrumentId": "BINANCE:SPOT:PIR651ZT3USDT",
+        "interval": "5m",
+        "executionMode": "MANUAL",
+        "amount": "1000",
+        "usedAmount": "142.8571424",
+        "allocatedAmount": "1000",
+        "sharedBucket": true,
+        "allocationPublicId": "194837af-b1a7-47a1-af18-a7808e5b7f09",
+        "riskPct": null,
+        "maxNotionalPerOrder": null,
+        "maxAutoOrdersPerDay": null,
+        "enabled": true,
+        "status": "RUNNING",
+        "pauseReason": null,
+        "authStatus": null,
+        "lastSignalAt": "2026-12-15T03:05:20.076402Z",
+        "lastOrderAt": "2026-12-15T03:01:52.490530Z",
+        "ordersCount": 1,
+        "realizedPnl": "0",
+        "unrealizedPnl": "1.2755102",
+        "todayRealizedPnl": "0",
+        "fees": "0",
+        "closedTrades": 0,
+        "winCount": 0,
+        "maxDrawdown": "0",
+        "blockedCount": 0,
+        "profitFactor": null,
+        "expectancy": null,
+        "notes": null,
+        "scheduledStartAt": null,
+        "expiresAt": null,
+        "autoStartAttemptedAt": null,
+        "createdAt": "2026-12-15T02:43:09.527107Z",
+        "updatedAt": "2026-12-15T02:43:09.569104Z"
+      },
+      "diagnosis": {
+        "status": "HEALTHY",
+        "checkedAt": "2026-12-15T03:27:20.662821421Z",
+        "checks": [
+          {
+            "code": "ENABLED",
+            "level": "OK",
+            "message": "交易已开启",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "ACCOUNT",
+            "level": "OK",
+            "message": "账户状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "RISK",
+            "level": "OK",
+            "message": "风控状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY",
+            "level": "OK",
+            "message": "策略运行中",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "CANDLE",
+            "level": "OK",
+            "message": "K 线数据已就绪",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "SIGNAL",
+            "level": "INFO",
+            "message": "最近一次信号已产生",
+            "hint": null,
+            "at": "2026-12-15T03:05:20.076402Z"
+          },
+          {
+            "code": "LAST_REJECTION",
+            "level": "INFO",
+            "message": "执行方式为人工确认，信号生成计划后等待人工执行",
+            "hint": null,
+            "at": "2026-12-15T03:05:20.793127Z"
+          },
+          {
+            "code": "BUCKET",
+            "level": "OK",
+            "message": "整桶型交易，额度上限为资金桶金额",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "TODAY_ORDERS",
+            "level": "INFO",
+            "message": "今日订单 1 笔",
+            "hint": null,
+            "at": null
+          }
+        ],
+        "recentFlow": {
+          "signal": {
+            "id": 204,
+            "side": "BUY",
+            "barTime": "2026-12-15T03:00:00Z",
+            "createdAt": "2026-12-15T03:05:20.076402Z"
+          },
+          "plan": {
+            "publicId": "9efa72c3-9bcb-41bd-a250-8d0a1b099e8f",
+            "status": "DRAFT",
+            "origin": "SIGNAL",
+            "executionNote": null,
+            "orderPublicId": null,
+            "createdAt": "2026-12-15T03:05:20.782536Z"
+          },
+          "order": {
+            "publicId": "6fa8c036-ceda-4819-bdc5-acf584cbf319",
+            "status": "FILLED",
+            "side": "BUY",
+            "quantity": "1.2755102",
+            "price": "112",
+            "rejectReason": null,
+            "createdAt": "2026-12-15T03:01:52.490530Z"
+          },
+          "lastShadow": {
+            "reason": "MANUAL",
+            "reasonDetail": null,
+            "openedAt": "2026-12-15T03:05:20.793127Z"
+          }
+        }
+      },
+      "tabs": {
+        "signals": {
+          "total": 2,
+          "items": [
+            {
+              "id": 204,
+              "instrumentId": "BINANCE:SPOT:PIR651ZT3USDT",
+              "interval": "5m",
+              "side": "BUY",
+              "strength": "0.6",
+              "barTime": "2026-12-15T03:00:00Z",
+              "stop": "105.09",
+              "target": "136.73",
+              "reason": null,
+              "createdAt": "2026-12-15T03:05:20.076402Z"
+            },
+            {
+              "id": 201,
+              "instrumentId": "BINANCE:SPOT:PIR651ZT3USDT",
+              "interval": "5m",
+              "side": "BUY",
+              "strength": "0.6",
+              "barTime": "2026-12-15T02:55:00Z",
+              "stop": "104.16",
+              "target": "135.52",
+              "reason": null,
+              "createdAt": "2026-12-15T03:00:20.088688Z"
+            }
+          ]
+        },
+        "plans": {
+          "total": 2,
+          "items": [
+            {
+              "publicId": "9efa72c3-9bcb-41bd-a250-8d0a1b099e8f",
+              "instrumentId": "BINANCE:SPOT:PIR651ZT3USDT",
+              "side": "LONG",
+              "status": "DRAFT",
+              "origin": "SIGNAL",
+              "executionMode": "PAPER",
+              "entry": "113",
+              "stop": "105.09",
+              "target": "136.73",
+              "qty": "1.2642225",
+              "executionNote": null,
+              "orderPublicId": null,
+              "createdAt": "2026-12-15T03:05:20.782536Z"
+            },
+            {
+              "publicId": "ab0eb67d-300a-4d47-89e6-22bf1c16d6de",
+              "instrumentId": "BINANCE:SPOT:PIR651ZT3USDT",
+              "side": "LONG",
+              "status": "EXECUTED",
+              "origin": "SIGNAL",
+              "executionMode": "PAPER",
+              "entry": "112",
+              "stop": "104.16",
+              "target": "135.52",
+              "qty": "1.2755102",
+              "executionNote": null,
+              "orderPublicId": "6fa8c036-ceda-4819-bdc5-acf584cbf319",
+              "createdAt": "2026-12-15T03:00:20.235509Z"
+            }
+          ]
+        },
+        "orders": {
+          "total": 1,
+          "items": [
+            {
+              "publicId": "6fa8c036-ceda-4819-bdc5-acf584cbf319",
+              "accountPublicId": "59c3528a-d8e2-499b-93fc-467499b7dedf",
+              "instrumentId": "BINANCE:SPOT:PIR651ZT3USDT",
+              "side": "BUY",
+              "quantity": "1.2755102",
+              "price": "112",
+              "orderType": "MARKET",
+              "limitPrice": null,
+              "status": "FILLED",
+              "mode": "PAPER",
+              "autoExecuted": false,
+              "clientOrderId": "plan-ab0eb67d-300a-4d47-89e6-22bf1c16d6de",
+              "rejectReason": null,
+              "strategyPublicId": "99ba0d55-1874-46db-9708-b7e6595d9749",
+              "createdAt": "2026-12-15T03:01:52.490530Z",
+              "updatedAt": "2026-12-15T03:01:52.743142Z",
+              "venueOrderId": null,
+              "connectionPublicId": null,
+              "signal": {
+                "id": 201,
+                "side": "BUY",
+                "strength": "0.6",
+                "barTime": "2026-12-15T02:55:00Z",
+                "createdAt": "2026-12-15T03:00:20.088688Z"
+              },
+              "direction": "LONG",
+              "positionEffect": "OPEN",
+              "leverage": 2,
+              "margin": "71.4285712",
+              "orderSource": "PLAN"
+            }
+          ]
+        },
+        "fills": {
+          "total": 1,
+          "items": [
+            {
+              "id": 7,
+              "orderPublicId": "6fa8c036-ceda-4819-bdc5-acf584cbf319",
+              "instrumentId": "BINANCE:SPOT:PIR651ZT3USDT",
+              "side": "BUY",
+              "quantity": "1.2755102",
+              "price": "112",
+              "fee": "0",
+              "createdAt": "2026-12-15T03:01:52.743142Z"
+            }
+          ]
+        },
+        "positions": {
+          "total": 1,
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:PIR651ZT3USDT",
+              "quantity": "1.2755102",
+              "avgPrice": "112",
+              "instrumentName": "PIR651ZT3USDT",
+              "side": "LONG",
+              "markPrice": "113",
+              "markPriceSource": "CANDLE",
+              "marketValue": "144.1326526",
+              "unrealizedPnl": "1.2755102",
+              "unrealizedPnlPct": "0.8929",
+              "currency": "USDT",
+              "stopPrice": "104.16",
+              "targetPrice": "135.52",
+              "sourceFillCount": 1,
+              "firstFillAt": "2026-12-15T03:01:52.743142Z",
+              "lastFillAt": "2026-12-15T03:01:52.743142Z",
+              "source": "FILLS",
+              "leverage": 2,
+              "margin": "71.4285712",
+              "liquidationPrice": "56.56",
+              "marginReturnPct": "1.7857",
+              "allocationPublicId": "194837af-b1a7-47a1-af18-a7808e5b7f09"
+            }
+          ]
+        },
+        "shadow-orders": {
+          "total": 2,
+          "items": [
+            {
+              "publicId": "d1f736dc-842e-4047-af09-d4d8f1f1fbd1",
+              "instrumentId": "BINANCE:SPOT:PIR651ZT3USDT",
+              "interval": "5m",
+              "side": "LONG",
+              "entryPrice": "113",
+              "stopPrice": "105.09",
+              "targetPrice": "136.73",
+              "quantity": "1.2642225",
+              "notional": "142.86",
+              "reason": "MANUAL",
+              "reasonDetail": null,
+              "status": "OPEN",
+              "pnl": null,
+              "returnPct": null,
+              "openedAt": "2026-12-15T03:05:20.793127Z",
+              "closedAt": null,
+              "closeReason": null
+            },
+            {
+              "publicId": "ad842079-cb78-446a-88db-68cbf3a8e570",
+              "instrumentId": "BINANCE:SPOT:PIR651ZT3USDT",
+              "interval": "5m",
+              "side": "LONG",
+              "entryPrice": "112",
+              "stopPrice": "104.16",
+              "targetPrice": "135.52",
+              "quantity": "1.2755102",
+              "notional": "142.86",
+              "reason": "MANUAL",
+              "reasonDetail": null,
+              "status": "REPLACED",
+              "pnl": null,
+              "returnPct": null,
+              "openedAt": "2026-12-15T03:00:20.252779Z",
+              "closedAt": "2026-12-15T03:01:55.486228Z",
+              "closeReason": "PLAN_EXECUTED"
+            }
+          ]
+        }
+      },
+      "logs": [
+        {
+          "id": 3,
+          "event": "MANUAL",
+          "level": "WARN",
+          "message": null,
+          "refType": "SHADOW_ORDER",
+          "refPublicId": "d1f736dc-842e-4047-af09-d4d8f1f1fbd1",
+          "createdAt": "2026-12-15T03:05:20.793127Z"
+        },
+        {
+          "id": 1,
+          "event": "MANUAL",
+          "level": "WARN",
+          "message": null,
+          "refType": "SHADOW_ORDER",
+          "refPublicId": "ad842079-cb78-446a-88db-68cbf3a8e570",
+          "createdAt": "2026-12-15T03:00:20.252779Z"
+        },
+        {
+          "id": 159,
+          "event": "ENABLED",
+          "level": "INFO",
+          "message": "开启交易：订阅已启用并绑定资金桶",
+          "refType": null,
+          "refPublicId": null,
+          "createdAt": "2026-12-15T02:43:09.569107Z"
+        },
+        {
+          "id": 156,
+          "event": "CREATED",
+          "level": "INFO",
+          "message": "创建交易：R6 T1 PIR651ZT3USDT MANUAL（金额 1000）",
+          "refType": null,
+          "refPublicId": null,
+          "createdAt": "2026-12-15T02:43:09.528377Z"
+        }
+      ]
+    },
+    "T2": {
+      "detail": {
+        "publicId": "09d30b18-f032-43bc-8bc7-081675151e27",
+        "name": "R6 T2 PIR6C966VUSDT AUTO",
+        "origin": "MANUAL",
+        "archived": false,
+        "accountPublicId": "731c6bd3-5e29-4f07-9f26-9cde89b7939a",
+        "accountName": "R6 A2 PIR6C966VUSDT 024309",
+        "accountCategory": "CRYPTO",
+        "accountMode": "PAPER",
+        "accountStatus": "ACTIVE",
+        "strategyPublicId": "b5beae08-93a1-4a18-81ff-39a2eb492ad5",
+        "strategyName": "R6 S2 PIR6C966VUSDT sma3",
+        "strategyStatus": "ACTIVE",
+        "instrumentId": "BINANCE:SPOT:PIR6C966VUSDT",
+        "interval": "5m",
+        "executionMode": "AUTO",
+        "amount": "1000",
+        "usedAmount": "142.8571423",
+        "allocatedAmount": "1000",
+        "sharedBucket": true,
+        "allocationPublicId": "e87e902d-f2c3-400d-ace3-bf909d5066c9",
+        "riskPct": null,
+        "maxNotionalPerOrder": null,
+        "maxAutoOrdersPerDay": null,
+        "enabled": true,
+        "status": "RUNNING",
+        "pauseReason": null,
+        "authStatus": null,
+        "lastSignalAt": "2026-12-15T03:15:20.074817Z",
+        "lastOrderAt": "2026-12-15T03:15:22.023878Z",
+        "ordersCount": 1,
+        "realizedPnl": "0",
+        "unrealizedPnl": "0",
+        "todayRealizedPnl": "0",
+        "fees": "0",
+        "closedTrades": 0,
+        "winCount": 0,
+        "maxDrawdown": "0",
+        "blockedCount": 0,
+        "profitFactor": null,
+        "expectancy": null,
+        "notes": null,
+        "scheduledStartAt": null,
+        "expiresAt": null,
+        "autoStartAttemptedAt": null,
+        "createdAt": "2026-12-15T02:43:09.539748Z",
+        "updatedAt": "2026-12-15T03:10:50.014304Z"
+      },
+      "diagnosis": {
+        "status": "HEALTHY",
+        "checkedAt": "2026-12-15T03:27:20.709395180Z",
+        "checks": [
+          {
+            "code": "ENABLED",
+            "level": "OK",
+            "message": "交易已开启",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "ACCOUNT",
+            "level": "OK",
+            "message": "账户状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "RISK",
+            "level": "OK",
+            "message": "风控状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY",
+            "level": "OK",
+            "message": "策略运行中",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "CANDLE",
+            "level": "OK",
+            "message": "K 线数据已就绪",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "SIGNAL",
+            "level": "INFO",
+            "message": "最近一次信号已产生",
+            "hint": null,
+            "at": "2026-12-15T03:15:20.074817Z"
+          },
+          {
+            "code": "LAST_REJECTION",
+            "level": "INFO",
+            "message": "执行方式为人工确认，信号生成计划后等待人工执行",
+            "hint": null,
+            "at": "2026-12-15T03:05:20.817538Z"
+          },
+          {
+            "code": "BUCKET",
+            "level": "OK",
+            "message": "整桶型交易，额度上限为资金桶金额",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "TODAY_ORDERS",
+            "level": "INFO",
+            "message": "今日订单 1 笔",
+            "hint": null,
+            "at": null
+          }
+        ],
+        "recentFlow": {
+          "signal": {
+            "id": 208,
+            "side": "BUY",
+            "barTime": "2026-12-15T03:10:00Z",
+            "createdAt": "2026-12-15T03:15:20.074817Z"
+          },
+          "plan": {
+            "publicId": "ddc6c715-0a28-4da9-b9e6-de3378e274c0",
+            "status": "EXECUTED",
+            "origin": "SIGNAL",
+            "executionNote": null,
+            "orderPublicId": "44da919e-a296-4590-9f0d-bd1614b325bf",
+            "createdAt": "2026-12-15T03:15:21.973242Z"
+          },
+          "order": {
+            "publicId": "44da919e-a296-4590-9f0d-bd1614b325bf",
+            "status": "FILLED",
+            "side": "BUY",
+            "quantity": "1.24223602",
+            "price": "115",
+            "rejectReason": null,
+            "createdAt": "2026-12-15T03:15:22.023878Z"
+          },
+          "lastShadow": {
+            "reason": "MANUAL",
+            "reasonDetail": "交易未开启或已暂停，未自动执行",
+            "openedAt": "2026-12-15T03:05:20.817538Z"
+          }
+        }
+      },
+      "tabs": {
+        "signals": {
+          "total": 4,
+          "items": [
+            {
+              "id": 208,
+              "instrumentId": "BINANCE:SPOT:PIR6C966VUSDT",
+              "interval": "5m",
+              "side": "BUY",
+              "strength": "0.6",
+              "barTime": "2026-12-15T03:10:00Z",
+              "stop": "106.95",
+              "target": "139.15",
+              "reason": null,
+              "createdAt": "2026-12-15T03:15:20.074817Z"
+            },
+            {
+              "id": 207,
+              "instrumentId": "BINANCE:SPOT:PIR6C966VUSDT",
+              "interval": "5m",
+              "side": "BUY",
+              "strength": "0.6",
+              "barTime": "2026-12-15T03:05:00Z",
+              "stop": "106.02",
+              "target": "137.94",
+              "reason": null,
+              "createdAt": "2026-12-15T03:11:10.066678Z"
+            },
+            {
+              "id": 205,
+              "instrumentId": "BINANCE:SPOT:PIR6C966VUSDT",
+              "interval": "5m",
+              "side": "BUY",
+              "strength": "0.6",
+              "barTime": "2026-12-15T03:00:00Z",
+              "stop": "105.09",
+              "target": "136.73",
+              "reason": null,
+              "createdAt": "2026-12-15T03:05:20.139819Z"
+            },
+            {
+              "id": 202,
+              "instrumentId": "BINANCE:SPOT:PIR6C966VUSDT",
+              "interval": "5m",
+              "side": "BUY",
+              "strength": "0.6",
+              "barTime": "2026-12-15T02:55:00Z",
+              "stop": "104.16",
+              "target": "135.52",
+              "reason": null,
+              "createdAt": "2026-12-15T03:00:20.149769Z"
+            }
+          ]
+        },
+        "plans": {
+          "total": 3,
+          "items": [
+            {
+              "publicId": "ddc6c715-0a28-4da9-b9e6-de3378e274c0",
+              "instrumentId": "BINANCE:SPOT:PIR6C966VUSDT",
+              "side": "LONG",
+              "status": "EXECUTED",
+              "origin": "SIGNAL",
+              "executionMode": "PAPER",
+              "entry": "115",
+              "stop": "106.95",
+              "target": "139.15",
+              "qty": "1.24223602",
+              "executionNote": null,
+              "orderPublicId": "44da919e-a296-4590-9f0d-bd1614b325bf",
+              "createdAt": "2026-12-15T03:15:21.973242Z"
+            },
+            {
+              "publicId": "101a753b-0ec9-4596-9f5c-48d00adf44ef",
+              "instrumentId": "BINANCE:SPOT:PIR6C966VUSDT",
+              "side": "LONG",
+              "status": "DRAFT",
+              "origin": "SIGNAL",
+              "executionMode": "PAPER",
+              "entry": "113",
+              "stop": "105.09",
+              "target": "136.73",
+              "qty": "1.2642225",
+              "executionNote": "交易未开启或已暂停，未自动执行",
+              "orderPublicId": null,
+              "createdAt": "2026-12-15T03:05:20.807812Z"
+            },
+            {
+              "publicId": "a0064cb3-6346-4b4b-b623-d3793bf7d250",
+              "instrumentId": "BINANCE:SPOT:PIR6C966VUSDT",
+              "side": "LONG",
+              "status": "DRAFT",
+              "origin": "SIGNAL",
+              "executionMode": "PAPER",
+              "entry": "112",
+              "stop": "104.16",
+              "target": "135.52",
+              "qty": "1.2755102",
+              "executionNote": "交易未开启或已暂停，未自动执行",
+              "orderPublicId": null,
+              "createdAt": "2026-12-15T03:00:20.274115Z"
+            }
+          ]
+        },
+        "orders": {
+          "total": 1,
+          "items": [
+            {
+              "publicId": "44da919e-a296-4590-9f0d-bd1614b325bf",
+              "accountPublicId": "731c6bd3-5e29-4f07-9f26-9cde89b7939a",
+              "instrumentId": "BINANCE:SPOT:PIR6C966VUSDT",
+              "side": "BUY",
+              "quantity": "1.24223602",
+              "price": "115",
+              "orderType": "MARKET",
+              "limitPrice": null,
+              "status": "FILLED",
+              "mode": "PAPER",
+              "autoExecuted": true,
+              "clientOrderId": "plan-ddc6c715-0a28-4da9-b9e6-de3378e274c0",
+              "rejectReason": null,
+              "strategyPublicId": "b5beae08-93a1-4a18-81ff-39a2eb492ad5",
+              "createdAt": "2026-12-15T03:15:22.023878Z",
+              "updatedAt": "2026-12-15T03:15:22.621373Z",
+              "venueOrderId": null,
+              "connectionPublicId": null,
+              "signal": {
+                "id": 208,
+                "side": "BUY",
+                "strength": "0.6",
+                "barTime": "2026-12-15T03:10:00Z",
+                "createdAt": "2026-12-15T03:15:20.074817Z"
+              },
+              "direction": "LONG",
+              "positionEffect": "OPEN",
+              "leverage": 2,
+              "margin": "71.42857115",
+              "orderSource": "PLAN"
+            }
+          ]
+        },
+        "fills": {
+          "total": 1,
+          "items": [
+            {
+              "id": 8,
+              "orderPublicId": "44da919e-a296-4590-9f0d-bd1614b325bf",
+              "instrumentId": "BINANCE:SPOT:PIR6C966VUSDT",
+              "side": "BUY",
+              "quantity": "1.24223602",
+              "price": "115",
+              "fee": "0",
+              "createdAt": "2026-12-15T03:15:22.621373Z"
+            }
+          ]
+        },
+        "positions": {
+          "total": 1,
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:PIR6C966VUSDT",
+              "quantity": "1.24223602",
+              "avgPrice": "115",
+              "instrumentName": "PIR6C966VUSDT",
+              "side": "LONG",
+              "markPrice": "115",
+              "markPriceSource": "CANDLE",
+              "marketValue": "142.8571423",
+              "unrealizedPnl": "0",
+              "unrealizedPnlPct": "0",
+              "currency": "USDT",
+              "stopPrice": "106.95",
+              "targetPrice": "139.15",
+              "sourceFillCount": 1,
+              "firstFillAt": "2026-12-15T03:15:22.621373Z",
+              "lastFillAt": "2026-12-15T03:15:22.621373Z",
+              "source": "FILLS",
+              "leverage": 2,
+              "margin": "71.42857115",
+              "liquidationPrice": "58.075",
+              "marginReturnPct": "0",
+              "allocationPublicId": "e87e902d-f2c3-400d-ace3-bf909d5066c9"
+            }
+          ]
+        },
+        "shadow-orders": {
+          "total": 2,
+          "items": [
+            {
+              "publicId": "f0e52a08-a293-476d-9938-b178f94ccc6f",
+              "instrumentId": "BINANCE:SPOT:PIR6C966VUSDT",
+              "interval": "5m",
+              "side": "LONG",
+              "entryPrice": "113",
+              "stopPrice": "105.09",
+              "targetPrice": "136.73",
+              "quantity": "1.2642225",
+              "notional": "142.86",
+              "reason": "MANUAL",
+              "reasonDetail": "交易未开启或已暂停，未自动执行",
+              "status": "OPEN",
+              "pnl": null,
+              "returnPct": null,
+              "openedAt": "2026-12-15T03:05:20.817538Z",
+              "closedAt": null,
+              "closeReason": null
+            },
+            {
+              "publicId": "2bc6e174-1f01-4fa4-a5e3-5e64e708d570",
+              "instrumentId": "BINANCE:SPOT:PIR6C966VUSDT",
+              "interval": "5m",
+              "side": "LONG",
+              "entryPrice": "112",
+              "stopPrice": "104.16",
+              "targetPrice": "135.52",
+              "quantity": "1.2755102",
+              "notional": "142.86",
+              "reason": "MANUAL",
+              "reasonDetail": "交易未开启或已暂停，未自动执行",
+              "status": "OPEN",
+              "pnl": null,
+              "returnPct": null,
+              "openedAt": "2026-12-15T03:00:20.287341Z",
+              "closedAt": null,
+              "closeReason": null
+            }
+          ]
+        }
+      },
+      "logs": [
+        {
+          "id": 164,
+          "event": "RESUMED",
+          "level": "INFO",
+          "message": "恢复交易运行",
+          "refType": null,
+          "refPublicId": null,
+          "createdAt": "2026-12-15T03:10:50.014317Z"
+        },
+        {
+          "id": 4,
+          "event": "MANUAL",
+          "level": "WARN",
+          "message": "交易未开启或已暂停，未自动执行",
+          "refType": "SHADOW_ORDER",
+          "refPublicId": "f0e52a08-a293-476d-9938-b178f94ccc6f",
+          "createdAt": "2026-12-15T03:05:20.817538Z"
+        },
+        {
+          "id": 2,
+          "event": "MANUAL",
+          "level": "WARN",
+          "message": "交易未开启或已暂停，未自动执行",
+          "refType": "SHADOW_ORDER",
+          "refPublicId": "2bc6e174-1f01-4fa4-a5e3-5e64e708d570",
+          "createdAt": "2026-12-15T03:00:20.287341Z"
+        },
+        {
+          "id": 162,
+          "event": "SUSPENDED",
+          "level": "WARN",
+          "message": "账户已冻结，交易暂停（原因 ACCOUNT_FROZEN）",
+          "refType": null,
+          "refPublicId": null,
+          "createdAt": "2026-12-15T02:43:09.666163Z"
+        },
+        {
+          "id": 160,
+          "event": "ENABLED",
+          "level": "INFO",
+          "message": "开启交易：订阅已启用并绑定资金桶",
+          "refType": null,
+          "refPublicId": null,
+          "createdAt": "2026-12-15T02:43:09.594559Z"
+        },
+        {
+          "id": 157,
+          "event": "CREATED",
+          "level": "INFO",
+          "message": "创建交易：R6 T2 PIR6C966VUSDT AUTO（金额 1000）",
+          "refType": null,
+          "refPublicId": null,
+          "createdAt": "2026-12-15T02:43:09.541063Z"
+        }
+      ]
+    },
+    "T3": {
+      "detail": {
+        "publicId": "2967d8d8-203c-4a9f-9e02-1e63473dbe96",
+        "name": "R6 T3 PIR6J038OUSDT AUTO",
+        "origin": "MANUAL",
+        "archived": false,
+        "accountPublicId": "2792064b-4a34-4b57-9e67-76ded62943cd",
+        "accountName": "R6 A3 PIR6J038OUSDT 024309",
+        "accountCategory": "CRYPTO",
+        "accountMode": "PAPER",
+        "accountStatus": "ACTIVE",
+        "strategyPublicId": "13086357-09a0-403a-9b61-cf82c1aaca03",
+        "strategyName": "R6 S3 PIR6J038OUSDT sma3",
+        "strategyStatus": "ACTIVE",
+        "instrumentId": "BINANCE:SPOT:PIR6J038OUSDT",
+        "interval": "5m",
+        "executionMode": "AUTO",
+        "amount": "1000",
+        "usedAmount": "142.8571424",
+        "allocatedAmount": "1000",
+        "sharedBucket": true,
+        "allocationPublicId": "0eb57763-f975-4c59-b7bf-b15f6de80749",
+        "riskPct": null,
+        "maxNotionalPerOrder": null,
+        "maxAutoOrdersPerDay": null,
+        "enabled": true,
+        "status": "RUNNING",
+        "pauseReason": null,
+        "authStatus": null,
+        "lastSignalAt": "2026-12-15T03:25:20.074575Z",
+        "lastOrderAt": "2026-12-15T03:00:25.365742Z",
+        "ordersCount": 1,
+        "realizedPnl": "0",
+        "unrealizedPnl": "6.377551",
+        "todayRealizedPnl": "0",
+        "fees": "0",
+        "closedTrades": 0,
+        "winCount": 0,
+        "maxDrawdown": "0",
+        "blockedCount": 2,
+        "profitFactor": null,
+        "expectancy": null,
+        "notes": null,
+        "scheduledStartAt": null,
+        "expiresAt": null,
+        "autoStartAttemptedAt": null,
+        "createdAt": "2026-12-15T02:43:09.553233Z",
+        "updatedAt": "2026-12-15T03:20:50.026657Z"
+      },
+      "diagnosis": {
+        "status": "WARNING",
+        "checkedAt": "2026-12-15T03:27:20.755912973Z",
+        "checks": [
+          {
+            "code": "ENABLED",
+            "level": "OK",
+            "message": "交易已开启",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "ACCOUNT",
+            "level": "OK",
+            "message": "账户状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "RISK",
+            "level": "OK",
+            "message": "风控状态正常",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "STRATEGY",
+            "level": "OK",
+            "message": "策略运行中",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "CANDLE",
+            "level": "OK",
+            "message": "K 线数据已就绪",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "SIGNAL",
+            "level": "INFO",
+            "message": "最近一次信号已产生",
+            "hint": null,
+            "at": "2026-12-15T03:25:20.074575Z"
+          },
+          {
+            "code": "LAST_REJECTION",
+            "level": "WARN",
+            "message": "最近一次自动执行被拦截：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）",
+            "hint": "按原因调整仓位 / 额度，或查看运行日志",
+            "at": "2026-12-15T03:25:23.353767Z"
+          },
+          {
+            "code": "BUCKET",
+            "level": "OK",
+            "message": "整桶型交易，额度上限为资金桶金额",
+            "hint": null,
+            "at": null
+          },
+          {
+            "code": "TODAY_ORDERS",
+            "level": "INFO",
+            "message": "今日订单 1 笔",
+            "hint": null,
+            "at": null
+          }
+        ],
+        "recentFlow": {
+          "signal": {
+            "id": 211,
+            "side": "BUY",
+            "barTime": "2026-12-15T03:20:00Z",
+            "createdAt": "2026-12-15T03:25:20.074575Z"
+          },
+          "plan": {
+            "publicId": "03ef30a8-347f-4843-a8dd-9e7028de7283",
+            "status": "DRAFT",
+            "origin": "SIGNAL",
+            "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）",
+            "orderPublicId": null,
+            "createdAt": "2026-12-15T03:25:23.315426Z"
+          },
+          "order": {
+            "publicId": "67990b6d-502d-4396-a7b1-35d068fe10c6",
+            "status": "FILLED",
+            "side": "BUY",
+            "quantity": "1.2755102",
+            "price": "112",
+            "rejectReason": null,
+            "createdAt": "2026-12-15T03:00:25.365742Z"
+          },
+          "lastShadow": {
+            "reason": "AUTO_REJECTED",
+            "reasonDetail": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）",
+            "openedAt": "2026-12-15T03:25:23.353767Z"
+          }
+        }
+      },
+      "tabs": {
+        "signals": {
+          "total": 5,
+          "items": [
+            {
+              "id": 211,
+              "instrumentId": "BINANCE:SPOT:PIR6J038OUSDT",
+              "interval": "5m",
+              "side": "BUY",
+              "strength": "0.6",
+              "barTime": "2026-12-15T03:20:00Z",
+              "stop": "108.81",
+              "target": "141.57",
+              "reason": null,
+              "createdAt": "2026-12-15T03:25:20.074575Z"
+            },
+            {
+              "id": 210,
+              "instrumentId": "BINANCE:SPOT:PIR6J038OUSDT",
+              "interval": "5m",
+              "side": "BUY",
+              "strength": "0.6",
+              "barTime": "2026-12-15T03:15:00Z",
+              "stop": "107.88",
+              "target": "140.36",
+              "reason": null,
+              "createdAt": "2026-12-15T03:21:10.201060Z"
+            },
+            {
+              "id": 209,
+              "instrumentId": "BINANCE:SPOT:PIR6J038OUSDT",
+              "interval": "5m",
+              "side": "BUY",
+              "strength": "0.6",
+              "barTime": "2026-12-15T03:10:00Z",
+              "stop": "106.95",
+              "target": "139.15",
+              "reason": null,
+              "createdAt": "2026-12-15T03:21:10.101268Z"
+            },
+            {
+              "id": 206,
+              "instrumentId": "BINANCE:SPOT:PIR6J038OUSDT",
+              "interval": "5m",
+              "side": "BUY",
+              "strength": "0.6",
+              "barTime": "2026-12-15T03:00:00Z",
+              "stop": "105.09",
+              "target": "136.73",
+              "reason": null,
+              "createdAt": "2026-12-15T03:05:20.203085Z"
+            },
+            {
+              "id": 203,
+              "instrumentId": "BINANCE:SPOT:PIR6J038OUSDT",
+              "interval": "5m",
+              "side": "BUY",
+              "strength": "0.6",
+              "barTime": "2026-12-15T02:55:00Z",
+              "stop": "104.16",
+              "target": "135.52",
+              "reason": null,
+              "createdAt": "2026-12-15T03:00:20.216107Z"
+            }
+          ]
+        },
+        "plans": {
+          "total": 3,
+          "items": [
+            {
+              "publicId": "03ef30a8-347f-4843-a8dd-9e7028de7283",
+              "instrumentId": "BINANCE:SPOT:PIR6J038OUSDT",
+              "side": "LONG",
+              "status": "DRAFT",
+              "origin": "SIGNAL",
+              "executionMode": "PAPER",
+              "entry": "117",
+              "stop": "108.81",
+              "target": "141.57",
+              "qty": "1.22100122",
+              "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）",
+              "orderPublicId": null,
+              "createdAt": "2026-12-15T03:25:23.315426Z"
+            },
+            {
+              "publicId": "4eaea276-d4da-42ac-9e53-f71d70fe2955",
+              "instrumentId": "BINANCE:SPOT:PIR6J038OUSDT",
+              "side": "LONG",
+              "status": "DRAFT",
+              "origin": "SIGNAL",
+              "executionMode": "PAPER",
+              "entry": "113",
+              "stop": "105.09",
+              "target": "136.73",
+              "qty": "1.2642225",
+              "executionNote": "自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）",
+              "orderPublicId": null,
+              "createdAt": "2026-12-15T03:05:20.829434Z"
+            },
+            {
+              "publicId": "b79d0f8a-9191-4443-b124-30f12a8a433c",
+              "instrumentId": "BINANCE:SPOT:PIR6J038OUSDT",
+              "side": "LONG",
+              "status": "EXECUTED",
+              "origin": "SIGNAL",
+              "executionMode": "PAPER",
+              "entry": "112",
+              "stop": "104.16",
+              "target": "135.52",
+              "qty": "1.2755102",
+              "executionNote": null,
+              "orderPublicId": "67990b6d-502d-4396-a7b1-35d068fe10c6",
+              "createdAt": "2026-12-15T03:00:25.316999Z"
+            }
+          ]
+        },
+        "orders": {
+          "total": 1,
+          "items": [
+            {
+              "publicId": "67990b6d-502d-4396-a7b1-35d068fe10c6",
+              "accountPublicId": "2792064b-4a34-4b57-9e67-76ded62943cd",
+              "instrumentId": "BINANCE:SPOT:PIR6J038OUSDT",
+              "side": "BUY",
+              "quantity": "1.2755102",
+              "price": "112",
+              "orderType": "MARKET",
+              "limitPrice": null,
+              "status": "FILLED",
+              "mode": "PAPER",
+              "autoExecuted": true,
+              "clientOrderId": "plan-b79d0f8a-9191-4443-b124-30f12a8a433c",
+              "rejectReason": null,
+              "strategyPublicId": "13086357-09a0-403a-9b61-cf82c1aaca03",
+              "createdAt": "2026-12-15T03:00:25.365742Z",
+              "updatedAt": "2026-12-15T03:00:26.343Z",
+              "venueOrderId": null,
+              "connectionPublicId": null,
+              "signal": {
+                "id": 203,
+                "side": "BUY",
+                "strength": "0.6",
+                "barTime": "2026-12-15T02:55:00Z",
+                "createdAt": "2026-12-15T03:00:20.216107Z"
+              },
+              "direction": "LONG",
+              "positionEffect": "OPEN",
+              "leverage": 2,
+              "margin": "71.4285712",
+              "orderSource": "PLAN"
+            }
+          ]
+        },
+        "fills": {
+          "total": 1,
+          "items": [
+            {
+              "id": 6,
+              "orderPublicId": "67990b6d-502d-4396-a7b1-35d068fe10c6",
+              "instrumentId": "BINANCE:SPOT:PIR6J038OUSDT",
+              "side": "BUY",
+              "quantity": "1.2755102",
+              "price": "112",
+              "fee": "0",
+              "createdAt": "2026-12-15T03:00:26.343Z"
+            }
+          ]
+        },
+        "positions": {
+          "total": 1,
+          "items": [
+            {
+              "instrumentId": "BINANCE:SPOT:PIR6J038OUSDT",
+              "quantity": "1.2755102",
+              "avgPrice": "112",
+              "instrumentName": "PIR6J038OUSDT",
+              "side": "LONG",
+              "markPrice": "117",
+              "markPriceSource": "CANDLE",
+              "marketValue": "149.2346934",
+              "unrealizedPnl": "6.377551",
+              "unrealizedPnlPct": "4.4643",
+              "currency": "USDT",
+              "stopPrice": "104.16",
+              "targetPrice": "135.52",
+              "sourceFillCount": 1,
+              "firstFillAt": "2026-12-15T03:00:26.343Z",
+              "lastFillAt": "2026-12-15T03:00:26.343Z",
+              "source": "FILLS",
+              "leverage": 2,
+              "margin": "71.4285712",
+              "liquidationPrice": "56.56",
+              "marginReturnPct": "8.9286",
+              "allocationPublicId": "0eb57763-f975-4c59-b7bf-b15f6de80749"
+            }
+          ]
+        },
+        "shadow-orders": {
+          "total": 2,
+          "items": [
+            {
+              "publicId": "634d113a-3198-419f-9d91-504e7d27af81",
+              "instrumentId": "BINANCE:SPOT:PIR6J038OUSDT",
+              "interval": "5m",
+              "side": "LONG",
+              "entryPrice": "117",
+              "stopPrice": "108.81",
+              "targetPrice": "141.57",
+              "quantity": "1.22100122",
+              "notional": "142.86",
+              "reason": "AUTO_REJECTED",
+              "reasonDetail": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）",
+              "status": "OPEN",
+              "pnl": null,
+              "returnPct": null,
+              "openedAt": "2026-12-15T03:25:23.353767Z",
+              "closedAt": null,
+              "closeReason": null
+            },
+            {
+              "publicId": "a27efb5b-61f9-451a-97f1-6d47eb32c900",
+              "instrumentId": "BINANCE:SPOT:PIR6J038OUSDT",
+              "interval": "5m",
+              "side": "LONG",
+              "entryPrice": "113",
+              "stopPrice": "105.09",
+              "targetPrice": "136.73",
+              "quantity": "1.2642225",
+              "notional": "142.86",
+              "reason": "AUTO_REJECTED",
+              "reasonDetail": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）",
+              "status": "OPEN",
+              "pnl": null,
+              "returnPct": null,
+              "openedAt": "2026-12-15T03:05:20.867007Z",
+              "closedAt": null,
+              "closeReason": null
+            }
+          ]
+        }
+      },
+      "logs": [
+        {
+          "id": 6,
+          "event": "AUTO_REJECTED",
+          "level": "WARN",
+          "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）",
+          "refType": "SHADOW_ORDER",
+          "refPublicId": "634d113a-3198-419f-9d91-504e7d27af81",
+          "createdAt": "2026-12-15T03:25:23.353767Z"
+        },
+        {
+          "id": 165,
+          "event": "ENABLED",
+          "level": "INFO",
+          "message": "开启交易：订阅已启用并绑定资金桶",
+          "refType": null,
+          "refPublicId": null,
+          "createdAt": "2026-12-15T03:20:50.026662Z"
+        },
+        {
+          "id": 163,
+          "event": "DISABLED",
+          "level": "INFO",
+          "message": "关闭交易：订阅停用、执行模式复位，撤销未成交模拟挂单 0 笔",
+          "refType": null,
+          "refPublicId": null,
+          "createdAt": "2026-12-15T03:07:52.066346Z"
+        },
+        {
+          "id": 5,
+          "event": "AUTO_REJECTED",
+          "level": "WARN",
+          "message": "分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）",
+          "refType": "SHADOW_ORDER",
+          "refPublicId": "a27efb5b-61f9-451a-97f1-6d47eb32c900",
+          "createdAt": "2026-12-15T03:05:20.867007Z"
+        },
+        {
+          "id": 161,
+          "event": "ENABLED",
+          "level": "INFO",
+          "message": "开启交易：订阅已启用并绑定资金桶",
+          "refType": null,
+          "refPublicId": null,
+          "createdAt": "2026-12-15T02:43:09.624810Z"
+        },
+        {
+          "id": 158,
+          "event": "CREATED",
+          "level": "INFO",
+          "message": "创建交易：R6 T3 PIR6J038OUSDT AUTO（金额 1000）",
+          "refType": null,
+          "refPublicId": null,
+          "createdAt": "2026-12-15T02:43:09.554570Z"
+        }
+      ]
+    }
+  },
+  "checks": [
+    {
+      "name": "注册新用户返回 201 且 token 已安装",
+      "ok": true,
+      "detail": "status=201 email=pir-r6-20261215024309-****@tradepulse.local"
+    },
+    {
+      "name": "A1 POST /api/v1/accounts 返回 201",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"59c3528a-d8e2-499b-93fc-467499b7dedf\", \"name\": \"R6 A1 PIR651ZT3USDT 024309\", \"category\": \"CRYPTO\", \"mode\": \"PAPER\", \"status\": \"ACTIVE\", \"assetClass\": \"CRYPTO\", \"currency\": \"USDT\", \"cash\": \"10000\", \"venue\": \"BINANCE\", \"balanceSource\": \"SYSTEM\", \"notes\": null, \"testAccount\": false, \"froz"
+    },
+    {
+      "name": "A1 账户字段 CRYPTO/PAPER/BINANCE/ACTIVE/cash=10000",
+      "ok": true,
+      "detail": "{\"category\": \"CRYPTO\", \"mode\": \"PAPER\", \"venue\": \"BINANCE\", \"status\": \"ACTIVE\", \"cash\": \"10000\"}"
+    },
+    {
+      "name": "A2 POST /api/v1/accounts 返回 201",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"731c6bd3-5e29-4f07-9f26-9cde89b7939a\", \"name\": \"R6 A2 PIR6C966VUSDT 024309\", \"category\": \"CRYPTO\", \"mode\": \"PAPER\", \"status\": \"ACTIVE\", \"assetClass\": \"CRYPTO\", \"currency\": \"USDT\", \"cash\": \"10000\", \"venue\": \"BINANCE\", \"balanceSource\": \"SYSTEM\", \"notes\": null, \"testAccount\": false, \"froz"
+    },
+    {
+      "name": "A2 账户字段 CRYPTO/PAPER/BINANCE/ACTIVE/cash=10000",
+      "ok": true,
+      "detail": "{\"category\": \"CRYPTO\", \"mode\": \"PAPER\", \"venue\": \"BINANCE\", \"status\": \"ACTIVE\", \"cash\": \"10000\"}"
+    },
+    {
+      "name": "A3 POST /api/v1/accounts 返回 201",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"2792064b-4a34-4b57-9e67-76ded62943cd\", \"name\": \"R6 A3 PIR6J038OUSDT 024309\", \"category\": \"CRYPTO\", \"mode\": \"PAPER\", \"status\": \"ACTIVE\", \"assetClass\": \"CRYPTO\", \"currency\": \"USDT\", \"cash\": \"10000\", \"venue\": \"BINANCE\", \"balanceSource\": \"SYSTEM\", \"notes\": null, \"testAccount\": false, \"froz"
+    },
+    {
+      "name": "A3 账户字段 CRYPTO/PAPER/BINANCE/ACTIVE/cash=10000",
+      "ok": true,
+      "detail": "{\"category\": \"CRYPTO\", \"mode\": \"PAPER\", \"venue\": \"BINANCE\", \"status\": \"ACTIVE\", \"cash\": \"10000\"}"
+    },
+    {
+      "name": "POST /api/v1/custom-indicators 返回 201（ACTIVE/overlay/warmup=3/publicId）",
+      "ok": true,
+      "detail": "{\"publicId\": \"d82ffb7d-ae96-496c-9c1e-408462b9146a\", \"status\": \"ACTIVE\", \"overlay\": true, \"warmup\": 3, \"lastError\": null}"
+    },
+    {
+      "name": "S1 POST /api/v1/strategies 返回 201（ACTIVE/publicId）",
+      "ok": true,
+      "detail": "{\"publicId\": \"99ba0d55-1874-46db-9708-b7e6595d9749\", \"status\": \"ACTIVE\", \"name\": \"R6 S1 PIR651ZT3USDT sma3\"}"
+    },
+    {
+      "name": "S2 POST /api/v1/strategies 返回 201（ACTIVE/publicId）",
+      "ok": true,
+      "detail": "{\"publicId\": \"b5beae08-93a1-4a18-81ff-39a2eb492ad5\", \"status\": \"ACTIVE\", \"name\": \"R6 S2 PIR6C966VUSDT sma3\"}"
+    },
+    {
+      "name": "S3 POST /api/v1/strategies 返回 201（ACTIVE/publicId）",
+      "ok": true,
+      "detail": "{\"publicId\": \"13086357-09a0-403a-9b61-cf82c1aaca03\", \"status\": \"ACTIVE\", \"name\": \"R6 S3 PIR6J038OUSDT sma3\"}"
+    },
+    {
+      "name": "预热 X1（4 根 close=100） 签名摄入返回 200 且计数符合",
+      "ok": true,
+      "detail": "status=200 {\"received\": 4, \"changed\": 4, \"unchanged\": 0}"
+    },
+    {
+      "name": "预热 X2（4 根 close=100） 签名摄入返回 200 且计数符合",
+      "ok": true,
+      "detail": "status=200 {\"received\": 4, \"changed\": 4, \"unchanged\": 0}"
+    },
+    {
+      "name": "预热 X3（4 根 close=100） 签名摄入返回 200 且计数符合",
+      "ok": true,
+      "detail": "status=200 {\"received\": 4, \"changed\": 4, \"unchanged\": 0}"
+    },
+    {
+      "name": "T1 POST /api/v1/trade-tasks 返回 201",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"89c623c2-943d-4f9b-9898-b54ceb5e0006\", \"name\": \"R6 T1 PIR651ZT3USDT MANUAL\", \"origin\": \"MANUAL\", \"archived\": false, \"accountPublicId\": \"59c3528a-d8e2-499b-93fc-467499b7dedf\", \"accountName\": \"R6 A1 PIR651ZT3USDT 024309\", \"accountCategory\": \"CRYPTO\", \"accountMode\": \"PAPER\", \"accountStatu"
+    },
+    {
+      "name": "T1 新交易默认关闭（enabled=false/status=OFF/ordersCount=0）",
+      "ok": true,
+      "detail": "{\"enabled\": false, \"status\": \"OFF\", \"ordersCount\": 0, \"executionMode\": \"MANUAL\", \"allocationPublicId\": null}"
+    },
+    {
+      "name": "T2 POST /api/v1/trade-tasks 返回 201",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"09d30b18-f032-43bc-8bc7-081675151e27\", \"name\": \"R6 T2 PIR6C966VUSDT AUTO\", \"origin\": \"MANUAL\", \"archived\": false, \"accountPublicId\": \"731c6bd3-5e29-4f07-9f26-9cde89b7939a\", \"accountName\": \"R6 A2 PIR6C966VUSDT 024309\", \"accountCategory\": \"CRYPTO\", \"accountMode\": \"PAPER\", \"accountStatus\""
+    },
+    {
+      "name": "T2 新交易默认关闭（enabled=false/status=OFF/ordersCount=0）",
+      "ok": true,
+      "detail": "{\"enabled\": false, \"status\": \"OFF\", \"ordersCount\": 0, \"executionMode\": \"AUTO\", \"allocationPublicId\": null}"
+    },
+    {
+      "name": "T3 POST /api/v1/trade-tasks 返回 201",
+      "ok": true,
+      "detail": "status=201 body={\"publicId\": \"2967d8d8-203c-4a9f-9e02-1e63473dbe96\", \"name\": \"R6 T3 PIR6J038OUSDT AUTO\", \"origin\": \"MANUAL\", \"archived\": false, \"accountPublicId\": \"2792064b-4a34-4b57-9e67-76ded62943cd\", \"accountName\": \"R6 A3 PIR6J038OUSDT 024309\", \"accountCategory\": \"CRYPTO\", \"accountMode\": \"PAPER\", \"accountStatus\""
+    },
+    {
+      "name": "T3 新交易默认关闭（enabled=false/status=OFF/ordersCount=0）",
+      "ok": true,
+      "detail": "{\"enabled\": false, \"status\": \"OFF\", \"ordersCount\": 0, \"executionMode\": \"AUTO\", \"allocationPublicId\": null}"
+    },
+    {
+      "name": "T1 enable 返回 200（ok=true, RUNNING, enabled=true, allocation 非空）",
+      "ok": true,
+      "detail": "{\"ok\": true, \"task\": {\"status\": \"RUNNING\", \"enabled\": true, \"pauseReason\": null, \"allocationPublicId\": \"194837af-b1a7-47a1-af18-a7808e5b7f09\"}, \"failures\": []}"
+    },
+    {
+      "name": "T1 开启后 订阅 ACTIVE/PAPER",
+      "ok": true,
+      "detail": "{\"publicId\": \"bbc5752a-34a5-4438-a87f-2e1604a2937b\", \"strategyPublicId\": \"99ba0d55-1874-46db-9708-b7e6595d9749\", \"instrumentId\": \"BINANCE:SPOT:PIR651ZT3USDT\", \"interval\": \"5m\", \"status\": \"ACTIVE\", \"execution\": {\"mode\": \"PAPER\", \"accountPublicId\": \"59c3528a-d8e2-499b-93fc-467499b7dedf\", \"qty\": null, \"connectionPublicId\": null, \"allocationPublicId\": \"194837af-b1a7-47a1-af18-a7808e5b7f09\", \"maxNotion"
+    },
+    {
+      "name": "T1 详情 RUNNING、资金桶一致、订单数 0",
+      "ok": true,
+      "detail": "{\"status\": \"RUNNING\", \"enabled\": true, \"pauseReason\": null, \"allocationPublicId\": \"194837af-b1a7-47a1-af18-a7808e5b7f09\", \"ordersCount\": 0}"
+    },
+    {
+      "name": "T2 enable 返回 200（ok=true, RUNNING, enabled=true, allocation 非空）",
+      "ok": true,
+      "detail": "{\"ok\": true, \"task\": {\"status\": \"RUNNING\", \"enabled\": true, \"pauseReason\": null, \"allocationPublicId\": \"e87e902d-f2c3-400d-ace3-bf909d5066c9\"}, \"failures\": []}"
+    },
+    {
+      "name": "T2 开启后 订阅 ACTIVE/PAPER",
+      "ok": true,
+      "detail": "{\"publicId\": \"52fdbc50-c109-4eba-9bbd-cbab31cace38\", \"strategyPublicId\": \"b5beae08-93a1-4a18-81ff-39a2eb492ad5\", \"instrumentId\": \"BINANCE:SPOT:PIR6C966VUSDT\", \"interval\": \"5m\", \"status\": \"ACTIVE\", \"execution\": {\"mode\": \"PAPER\", \"accountPublicId\": \"731c6bd3-5e29-4f07-9f26-9cde89b7939a\", \"qty\": null, \"connectionPublicId\": null, \"allocationPublicId\": \"e87e902d-f2c3-400d-ace3-bf909d5066c9\", \"maxNotion"
+    },
+    {
+      "name": "T2 详情 RUNNING、资金桶一致、订单数 0",
+      "ok": true,
+      "detail": "{\"status\": \"RUNNING\", \"enabled\": true, \"pauseReason\": null, \"allocationPublicId\": \"e87e902d-f2c3-400d-ace3-bf909d5066c9\", \"ordersCount\": 0}"
+    },
+    {
+      "name": "T3 enable 返回 200（ok=true, RUNNING, enabled=true, allocation 非空）",
+      "ok": true,
+      "detail": "{\"ok\": true, \"task\": {\"status\": \"RUNNING\", \"enabled\": true, \"pauseReason\": null, \"allocationPublicId\": \"0eb57763-f975-4c59-b7bf-b15f6de80749\"}, \"failures\": []}"
+    },
+    {
+      "name": "T3 开启后 订阅 ACTIVE/PAPER",
+      "ok": true,
+      "detail": "{\"publicId\": \"08c50712-cb8a-4b7b-b0cc-2d0278c79916\", \"strategyPublicId\": \"13086357-09a0-403a-9b61-cf82c1aaca03\", \"instrumentId\": \"BINANCE:SPOT:PIR6J038OUSDT\", \"interval\": \"5m\", \"status\": \"ACTIVE\", \"execution\": {\"mode\": \"PAPER\", \"accountPublicId\": \"2792064b-4a34-4b57-9e67-76ded62943cd\", \"qty\": null, \"connectionPublicId\": null, \"allocationPublicId\": \"0eb57763-f975-4c59-b7bf-b15f6de80749\", \"maxNotion"
+    },
+    {
+      "name": "T3 详情 RUNNING、资金桶一致、订单数 0",
+      "ok": true,
+      "detail": "{\"status\": \"RUNNING\", \"enabled\": true, \"pauseReason\": null, \"allocationPublicId\": \"0eb57763-f975-4c59-b7bf-b15f6de80749\", \"ordersCount\": 0}"
+    },
+    {
+      "name": "A2 冻结 freeze 返回 200（status=FROZEN, cancelledOrders=0, frozenReason 一致）",
+      "ok": true,
+      "detail": "{\"status\": \"FROZEN\", \"frozenReason\": \"暂停观察（R6 验证）\", \"frozenAt\": \"2026-12-15T02:43:09.664750533Z\", \"cancelledOrders\": 0, \"liveOpenOrders\": 0}"
+    },
+    {
+      "name": "A2 重复冻结返回 409",
+      "ok": true,
+      "detail": "status=409 body={\"code\": \"CONFLICT\", \"message\": \"Account is already frozen\", \"messageZh\": \"账户已处于冻结状态，无需重复冻结\"}"
+    },
+    {
+      "name": "冻结后 T2 详情：PAUSED/ACCOUNT_FROZEN/enabled=true/accountStatus=FROZEN",
+      "ok": true,
+      "detail": "{\"status\": \"PAUSED\", \"pauseReason\": \"ACCOUNT_FROZEN\", \"enabled\": true, \"accountStatus\": \"FROZEN\"}"
+    },
+    {
+      "name": "冻结后 T2 日志含 SUSPENDED（WARN，账户已冻结，交易暂停（原因 ACCOUNT_FROZEN））",
+      "ok": true,
+      "detail": "[{\"id\": 162, \"event\": \"SUSPENDED\", \"level\": \"WARN\", \"message\": \"账户已冻结，交易暂停（原因 ACCOUNT_FROZEN）\", \"refType\": null, \"refPublicId\": null, \"createdAt\": \"2026-12-15T02:43:09.666163Z\"}]"
+    },
+    {
+      "name": "冻结后 T2 诊断：SUSPENDED BLOCK 且 ACCOUNT BLOCK",
+      "ok": true,
+      "detail": "status=BLOCKED checks=ENABLED=OK:交易已开启; SUSPENDED=BLOCK:交易已暂停：账户已冻结; ACCOUNT=BLOCK:账户已冻结; RISK=OK:风控状态正常; STRATEGY=OK:策略运行中; CANDLE=OK:K 线数据已就绪; SIGNAL=WARN:还没有产生信号，交易自然不会下单; BUCKET=OK:整桶型交易，额度上限为资金桶金额; TODAY_ORDERS=INFO:今日订单 0 笔"
+    },
+    {
+      "name": "冻结期开启 T2 返回 422 ACCOUNT_FROZEN（messageZh=账户已冻结, hintZh=先解冻账户）",
+      "ok": true,
+      "detail": "status=422 body={\"ok\": false, \"task\": {\"publicId\": \"09d30b18-f032-43bc-8bc7-081675151e27\", \"name\": \"R6 T2 PIR6C966VUSDT AUTO\", \"origin\": \"MANUAL\", \"archived\": false, \"accountPublicId\": \"731c6bd3-5e29-4f07-9f26-9cde89b7939a\", \"accountName\": \"R6 A2 PIR6C966VUSDT 024309\", \"accountCategory\": \"CRYPTO\", \"accountMode\": \"PAPER\", \"accountStatus\": \"FROZEN\", \"strategyPublicId\": \"b5beae08-93a1-4a18-81ff-39a2eb492ad5\", \"strat"
+    },
+    {
+      "name": "A2 解冻 unfreeze 返回 200（status=ACTIVE）",
+      "ok": true,
+      "detail": "status=200 body={\"publicId\": \"731c6bd3-5e29-4f07-9f26-9cde89b7939a\", \"name\": \"R6 A2 PIR6C966VUSDT 024309\", \"category\": \"CRYPTO\", \"mode\": \"PAPER\", \"status\": \"ACTIVE\", \"assetClass\": \"CRYPTO\", \"currency\": \"USDT\", \"cash\": \"10000\", \"venue\": \"BINANCE\", \"balanceSource\": \"SYSTEM\", \"notes\": null, \"testAccount\": false, \"froz"
+    },
+    {
+      "name": "解冻后 T2 仍 PAUSED/ACCOUNT_FROZEN/enabled=true",
+      "ok": true,
+      "detail": "{\"status\": \"PAUSED\", \"pauseReason\": \"ACCOUNT_FROZEN\", \"enabled\": true, \"accountStatus\": \"ACTIVE\"}"
+    },
+    {
+      "name": "解冻后 T2 诊断：SUSPENDED 仍 BLOCK、ACCOUNT OK",
+      "ok": true,
+      "detail": "status=BLOCKED checks=ENABLED=OK:交易已开启; SUSPENDED=BLOCK:交易已暂停：账户已冻结; ACCOUNT=OK:账户状态正常; RISK=OK:风控状态正常; STRATEGY=OK:策略运行中; CANDLE=OK:K 线数据已就绪; SIGNAL=WARN:还没有产生信号，交易自然不会下单; BUCKET=OK:整桶型交易，额度上限为资金桶金额; TODAY_ORDERS=INFO:今日订单 0 笔"
+    },
+    {
+      "name": "解冻后 T2 尚无 RESUMED 日志",
+      "ok": true,
+      "detail": "events=['SUSPENDED', 'ENABLED', 'CREATED']"
+    },
+    {
+      "name": "补齐预热 K 线（close=100） 签名摄入返回 200 且计数符合",
+      "ok": true,
+      "detail": "status=200 {\"received\": 6, \"changed\": 6, \"unchanged\": 0}"
+    },
+    {
+      "name": "bar0（close=90） 签名摄入返回 200 且计数符合",
+      "ok": true,
+      "detail": "status=200 {\"received\": 3, \"changed\": 3, \"unchanged\": 0}"
+    },
+    {
+      "name": "T1 bar0 后 30s 内 signals total 仍为 0",
+      "ok": true,
+      "detail": "signals=0 items=[]"
+    },
+    {
+      "name": "T2 bar0 后 30s 内 signals total 仍为 0",
+      "ok": true,
+      "detail": "signals=0 items=[]"
+    },
+    {
+      "name": "T3 bar0 后 30s 内 signals total 仍为 0",
+      "ok": true,
+      "detail": "signals=0 items=[]"
+    },
+    {
+      "name": "bar1（close=112） 签名摄入返回 200 且计数符合",
+      "ok": true,
+      "detail": "status=200 {\"received\": 3, \"changed\": 3, \"unchanged\": 0}"
+    },
+    {
+      "name": "R6-1 bar1 计划出现（DRAFT/SIGNAL）且影子 reason=MANUAL",
+      "ok": true,
+      "detail": "{\"plans\": [{\"publicId\": \"ab0eb67d-300a-4d47-89e6-22bf1c16d6de\", \"instrumentId\": \"BINANCE:SPOT:PIR651ZT3USDT\", \"side\": \"LONG\", \"status\": \"DRAFT\", \"origin\": \"SIGNAL\", \"executionMode\": \"PAPER\", \"entry\": \"112\", \"stop\": \"104.16\", \"target\": \"135.52\", \"qty\": \"1.2755102\", \"executionNote\": null, \"orderPublicId\": null, \"createdAt\": \"2026-12-15T03:00:20.235509Z\"}], \"shadows\": [{\"publicId\": \"ad842079-cb78-446a-88db-68cbf3a8e570\", \"instrumentId\": \"BINANCE:SPOT:PIR651ZT3USDT\", \"interval\": \"5m\", \"side\": \"LONG\""
+    },
+    {
+      "name": "R6-1 计划字段：status=DRAFT、origin=SIGNAL",
+      "ok": true,
+      "detail": "{\"publicId\": \"ab0eb67d-300a-4d47-89e6-22bf1c16d6de\", \"instrumentId\": \"BINANCE:SPOT:PIR651ZT3USDT\", \"side\": \"LONG\", \"status\": \"DRAFT\", \"origin\": \"SIGNAL\", \"executionMode\": \"PAPER\", \"entry\": \"112\", \"stop\": \"104.16\", \"target\": \"135.52\", \"qty\": \"1.2755102\", \"executionNote\": null, \"orderPublicId\": null, \"createdAt\": \"2026-12-15T03:00:20.235509Z\"}"
+    },
+    {
+      "name": "R6-1 影子订单 reason=MANUAL",
+      "ok": true,
+      "detail": "{\"publicId\": \"ad842079-cb78-446a-88db-68cbf3a8e570\", \"instrumentId\": \"BINANCE:SPOT:PIR651ZT3USDT\", \"interval\": \"5m\", \"side\": \"LONG\", \"entryPrice\": \"112\", \"stopPrice\": \"104.16\", \"targetPrice\": \"135.52\", \"quantity\": \"1.2755102\", \"notional\": \"142.86\", \"reason\": \"MANUAL\", \"reasonDetail\": null, \"status\":"
+    },
+    {
+      "name": "R6-2 bar1 计划 DRAFT 且 executionNote=账户已冻结，未自动执行；影子 MANUAL 同说明",
+      "ok": false,
+      "detail": "等待 90s 超时"
+    },
+    {
+      "name": "R6-3 bar1 自动执行成交（orders FILLED / fills / positions 出现）",
+      "ok": true,
+      "detail": "signals=1 plans=1 orders=1 fills=1 positions=1"
+    },
+    {
+      "name": "R6-3 bar1 计数：signals=1 plans=1 orders=1 fills=1 positions=1 shadow=0",
+      "ok": true,
+      "detail": "signals=1 plans=1 orders=1 fills=1 positions=1 shadows=0"
+    },
+    {
+      "name": "R6-3 bar1 交易详情归属资金桶",
+      "ok": true,
+      "detail": "task=0eb57763-f975-4c59-b7bf-b15f6de80749 expected=0eb57763-f975-4c59-b7bf-b15f6de80749"
+    },
+    {
+      "name": "R6-3 bar1 计划状态 EXECUTED 且关联订单",
+      "ok": true,
+      "detail": "plan=b79d0f8a-9191-4443-b124-30f12a8a433c status=EXECUTED order=67990b6d-502d-4396-a7b1-35d068fe10c6"
+    },
+    {
+      "name": "R6-3 bar1 唯一/对应订单 FILLED 且归属一致",
+      "ok": true,
+      "detail": "{\"publicId\": \"67990b6d-502d-4396-a7b1-35d068fe10c6\", \"status\": \"FILLED\", \"autoExecuted\": true, \"side\": \"BUY\", \"mode\": \"PAPER\", \"accountPublicId\": \"2792064b-4a34-4b57-9e67-76ded62943cd\", \"instrumentId\": \"BINANCE:SPOT:PIR6J038OUSDT\", \"strategyPublicId\": \"13086357-09a0-403a-9b61-cf82c1aaca03\", \"direction\": \"LONG\", \"positionEffect\": \"OPEN\", \"leverage\": 2, \"orderSource\": \"PLAN\"}"
+    },
+    {
+      "name": "R6-3 bar1 订单关联信号 id 正确",
+      "ok": true,
+      "detail": "order.signal.id=203 expected=203"
+    },
+    {
+      "name": "R6-3 bar1 成交归属订单且数量价格一致",
+      "ok": true,
+      "detail": "{\"id\": 6, \"orderPublicId\": \"67990b6d-502d-4396-a7b1-35d068fe10c6\", \"instrumentId\": \"BINANCE:SPOT:PIR6J038OUSDT\", \"side\": \"BUY\", \"quantity\": \"1.2755102\", \"price\": \"112\", \"fee\": \"0\", \"createdAt\": \"2026-12-15T03:00:26.343Z\"}"
+    },
+    {
+      "name": "R6-3 bar1 数量一致（计划/订单/成交/持仓）",
+      "ok": true,
+      "detail": "plan=1.2755102 order=1.2755102 fill=1.2755102 position=1.2755102"
+    },
+    {
+      "name": "R6-3 bar1 持仓归属本交易资金桶且方向/数量均价正确",
+      "ok": true,
+      "detail": "{\"instrumentId\": \"BINANCE:SPOT:PIR6J038OUSDT\", \"quantity\": \"1.2755102\", \"avgPrice\": \"112\", \"side\": \"LONG\", \"leverage\": 2, \"margin\": \"71.4285712\", \"allocationPublicId\": \"0eb57763-f975-4c59-b7bf-b15f6de80749\"}"
+    },
+    {
+      "name": "R6-3 bar1 资金桶统计 ordersCount/allocatedAmount/usedAmount 一致",
+      "ok": true,
+      "detail": "{\"publicId\": \"0eb57763-f975-4c59-b7bf-b15f6de80749\", \"allocatedAmount\": 1000.0, \"usedAmount\": 142.8571424, \"ordersCount\": 1}"
+    },
+    {
+      "name": "R6-3 bar1 账务恒等式 cash + position margin == 10000（容差 1e-8）",
+      "ok": true,
+      "detail": "cash=9928.5714288 margin=71.4285712 delta=0E-7"
+    },
+    {
+      "name": "R6-1 等待 ≥15s 后计划仍 DRAFT，orders=0 fills=0 positions=0 cash=10000",
+      "ok": true,
+      "detail": "planStatus=DRAFT orders=0 fills=0 positions=0 cash=10000"
+    },
+    {
+      "name": "R6-1 诊断 LAST_REJECTION 为 INFO 人工确认说明",
+      "ok": true,
+      "detail": "status=HEALTHY LAST_REJECTION={\"code\": \"LAST_REJECTION\", \"level\": \"INFO\", \"message\": \"执行方式为人工确认，信号生成计划后等待人工执行\", \"hint\": null, \"at\": \"2026-12-15T03:00:20.252779Z\"}"
+    },
+    {
+      "name": "R6-1 approve 返回 200（APPROVED）",
+      "ok": true,
+      "detail": "status=200 body={\"publicId\": \"ab0eb67d-300a-4d47-89e6-22bf1c16d6de\", \"accountPublicId\": \"59c3528a-d8e2-499b-93fc-467499b7dedf\", \"instrumentId\": \"BINANCE:SPOT:PIR651ZT3USDT\", \"stopMode\": \"PRICE\", \"stopTriggerMode\": null, \"status\": \"APPROVED\", \"input\": \"{\\\"side\\\": \\\"LONG\\\", \\\"stop\\\": \\\"104.16\\\", \\\"entry\\\": \\\"112.0\\\","
+    },
+    {
+      "name": "R6-1 计划 input/computed 字段齐备",
+      "ok": true,
+      "detail": "{\"input\": {\"side\": \"LONG\", \"stop\": \"104.16\", \"entry\": \"112.0\", \"equity\": \"1000.0\", \"period\": \"SCALP\", \"target\": \"135.52\", \"feeRate\": \"0.0005\", \"zoneTop\": null, \"leverage\": 2, \"stopMode\": \"PRICE\", \"riskLevel\": \"MEDIUM\", \"stopSource\": \"MANUAL\", \"zoneBottom\": null, \"instrumentId\": \"BINANCE:SPOT:PIR651ZT3USDT\", \"zonePublicId\": null}, \"computed\": {\"rr\": \"3.0\", \"qty\": \"1.2755102\", \"fees\": \"0.16\", \"margin\": \"71.43\", \"riskPct\": \"1.0\", \"stopPct\": \"7.0\", \"notional\": \"142.86\", \"converged\": false, \"riskBudg"
+    },
+    {
+      "name": "R6-1 预检 allowed=true 且返回 orderToken（不落盘）",
+      "ok": true,
+      "detail": "{\"httpStatus\": 200, \"allowed\": true, \"tokenPresent\": true, \"riskTier\": \"LOW\", \"equity\": \"10000.0\", \"notional\": \"142.86\", \"margin\": \"71.43\", \"checks\": [{\"code\": \"KILL_SWITCH\", \"pass\": true, \"blocking\": true, \"detail\": \"未熔断\"}, {\"code\": \"COOLDOWN\", \"pass\": true, \"blocking\": true, \"detail\": \"无冷静期\"}, {\"code\": \"RISK_LIMIT_BREACH\", \"pass\": true, \"blocking\": true, \"detail\": \"单笔风险 0.1% ≤ 上限 2.0%（低风险）\"}, {\"code\": \"EXPOSURE_LIMIT\", \"pass\": true, \"blocking\": true, \"detail\": \"单笔敞口 0.0143 倍 ≤ 上限 0.5 倍（低风险）\"},"
+    },
+    {
+      "name": "R6-1 execute 返回 200（计划 EXECUTED、orderPublicId 非空）",
+      "ok": true,
+      "detail": "status=200 planStatus=EXECUTED orderPublicId=6fa8c036-ceda-4819-bdc5-acf584cbf319"
+    },
+    {
+      "name": "R6-1 订单 FILLED 且恰好 1 笔成交",
+      "ok": true,
+      "detail": "orders=1 fills=1"
+    },
+    {
+      "name": "R6-1 恰 1 单 1 成交，计划 EXECUTED，计划 orderPublicId 指向订单",
+      "ok": true,
+      "detail": "{\"plans\": 1, \"orders\": 1, \"fills\": 1, \"planStatus\": \"EXECUTED\", \"planOrder\": \"6fa8c036-ceda-4819-bdc5-acf584cbf319\"}"
+    },
+    {
+      "name": "R6-1 计划审批与执行元数据：approvedBy/approvedAt/expiresAt 非空、orderPublicId 一致",
+      "ok": true,
+      "detail": "{\"approvedBy\": 17, \"approvedAt\": \"2026-12-15T03:01:52.428699Z\", \"expiresAt\": \"2026-12-16T03:01:52.428699Z\", \"origin\": \"SIGNAL\", \"executionMode\": \"PAPER\"}"
+    },
+    {
+      "name": "R6-1 bar1 人工确认 交易详情归属资金桶",
+      "ok": true,
+      "detail": "task=194837af-b1a7-47a1-af18-a7808e5b7f09 expected=194837af-b1a7-47a1-af18-a7808e5b7f09"
+    },
+    {
+      "name": "R6-1 bar1 人工确认 计划状态 EXECUTED 且关联订单",
+      "ok": true,
+      "detail": "plan=ab0eb67d-300a-4d47-89e6-22bf1c16d6de status=EXECUTED order=6fa8c036-ceda-4819-bdc5-acf584cbf319"
+    },
+    {
+      "name": "R6-1 bar1 人工确认 唯一/对应订单 FILLED 且归属一致",
+      "ok": true,
+      "detail": "{\"publicId\": \"6fa8c036-ceda-4819-bdc5-acf584cbf319\", \"status\": \"FILLED\", \"autoExecuted\": false, \"side\": \"BUY\", \"mode\": \"PAPER\", \"accountPublicId\": \"59c3528a-d8e2-499b-93fc-467499b7dedf\", \"instrumentId\": \"BINANCE:SPOT:PIR651ZT3USDT\", \"strategyPublicId\": \"99ba0d55-1874-46db-9708-b7e6595d9749\", \"direction\": \"LONG\", \"positionEffect\": \"OPEN\", \"leverage\": 2, \"orderSource\": \"PLAN\"}"
+    },
+    {
+      "name": "R6-1 bar1 人工确认 订单关联信号 id 正确",
+      "ok": true,
+      "detail": "order.signal.id=201 expected=201"
+    },
+    {
+      "name": "R6-1 bar1 人工确认 成交归属订单且数量价格一致",
+      "ok": true,
+      "detail": "{\"id\": 7, \"orderPublicId\": \"6fa8c036-ceda-4819-bdc5-acf584cbf319\", \"instrumentId\": \"BINANCE:SPOT:PIR651ZT3USDT\", \"side\": \"BUY\", \"quantity\": \"1.2755102\", \"price\": \"112\", \"fee\": \"0\", \"createdAt\": \"2026-12-15T03:01:52.743142Z\"}"
+    },
+    {
+      "name": "R6-1 bar1 人工确认 数量一致（计划/订单/成交/持仓）",
+      "ok": true,
+      "detail": "plan=1.2755102 order=1.2755102 fill=1.2755102 position=1.2755102"
+    },
+    {
+      "name": "R6-1 bar1 人工确认 持仓归属本交易资金桶且方向/数量均价正确",
+      "ok": true,
+      "detail": "{\"instrumentId\": \"BINANCE:SPOT:PIR651ZT3USDT\", \"quantity\": \"1.2755102\", \"avgPrice\": \"112\", \"side\": \"LONG\", \"leverage\": 2, \"margin\": \"71.4285712\", \"allocationPublicId\": \"194837af-b1a7-47a1-af18-a7808e5b7f09\"}"
+    },
+    {
+      "name": "R6-1 bar1 人工确认 资金桶统计 ordersCount/allocatedAmount/usedAmount 一致",
+      "ok": true,
+      "detail": "{\"publicId\": \"194837af-b1a7-47a1-af18-a7808e5b7f09\", \"allocatedAmount\": 1000.0, \"usedAmount\": 142.8571424, \"ordersCount\": 1}"
+    },
+    {
+      "name": "R6-1 bar1 人工确认 账务恒等式 cash + position margin == 10000（容差 1e-8）",
+      "ok": true,
+      "detail": "cash=9928.5714288 margin=71.4285712 delta=0E-7"
+    },
+    {
+      "name": "R6-1 订单 autoExecuted=false 且货源 PLAN/方向 OPEN/LONG/杠杆与计划一致",
+      "ok": true,
+      "detail": "{\"autoExecuted\": false, \"direction\": \"LONG\", \"positionEffect\": \"OPEN\", \"leverage\": 2, \"orderSource\": \"PLAN\"}"
+    },
+    {
+      "name": "R6-1 重复 execute（同 token）被拒绝且不新增订单",
+      "ok": true,
+      "detail": "status=409 code=CONFLICT body={\"code\": \"CONFLICT\", \"message\": \"计划未审批，当前 EXECUTED\", \"messageZh\": \"计划未审批，当前 EXECUTED\"}"
+    },
+    {
+      "name": "R6-1 再次预检返回 allowed=true 且签发新 orderToken",
+      "ok": true,
+      "detail": "{\"httpStatus\": 200, \"allowed\": true, \"tokenPresent\": true, \"riskTier\": \"LOW\", \"equity\": \"10000.0\", \"notional\": \"142.86\", \"margin\": \"71.43\", \"checks\": [{\"code\": \"KILL_SWITCH\", \"pass\": true, \"blocking\": true, \"detail\": \"未熔断\"}, {\"code\": \"COOLDOWN\", \"pass\": true, \"blocking\": true, \"detail\": \"无冷静期\"}, {\"code\": \"RISK_LIMIT_BREACH\", \"pass\": true, \"blocking\": true, \"detail\": \"单笔风险 0.1% ≤ 上限 2.0%（低风险）\"}, {\""
+    },
+    {
+      "name": "R6-1 新 token execute 返回 409（计划未审批，当前 EXECUTED）",
+      "ok": true,
+      "detail": "status=409 body={\"code\": \"CONFLICT\", \"message\": \"计划未审批，当前 EXECUTED\", \"messageZh\": \"计划未审批，当前 EXECUTED\"}"
+    },
+    {
+      "name": "R6-1 复投 X1 bar1 签名摄入返回 200 且计数符合",
+      "ok": true,
+      "detail": "status=200 {\"received\": 1, \"changed\": 0, \"unchanged\": 1}"
+    },
+    {
+      "name": "R6-1 重复执行与复投后 counts/orderIds/fills/position/cash 不变",
+      "ok": true,
+      "detail": "before orders=1 fills=1 positions=1 cash=9928.5714288; after orders=1 fills=1 positions=1 cash=9928.5714288"
+    },
+    {
+      "name": "R6-1 在停引擎前已完成成交",
+      "ok": true,
+      "detail": "r6_1_filled=True"
+    },
+    {
+      "name": "停止 execution engine 包装返回 STOP_OK=1（ownership 已核对）",
+      "ok": true,
+      "detail": "rc=0 OLD_PID=2391358 output=OLD_PID=2391358\nexecution_pid=2391358\nexecution_starttime=1155323671\nexecution_cmd=tradepulse_runtime.execution_engine.main\n[e2e-env] 停止 execution engine（pid 2391358，starttime 与命令行归属已核对）\nSTOP_OK=1"
+    },
+    {
+      "name": "旧 execution pid 已退出且 pid 文件已移除",
+      "ok": true,
+      "detail": "old_pid=2391358 alive=False pid_file_exists=False"
+    },
+    {
+      "name": "bar2（close=113） 签名摄入返回 200 且计数符合",
+      "ok": true,
+      "detail": "status=200 {\"received\": 3, \"changed\": 3, \"unchanged\": 0}"
+    },
+    {
+      "name": "R6-1 bar2 产生第二份计划 DRAFT（orders 仍 1，不自动下单）",
+      "ok": true,
+      "detail": "{\"plans\": [[\"9efa72c3-9bcb-41bd-a250-8d0a1b099e8f\", \"DRAFT\", \"SIGNAL\"], [\"ab0eb67d-300a-4d47-89e6-22bf1c16d6de\", \"EXECUTED\", \"SIGNAL\"]], \"orders\": 1}"
+    },
+    {
+      "name": "R6-1 第二份计划字段 DRAFT/SIGNAL 且 orderPublicId 为空",
+      "ok": true,
+      "detail": "{\"publicId\": \"9efa72c3-9bcb-41bd-a250-8d0a1b099e8f\", \"instrumentId\": \"BINANCE:SPOT:PIR651ZT3USDT\", \"side\": \"LONG\", \"status\": \"DRAFT\", \"origin\": \"SIGNAL\", \"executionMode\": \"PAPER\", \"entry\": \"113\", \"stop\": \"105.09\", \"target\": \"136.73\", \"qty\": \"1.2642225\", \"executionNote\": null, \"orderPublicId\": null, \"createdAt\": \"2026-12-15T03:05:20.782536Z\"}"
+    },
+    {
+      "name": "R6-2 bar2 新计划 DRAFT 带冻结说明、orders 仍 0",
+      "ok": false,
+      "detail": "等待 90s 超时"
+    },
+    {
+      "name": "R6-3 bar2 产生 NEW 订单（引擎已停，fills 仍 1）",
+      "ok": false,
+      "detail": "等待 60s 超时"
+    },
+    {
+      "name": "A2 解冻 unfreeze 返回 200（status=ACTIVE）",
+      "ok": false,
+      "detail": "status=409 body={\"code\": \"CONFLICT\", \"message\": \"Account is not frozen\", \"messageZh\": \"账户未处于冻结状态\"}"
+    },
+    {
+      "name": "R6-2 解冻后 T2 仍 PAUSED/ACCOUNT_FROZEN/enabled=true/accountStatus=ACTIVE",
+      "ok": true,
+      "detail": "{\"status\": \"PAUSED\", \"pauseReason\": \"ACCOUNT_FROZEN\", \"enabled\": true, \"accountStatus\": \"ACTIVE\"}"
+    },
+    {
+      "name": "R6-2 解冻后 T2 诊断：SUSPENDED 仍 BLOCK、ACCOUNT OK",
+      "ok": true,
+      "detail": "status=BLOCKED checks=ENABLED=OK:交易已开启; SUSPENDED=BLOCK:交易已暂停：账户已冻结; ACCOUNT=OK:账户状态正常; RISK=OK:风控状态正常; STRATEGY=OK:策略运行中; CANDLE=OK:K 线数据已就绪; SIGNAL=INFO:最近一次信号已产生; LAST_REJECTION=INFO:执行方式为人工确认，信号生成计划后等待人工执行; BUCKET=OK:整桶型交易，额度上限为资金桶金额; TODAY_ORDERS=INFO:今日订单 0 笔"
+    },
+    {
+      "name": "R6-2 解冻后 T2 尚无 RESUMED 日志",
+      "ok": true,
+      "detail": "events=['MANUAL', 'MANUAL', 'SUSPENDED', 'ENABLED', 'CREATED']"
+    },
+    {
+      "name": "R6-3 disable T3 返回 200（enabled=false, status=OFF）",
+      "ok": true,
+      "detail": "status=200 body={\"publicId\": \"2967d8d8-203c-4a9f-9e02-1e63473dbe96\", \"name\": \"R6 T3 PIR6J038OUSDT AUTO\", \"origin\": \"MANUAL\", \"archived\": false, \"accountPublicId\": \"2792064b-4a34-4b57-9e67-76ded62943cd\", \"accountName\": \"R6 A3 PIR6J038OUSDT 024309\", \"accountCategory\": \"CRYPTO\", \"accountMode\": \"PAPER\", \"accountStatus\": \"ACTIVE\", \"strategyPublicId\": \"13086357-09a0-403a-9b61-cf82c1aaca03\", \"strategyName\": \"R6 S3 PIR6J"
+    },
+    {
+      "name": "R6-3 关闭后 T3 详情 enabled=false/status=OFF",
+      "ok": true,
+      "detail": "{\"enabled\": false, \"status\": \"OFF\", \"pauseReason\": null}"
+    },
+    {
+      "name": "R6-3 关闭保留持仓（positions total=1、数量不变）且现金不变",
+      "ok": true,
+      "detail": "positions=1 qty_before=1.2755102 qty_after=1.2755102 cash_before=9928.5714288 cash_after=9928.5714288"
+    },
+    {
+      "name": "R6-3 关闭后 订阅 PAUSED/OFF",
+      "ok": true,
+      "detail": "{\"publicId\": \"08c50712-cb8a-4b7b-b0cc-2d0278c79916\", \"strategyPublicId\": \"13086357-09a0-403a-9b61-cf82c1aaca03\", \"instrumentId\": \"BINANCE:SPOT:PIR6J038OUSDT\", \"interval\": \"5m\", \"status\": \"PAUSED\", \"execution\": {\"mode\": \"OFF\", \"accountPublicId\": null, \"qty\": null, \"connectionPublicId\": null, \"allocationPublicId\": null, \"maxNotional\": null}, \"updatedAt\": \"2026-12-15T03:07:52.062588Z\"}"
+    },
+    {
+      "name": "R6-3 关闭后执行模式行复位为 MANUAL",
+      "ok": true,
+      "detail": "query=accountPublicId=2792064b-4a34-4b57-9e67-76ded62943cd&instrumentId=BINANCE:SPOT:PIR6J038OUSDT&strategyId=34 status=200 body={\"accountPublicId\": \"2792064b-4a34-4b57-9e67-76ded62943cd\", \"strategyId\": 34, \"instrumentId\": \"BINANCE:SPOT:PIR6J038OUSDT\", \"mode\": \"MANUAL\", \"maxNotionalPerOrder\": null, \"maxAutoOrdersPerDay\": 3, \"acknowledgedRisk\": true, \"updatedAt\": \"2026-12-15T03:07:52.063377Z\"}"
+    },
+    {
+      "name": "R6-3 关闭日志含 DISABLED（INFO，撤销未成交模拟挂单 1 笔）",
+      "ok": false,
+      "detail": "[]"
+    },
+    {
+      "name": "R6-3 原 NEW 订单已 CANCELLED，fills 仍 1",
+      "ok": false,
+      "detail": "order=None status=None fills=1"
+    },
+    {
+      "name": "R6-3 关闭后诊断 ENABLED BLOCK 交易未开启",
+      "ok": true,
+      "detail": "status=BLOCKED checks=ENABLED=BLOCK:交易未开启; ACCOUNT=OK:账户状态正常; RISK=OK:风控状态正常; STRATEGY=OK:策略运行中; CANDLE=OK:K 线数据已就绪; SIGNAL=INFO:最近一次信号已产生; LAST_REJECTION=WARN:最近一次自动执行被拦截：分仓额度 分仓硬顶拦截：LAYER_CAP_EXCEEDED（层级 SATELLITE 额度不足）; BUCKET=OK:整桶型交易，额度上限为资金桶金额; TODAY_ORDERS=INFO:今日订单 1 笔"
+    },
+    {
+      "name": "重启 execution engine：START_OK=1、check_workers RC=0、出现新 live pid",
+      "ok": true,
+      "detail": "rc=0 old=2391358 new=2404187 output=[e2e-env] 启动 execution engine（runtime_executor，RUNNER_ID=paper-e2e-exec）\n[e2e-env] execution engine pid 2404187，日志 /tmp/tradepulse-paper-e2e/execution.log\n[e2e-env] strategy runner / execution engine 已就绪（LISTEN 已注册）\nNEW_PID=2404187\nexecution_pid=2404187\nexecution_starttime=1155474936\nexecution_cmd=tradepulse_runtime.execution_engine.main\nCHECK_WORKERS_RC=0\nSTART_OK=1"
+    },
+    {
+      "name": "新 execution engine pid 存活、ownership 三项与 pid 文件一致",
+      "ok": true,
+      "detail": "pid=2404187 execution_pid=2404187 starttime=1155474936 cmd=tradepulse_runtime.execution_engine.main"
+    },
+    {
+      "name": "重启引擎 ≥20s 后原 NEW 订单仍 CANCELLED、fills 仍 1",
+      "ok": false,
+      "detail": "order=None status=None fills=1"
+    },
+    {
+      "name": "X3 bar3（关闭期间） 签名摄入返回 200 且计数符合",
+      "ok": true,
+      "detail": "status=200 {\"received\": 1, \"changed\": 1, \"unchanged\": 0}"
+    },
+    {
+      "name": "T2 恢复 enable 返回 200（ok=true, RUNNING, enabled=true, allocation 非空）",
+      "ok": true,
+      "detail": "{\"ok\": true, \"task\": {\"status\": \"RUNNING\", \"enabled\": true, \"pauseReason\": null, \"allocationPublicId\": \"e87e902d-f2c3-400d-ace3-bf909d5066c9\"}, \"failures\": []}"
+    },
+    {
+      "name": "R6-2 显式恢复后 T2 RUNNING、pauseReason=null",
+      "ok": true,
+      "detail": "{\"status\": \"RUNNING\", \"pauseReason\": null, \"enabled\": true, \"allocationPublicId\": \"e87e902d-f2c3-400d-ace3-bf909d5066c9\"}"
+    },
+    {
+      "name": "R6-2 恢复日志含 RESUMED（恢复交易运行）",
+      "ok": true,
+      "detail": "[{\"id\": 164, \"event\": \"RESUMED\", \"level\": \"INFO\", \"message\": \"恢复交易运行\", \"refType\": null, \"refPublicId\": null, \"createdAt\": \"2026-12-15T03:10:50.014317Z\"}]"
+    },
+    {
+      "name": "R6-2 恢复后 订阅 ACTIVE/PAPER",
+      "ok": true,
+      "detail": "{\"publicId\": \"52fdbc50-c109-4eba-9bbd-cbab31cace38\", \"strategyPublicId\": \"b5beae08-93a1-4a18-81ff-39a2eb492ad5\", \"instrumentId\": \"BINANCE:SPOT:PIR6C966VUSDT\", \"interval\": \"5m\", \"status\": \"ACTIVE\", \"execution\": {\"mode\": \"PAPER\", \"accountPublicId\": \"731c6bd3-5e29-4f07-9f26-9cde89b7939a\", \"qty\": null, \"connectionPublicId\": null, \"allocationPublicId\": \"e87e902d-f2c3-400d-ace3-bf909d5066c9\", \"maxNotion"
+    },
+    {
+      "name": "X2 bar3 签名摄入返回 200 且计数符合",
+      "ok": true,
+      "detail": "status=200 {\"received\": 1, \"changed\": 1, \"unchanged\": 0}"
+    },
+    {
+      "name": "R6-2 bar3 产生新信号行（关闭/恢复边界）",
+      "ok": true,
+      "detail": "signals=3"
+    },
+    {
+      "name": "R6-2 bar3 信号被 SIGNAL_BEFORE_TASK_ENABLED 跳过（Java 日志按 signal id）",
+      "ok": true,
+      "detail": "signalId=207 reason=SIGNAL_BEFORE_TASK_ENABLED"
+    },
+    {
+      "name": "R6-2 bar3 无新计划/订单（plans=2, orders=0）",
+      "ok": true,
+      "detail": "plans=2 orders=0 fills=0"
+    },
+    {
+      "name": "R6-2 复投 X2 bar1+bar2 签名摄入返回 200 且计数符合",
+      "ok": true,
+      "detail": "status=200 {\"received\": 2, \"changed\": 0, \"unchanged\": 2}"
+    },
+    {
+      "name": "R6-2 复投冻结期 bar1/bar2 后 plans/orders/fills/positions/cash 不变（冻结期零补单）",
+      "ok": true,
+      "detail": "plans=2 orders=0 fills=0 positions=0 cash=10000"
+    },
+    {
+      "name": "R6-3 关闭期间投递 X3 bar3 后 60s：signals 不变、orders=2（1 FILLED+1 CANCELLED）、fills=1、持仓不变",
+      "ok": false,
+      "detail": "signals=2->2 orders=1 statuses=['FILLED'] fills=1 pos=1.2755102->1.2755102->1.2755102"
+    },
+    {
+      "name": "X2 bar4（close=115） 签名摄入返回 200 且计数符合",
+      "ok": true,
+      "detail": "status=200 {\"received\": 1, \"changed\": 1, \"unchanged\": 0}"
+    },
+    {
+      "name": "R6-2 bar4 恢复后新鲜行情执行成交（plans=3, orders=1, fills=1, positions=1）",
+      "ok": true,
+      "detail": "plans=3 orders=1 fills=1 positions=1"
+    },
+    {
+      "name": "R6-2 bar4 显式恢复后 交易详情归属资金桶",
+      "ok": true,
+      "detail": "task=e87e902d-f2c3-400d-ace3-bf909d5066c9 expected=e87e902d-f2c3-400d-ace3-bf909d5066c9"
+    },
+    {
+      "name": "R6-2 bar4 显式恢复后 计划状态 EXECUTED 且关联订单",
+      "ok": true,
+      "detail": "plan=ddc6c715-0a28-4da9-b9e6-de3378e274c0 status=EXECUTED order=44da919e-a296-4590-9f0d-bd1614b325bf"
+    },
+    {
+      "name": "R6-2 bar4 显式恢复后 唯一/对应订单 FILLED 且归属一致",
+      "ok": true,
+      "detail": "{\"publicId\": \"44da919e-a296-4590-9f0d-bd1614b325bf\", \"status\": \"FILLED\", \"autoExecuted\": true, \"side\": \"BUY\", \"mode\": \"PAPER\", \"accountPublicId\": \"731c6bd3-5e29-4f07-9f26-9cde89b7939a\", \"instrumentId\": \"BINANCE:SPOT:PIR6C966VUSDT\", \"strategyPublicId\": \"b5beae08-93a1-4a18-81ff-39a2eb492ad5\", \"direction\": \"LONG\", \"positionEffect\": \"OPEN\", \"leverage\": 2, \"orderSource\": \"PLAN\"}"
+    },
+    {
+      "name": "R6-2 bar4 显式恢复后 订单关联信号 id 正确",
+      "ok": true,
+      "detail": "order.signal.id=208 expected=208"
+    },
+    {
+      "name": "R6-2 bar4 显式恢复后 成交归属订单且数量价格一致",
+      "ok": true,
+      "detail": "{\"id\": 8, \"orderPublicId\": \"44da919e-a296-4590-9f0d-bd1614b325bf\", \"instrumentId\": \"BINANCE:SPOT:PIR6C966VUSDT\", \"side\": \"BUY\", \"quantity\": \"1.24223602\", \"price\": \"115\", \"fee\": \"0\", \"createdAt\": \"2026-12-15T03:15:22.621373Z\"}"
+    },
+    {
+      "name": "R6-2 bar4 显式恢复后 数量一致（计划/订单/成交/持仓）",
+      "ok": true,
+      "detail": "plan=1.24223602 order=1.24223602 fill=1.24223602 position=1.24223602"
+    },
+    {
+      "name": "R6-2 bar4 显式恢复后 持仓归属本交易资金桶且方向/数量均价正确",
+      "ok": true,
+      "detail": "{\"instrumentId\": \"BINANCE:SPOT:PIR6C966VUSDT\", \"quantity\": \"1.24223602\", \"avgPrice\": \"115\", \"side\": \"LONG\", \"leverage\": 2, \"margin\": \"71.42857115\", \"allocationPublicId\": \"e87e902d-f2c3-400d-ace3-bf909d5066c9\"}"
+    },
+    {
+      "name": "R6-2 bar4 显式恢复后 资金桶统计 ordersCount/allocatedAmount/usedAmount 一致",
+      "ok": true,
+      "detail": "{\"publicId\": \"e87e902d-f2c3-400d-ace3-bf909d5066c9\", \"allocatedAmount\": 1000.0, \"usedAmount\": 142.8571423, \"ordersCount\": 1}"
+    },
+    {
+      "name": "R6-2 bar4 显式恢复后 账务恒等式 cash + position margin == 10000（容差 1e-8）",
+      "ok": true,
+      "detail": "cash=9928.57142885 margin=71.42857115 delta=0E-8"
+    },
+    {
+      "name": "R6-2 bar4 订单 autoExecuted=true 且方向 LONG/OPEN",
+      "ok": true,
+      "detail": "{\"autoExecuted\": true, \"direction\": \"LONG\", \"positionEffect\": \"OPEN\", \"leverage\": 2}"
+    },
+    {
+      "name": "T3 重新开启 enable 返回 200（ok=true, RUNNING, enabled=true, allocation 非空）",
+      "ok": true,
+      "detail": "{\"ok\": true, \"task\": {\"status\": \"RUNNING\", \"enabled\": true, \"pauseReason\": null, \"allocationPublicId\": \"0eb57763-f975-4c59-b7bf-b15f6de80749\"}, \"failures\": []}"
+    },
+    {
+      "name": "R6-3 重新开启后 T3 RUNNING/enabled=true",
+      "ok": true,
+      "detail": "{\"status\": \"RUNNING\", \"enabled\": true, \"pauseReason\": null}"
+    },
+    {
+      "name": "R6-3 重新开启后 订阅 ACTIVE/PAPER",
+      "ok": true,
+      "detail": "{\"publicId\": \"08c50712-cb8a-4b7b-b0cc-2d0278c79916\", \"strategyPublicId\": \"13086357-09a0-403a-9b61-cf82c1aaca03\", \"instrumentId\": \"BINANCE:SPOT:PIR6J038OUSDT\", \"interval\": \"5m\", \"status\": \"ACTIVE\", \"execution\": {\"mode\": \"PAPER\", \"accountPublicId\": \"2792064b-4a34-4b57-9e67-76ded62943cd\", \"qty\": null, \"connectionPublicId\": null, \"allocationPublicId\": \"0eb57763-f975-4c59-b7bf-b15f6de80749\", \"maxNotion"
+    },
+    {
+      "name": "R6-3 重新开启日志含新的 ENABLED（开启交易：订阅已启用并绑定资金桶）",
+      "ok": true,
+      "detail": "[{\"id\": 165, \"event\": \"ENABLED\", \"level\": \"INFO\", \"message\": \"开启交易：订阅已启用并绑定资金桶\", \"refType\": null, \"refPublicId\": null, \"createdAt\": \"2026-12-15T03:20:50.026662Z\"}]"
+    },
+    {
+      "name": "X3 bar4+bar5 签名摄入返回 200 且计数符合",
+      "ok": true,
+      "detail": "status=200 {\"received\": 2, \"changed\": 2, \"unchanged\": 0}"
+    },
+    {
+      "name": "R6-3 bar4/bar5 产生新信号行",
+      "ok": true,
+      "detail": "signals=4"
+    },
+    {
+      "name": "R6-3 bar4/bar5 每个新信号都有跳过原因（SIGNAL_STALE / SIGNAL_BEFORE_TASK_ENABLED）",
+      "ok": true,
+      "detail": "[{\"id\": 210, \"barTime\": \"2026-12-15T03:15:00Z\", \"side\": \"BUY\", \"skipReason\": \"SIGNAL_BEFORE_TASK_ENABLED\"}, {\"id\": 209, \"barTime\": \"2026-12-15T03:10:00Z\", \"side\": \"BUY\", \"skipReason\": \"SIGNAL_STALE\"}]"
+    },
+    {
+      "name": "R6-3 跳过原因至少各有一个 STALE 与 BEFORE_TASK_ENABLED",
+      "ok": true,
+      "detail": "reasons=['SIGNAL_BEFORE_TASK_ENABLED', 'SIGNAL_STALE']"
+    },
+    {
+      "name": "R6-3 bar4 跳过原因为 SIGNAL_STALE，bar5 为 SIGNAL_BEFORE_TASK_ENABLED",
+      "ok": true,
+      "detail": "bar4=SIGNAL_STALE bar5=SIGNAL_BEFORE_TASK_ENABLED"
+    },
+    {
+      "name": "R6-3 bar4/bar5 跳过：无新计划/订单/成交，持仓不变（plans=2, orders=2, fills=1）",
+      "ok": false,
+      "detail": "plans=2 orders=1 fills=1 pos_before=1.2755102 pos_after=1.2755102"
+    },
+    {
+      "name": "X3 bar6（close=117） 签名摄入返回 200 且计数符合",
+      "ok": true,
+      "detail": "status=200 {\"received\": 1, \"changed\": 1, \"unchanged\": 0}"
+    },
+    {
+      "name": "R6-3 bar6 新计划 EXECUTED + 新订单 FILLED（fills=2）",
+      "ok": false,
+      "detail": "等待 120s 超时"
+    },
+    {
+      "name": "复投前快照：成交非空（fills 至少 1 条）",
+      "ok": true,
+      "detail": "fills=1"
+    },
+    {
+      "name": "复投前快照：fills[0] 含 quantity/price/orderPublicId",
+      "ok": true,
+      "detail": "{\"id\": 6, \"orderPublicId\": \"67990b6d-502d-4396-a7b1-35d068fe10c6\", \"instrumentId\": \"BINANCE:SPOT:PIR6J038OUSDT\", \"side\": \"BUY\", \"quantity\": \"1.2755102\", \"price\": \"112\", \"fee\": \"0\", \"createdAt\": \"2026-12-15T03:00:26.343Z\"}"
+    },
+    {
+      "name": "复投前快照：订单非空（orders 至少 1 条）",
+      "ok": true,
+      "detail": "orders=1"
+    },
+    {
+      "name": "复投前快照：orders[0].publicId 非空",
+      "ok": true,
+      "detail": "{\"publicId\": \"67990b6d-502d-4396-a7b1-35d068fe10c6\", \"accountPublicId\": \"2792064b-4a34-4b57-9e67-76ded62943cd\", \"instrumentId\": \"BINANCE:SPOT:PIR6J038OUSDT\", \"side\": \"BUY\", \"quantity\": \"1.2755102\", \"price\": \"112\", \"orderType\": \"MARKET\", \"limitPrice\": null, \"status\": \"FILLED\", \"mode\": \"PAPER\", \"autoE"
+    },
+    {
+      "name": "复投前快照：计划非空（plans 至少 1 条）",
+      "ok": true,
+      "detail": "plans=3"
+    },
+    {
+      "name": "复投前快照：plans[0] 含 qty/orderPublicId",
+      "ok": false,
+      "detail": "{\"publicId\": \"03ef30a8-347f-4843-a8dd-9e7028de7283\", \"instrumentId\": \"BINANCE:SPOT:PIR6J038OUSDT\", \"side\": \"LONG\", \"status\": \"DRAFT\", \"origin\": \"SIGNAL\", \"executionMode\": \"PAPER\", \"entry\": \"117\", \"stop\": \"108.81\", \"target\": \"141.57\", \"qty\": \"1.22100122\", \"executionNote\": \"自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CA"
+    },
+    {
+      "name": "R6-3 复投前快照采集",
+      "ok": false,
+      "detail": "RunFailure: 复投前快照：plans[0] 含 qty/orderPublicId: {\"publicId\": \"03ef30a8-347f-4843-a8dd-9e7028de7283\", \"instrumentId\": \"BINANCE:SPOT:PIR6J038OUSDT\", \"side\": \"LONG\", \"status\": \"DRAFT\", \"origin\": \"SIGNAL\", \"executionMode\": \"PAPER\", \"entry\": \"117\", \"stop\": \"108.81\", \"target\": \"141.57\", \"qty\": \"1.22100122\", \"executionNote\": \"自动执行被拒：分仓额度 分仓硬顶拦截：LAYER_CA"
+    },
+    {
+      "name": "清理：A1 账户最终 ACTIVE",
+      "ok": true,
+      "detail": "status=ACTIVE"
+    },
+    {
+      "name": "清理：A2 账户最终 ACTIVE",
+      "ok": true,
+      "detail": "status=ACTIVE"
+    },
+    {
+      "name": "清理：A3 账户最终 ACTIVE",
+      "ok": true,
+      "detail": "status=ACTIVE"
+    },
+    {
+      "name": "清理：关闭 T1 后最终 OFF/enabled=false",
+      "ok": true,
+      "detail": "disableStatus=200 detail={\"enabled\": false, \"status\": \"OFF\"}"
+    },
+    {
+      "name": "清理：关闭 T2 后最终 OFF/enabled=false",
+      "ok": true,
+      "detail": "disableStatus=200 detail={\"enabled\": false, \"status\": \"OFF\"}"
+    },
+    {
+      "name": "清理：关闭 T3 后最终 OFF/enabled=false",
+      "ok": true,
+      "detail": "disableStatus=200 detail={\"enabled\": false, \"status\": \"OFF\"}"
+    },
+    {
+      "name": "清理：execution engine 最终处于运行状态",
+      "ok": true,
+      "detail": "pid=2404187 alive=True"
+    }
+  ],
+  "checksSummary": {
+    "total": 157,
+    "pass": 145,
+    "fail": 12
+  },
+  "notes": [
+    "重复 execute（同 token）实际响应与任务说明不同：接口先校验计划状态（当前 EXECUTED）返回 409，实际 status=409 code=CONFLICT；已按“被拒绝且不新增订单”记录。"
+  ]
+}

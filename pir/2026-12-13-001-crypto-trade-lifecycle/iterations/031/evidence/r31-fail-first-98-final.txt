@@ -1,0 +1,39 @@
+# r31 fail-first: final state and results summary (written BEFORE the zero-external-network scan and included in it)
+# started 2026-12-23T19:41:06+08:00
+# git rev-parse HEAD: 6832d36f89efd7439a47c86916ef88f8159eaf17
+# expected baseline BASE: 6832d36f89efd7439a47c86916ef88f8159eaf17
+# expected source commit S: 902a3a3ac8139ce4d9d3f049d74fee7d073e8789 (test files overlaid from S; production code is the untouched BASE)
+# overlaid test files from S (path | sha256): runtime/python/tests/test_protection_integration.py|sha256=d2df8a03087dccaa9b240dbc53ac39f68d4454f4ab9c92794c54d8b737239b06; runtime/python/tests/test_protection_executor_unit.py|sha256=fbc241145ec1b332148e9cf570da98a01799d989d037ad94ff6127b84e126571; runtime/python/tests/test_protection_cross_language.py|sha256=b42f120e14e1c65064321494b2fc37e2c0813b284af256cc92b9c369f431428e
+# worktree: /tmp/r31-base (detached; created with: git worktree add --detach /tmp/r31-base 6832d36f89efd7439a47c86916ef88f8159eaf17)
+# git status --porcelain (before): [ M runtime/python/tests/test_protection_cross_language.py; M runtime/python/tests/test_protection_integration.py;]
+# cmd: git rev-parse HEAD; git status --porcelain; git log -1 --format='%H %cI %s'; git log -1 --format='%P'; docker rm -f tradepulse-r31-base-pg; for each r31-fail-first-*.txt except r31-fail-first-98-final.txt and r31-fail-first-99-zero-external-network.txt: grep -H '^# EXIT=' <file>; grep -hE '^FAILED |^PASSED |^ERROR ' /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/031/evidence/r31-fail-first-python.txt; grep -hE '^=+ .* (failed|passed|error).* =+$' /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/031/evidence/r31-fail-first-python.txt; ls /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/031/evidence/r31-fail-first-*.txt
+# commit (baseline): 6832d36f89efd7439a47c86916ef88f8159eaf17 2026-12-23T18:01:42+08:00 docs(pir): 修正第30轮评审报告结论扣分项笔误(PIR 2026-12-13-001 r30)
+# parent of S: 58e1b970ac867651f770e0bd54975d397484e239
+# normalized pytest selection: tests/test_protection_integration.py::test_protection_terminal_zero_position_live_leg_reopens_not_cancels tests/test_protection_integration.py::test_protection_terminal_zero_position_triggered_fill_reopens_oversell tests/test_protection_integration.py::test_set_manual_review_state_guard_skips_concurrent_rearm tests/test_protection_integration.py::test_set_manual_review_without_observed_status_fails_closed tests/test_protection_integration.py::test_attach_missing_legs_spec_unavailable_skips_concurrent_rearm tests/test_protection_integration.py::test_cancel_oversized_unknown_skips_concurrent_rearm_during_http_window
+# Python pytest process exit code: 1 (expected non-zero on BASE production code; recorded as-is; runner continued)
+# connection sampler process exit code: 0
+# cleanup: docker rm -f tradepulse-r31-base-pg -> exit 0 (temporary PostgreSQL container removed before this file was written)
+# EXIT codes of every log written before this file (this file and r31-fail-first-99-zero-external-network.txt excluded):
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/031/evidence/r31-fail-first-00-baseline-worktree.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/031/evidence/r31-fail-first-connections-observed.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/031/evidence/r31-fail-first-pg-migrate.txt:# EXIT=0
+#   /root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/031/evidence/r31-fail-first-python.txt:# EXIT=1
+# Python summary line:
+#   8 failed in 14.07s
+# Python outcome per module (FAILED / PASSED / ERROR lines of the short summary):
+#         8 tests/test_protection_integration.py
+# Python failing/erroring tests:
+#   FAILED tests/test_protection_integration.py::test_protection_terminal_zero_position_live_leg_reopens_not_cancels[CLOSED]
+#   FAILED tests/test_protection_integration.py::test_protection_terminal_zero_position_live_leg_reopens_not_cancels[VOIDED]
+#   FAILED tests/test_protection_integration.py::test_protection_terminal_zero_position_triggered_fill_reopens_oversell[CLOSED]
+#   FAILED tests/test_protection_integration.py::test_protection_terminal_zero_position_triggered_fill_reopens_oversell[VOIDED]
+#   FAILED tests/test_protection_integration.py::test_set_manual_review_state_guard_skips_concurrent_rearm
+#   FAILED tests/test_protection_integration.py::test_set_manual_review_without_observed_status_fails_closed
+#   FAILED tests/test_protection_integration.py::test_attach_missing_legs_spec_unavailable_skips_concurrent_rearm
+#   FAILED tests/test_protection_integration.py::test_cancel_oversized_unknown_skips_concurrent_rearm_during_http_window
+# Python passing tests (expected to pass on the baseline; explained in the report):
+# logs present at this point: r31-fail-first-00-baseline-worktree.txt r31-fail-first-98-final.txt r31-fail-first-connections-observed.txt r31-fail-first-pg-migrate.txt r31-fail-first-python.txt 
+# temporary worktree /tmp/r31-base will be removed immediately after the zero-external-network scan is written; no log file is generated after that scan.
+# EXIT=0
+# git status --porcelain (after): [ M runtime/python/tests/test_protection_cross_language.py; M runtime/python/tests/test_protection_integration.py;]
+# finished 2026-12-23T19:41:06+08:00

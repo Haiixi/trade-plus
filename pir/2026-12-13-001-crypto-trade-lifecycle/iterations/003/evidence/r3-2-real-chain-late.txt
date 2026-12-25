@@ -1,0 +1,37 @@
+第 5 根收盘时点 = 2026-12-14T09:05:00Z（当前 2026-12-14T09:05:14Z，已过去 14s）
+[PASS] 账户创建 201: status=201
+[PASS] 指标创建 201 且 ACTIVE: status=201
+[PASS] 策略创建 201 且 ACTIVE: status=201
+对象：account=390de82b-ed96-446f-89bd-d1ae20deb163 indicator=1613aa8b-4229-4013-9da7-4edb407abdc5 strategy=72f97138-04cd-4a27-ad33-01bc070967f5
+[PASS] [A] 第 0 根写入: {'received': 1, 'changed': 1, 'unchanged': 0, 'checkpoints': [{'symbol': 'PIRLOS5AUSDT', 'instrumentId': 'BINANCE:SPOT:P
+[PASS] [A] 交易创建 201 且 OFF: status=201
+[PASS] [A] 开启 200 且 RUNNING: status=200
+[PASS] [B] 第 0 根写入: {'received': 1, 'changed': 1, 'unchanged': 0, 'checkpoints': [{'symbol': 'PIRLOS5BUSDT', 'instrumentId': 'BINANCE:SPOT:P
+[PASS] [B] 交易创建 201 且 OFF: status=201
+[PASS] [B] 开启 200 且 RUNNING: status=200
+== 标的 A：收盘 [9, 10, 11, 12, 13, 14]，投递顺序 [0, 1, 2, 4, 5, 3] ==
+  [A] 第 0 根已在建标的前置投递写入，跳过
+  [A] 已投递第 1 根 open=2026-12-14T08:40:00Z close=10
+  [A] 已投递第 2 根 open=2026-12-14T08:45:00Z close=11
+  [A] 已投递第 4 根 open=2026-12-14T08:55:00Z close=13
+  [A] 已投递第 5 根 open=2026-12-14T09:00:00Z close=14
+  [A] 补第 3 根之前已有信号 0 条
+  [A] 已投递第 3 根 open=2026-12-14T08:50:00Z close=12
+[PASS] [A] 投递顺序 [0, 1, 2, 4, 5, 3] 后的信号集合等于按时重算 []: got=[] 信号总数=0
+== 标的 B：收盘 [9, 13, 13, 13, 9, 14]，投递顺序 [0, 1, 2, 3, 5, 4] ==
+  [B] 第 0 根已在建标的前置投递写入，跳过
+  [B] 已投递第 1 根 open=2026-12-14T08:40:00Z close=13
+  [B] 已投递第 2 根 open=2026-12-14T08:45:00Z close=13
+  [B] 已投递第 3 根 open=2026-12-14T08:50:00Z close=13
+  [B] 已投递第 5 根 open=2026-12-14T09:00:00Z close=14
+  [B] 补第 4 根之前已有信号 0 条
+  [B] 已投递第 4 根 open=2026-12-14T08:55:00Z close=9
+[PASS] [B] 投递顺序 [0, 1, 2, 3, 5, 4] 后的信号集合等于按时重算 [(4, 'SELL')]: got=[(4, 'SELL')] 信号总数=1
+[PASS] [A] 陈旧行情只写信号：计划/订单/成交/持仓/影子均为 0: {'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0, 'shadow-orders': 0}
+[PASS] [B] 陈旧行情只写信号：计划/订单/成交/持仓/影子均为 0: {'plans': 0, 'orders': 0, 'fills': 0, 'positions': 0, 'shadow-orders': 0}
+
+信号明细：
+  [B] barTime=2026-12-14T08:55:00Z side=SELL payload=None
+
+任务：A=96cc05f9-86d0-49a4-8d50-67b170259c5a B=8c746672-f2c4-4816-ac0f-bda066d0672c 策略=72f97138-04cd-4a27-ad33-01bc070967f5
+RESULT: PASS

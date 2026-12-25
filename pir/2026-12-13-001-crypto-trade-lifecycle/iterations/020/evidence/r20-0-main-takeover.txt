@@ -1,0 +1,21 @@
+R20 main-session takeover record
+recorded_utc: 2026-12-20T13:24:10Z
+branch: features/261213-trend-smc-full-chain
+before pull: a2ea232a0d5a18e439c52be4da101d983b889dcb (B 的第 19 轮批次文档提交)
+fetch: git fetch origin features/261213-trend-smc-full-chain
+after pull (ff-only): 30645da4f0322f683ad4ef5f3978cbd380edba1a
+remote ls-remote: 30645da4f0322f683ad4ef5f3978cbd380edba1a
+new commits:
+  30645da4f0322f683ad4ef5f3978cbd380edba1a 2026-12-20T21:16:45+08:00 docs(pir): 第20轮规划 Deepcoin 永续 AC-5/AC-6 离线执行闭环(PIR 2026-12-13-001 r20)
+  b349913a94bd27f6ddef42f4bec92b7f85babf26 2026-12-20T18:18:44+08:00 docs(pir): 第19轮评审 ROUND_ACCEPTED，AC-4/P0 全部通过，F-17/F-20/F-21 关闭(PIR 2026-12-13-001 r19)
+files changed by pull (all under pir/2026-12-13-001-crypto-trade-lifecycle/):
+  A	pir/2026-12-13-001-crypto-trade-lifecycle/iterations/019/evidence/review-r19-java-unit.txt
+  A	pir/2026-12-13-001-crypto-trade-lifecycle/iterations/019/review-report.md
+  A	pir/2026-12-13-001-crypto-trade-lifecycle/iterations/020/repair-prompt.md
+  M	pir/2026-12-13-001-crypto-trade-lifecycle/plan.md
+  M	pir/2026-12-13-001-crypto-trade-lifecycle/state.yaml
+source baseline 71eccfeb is ancestor of HEAD: yes
+source diff 71eccfeb..HEAD excluding pir/: 0 lines
+working tree tracked modifications before takeover: 0; untracked non-task file: pir/2026-12-13-001-crypto-trade-lifecycle/iterations/013/evidence/r13-2-indicator-ref-attempt-4.txt (untouched)
+state after pull: phase=READY_FOR_IMPLEMENTATION status=PLANNED iteration=20; artifacts.repair_prompt=iterations/020/repair-prompt.md
+prompt header: Prompt status: READY;PIR-Task: 2026-12-13-001-crypto-trade-lifecycle;PIR-Iteration: 20;PIR-Required: ["R20-1", "R20-2"];目标交接状态: `READY_FOR_IMPLEMENTATION / PLANNED`;acp_source: null;;

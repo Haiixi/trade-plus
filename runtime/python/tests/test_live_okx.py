@@ -46,9 +46,9 @@ def test_okx_sign_matches_java_vector():
 
 def test_parse_okx_spot_symbol_keeps_hyphen():
     assert parse_okx_spot_symbol("OKX:SPOT:BTC-USDT") == "BTC-USDT"
-    with pytest.raises(LiveBrokerError, match="UNSUPPORTED_INSTRUMENT"):
+    with pytest.raises(LiveBrokerError, match="LIVE_SPOT_ONLY"):
         parse_okx_spot_symbol("BINANCE:SPOT:BTCUSDT")
-    with pytest.raises(LiveBrokerError, match="UNSUPPORTED_INSTRUMENT"):
+    with pytest.raises(LiveBrokerError, match="LIVE_SPOT_ONLY"):
         parse_okx_spot_symbol("OKX:SWAP:BTC-USDT")
 
 

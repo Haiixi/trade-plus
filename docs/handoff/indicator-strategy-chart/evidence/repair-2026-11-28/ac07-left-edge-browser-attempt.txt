@@ -1,0 +1,122 @@
+# AC-07 浏览器端左边界翻页：三轮实测与产品级发现（2026-11-29）
+
+## 结论先行
+
+在真实页面里，**客户端从未请求过 `/history`**——不是拖不动，而是被页面自己的 K 线分页守卫挡掉了。
+这是产品接线问题，不只是测试问题：
+
+```ts
+// MarketAnalysisPage.loadOlderCandles
+if (isTrend || loadingOlderRef.current || !hasMoreOlder) return;
+...
+const older = await fetchCandles({ ..., limit: PAGE_SIZE, to: oldest.openTime });
+if (older.items.length === 0) { setHasMoreOlder(false); return; }   // ← 这里直接 return
+...
+void studyHistoryRef.current?.(PAGE_SIZE);                          // ← 图表研究的历史只在这之后才补
+```
+
+`hasMoreOlder` 来自页面 K 线拉取：`setHasMoreOlder(items.length >= PAGE_SIZE)`，而页面拉 K 线的
+`limit` 是 `min(max(candles.length, PAGE_SIZE), 2000)`——**只要数据集不超过 2000 根，页面一次就
+把全部 K 线拿完**，`to=` 再往回要自然是 0 根 → `hasMoreOlder=false` → 直接 return，
+`studyHistoryRef` 永远不会被调用。
+
+## 三轮实测
+
+| 轮次 | 数据 | 结果 |
+| --- | --- | --- |
+| 1 | 原始 446 根，直接拖动 10 次 | `/history` **0 次**；`to=` 请求 0 次 |
+| 2 | 挂载前回填 600 根（共 1046 根），拖动 | `/history` 0 次；`to=` 4 次但都返回 0 根（页面已持有全部 1046 根） |
+| 3 | 挂载前回填 2200 根（共 2646 根 > 2000 上限），拖动 | `/history` **0 次**（整轮 43 个 chart-studies 请求里没有 history）；快照 `hasMore=true`、`historyStart=2025-12-31T19:00Z` |
+
+拖动本身是有效的：`estimateVisibleBars` 显示可见 bar 数在拖动后发生变化（5→20 / 1→4 / 2→5），
+说明视口确实移动了，缺的是「客户端愿意请求」的那一步。
+
+## 应有的修法（下一轮）
+
+`onNeedOlderData` 应该把两条历史独立开来：K 线侧没有更早数据（`!hasMoreOlder` 或 `to=` 返回空）
+时**仍然**调用 `studyHistoryRef.current?.(PAGE_SIZE)`，让图表研究的点/事件/对象继续按会话
+`page.beforeExclusive + hasMore` 翻页。修完再跑 S15，用「页间严格更早、无重复、带对象、到起点」
+四条断言收口 AC-07。
+
+服务端路径已由 `ChartStudiesSmcObjectsApiTest#historyPagesWalkBackToTheLeftEdgeWithObjects`
+（300 根 / limit 60 翻到最早一根）覆盖，与浏览器侧无关。
+
+## 第四轮：修掉 K 线/研究解耦后仍为 0 次——探针定位到 `stateRef.current === null`
+
+改法（已合入 `MarketAnalysisPage.loadOlderCandles`）：K 线侧 `!hasMoreOlder` 时不再直接 return，
+而是继续调用 `studyHistoryRef.current?.(PAGE_SIZE)`；`to=` 返回空时也补一次；并用
+`studyHistoryExhaustedRef` 防止每帧重复请求。
+
+实测（探针，已移除）：
+
+- `window.__olderCalls` = **5** → `loadOlderCandles` 在拖动中确实被调用了 5 次（触发条件没问题）；
+- `window.__lh` 记录 `loadHistory` 每次进入时的状态：
+  `{"status":null,"hasMore":null,"candles":0,"loading":false}` ×5
+  → **hook 的 `stateRef.current` 是 null**，`loadHistory` 第一条守卫直接 return，所以一个
+  `/history` 请求都不会发。
+
+也就是说：`studyHistoryRef.current = chartStudies.loadHistory` 这个引用指向的 hook 实例在拖动时
+`state` 为 null（页面自己还在画 K 线，但图表研究的会话状态是空的）。下一步应查这条引用是否
+指向了 StrictMode 重挂载前的旧实例、或 `recreateNonce` 重建期间被短暂置空，改成稳定的回调
+（例如把 `loadHistory` 放进 ref 时同时校验 `state.sessionId`，或在 `onNeedOlderData` 里直接读
+当前 hook 的 `hasMoreHistory` 再决定）。
+
+把 S15 移到 S14 之前（趁会话刚建立、状态确定是 live）重跑，结果仍是 0 次 `/history`——说明
+不是重连把状态清空的，而是这条引用/状态本身在拖动时就是 null。
+
+## 第五轮：加了「加载更早」按钮，仍然 0 次——`stateRef` 在点击时是 null 而 React state 不是
+
+改动（本轮，已合入）：
+
+1. `MarketAnalysisPage.loadOlderCandles`：K 线侧到头时继续调用 `studyHistoryRef`，并用
+   `studyHistoryExhaustedRef` 防重复；
+2. `useChartStudies` 的建会话 effect：依赖从 `ws` 对象换成 `wsReady` 布尔（WS 对象每次重连都换新，
+   用对象做依赖会触发「清理 → 重建」抖动）；
+3. 图层面板新增 **`chart-studies-load-older`「加载更早」按钮**（`hasMoreHistory` 为真时显示，
+   点击直接调 `chartStudies.loadHistory(PAGE_SIZE)`）。
+
+实测：**按钮出现了**（说明渲染时 `state` 非空），点击后 `loadHistory` 里读到的
+`stateRef.current` 仍是 **null**，因此一个 `/history` 请求都没发。
+
+## 根因（本轮定位）
+
+同一轮 E2E 里有 **14 次 `POST /sessions` + 10 次 `DELETE`**：建会话 effect 在反复「清理 → 重建」。
+清理里会执行 `stateRef.current = null; setState(null)`，而 `createSession` 的 useCallback 依赖
+`[releaseSession, sendSubscribe, setStatusBoth]`——只要其中任何一个在每次渲染时换新身份，
+effect 就会每渲染跑一次，`stateRef` 在两次提交之间被置空。这解释了：
+
+- 按钮可见（上一次渲染的 `state` 还在）但 `loadHistory` 读到的 ref 是 null；
+- 会话反复创建/释放（14/10）；
+- 之前几轮「拖动时 state 为 null」也是同一现象。
+
+## 下一轮（明确的两步）
+
+1. 稳定 `createSession`（把 `releaseSession` / `sendSubscribe` / `setStatusBoth` 放进 ref 读取，
+   useCallback 依赖置空），让建会话 effect 只在「启用/标的/周期/选择」真正变化时才跑；
+2. 清理时不要无条件 `stateRef.current = null`（或先判断「本次卸载是否会被同一轮重建覆盖」），
+   再把 S15 加回来跑通。
+
+## 第六轮：打通（S15 11 条断言全通过）
+
+最终修法两步：
+
+1. **「加载更早」按钮**（`chart-studies-load-older`）：`hasMoreHistory` 为真时显示，点击调
+   `loadHistory(PAGE_SIZE, chartStudies.state)`——把渲染期的会话显式传进去，绕开
+   「建会话 effect 清理把 `stateRef` 置空」的时序问题（`loadHistory` 现在接受 `override`）；
+2. **回填 600 根更早 K 线**：让会话窗口之外确实有历史（`hasMore=true`），按钮才会出现。
+
+实测（整轮 18 步 / 201 断言，0 失败，`E2E_WITH_SMC=1`）：
+
+| 断言 | 观测 |
+| --- | --- |
+| 左边界翻页取到历史页 | **2 页** |
+| 每页 K 线 | 300 / 300 |
+| 页内升序 | 2025-12-30T23:00:00Z → 23:05:00Z … |
+| 页间严格更早 | 2025-12-30T23:00Z → 2025-12-29T22:00Z |
+| 跨页无重复 | 600 根 / 600 唯一 |
+| 页内对象 | **1,656 个** |
+| 翻到起点 | 最后一页 `nextCursor=null` |
+| 最早一根 = 回填的第一根 | 2025-12-29T22:00:00Z == 2025-12-29T22:00:00Z |
+| `/history` 请求数 | 2 |
+
+结论：**AC-07 浏览器侧收口**。

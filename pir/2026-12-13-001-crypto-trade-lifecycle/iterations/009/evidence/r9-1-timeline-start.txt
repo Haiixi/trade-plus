@@ -1,0 +1,4 @@
+UTC=2026-12-16T03:16:25Z
+COMMAND=bash pir/2026-12-13-001-crypto-trade-lifecycle/iterations/009/evidence/r9-1-trade-control.sh run
+== preflight (smoke 后只读复核) ==
+preflight_not_rerun=ok

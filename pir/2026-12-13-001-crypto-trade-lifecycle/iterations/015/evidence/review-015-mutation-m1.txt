@@ -1,0 +1,19 @@
+== 第 15 轮评审（A）独立复跑变异检查 m1（一次性副本；串行 Maven） ==
+生成时间（UTC）: 2026-12-18T09:10:00Z
+评审者: A（独立评审会话）
+副本: /tmp/r15-review/java（送审提交 3b439d8 的源码副本；工作区源码全程未改）
+变异 m1: TradeTaskDiagnosisService.strategyEvaluatedLatestBar 在评估事实缺失时退回旧口径
+  原: evaluationFact != null && evaluationFact.getLastBarOpenTime() != null && openTime != null && !lastBarOpenTime.isBefore(openTime)
+  变异: evaluationFact == null || evaluationFact.getLastBarOpenTime() != null && openTime != null && !lastBarOpenTime.isBefore(openTime)
+命令: cd /tmp/r15-review/java && mvn -o -B -pl tradepulse-bootstrap -Dtest=TradeTaskDiagnosisServiceTest,TradeDiagnosisRuntimeStateApiTest test
+
+第 1 次（08:56 之后，09:03:08Z → 09:03:22Z）: MVN_EXIT=1，COMPILATION ERROR（')' expected，TradeTaskDiagnosisService.java:[258,75]）——评审者手工变异漏了一个右括号，属评审操作失误，不是被测代码结果；文件已还原后重做。
+第 2 次（2026-12-18T09:03:48Z → 09:04:35Z）: MVN_EXIT=1
+[ERROR] Tests run: 11, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 20.30 s <<< FAILURE! -- in com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest
+[ERROR] com.tradepulse.trade.TradeDiagnosisRuntimeStateApiTest.r15a_resumedStrategyBeforeNextBarExplainsPendingEvaluationUntilFactArrives -- Time elapsed: 0.245 s <<< FAILURE!
+[ERROR] Tests run: 27, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 2.645 s <<< FAILURE! -- in com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest
+[ERROR] com.tradepulse.trade.service.TradeTaskDiagnosisServiceTest.activeStrategyWithoutEvaluationFactExplainsPendingEvaluation -- Time elapsed: 0.006 s <<< FAILURE!
+[ERROR] Tests run: 38, Failures: 2, Errors: 0, Skipped: 0
+[INFO] BUILD FAILURE
+判定: DETECTED（缺失事实 → 旧口径被恰好 2 个新用例检出，与实施报告 evidence/r15-1-main-mutation-check.txt 一致）。
+还原: 变异文件已还原为送审原文，SHA-256 9334a4d729c4f908bee967169e58e0549f7d046affbff0d5c8e7f86635f8a603（与提交内一致）。

@@ -1,0 +1,15 @@
+== R15-1 按策略评估事实恢复过渡期诊断探测 ==
+repo=/root/workspace/projects/trade-pulse
+run_dir=/tmp/tradepulse-paper-e2e
+output=/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/016/evidence/r16-1-regress-r15-1.txt
+started_utc=2026-12-18T10:09:46Z
+2026-12-18T10:09:47Z R15-1 B0 = 2026-12-18T10:15:00Z，当前 2026-12-18T10:09:47Z
+2026-12-18T10:09:47Z [PASS] R15-1 预热 6 根 K 线（过去；收盘 105..100） 签名摄入返回 200（received=6, changed=6, unchanged=0）: status=200 raw={"received": 6, "changed": 6, "unchanged": 0, "checkpoints": [{"symbol": "PIRJAHV6USDT", "instrumentId": "BINANCE:SPOT:PIRJAHV6USDT", "interval": "5m", "latestOpenTime": "2026-12-18T09:55:00Z", "missingBarsIn72h": 858, "lagSeconds": 587}]}
+2026-12-18T10:09:47Z [PASS] 注册用户 201（pir-r13-evaluation-fact-20261218100947-****@tradepulse.local）且已装 token: status=201 email=pir-r13-evaluation-fact-20261218100947-****@***.local
+2026-12-18T10:09:47Z [PASS] R15-1 POST /api/v1/accounts 返回 201（PAPER/CRYPTO/BINANCE/cash=10000）: status=201 body={"publicId": "34f7128c-310c-465f-953d-fda2de6e9f2e", "category": "CRYPTO", "mode": "PAPER", "venue": "BINANCE", "status": "ACTIVE", "cash": "10000"}
+2026-12-18T10:09:47Z [PASS] R15-1 POST /api/v1/custom-indicators 返回 201（ACTIVE/overlay/warmup=3）: status=201 body={"publicId": "e9733971-f792-4bd0-a632-34285c09da8a", "name": "PIRJAHV6USDT SMA3", "status": "ACTIVE", "overlay": true, "warmup": 3, "lastError": null}
+2026-12-18T10:09:48Z [PASS] R15-1 POST /api/v1/strategies 返回 201（ACTIVE/publicId）: status=201 body={"publicId": "d6d34eaf-6590-4ff5-a034-be593da7769a", "status": "ACTIVE", "name": "PIRJAHV6USDT sma-cross"}
+2026-12-18T10:09:48Z [PASS] R15-1 POST /api/v1/trade-tasks 返回 201（默认 OFF/enabled=false/AUTO）: status=201 body={"publicId": "1de61de3-af3e-434c-a715-9451558ebd1f", "enabled": false, "status": "OFF", "executionMode": "AUTO", "riskPct": "0.5"}
+2026-12-18T10:09:48Z [PASS] R15-1 POST /enable 返回 200（ok=true、RUNNING、allocationPublicId 非空）: status=200 body={"ok": true, "failures": [], "task": {"status": "RUNNING", "enabled": true, "pauseReason": null, "allocationPublicId": "8cc589bc-287e-4bf8-8e0c-27f5fd5ef699"}}
+2026-12-18T10:09:48Z [PASS] 开启时间早于 B0（K1 为开启后第一根收盘 K 线）: enabledAt=2026-12-18T10:09:48.324671447Z B0=2026-12-18T10:15:00Z
+2026-12-18T10:09:48Z [wait] 等待 614s 到 2026-12-18T10:20:02Z（K1 收盘 + 2s）

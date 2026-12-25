@@ -1,0 +1,52 @@
+[04:27:42Z] === run3 20261224T042742Z: minimal MACD cross signal + trade maxNotionalPerOrder=200 ===
+[04:27:42Z] [ok] registered user
+[04:27:42Z] [ok] account own: status=201
+[04:27:42Z] [ok] custom indicator 'MACD 副本': status=201 state=ACTIVE
+[04:27:43Z] [ok] strategy s5: status=201 state=ACTIVE transpile=OK
+[04:27:43Z] [ok] task t5: status=201
+[04:27:43Z] B (open time of live bar#1) = 2026-12-24T04:30:00Z
+[04:27:43Z] waiting 440s for bar#1 close at 2026-12-24T04:35:00Z (open=3060.000 close=2940.000)
+[04:35:03Z] [ok] ingested bar#1 open=2026-12-24T04:30:00Z close=2940.000 -> status=200
+[04:35:48Z]   bar#1 t5: task={"status": "OFF", "enabled": false, "ordersCount": 0, "suspendedReason": null}
+[04:35:48Z]     logs: {"id": 9, "message": "创建交易：MACD review3 T5 OWN maxNotional200（金额 1000）", "createdAt": "2026-12-24T04:27:43.038551Z"}
+[04:35:48Z]     signals@bar#1: []
+[04:35:48Z] [ok] enable t5: status=200 body={"ok": true, "task": {"publicId": "c9a62e80-fc0c-4576-bead-4983249b2170", "name": "MACD review3 T5 OWN maxNotional200", "origin": "MANUAL", "archived": false, "accountPublicId": "f87ce093-3a21-40a6-99f0-e58a8a25d393", "accountName": "MACD review2 OWN", "accountCategory": "OWN", "accountMode": "PAPER
+[04:35:48Z] waiting 255s for bar#2 close at 2026-12-24T04:40:00Z (open=2940.000 close=3060.000)
+[04:40:03Z] [ok] ingested bar#2 open=2026-12-24T04:35:00Z close=3060.000 -> status=200
+[04:40:48Z]   bar#2 t5: task={"status": "RUNNING", "enabled": true, "ordersCount": 0, "suspendedReason": null}
+[04:40:48Z]     signals: {"id": 35, "side": "BUY", "barTime": "2026-12-24T04:35:00Z", "reason": "macd_golden_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T04:40:04.025642Z"}
+[04:40:48Z]     plans: {"publicId": "23d2adfa-2b9a-47a1-889d-ffd2c1026d81", "side": "LONG", "status": "DRAFT", "stop": "2935.96153847", "target": "3370.09615383", "executionNote": "自动执行被拒：超出 AUTO_LIMITED 单笔名义上限 200.000000000000000000", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T04:40:07.300339Z", "origin": "SIGNAL"}
+[04:40:48Z]     shadow-orders: {"publicId": "54d89d48-2e44-4b2c-87cd-16fe05d75af7", "side": "LONG", "status": "OPEN", "quantity": "0.08062015", "entryPrice": "3060", "reason": "AUTO_REJECTED", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "246.7"}
+[04:40:48Z]     logs: {"id": 29, "message": "超出 AUTO_LIMITED 单笔名义上限 200.000000000000000000", "createdAt": "2026-12-24T04:40:07.321045Z"}
+[04:40:48Z]     logs: {"id": 10, "message": "开启交易：订阅已启用并绑定资金桶", "createdAt": "2026-12-24T04:35:48.098234Z"}
+[04:40:48Z]     logs: {"id": 9, "message": "创建交易：MACD review3 T5 OWN maxNotional200（金额 1000）", "createdAt": "2026-12-24T04:27:43.038551Z"}
+[04:40:48Z]     signals@bar#2: [{"id": 35, "side": "BUY", "barTime": "2026-12-24T04:35:00Z", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T04:40:04.025642Z", "payload": {"reason": "macd_golden_cross", "dif": -3.7945103838833347, "dea": -6.046526153809136}}]
+[04:40:48Z] waiting 255s for bar#3 close at 2026-12-24T04:45:00Z (open=3060.000 close=2940.000)
+[04:45:03Z] [ok] ingested bar#3 open=2026-12-24T04:40:00Z close=2940.000 -> status=200
+  … access token 已刷新
+[04:45:48Z]   bar#3 t5: task={"status": "RUNNING", "enabled": true, "ordersCount": 0, "suspendedReason": null}
+[04:45:48Z]     signals: {"id": 40, "side": "SELL", "barTime": "2026-12-24T04:40:00Z", "reason": "macd_dead_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T04:45:03.114326Z"}
+[04:45:48Z]     signals: {"id": 35, "side": "BUY", "barTime": "2026-12-24T04:35:00Z", "reason": "macd_golden_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T04:40:04.025642Z"}
+[04:45:48Z]     plans: {"publicId": "cbbe72e6-ba1e-4aff-93b8-0d1e7d55a5c2", "side": "SHORT", "status": "DRAFT", "stop": "3067.5", "target": "2621.25", "executionNote": "自动执行被拒：超出 AUTO_LIMITED 单笔名义上限 200.000000000000000000", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T04:45:07.748840Z", "origin": "SIGNAL"}
+[04:45:48Z]     plans: {"publicId": "23d2adfa-2b9a-47a1-889d-ffd2c1026d81", "side": "LONG", "status": "DRAFT", "stop": "2935.96153847", "target": "3370.09615383", "executionNote": "自动执行被拒：超出 AUTO_LIMITED 单笔名义上限 200.000000000000000000", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T04:40:07.300339Z", "origin": "SIGNAL"}
+[04:45:48Z]     shadow-orders: {"publicId": "877fd447-cf97-43e1-a65e-2c2f82458080", "side": "SHORT", "status": "OPEN", "quantity": "0.07843137", "entryPrice": "2940", "reason": "AUTO_REJECTED", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "230.59"}
+[04:45:48Z]     shadow-orders: {"publicId": "54d89d48-2e44-4b2c-87cd-16fe05d75af7", "side": "LONG", "status": "OPEN", "quantity": "0.08062015", "entryPrice": "3060", "reason": "AUTO_REJECTED", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "246.7"}
+[04:45:48Z]     logs: {"id": 34, "message": "超出 AUTO_LIMITED 单笔名义上限 200.000000000000000000", "createdAt": "2026-12-24T04:45:07.770583Z"}
+[04:45:48Z]     logs: {"id": 29, "message": "超出 AUTO_LIMITED 单笔名义上限 200.000000000000000000", "createdAt": "2026-12-24T04:40:07.321045Z"}
+[04:45:48Z]     logs: {"id": 10, "message": "开启交易：订阅已启用并绑定资金桶", "createdAt": "2026-12-24T04:35:48.098234Z"}
+[04:45:48Z]     logs: {"id": 9, "message": "创建交易：MACD review3 T5 OWN maxNotional200（金额 1000）", "createdAt": "2026-12-24T04:27:43.038551Z"}
+[04:45:48Z]     signals@bar#3: [{"id": 40, "side": "SELL", "barTime": "2026-12-24T04:40:00Z", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T04:45:03.114326Z", "payload": {"reason": "macd_dead_cross", "dif": -8.925696715718459, "dea": -6.622360266191}}]
+[04:46:18Z]   final t5: task={"status": "RUNNING", "enabled": true, "ordersCount": 0, "suspendedReason": null}
+[04:46:18Z]     signals: {"id": 40, "side": "SELL", "barTime": "2026-12-24T04:40:00Z", "reason": "macd_dead_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T04:45:03.114326Z"}
+[04:46:18Z]     signals: {"id": 35, "side": "BUY", "barTime": "2026-12-24T04:35:00Z", "reason": "macd_golden_cross", "instrumentId": "BINANCE:SWAP:ETH-USDT", "strength": "0.6", "createdAt": "2026-12-24T04:40:04.025642Z"}
+[04:46:18Z]     plans: {"publicId": "cbbe72e6-ba1e-4aff-93b8-0d1e7d55a5c2", "side": "SHORT", "status": "DRAFT", "stop": "3067.5", "target": "2621.25", "executionNote": "自动执行被拒：超出 AUTO_LIMITED 单笔名义上限 200.000000000000000000", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T04:45:07.748840Z", "origin": "SIGNAL"}
+[04:46:18Z]     plans: {"publicId": "23d2adfa-2b9a-47a1-889d-ffd2c1026d81", "side": "LONG", "status": "DRAFT", "stop": "2935.96153847", "target": "3370.09615383", "executionNote": "自动执行被拒：超出 AUTO_LIMITED 单笔名义上限 200.000000000000000000", "instrumentId": "BINANCE:SWAP:ETH-USDT", "createdAt": "2026-12-24T04:40:07.300339Z", "origin": "SIGNAL"}
+[04:46:18Z]     shadow-orders: {"publicId": "877fd447-cf97-43e1-a65e-2c2f82458080", "side": "SHORT", "status": "OPEN", "quantity": "0.07843137", "entryPrice": "2940", "reason": "AUTO_REJECTED", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "230.59"}
+[04:46:18Z]     shadow-orders: {"publicId": "54d89d48-2e44-4b2c-87cd-16fe05d75af7", "side": "LONG", "status": "CLOSED", "quantity": "0.08062015", "entryPrice": "3060", "reason": "AUTO_REJECTED", "closeReason": "STOP", "instrumentId": "BINANCE:SWAP:ETH-USDT", "notional": "246.7"}
+[04:46:18Z]     logs: {"id": 34, "message": "超出 AUTO_LIMITED 单笔名义上限 200.000000000000000000", "createdAt": "2026-12-24T04:45:07.770583Z"}
+[04:46:18Z]     logs: {"id": 29, "message": "超出 AUTO_LIMITED 单笔名义上限 200.000000000000000000", "createdAt": "2026-12-24T04:40:07.321045Z"}
+[04:46:18Z]     logs: {"id": 10, "message": "开启交易：订阅已启用并绑定资金桶", "createdAt": "2026-12-24T04:35:48.098234Z"}
+[04:46:18Z]     logs: {"id": 9, "message": "创建交易：MACD review3 T5 OWN maxNotional200（金额 1000）", "createdAt": "2026-12-24T04:27:43.038551Z"}
+[04:46:18Z] cash own: status=200 cash=10000
+[04:46:18Z] === run3 done in 1115s ===
+driver3_exit=0

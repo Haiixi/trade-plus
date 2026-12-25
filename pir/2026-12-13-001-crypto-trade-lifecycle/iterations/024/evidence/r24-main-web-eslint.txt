@@ -1,0 +1,5 @@
+# r24 main: Web eslint on changed/relevant files (B)
+# date: 2026-12-21T23:33+08:00
+# cmd: cd apps/web && npx eslint src/features/trades/executionFormat.ts src/features/trades/types.ts src/shared/enumLabels.ts tests/realExecution.test.ts
+# result: exit=0 (no output)
+

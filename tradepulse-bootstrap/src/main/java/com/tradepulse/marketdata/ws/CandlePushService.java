@@ -1,13 +1,12 @@
 package com.tradepulse.marketdata.ws;
 
-import java.io.IOException;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.stereotype.Service;
-import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 
+import com.tradepulse.chart.ws.WsSessionSend;
 import com.tradepulse.marketdata.dto.response.CandleResponse;
 import com.tradepulse.marketdata.ws.dto.WsCandleMessage;
 
@@ -77,14 +76,8 @@ public class CandlePushService {
         }
 
         for (WebSocketSession session : sessions) {
-            if (!session.isOpen()) {
-                continue;
-            }
-            try {
-                session.sendMessage(new TextMessage(payload));
-            } catch (IOException e) {
-                log.debug("Failed to send candle push to session {}", session.getId(), e);
-            }
+            // 共享的按会话串行化发送助手：candle 帧与 chart 帧对同一条连接互斥写入
+            WsSessionSend.send(session, payload);
         }
     }
 }

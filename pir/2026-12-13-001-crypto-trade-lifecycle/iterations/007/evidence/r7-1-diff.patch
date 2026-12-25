@@ -1,0 +1,961 @@
+diff --git a/docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md b/docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md
+index 9800676..fc4ff17 100644
+--- a/docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md
++++ b/docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md
+@@ -92,10 +92,10 @@
+ | `GET` | `/position-plans?status=DRAFT&page=0&size=50` | 列表（倒序） |
+ | `GET` | `/position-plans/{publicId}` | 详情（含计算快照与 checks） |
+ | `POST` | `/position-plans/{publicId}/approve` | `DRAFT → APPROVED`；计划结论 `allowed` 不为 true 时返回 **409 `CONFLICT`**；2026-12-05 起记录审批人（`approvedBy` = 当前用户 id）、审批时间（`approvedAt`）并写 `expiresAt`（见下） |
+-| `POST` | `/position-plans/{publicId}/execute` | `APPROVED → EXECUTED`；需 `orderToken`；返回 `orderPublicId`；执行时带计划的 stop / leverage / period 再评估一次（source = PLAN）。**计划已过期**（`expiresAt` 早于当前时间）→ 先置 EXPIRED 再返回 **409 `CONFLICT`**（见下） |
++| `POST` | `/position-plans/{publicId}/execute` | `APPROVED → EXECUTED`；需 `orderToken`；返回 `orderPublicId`；执行时带计划的 stop / leverage / period 再评估一次（source = PLAN）。**计划已过期**（`expiresAt` 早于当前时间）→ 先置 EXPIRED 再返回 **409 `CONFLICT`**（见下）。**2026-12-15 起**：带 `trade_task_id` 的计划在开新仓前核验交易状态与信号时效，交易已关闭 / 已暂停 / 信号早于交易本次生效时间 → 409 `CONFLICT`（先写 `executionNote`，状态不变）；`clientOrderId` 幂等返回的既有订单已 CANCELLED / REJECTED → 409 `CONFLICT` 且计划置为终态 REJECTED（见下） |
+ | `POST` | `/position-plans/{publicId}/reject` | `DRAFT → REJECTED`，需 `reason` |
+ | `DELETE` | `/position-plans/{publicId}` | 仅 `DRAFT/REJECTED/EXPIRED` 可删 |
+-| `POST` | `/position-plans/{publicId}/auto-execute` | **已实现，原契约未写**。按当前执行模式自动执行：模式为 `MANUAL` → 422 `AUTO_NOT_ALLOWED`；周期档为 `POSITION` → 422 `AUTO_NOT_ALLOWED_FOR_PERIOD`；额度（`AUTO_LIMITED` 上限）或内部预检不通过 → 422 `RISK_LIMIT_BREACH`；计划为 DRAFT 时先升 APPROVED，同样记录审批人与 `expiresAt`；计划已过期同样 409 `CONFLICT`。**2026-12-05 批次 D（连拒降级）**：模式检查通过后凡 `RISK_LIMIT_BREACH` 拒绝（额度超限、预检不通过、执行时熔断 / 冷静期拦截）按「账户 + 标的」记一次连续拒绝（进程内计数，24 小时过期、重启清零，成功自动下单清零；「计划结论不允许」发生在模式检查之前不计数；`AUTO_NOT_ALLOWED`、令牌无效、409 过期等不计），连续 ≥ `tradepulse.execution.auto-max-consecutive-rejections`（默认 3）次时该执行模式被**强制改为 MANUAL**（优先「账户 + 标的」行、否则账户默认行）并发 WARN 告警，**响应仍是原 422 `RISK_LIMIT_BREACH`**；已降为 MANUAL 后再调用返回 422 `AUTO_NOT_ALLOWED`。自动执行成功的订单带 `autoExecuted=true`（见 §5.1 订单响应新增字段） |
++| `POST` | `/position-plans/{publicId}/auto-execute` | **已实现，原契约未写**。按当前执行模式自动执行：模式为 `MANUAL` → 422 `AUTO_NOT_ALLOWED`；周期档为 `POSITION` → 422 `AUTO_NOT_ALLOWED_FOR_PERIOD`；额度（`AUTO_LIMITED` 上限）或内部预检不通过 → 422 `RISK_LIMIT_BREACH`；计划为 DRAFT 时先升 APPROVED，同样记录审批人与 `expiresAt`；计划已过期同样 409 `CONFLICT`。**2026-12-15 起**：开新仓前同样受交易状态 / 信号时效守卫约束，交易已关闭 / 已暂停 / 信号早于交易本次生效时间 → 409 `CONFLICT`（先写 `executionNote`，不计入连拒降级计数）。**2026-12-05 批次 D（连拒降级）**：模式检查通过后凡 `RISK_LIMIT_BREACH` 拒绝（额度超限、预检不通过、执行时熔断 / 冷静期拦截）按「账户 + 标的」记一次连续拒绝（进程内计数，24 小时过期、重启清零，成功自动下单清零；「计划结论不允许」发生在模式检查之前不计数；`AUTO_NOT_ALLOWED`、令牌无效、409 过期等不计），连续 ≥ `tradepulse.execution.auto-max-consecutive-rejections`（默认 3）次时该执行模式被**强制改为 MANUAL**（优先「账户 + 标的」行、否则账户默认行）并发 WARN 告警，**响应仍是原 422 `RISK_LIMIT_BREACH`**；已降为 MANUAL 后再调用返回 422 `AUTO_NOT_ALLOWED`。自动执行成功的订单带 `autoExecuted=true`（见 §5.1 订单响应新增字段） |
+ 
+ 执行请求（实际字段只有 `orderToken`；原契约的 `mode`、`clientRequestId` 未实现）：
+ 
+@@ -111,7 +111,9 @@
+ {"code": "CONFLICT", "message": "计划已过期（审批后 24 小时内有效），请重新计算并审批"}
+ ```
+ 
+-（message 中的小时数随配置 `tradepulse.position.plan-ttl-hours` 变化。）后台配套两个定时任务：过期扫描把已过期的 APPROVED 置为 EXPIRED（`tradepulse.position.plan-expire-scan-millis` 默认 300000，每批 200）；订单回退核对（`tradepulse.position.plan-order-reconcile-millis` 默认 30000）扫最近 7 天的 EXECUTED 计划，订单 REJECTED / CANCELLED → 写 `executionNote`「订单被拒：<原因>；已回退为待执行，需重新预检」并把状态回退为 APPROVED（已过期则 EXPIRED）。
++（message 中的小时数随配置 `tradepulse.position.plan-ttl-hours` 变化。）后台配套两个定时任务：过期扫描把已过期的 APPROVED 置为 EXPIRED（`tradepulse.position.plan-expire-scan-millis` 默认 300000，每批 200）；订单回退核对（`tradepulse.position.plan-order-reconcile-millis` 默认 30000）扫最近 7 天的 EXECUTED 计划，订单 REJECTED → 写 `executionNote`「订单被拒：<原因>；已回退为待执行，需重新预检」并把状态回退为 APPROVED（已过期则 EXPIRED）；订单 CANCELLED（含存量 APPROVED 计划指向 CANCELLED 订单的清理由同一任务第二趟完成）→ 写 `executionNote`「订单已撤销：<取消原因或 订单已取消>；计划不再执行，不会补单」并置为终态 REJECTED（已过期则 EXPIRED），两趟均键集分页、幂等。
++
++**开仓守卫与撤单终态（2026-12-15，F-07 / F-08）**：`execute` / `auto-execute` 对带 `trade_task_id` 的计划在建立开仓单前核验交易状态与信号时效，被拦截时先以独立事务把原因写入 `executionNote`（计划保持 APPROVED），返回 409 `CONFLICT`：交易不存在「关联交易不存在，未执行计划」；交易已关闭「交易已关闭，未执行计划：关闭前的信号计划不再开仓」；交易已暂停「交易已暂停（原因 <reason>），未执行计划：请先恢复交易，恢复前的信号计划不再开仓」（`ACCOUNT_FROZEN` 时为「交易已暂停（原因 ACCOUNT_FROZEN），未执行计划：请先解冻账户并恢复交易，恢复前的信号计划不再开仓」）；信号 bar 收盘早于交易本次生效时间（最近一次 ENABLED / RESUMED 日志，缺省回退交易创建时间）「信号早于交易本次生效时间（<effectiveAt>），未执行计划：请等待新的信号计划」。无 `trade_task_id` 的手动计划与反向只平仓分支不受该守卫影响；`approve` 不校验交易状态。`clientOrderId` 幂等返回的既有订单为 CANCELLED / REJECTED 时不标记 EXECUTED：写 `executionNote`「原订单已<撤销|被拒>，未重复下单；计划不再执行」并以独立事务把计划置为终态 REJECTED，返回 409 `CONFLICT`「原订单已<撤销|被拒>，未重复下单：请等待新的信号计划或重新计算」。
+ 
+ **计划响应新增字段（2026-12-05）**：`approve` / `auto-execute` / `execute` / 列表 / 详情的响应（`PlanViews.Plan`）新增 `expiresAt`、`approvedBy`、`approvedAt`、`executionNote`（均可为 null；时间字段为 ISO-8601 字符串，`approvedBy` 为用户 id 数字）。同日起在原字段之后新增三个字段（均可为 null；手动创建的计划 `origin` 为 `MANUAL`、三个字段为 null）：`origin`（`MANUAL` / `SIGNAL`，计划来源）、`executionMode`（`PAPER` / `LIVE`，计划执行环境）、`strategyId`（数字，来源策略 / 订阅的策略 id）。手动创建计划的接口与请求体不变。示例（节选）：
+ 
+@@ -450,7 +452,7 @@ GET / confirm 成功响应（`level` 为 `L0|L1|L2|L3|HALTED`；数值字段为
+ | `AUTO_NOT_ALLOWED_FOR_PERIOD` | 422 | 使用中（`POSITION` 档 auto-execute） |
+ | `PROTECTION_FAILED` | — | **已定义、无接口使用**（裸仓兜底未实现，M6） |
+ | `CHANNEL_TEST_FAILED` | 502 | 使用中（渠道测试发送失败） |
+-| `CONFLICT` | 409 | 使用中（非审批状态执行、结论不允许时审批、**计划已过期**——2026-12-05 起 `execute` / `auto-execute` 遇过期 APPROVED 计划先置 EXPIRED 再返回，见 §1.2） |
++| `CONFLICT` | 409 | 使用中（非审批状态执行、结论不允许时审批、**计划已过期**——2026-12-05 起 `execute` / `auto-execute` 遇过期 APPROVED 计划先置 EXPIRED 再返回；2026-12-15 起含交易已关闭 / 已暂停 / 信号早于交易本次生效时间，以及既有订单已 CANCELLED / REJECTED 的重执，见 §1.2） |
+ 
+ 注：`ENTRY_OUTSIDE_ZONE`、`STOP_DISTANCE_DEVIATION`、`CONCENTRATION`、`CORRELATION`、`MARGIN_CAP`、`CASH_SUFFICIENT`、`MIN_QTY`、`MIN_NOTIONAL` 是校验**检查码**（出现在 checks 里），不是错误码，不在 `ErrorCode` 枚举中。`LIMIT_LIVE_NOT_ENABLED` 在 Java 侧（`PaperService.createOrder`，LIVE 限价单）使用——以 400 `VALIDATION_ERROR` 的 message 形式返回，不是独立错误码。
+ 
+diff --git a/docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md b/docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md
+index 4d9d828..6431389 100644
+--- a/docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md
++++ b/docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md
+@@ -262,14 +262,16 @@ watchdog：浮亏 ≥ 保证金 × 80% → 市价强平
+ 
+ `position/service/DailyReportJob`（`@Scheduled` cron `tradepulse.position.daily-report-cron` 默认 `0 10 0 * * *`，时区显式 UTC，环境变量 `TRADEPULSE_POSITION_DAILY_REPORT_CRON`）：对昨日（UTC）创建过订单的账户各发一条 `DAILY_REPORT`（INFO，eventKey `daily-report:{accountId}:{yyyy-MM-dd}`）。内容：昨日平仓笔数 / 胜 / 负 / 已实现盈亏（`ClosedTradeCalculator` FIFO 口径，按平仓时间 `closedAt` 落在昨日过滤）、昨日订单数、当前权益、当前持仓数。昨日没有任何订单的账户不发；单账户失败不影响其它账户。
+ 
+-#### 6.4 计划生命周期（2026-12-05 批次 B，迁移 V39）
++#### 6.4 计划生命周期（2026-12-05 批次 B，迁移 V39；2026-12-15 第 7 轮修订开仓守卫与撤单终态）
+ 
+ - **字段**：`position_plans` 新增 `approved_by`、`approved_at`、`execution_note`；计划响应（`PlanViews.Plan`）新增 `expiresAt`、`approvedBy`、`approvedAt`、`executionNote`。
+ - **审批与 TTL**：`approve` 与 `auto-execute` 把 DRAFT 升为 APPROVED 时记录审批人与审批时间，并写 `expires_at = 审批时间 + tradepulse.position.plan-ttl-hours`（默认 24，环境变量 `TRADEPULSE_POSITION_PLAN_TTL_HOURS`）。存量计划 `expires_at` 为空视为不过期。
+ - **过期**：`execute` 遇到已过期的 APPROVED 计划——先用独立事务把状态置为 EXPIRED（外层事务因 409 回滚也不丢），再返回 409 `CONFLICT`「计划已过期（审批后 24 小时内有效），请重新计算并审批」。过期扫描 `PositionPlanReconciler.expirePlans`（`tradepulse.position.plan-expire-scan-millis` 默认 300000，每批 200）把已过期的 APPROVED 置为 EXPIRED。
+-- **订单被拒回退**：`PositionPlanReconciler.reconcileOrders`（`tradepulse.position.plan-order-reconcile-millis` 默认 30000）扫描最近 7 天的 EXECUTED 计划（按 id 键集分页翻全量、订单按 publicId 批量查询），订单状态为 REJECTED / CANCELLED → 写 `execution_note`「订单被拒：<原因>；已回退为待执行，需重新预检」，状态回退为 APPROVED（已过期则直接 EXPIRED）。计划离开 EXECUTED 后不再命中，幂等。
++- **订单被拒回退**：`PositionPlanReconciler.reconcileOrders`（`tradepulse.position.plan-order-reconcile-millis` 默认 30000）扫描最近 7 天的 EXECUTED 计划（按 id 键集分页翻全量、订单按 publicId 批量查询），订单状态 REJECTED → 写 `execution_note`「订单被拒：<原因>；已回退为待执行，需重新预检」，状态回退为 APPROVED（已过期则直接 EXPIRED）。计划离开 EXECUTED 后不再命中，幂等。
++- **订单被撤销终止（2026-12-15）**：订单状态 CANCELLED 不再回退 APPROVED，而是置为终态 REJECTED（已过期则 EXPIRED）并写 `execution_note`「订单已撤销：<取消原因或 订单已取消>；计划不再执行，不会补单」；同时清理最近 7 天仍指向 CANCELLED 订单的存量 APPROVED 计划（同终态与文案），两趟均键集分页、幂等。执行路径遇到 `clientOrderId` 幂等返回的既有订单为 CANCELLED / REJECTED 时，写 `execution_note`「原订单已<撤销|被拒>，未重复下单；计划不再执行」并把计划置为终态 REJECTED，返回 409 `CONFLICT`「原订单已<撤销|被拒>，未重复下单：请等待新的信号计划或重新计算」。
++- **开仓入场守卫（2026-12-15，F-07）**：`execute` / `auto-execute` 在建立开仓单前（反向只平仓分支返回之后、权限复核之后）核验计划关联的交易：交易不存在 → 409「关联交易不存在，未执行计划」；交易已关闭 → 409「交易已关闭，未执行计划：关闭前的信号计划不再开仓」；交易已暂停 → 409「交易已暂停（原因 <reason>），未执行计划：请先恢复交易，恢复前的信号计划不再开仓」（`ACCOUNT_FROZEN` 时为「交易已暂停（原因 ACCOUNT_FROZEN），未执行计划：请先解冻账户并恢复交易，恢复前的信号计划不再开仓」）；信号 bar 收盘时间早于交易本次生效时间（最近一次 ENABLED / RESUMED 日志，缺省回退交易创建时间）→ 409「信号早于交易本次生效时间（<effectiveAt>），未执行计划：请等待新的信号计划」。被拦截时先以独立事务把原因写入 `execution_note`（状态不变），再抛出 409 `CONFLICT`；无 `trade_task_id` 的手动计划与只平仓分支不受影响，`approve` 不校验交易状态（计划保持 APPROVED 并带说明）。
+ 
+-状态流转：`DRAFT → APPROVED →（TTL 内）EXECUTED →（订单被拒/取消）回退 APPROVED`；`APPROVED --超过 TTL--> EXPIRED`；`EXECUTED（已过期后回退）→ EXPIRED`。
++状态流转：`DRAFT → APPROVED →（TTL 内）EXECUTED →（订单被拒）回退 APPROVED`；`EXECUTED / APPROVED →（订单被撤销）REJECTED`；`APPROVED --超过 TTL--> EXPIRED`；`EXECUTED（已过期后回退）→ EXPIRED`；`APPROVED（交易关闭 / 暂停 / 信号早于生效时间被拒）保持 APPROVED 并写 execution_note`。
+ 
+ #### 6.5 三项账户级限额的执行点与告警口径（2026-12-05 批次 A）
+ 
+diff --git a/tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql b/tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql
+index 12d0015..c1862ee 100644
+--- a/tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql
++++ b/tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql
+@@ -4,9 +4,11 @@
+ --
+ --   psql -h <host> -U postgres -d tradepulse \
+ --     -v sandbox_password='your_secret' \
++--     -v db_name='tradepulse' \
+ --     -f tradepulse-bootstrap/scripts/create_runtime_sandbox_role.sql
+ --
+--- Omit -v for local dev default password tradepulse_sandbox.
++-- Omit -v for local dev defaults (password tradepulse_sandbox, db_name tradepulse).
++-- 隔离库环境用 -v db_name=<库名> 指定 CONNECT 目标库。
+ --
+ -- Idempotent: skips CREATE ROLE if runtime_sandbox already exists.
+ -- GRANTs are safe to re-run.
+@@ -16,6 +18,11 @@
+ \set sandbox_password 'tradepulse_sandbox'
+ \endif
+ 
++\if :{?db_name}
++\else
++\set db_name 'tradepulse'
++\endif
++
+ SELECT format(
+   'CREATE ROLE runtime_sandbox LOGIN PASSWORD %L',
+   :'sandbox_password'
+@@ -24,13 +31,24 @@ WHERE NOT EXISTS (
+   SELECT 1 FROM pg_roles WHERE rolname = 'runtime_sandbox'
+ )\gexec
+ 
+--- GRANT CONNECT must hardcode database name (PG rejects CURRENT_DATABASE() as identifier)
+-GRANT CONNECT ON DATABASE tradepulse TO runtime_sandbox;
++-- GRANT CONNECT 目标库名用 psql 变量 :"db_name"（默认 tradepulse），
++-- 便于在非默认库名的隔离环境复用本脚本。
++GRANT CONNECT ON DATABASE :"db_name" TO runtime_sandbox;
+ GRANT USAGE ON SCHEMA public TO runtime_sandbox;
+ GRANT SELECT ON TABLE candles, instruments, strategies, strategy_versions, strategy_subscriptions TO runtime_sandbox;
++-- custom_indicators: ctx["indicator"] 读取属主 ACTIVE 指标源
++GRANT SELECT ON TABLE custom_indicators TO runtime_sandbox;
+ -- UPDATE strategies: runner may only touch error_count, status=ERROR, last_error, updated_at
+ -- (enforced in application code; P2 uses table-level GRANT, not column grants)
+ -- No GRANT on users, watchlist, or other tables — sandbox isolation by omission
+ GRANT UPDATE ON TABLE strategies TO runtime_sandbox;
+-GRANT INSERT ON TABLE signals TO runtime_sandbox;
++-- signals: INSERT ... ON CONFLICT DO NOTHING 的冲突判定只需冲突键列的读权，
++-- 因此只授列级 SELECT（strategy_id, instrument_id, interval, bar_time），
++-- 信号正文 payload 等其余列对 runner 不可读。先 REVOKE 收回旧版本可能已授予的整表读权
++-- （首次安装时为空操作），保持脚本幂等且最小权限。
++REVOKE SELECT ON TABLE signals FROM runtime_sandbox;
++GRANT SELECT (strategy_id, instrument_id, interval, bar_time), INSERT ON TABLE signals TO runtime_sandbox;
+ GRANT USAGE, SELECT ON SEQUENCE signals_id_seq TO runtime_sandbox;
++-- zones: 区域快照 upsert/过期 + insert_signals 关联 zone_id 子查询需要 SELECT
++GRANT SELECT, INSERT, UPDATE ON TABLE zones TO runtime_sandbox;
++GRANT USAGE, SELECT ON SEQUENCE zones_id_seq TO runtime_sandbox;
+diff --git a/tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/PositionPlanReconciler.java b/tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/PositionPlanReconciler.java
+index 53750a3..1167ceb 100644
+--- a/tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/PositionPlanReconciler.java
++++ b/tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/PositionPlanReconciler.java
+@@ -25,14 +25,18 @@ import lombok.extern.slf4j.Slf4j;
+  * 计划生命周期对账：
+  * <ul>
+  *   <li>过期扫描（每 5 分钟）：把 {@code expires_at} 已过期的 APPROVED 计划置为 EXPIRED；</li>
+- *   <li>订单回退核对（默认 30 秒）：最近 7 天 EXECUTED 且有订单的计划，订单被拒 / 取消时
+- *   写 {@code execution_note} 并回退为 APPROVED（已过期则直接置 EXPIRED）。
+- *   按 id 键集分页翻遍全量（正常成交的计划会一直留在结果集，固定首页会漏掉后面批次），
+- *   每页订单按 publicId 批量取出；幂等：计划离开 EXECUTED 后不再命中。</li>
++ *   <li>订单回退核对（默认 30 秒）：最近 7 天 EXECUTED 且有订单的计划，订单被拒时
++ *   写 {@code execution_note} 并回退为 APPROVED（已过期则直接置 EXPIRED）；订单被撤销时
++ *   不再回退，改为终态 REJECTED 并写「订单已撤销：…；计划不再执行，不会补单」（已过期则
++ *   EXPIRED）。同时清理存量数据：最近 7 天 APPROVED 计划若仍指向 CANCELLED 订单，按同一
++ *   规则置为终态 REJECTED/EXPIRED。两趟都按 id 键集分页翻全量（正常成交的计划会一直留在
++ *   结果集，固定首页会漏掉后面批次），每页订单按 publicId 批量取出；幂等：计划离开对应
++ *   状态后不再命中（被拒回退为 APPROVED 的计划指向 REJECTED 订单，不会被撤单清理误伤）。</li>
+  * </ul>
+  *
+- * <p>{@link #expireImmediately} 供 {@code execute} 在拒绝执行过期计划时把状态落库：
+- * 独立事务（REQUIRES_NEW）——外层事务因 409 回滚，EXPIRED 状态必须先行提交。
++ * <p>{@link #expireImmediately}、{@link #noteImmediately}、{@link #rejectImmediately}
++ * 供 {@code execute} 在拒绝执行时把状态 / 说明落库：独立事务（REQUIRES_NEW）——
++ * 外层事务因 409 回滚，状态或说明必须先行提交。
+  */
+ @Component
+ @RequiredArgsConstructor
+@@ -64,7 +68,18 @@ public class PositionPlanReconciler {
+     @Transactional
+     public void reconcileOrders() {
+         Instant since = Instant.now().minus(RECENT_DAYS, ChronoUnit.DAYS);
+-        List<PositionPlan> reverted = new ArrayList<>();
++        List<PositionPlan> changed = new ArrayList<>();
++        changed.addAll(reconcileExecutedOrders(since));
++        changed.addAll(sweepLegacyApprovedCancelled(since));
++        if (!changed.isEmpty()) {
++            planRepository.saveAll(changed);
++            log.info("订单回退核对：{} 个计划已按订单结果更新（被拒回退待执行 / 撤单终止）", changed.size());
++        }
++    }
++
++    /** 最近 7 天 EXECUTED 计划：订单 REJECTED 回退 APPROVED（过期 EXPIRED），CANCELLED 终止为 REJECTED。 */
++    private List<PositionPlan> reconcileExecutedOrders(Instant since) {
++        List<PositionPlan> changed = new ArrayList<>();
+         long lastId = 0;
+         while (true) {
+             // 键集分页：翻遍最近 7 天的 EXECUTED 计划（状态被改掉的行会离开结果集，不会漏行）
+@@ -74,23 +89,21 @@ public class PositionPlanReconciler {
+             if (page.isEmpty()) {
+                 break;
+             }
+-            List<UUID> orderPublicIds = page.stream()
+-                    .map(PositionPlan::getOrderPublicId)
+-                    .filter(java.util.Objects::nonNull)
+-                    .toList();
+-            Map<UUID, Order> orders = orderPublicIds.isEmpty()
+-                    ? Map.of()
+-                    : orderRepository.findByPublicIdIn(orderPublicIds).stream()
+-                            .collect(java.util.stream.Collectors.toMap(Order::getPublicId, order -> order));
++            Map<UUID, Order> orders = loadOrders(page);
+             for (PositionPlan plan : page) {
+                 if (plan.getOrderPublicId() == null) {
+                     continue;
+                 }
+                 Order order = orders.get(plan.getOrderPublicId());
+-                if (order != null && isRevertedStatus(order.getStatus())) {
++                if (order == null || !isRevertedStatus(order.getStatus())) {
++                    continue;
++                }
++                if ("CANCELLED".equalsIgnoreCase(order.getStatus())) {
++                    terminateCancelled(plan, order);
++                } else {
+                     revert(plan, order);
+-                    reverted.add(plan);
+                 }
++                changed.add(plan);
+             }
+             PositionPlan last = page.get(page.size() - 1);
+             if (page.size() < BATCH || last.getId() == null) {
+@@ -98,29 +111,85 @@ public class PositionPlanReconciler {
+             }
+             lastId = last.getId();
+         }
+-        if (!reverted.isEmpty()) {
+-            planRepository.saveAll(reverted);
+-            log.info("订单回退核对：{} 个 EXECUTED 计划因订单被拒/取消回退", reverted.size());
++        return changed;
++    }
++
++    /** 存量清理（F-08）：最近 7 天 APPROVED 计划仍指向 CANCELLED 订单的，按撤单终止规则收口。 */
++    private List<PositionPlan> sweepLegacyApprovedCancelled(Instant since) {
++        List<PositionPlan> changed = new ArrayList<>();
++        long lastId = 0;
++        while (true) {
++            List<PositionPlan> page = planRepository
++                    .findByStatusAndCreatedAtAfterAndIdGreaterThanOrderByIdAsc(
++                            PositionPlan.Status.APPROVED.name(), since, lastId, PageRequest.of(0, BATCH));
++            if (page.isEmpty()) {
++                break;
++            }
++            Map<UUID, Order> orders = loadOrders(page);
++            for (PositionPlan plan : page) {
++                if (plan.getOrderPublicId() == null) {
++                    continue;
++                }
++                Order order = orders.get(plan.getOrderPublicId());
++                if (order != null && "CANCELLED".equalsIgnoreCase(order.getStatus())) {
++                    terminateCancelled(plan, order);
++                    changed.add(plan);
++                }
++            }
++            PositionPlan last = page.get(page.size() - 1);
++            if (page.size() < BATCH || last.getId() == null) {
++                break;
++            }
++            lastId = last.getId();
+         }
++        return changed;
++    }
++
++    private Map<UUID, Order> loadOrders(List<PositionPlan> page) {
++        List<UUID> orderPublicIds = page.stream()
++                .map(PositionPlan::getOrderPublicId)
++                .filter(java.util.Objects::nonNull)
++                .toList();
++        return orderPublicIds.isEmpty()
++                ? Map.of()
++                : orderRepository.findByPublicIdIn(orderPublicIds).stream()
++                        .collect(java.util.stream.Collectors.toMap(Order::getPublicId, order -> order));
+     }
+ 
+     private static boolean isRevertedStatus(String status) {
+         return "REJECTED".equalsIgnoreCase(status) || "CANCELLED".equalsIgnoreCase(status);
+     }
+ 
++    /** 订单被拒：保持既有行为，回退为 APPROVED（已过期则 EXPIRED）。 */
+     private void revert(PositionPlan plan, Order order) {
+-        String status = order.getStatus();
+         String reason = order.getRejectReason() == null || order.getRejectReason().isBlank()
+-                ? ("CANCELLED".equalsIgnoreCase(status) ? "订单已取消" : "未记录")
++                ? "未记录"
+                 : order.getRejectReason();
+         plan.setExecutionNote("订单被拒：" + reason + "；已回退为待执行，需重新预检");
+-        if (plan.getExpiresAt() != null && plan.getExpiresAt().isBefore(Instant.now())) {
++        if (isExpired(plan)) {
+             plan.moveTo(PositionPlan.Status.EXPIRED);
+         } else {
+             plan.moveTo(PositionPlan.Status.APPROVED);
+         }
+     }
+ 
++    /** 订单被撤销：终态 REJECTED（已过期则 EXPIRED），不再回退为待执行。 */
++    private void terminateCancelled(PositionPlan plan, Order order) {
++        String reason = order.getRejectReason() == null || order.getRejectReason().isBlank()
++                ? "订单已取消"
++                : order.getRejectReason();
++        plan.setExecutionNote("订单已撤销：" + reason + "；计划不再执行，不会补单");
++        if (isExpired(plan)) {
++            plan.moveTo(PositionPlan.Status.EXPIRED);
++        } else {
++            plan.moveTo(PositionPlan.Status.REJECTED);
++        }
++    }
++
++    private static boolean isExpired(PositionPlan plan) {
++        return plan.getExpiresAt() != null && plan.getExpiresAt().isBefore(Instant.now());
++    }
++
+     /**
+      * 立即把 APPROVED 计划置为 EXPIRED（独立事务）：execute 拒绝过期计划时调用，
+      * 外层事务回滚不影响这次状态落库。
+@@ -134,4 +203,36 @@ public class PositionPlanReconciler {
+             }
+         });
+     }
++
++    /**
++     * 立即写 executionNote 并保持状态不变（独立事务）：开仓守卫拦截时调用，
++     * 外层事务因 409 回滚，说明必须先行提交。
++     */
++    @Transactional(propagation = Propagation.REQUIRES_NEW)
++    public void noteImmediately(Long planId, String note) {
++        if (planId == null) {
++            return;
++        }
++        planRepository.findById(planId).ifPresent(plan -> {
++            plan.setExecutionNote(note);
++            plan.touch();
++            planRepository.save(plan);
++        });
++    }
++
++    /**
++     * 立即把计划置为终态 REJECTED 并写 executionNote（独立事务）：原订单已撤销 / 被拒时
++     * 重执不会重复下单，计划不再执行。
++     */
++    @Transactional(propagation = Propagation.REQUIRES_NEW)
++    public void rejectImmediately(Long planId, String note) {
++        if (planId == null) {
++            return;
++        }
++        planRepository.findById(planId).ifPresent(plan -> {
++            plan.setExecutionNote(note);
++            plan.moveTo(PositionPlan.Status.REJECTED);
++            planRepository.save(plan);
++        });
++    }
+ }
+diff --git a/tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/PositionPlanService.java b/tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/PositionPlanService.java
+index 5c43429..3c09405 100644
+--- a/tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/PositionPlanService.java
++++ b/tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/PositionPlanService.java
+@@ -94,6 +94,7 @@ public class PositionPlanService {
+     private final PermissionStateService permissionStateService;
+     private final PermissionGate permissionGate;
+     private final InstrumentTradingFilterRepository tradingFilterRepository;
++    private final TradePlanOpeningGuard openingGuard;
+ 
+     /**
+      * 审批有效期（小时）：审批时写入 {@code expires_at}，过期后不能执行、扫描置为 EXPIRED。
+@@ -276,6 +277,14 @@ public class PositionPlanService {
+                         ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, "账户不存在"));
+         // B31：仅开新仓受权限闸门约束；上面的反向只平仓不受影响。
+         ensurePermissionAllows(plan);
++        // F-07：开新仓前核验交易状态与信号时效（关闭 / 暂停 / 信号早于本次生效时间一律拒绝，
++        // 不进入下单；只平仓分支已在上方返回，不受影响）。
++        String openingBlock = openingGuard.openingBlockReason(plan).orElse(null);
++        if (openingBlock != null) {
++            // 独立事务先落 executionNote，外层事务因 409 回滚不影响说明
++            planReconciler.noteImmediately(plan.getId(), openingBlock);
++            throw conflict(openingBlock);
++        }
+         String side = "LONG".equalsIgnoreCase(planSide) ? "BUY" : "SELL";
+         String qty = String.valueOf(computed.get("qty"));
+         String price = String.valueOf(input.get("entry"));
+@@ -308,18 +317,27 @@ public class PositionPlanService {
+                 plan.getStrategyId(),
+                 autoExecuted,
+                 plan.getAllocationId());
+-        if (plan.getAllocationId() != null) {
+-            orderRepository.findByPublicId(order.publicId()).ifPresent(o -> {
+-                o.setAllocationId(plan.getAllocationId());
+-                orderRepository.save(o);
+-            });
++        Order persistedOrder = orderRepository.findByPublicId(order.publicId()).orElse(null);
++        // F-08：clientOrderId 幂等会返回既有订单；若原订单已撤销 / 被拒，不得把计划标为 EXECUTED
++        if (persistedOrder != null) {
++            String orderStatus = persistedOrder.getStatus();
++            boolean cancelledOrder = "CANCELLED".equalsIgnoreCase(orderStatus);
++            boolean rejectedOrder = "REJECTED".equalsIgnoreCase(orderStatus);
++            if (cancelledOrder || rejectedOrder) {
++                String label = cancelledOrder ? "撤销" : "被拒";
++                String note = "原订单已" + label + "，未重复下单；计划不再执行";
++                planReconciler.rejectImmediately(plan.getId(), note);
++                throw conflict("原订单已" + label + "，未重复下单：请等待新的信号计划或重新计算");
++            }
++        }
++        if (persistedOrder != null && plan.getAllocationId() != null) {
++            persistedOrder.setAllocationId(plan.getAllocationId());
++            orderRepository.save(persistedOrder);
+         }
+         // 交易归因回写（V51，需求 §5.8）：订单按计划的 trade_task_id 归到交易
+-        if (plan.getTradeTaskId() != null) {
+-            orderRepository.findByPublicId(order.publicId()).ifPresent(o -> {
+-                o.setTradeTaskId(plan.getTradeTaskId());
+-                orderRepository.save(o);
+-            });
++        if (persistedOrder != null && plan.getTradeTaskId() != null) {
++            persistedOrder.setTradeTaskId(plan.getTradeTaskId());
++            orderRepository.save(persistedOrder);
+         }
+         plan.setOrderPublicId(order.publicId());
+         plan.moveTo(PositionPlan.Status.EXECUTED);
+@@ -632,6 +650,13 @@ public class PositionPlanService {
+                         HttpStatus.UNPROCESSABLE_ENTITY, detail)
+                         .withMessageZh(detail);
+             }
++            // F-07：先做开仓守卫，避免 DRAFT 计划已升 APPROVED 落库（外层事务失败前未提交）
++            // 之后独立事务写说明时与本事务争用同一行；doExecute 下单前仍会再校验一次。
++            String openingBlock = openingGuard.openingBlockReason(plan).orElse(null);
++            if (openingBlock != null) {
++                planReconciler.noteImmediately(plan.getId(), openingBlock);
++                throw conflict(openingBlock);
++            }
+             if (plan.statusEnum() == PositionPlan.Status.DRAFT) {
+                 plan.moveTo(PositionPlan.Status.APPROVED);
+                 markApproved(plan, principal.getUserId());
+diff --git a/tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java b/tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java
+index 12cda23..cfc1f41 100644
+--- a/tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java
++++ b/tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java
+@@ -2,6 +2,8 @@ package com.tradepulse.position.service;
+ 
+ import java.math.BigDecimal;
+ import java.math.RoundingMode;
++import java.time.Clock;
++import java.time.Duration;
+ import java.time.Instant;
+ import java.util.Collections;
+ import java.util.List;
+@@ -20,6 +22,7 @@ import com.tradepulse.auth.repo.UserRepository;
+ import com.tradepulse.auth.security.AuthUserPrincipal;
+ import com.tradepulse.book.domain.Book;
+ import com.tradepulse.book.repo.BookRepository;
++import com.tradepulse.chart.support.ChartBarClock;
+ import com.tradepulse.marketdata.domain.Candle;
+ import com.tradepulse.marketdata.repo.CandleRepository;
+ import com.tradepulse.paper.domain.Account;
+@@ -117,6 +120,7 @@ public class SignalPlanPoller {
+     private final PaperPositionService paperPositionService;
+     private final UserRepository userRepository;
+     private final com.tradepulse.trade.repo.TradeTaskRepository tradeTaskRepository;
++    private final com.tradepulse.trade.repo.TradeTaskLogRepository tradeTaskLogRepository;
+     private final TransactionTemplate transactionTemplate;
+     private final JsonMapper jsonMapper;
+     private final MeterRegistry meterRegistry;
+@@ -125,7 +129,7 @@ public class SignalPlanPoller {
+     @Value("${tradepulse.execution.signal-plan-enabled:true}")
+     private boolean enabled = true;
+ 
+-    /** 信号最大回看年龄（秒）：更旧的信号按过期价格下单没有意义，只推进游标。 */
++    /** 信号最大回看年龄（秒）：按 bar 收盘时点计——更旧的信号按过期价格下单没有意义，只推进游标。 */
+     @Value("${tradepulse.execution.signal-plan-max-age-seconds:300}")
+     private long maxAgeSeconds = 300;
+ 
+@@ -144,6 +148,14 @@ public class SignalPlanPoller {
+     /** 上次结算时间戳（内存态，单实例部署；进程重启后首轮会补一次结算）。 */
+     private volatile long lastSettleAtMillis = 0L;
+ 
++    /** 轮询时钟：生产 UTC 系统时钟；测试注入固定时钟以覆盖「开启后补算已收盘旧 bar」的时间边界。 */
++    private Clock clock = Clock.systemUTC();
++
++    /** 测试注入时钟（包级可见）：只影响 {@link #pollOnce()} 的当前时间判定。 */
++    void useClock(Clock clock) {
++        this.clock = clock == null ? Clock.systemUTC() : clock;
++    }
++
+     @Scheduled(fixedDelayString = "${tradepulse.execution.signal-plan-poll-millis:5000}")
+     public void poll() {
+         if (!enabled) {
+@@ -163,7 +175,7 @@ public class SignalPlanPoller {
+         List<Signal> signals = signalRepository.findByIdGreaterThanOrderByIdAsc(
+                 lastId, PageRequest.of(0, BATCH));
+         long newest = lastId;
+-        Instant now = Instant.now();
++        Instant now = clock.instant();
+         for (Signal signal : signals) {
+             try {
+                 CreatedPlan created = handleSignal(signal, now);
+@@ -234,7 +246,13 @@ public class SignalPlanPoller {
+                 || shadowOrderRepository.findBySignalId(signal.getId()).isPresent()) {
+             return null;
+         }
+-        if (signal.getCreatedAt().isBefore(now.minusSeconds(maxAgeSeconds))) {
++        // 新鲜度按 bar 收盘时点判：runner 补算历史行情时写库时间永远是「刚刚」，
++        // 用 createdAt 判会让开启前收盘的旧 bar 通过（P0 自动下单边界）
++        Instant barClosedAt = barClosedAt(signal);
++        if (barClosedAt.isBefore(now.minusSeconds(maxAgeSeconds))) {
++            log.info("信号 #{} 跳过自动交易 SIGNAL_STALE: bar 收盘 {} 距今 {} 秒 > {}",
++                    signal.getId(), barClosedAt,
++                    Duration.between(barClosedAt, now).toSeconds(), maxAgeSeconds);
+             return null;
+         }
+         Side side = parseSide(signal.getSide());
+@@ -246,6 +264,13 @@ public class SignalPlanPoller {
+         if (ctx == null) {
+             return null;
+         }
++        // 交易生效时间边界：开启前已收盘的 bar 不得建计划 / 记影子 / 反向平仓（补写时间不重置有效期）
++        Instant taskEffectiveAt = resolveTaskEffectiveAt(ctx.tradeTaskId());
++        if (taskEffectiveAt != null && barClosedAt.isBefore(taskEffectiveAt)) {
++            log.info("信号 #{} 跳过自动交易 SIGNAL_BEFORE_TASK_ENABLED: bar 收盘 {} 早于交易 {} 生效时间 {}",
++                    signal.getId(), barClosedAt, ctx.tradeTaskId(), taskEffectiveAt);
++            return null;
++        }
+         // B30：先落权限状态（含变化提醒），即使后续因缺少 K 线跳过也能观测
+         if (permission != null) {
+             permissionStateService.observe(ctx.userId(), signal, permission);
+@@ -615,6 +640,21 @@ public class SignalPlanPoller {
+         return "PAPER".equalsIgnoreCase(account.getMode()) ? declared : ExecutionChannel.LIVE;
+     }
+ 
++    /**
++     * 交易生效时间：最近一次 ENABLED / RESUMED 日志时间；没有开启日志（如导入的存量交易）
++     * 回退交易创建时间。无交易归因（融合组合 / 遗留策略路径）返回 null = 不约束。
++     * 所有开启路径（手动开启、resumeByReason、定时开启）都经 TradeTaskService.doEnable 写这两类日志。
++     */
++    private Instant resolveTaskEffectiveAt(Long tradeTaskId) {
++        if (tradeTaskId == null) {
++            return null;
++        }
++        return tradeTaskLogRepository.findLatestEnabledAt(tradeTaskId)
++                .orElseGet(() -> tradeTaskRepository.findById(tradeTaskId)
++                        .map(com.tradepulse.trade.domain.TradeTask::getCreatedAt)
++                        .orElse(null));
++    }
++
+     private ExecutionContext fromExecutionJson(
+             Map<String, Object> execution, Long userId, Long strategyId,
+             Long subscriptionId, Long bookId) {
+@@ -1194,6 +1234,27 @@ public class SignalPlanPoller {
+         return candles.isEmpty() ? null : candles.get(0);
+     }
+ 
++    /**
++     * bar 收盘时点 = 信号 bar 的 open_time + 周期时长（与图表一致：1M 用 plusMonths、1y 用 plusYears，
++     * 其余周期固定时长，统一走 {@link ChartBarClock#closeTime}）。
++     * 新鲜度 / 交易生效时间都按这个时刻判定——runner 补算历史行情时写库时间永远是「刚刚」，
++     * 用 createdAt 判会让陈旧 K 线通过。周期未知或 bar_time 为空时回退 createdAt（旧行为）。
++     */
++    static Instant barClosedAt(Signal signal) {
++        Instant created = signal.getCreatedAt();
++        Instant barTime = signal.getBarTime();
++        if (barTime == null) {
++            return created;
++        }
++        try {
++            // null 周期归一成空串：closeTime 对未知周期抛 IllegalArgumentException，由下面统一回退
++            String interval = signal.getBarInterval() == null ? "" : signal.getBarInterval();
++            return ChartBarClock.closeTime(barTime, interval);
++        } catch (IllegalArgumentException unsupported) {
++            return created;
++        }
++    }
++
+     /** 截至信号 K 线（含）往前 ATR_WINDOW 根的 ATR(14)（窗口内最后 ATR_LENGTH 根真实波幅均值）。 */
+     private BigDecimal atrAt(String instrumentId, String barInterval, Instant barTime) {
+         List<Candle> bars = candleRepository
+diff --git a/tradepulse-bootstrap/src/main/java/com/tradepulse/trade/repo/TradeTaskLogRepository.java b/tradepulse-bootstrap/src/main/java/com/tradepulse/trade/repo/TradeTaskLogRepository.java
+index b5a72fe..6d60841 100644
+--- a/tradepulse-bootstrap/src/main/java/com/tradepulse/trade/repo/TradeTaskLogRepository.java
++++ b/tradepulse-bootstrap/src/main/java/com/tradepulse/trade/repo/TradeTaskLogRepository.java
+@@ -1,10 +1,14 @@
+ package com.tradepulse.trade.repo;
+ 
++import java.time.Instant;
+ import java.util.Collection;
+ import java.util.List;
++import java.util.Optional;
+ 
+ import org.springframework.data.domain.Pageable;
+ import org.springframework.data.jpa.repository.JpaRepository;
++import org.springframework.data.jpa.repository.Query;
++import org.springframework.data.repository.query.Param;
+ 
+ import com.tradepulse.trade.domain.TradeTaskLog;
+ 
+@@ -17,4 +21,15 @@ public interface TradeTaskLogRepository extends JpaRepository<TradeTaskLog, Long
+ 
+     /** 时间线合并用：一次取该交易全部日志，内存与影子记录归并。 */
+     List<TradeTaskLog> findByTradeTaskIdIn(Collection<Long> tradeTaskIds);
++
++    /**
++     * 交易生效时间：最近一次 ENABLED / RESUMED 日志的 created_at（所有开启路径——
++     * 手动开启、resumeByReason、定时开启——都经 TradeTaskService.doEnable 写这两类日志）。
++     * 空 = 没有开启日志（如 importSubscription 导入的存量交易），调用方回退交易创建时间。
++     */
++    @Query("""
++            SELECT MAX(l.createdAt) FROM TradeTaskLog l
++            WHERE l.tradeTaskId = :tradeTaskId AND l.event IN ('ENABLED', 'RESUMED')
++            """)
++    Optional<Instant> findLatestEnabledAt(@Param("tradeTaskId") Long tradeTaskId);
+ }
+diff --git a/tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskDiagnosisService.java b/tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskDiagnosisService.java
+index 62811a4..ca07408 100644
+--- a/tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskDiagnosisService.java
++++ b/tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskDiagnosisService.java
+@@ -180,7 +180,7 @@ public class TradeTaskDiagnosisService {
+ 
+         // 7) 最近一次「没执行」的原因（影子记录）
+         List<ShadowOrder> shadows = shadowOrderRepository.findByTradeTaskId(task.getId());
+-        Check lastRejection = lastRejection(shadows, now);
++        Check lastRejection = lastRejection(shadows, now, task, account);
+         if (lastRejection != null) {
+             checks.add(lastRejection);
+         }
+@@ -274,7 +274,8 @@ public class TradeTaskDiagnosisService {
+     }
+ 
+     /** 最近 7 天内最新一条影子记录的未执行原因。 */
+-    private Check lastRejection(List<ShadowOrder> shadows, Instant now) {
++    private Check lastRejection(
++            List<ShadowOrder> shadows, Instant now, TradeTask task, Account account) {
+         Instant since = now.minus(RECENT_WINDOW);
+         ShadowOrder latest = shadows.stream()
+                 .filter(shadow -> shadow.getOpenedAt() != null && shadow.getOpenedAt().isAfter(since))
+@@ -293,9 +294,7 @@ public class TradeTaskDiagnosisService {
+                     "实盘自动下单未就绪，信号按影子订单记录", null, latest.getOpenedAt());
+         }
+         if (ShadowOrder.Reason.MANUAL.name().equals(reason)) {
+-            return new Check(
+-                    "LAST_REJECTION", TradeTaskDiagnosisResponse.LEVEL_INFO,
+-                    "执行方式为人工确认，信号生成计划后等待人工执行", null, latest.getOpenedAt());
++            return manualShadowCheck(detail, latest.getOpenedAt(), task, account);
+         }
+         String prefix = switch (reason) {
+             case "AUTO_REJECTED" -> "最近一次自动执行被拦截";
+@@ -315,6 +314,38 @@ public class TradeTaskDiagnosisService {
+                 message, hint, latest.getOpenedAt());
+     }
+ 
++    /**
++     * MANUAL 影子的诊断：真实人工执行模式（无原因明细）保持原 INFO 文案；
++     * 因账户冻结 / 交易未开启或暂停而未自动执行的，给出对应 WARN 文案与恢复提示（F-09）。
++     */
++    private Check manualShadowCheck(
++            String detail, Instant at, TradeTask task, Account account) {
++        if (detail != null && detail.contains("账户已冻结")) {
++            boolean accountFrozen = account != null
++                    && Account.STATUS_FROZEN.equals(account.getStatus());
++            String hint;
++            if (accountFrozen) {
++                hint = "解冻账户后点「恢复」；冻结期间的信号不会补单";
++            } else if (TradeTask.REASON_ACCOUNT_FROZEN.equals(task.getSuspendedReason())) {
++                hint = "账户已解冻，点「恢复」后交易继续运行；冻结期间的信号不会补单";
++            } else {
++                hint = "查看「运行日志」页签了解详情";
++            }
++            return new Check(
++                    "LAST_REJECTION", TradeTaskDiagnosisResponse.LEVEL_WARN,
++                    "账户冻结，信号计划未自动执行：" + detail, hint, at);
++        }
++        if (detail != null && detail.contains("交易未开启或已暂停")) {
++            return new Check(
++                    "LAST_REJECTION", TradeTaskDiagnosisResponse.LEVEL_WARN,
++                    "交易未开启或已暂停，信号计划未自动执行：" + detail,
++                    "开启或恢复交易后只处理之后的信号；之前的计划不会补单", at);
++        }
++        return new Check(
++                "LAST_REJECTION", TradeTaskDiagnosisResponse.LEVEL_INFO,
++                "执行方式为人工确认，信号生成计划后等待人工执行", null, at);
++    }
++
+     /** 资金桶剩余额度：整桶型以桶金额为上限，子额度型扣掉同桶其它交易的金额。 */
+     private Check bucketCheck(TradeTask task) {
+         if (task.getAllocationId() == null) {
+diff --git a/tradepulse-bootstrap/src/main/resources/application.yml b/tradepulse-bootstrap/src/main/resources/application.yml
+index 7030862..4a44e89 100644
+--- a/tradepulse-bootstrap/src/main/resources/application.yml
++++ b/tradepulse-bootstrap/src/main/resources/application.yml
+@@ -66,7 +66,8 @@ tradepulse:
+     signal-plan-enabled: ${TRADEPULSE_SIGNAL_PLAN_ENABLED:true}
+     # 信号计划轮询间隔（毫秒）
+     signal-plan-poll-millis: 5000
+-    # 信号最大回看年龄（秒）：更旧的信号只推进游标，避免按过期价格下单
++    # 信号最大回看年龄（秒）：按 bar 收盘时点计（补写历史信号不重置有效期），
++    # 更旧的信号只推进游标，避免按过期价格下单
+     signal-plan-max-age-seconds: 300
+     # 信号计划 DRAFT 保留时长（分钟）：超时未确认自动置为 EXPIRED（不影响手动计划）
+     signal-plan-ttl-minutes: 1440
+diff --git a/tradepulse-bootstrap/src/test/java/com/tradepulse/position/service/PositionPlanReconcilerTest.java b/tradepulse-bootstrap/src/test/java/com/tradepulse/position/service/PositionPlanReconcilerTest.java
+index 394d06b..69bf27b 100644
+--- a/tradepulse-bootstrap/src/test/java/com/tradepulse/position/service/PositionPlanReconcilerTest.java
++++ b/tradepulse-bootstrap/src/test/java/com/tradepulse/position/service/PositionPlanReconcilerTest.java
+@@ -109,21 +109,100 @@ class PositionPlanReconcilerTest {
+                 .contains("已回退为待执行，需重新预检");
+     }
+ 
++    /** 撤单为终态：计划置为 REJECTED 并写「订单已撤销：…；计划不再执行，不会补单」。 */
+     @Test
+-    void rejectedOrderOnExpiredPlanGoesStraightToExpired() {
++    void cancelledOrderTerminatesExecutedPlanAsRejectedWithNote() {
++        PositionPlan plan = plan(PositionPlan.Status.EXECUTED, Instant.now().plusSeconds(3600));
++        plan.setId(102L);
++        UUID orderPublicId = UUID.randomUUID();
++        plan.setOrderPublicId(orderPublicId);
++        when(planRepository.findByStatusAndCreatedAtAfterAndIdGreaterThanOrderByIdAsc(
++                eq("EXECUTED"), any(Instant.class), eq(0L), any(Pageable.class))).thenReturn(List.of(plan));
++        when(planRepository.findByStatusAndCreatedAtAfterAndIdGreaterThanOrderByIdAsc(
++                eq("APPROVED"), any(Instant.class), eq(0L), any(Pageable.class))).thenReturn(List.of());
++        when(orderRepository.findByPublicIdIn(any()))
++                .thenReturn(List.of(order(orderPublicId, "CANCELLED", null)));
++
++        reconciler.reconcileOrders();
++
++        assertThat(plan.getStatus()).isEqualTo(PositionPlan.Status.REJECTED.name());
++        assertThat(plan.getExecutionNote()).isEqualTo("订单已撤销：订单已取消；计划不再执行，不会补单");
++    }
++
++    /** 撤单且已过期：直接 EXPIRED，仍写撤单说明（替代旧「订单被拒」文案）。 */
++    @Test
++    void cancelledOrderOnExpiredPlanGoesStraightToExpired() {
+         PositionPlan plan = plan(PositionPlan.Status.EXECUTED, Instant.now().minusSeconds(60));
+         plan.setId(102L);
+         UUID orderPublicId = UUID.randomUUID();
+         plan.setOrderPublicId(orderPublicId);
+         when(planRepository.findByStatusAndCreatedAtAfterAndIdGreaterThanOrderByIdAsc(
+                 eq("EXECUTED"), any(Instant.class), eq(0L), any(Pageable.class))).thenReturn(List.of(plan));
++        when(planRepository.findByStatusAndCreatedAtAfterAndIdGreaterThanOrderByIdAsc(
++                eq("APPROVED"), any(Instant.class), eq(0L), any(Pageable.class))).thenReturn(List.of());
+         when(orderRepository.findByPublicIdIn(any()))
+                 .thenReturn(List.of(order(orderPublicId, "CANCELLED", null)));
+ 
+         reconciler.reconcileOrders();
+ 
+         assertThat(plan.getStatus()).isEqualTo(PositionPlan.Status.EXPIRED.name());
+-        assertThat(plan.getExecutionNote()).contains("订单被拒：订单已取消");
++        assertThat(plan.getExecutionNote()).isEqualTo("订单已撤销：订单已取消；计划不再执行，不会补单");
++    }
++
++    /** F-08：存量 APPROVED 计划仍指向 CANCELLED 订单 → 同规则收口为终态 REJECTED；重复对账不变。 */
++    @Test
++    void legacyApprovedPlanPointingAtCancelledOrderIsSweptToRejected() {
++        PositionPlan plan = plan(PositionPlan.Status.APPROVED, Instant.now().plusSeconds(3600));
++        plan.setId(104L);
++        UUID orderPublicId = UUID.randomUUID();
++        plan.setOrderPublicId(orderPublicId);
++        when(planRepository.findByStatusAndCreatedAtAfterAndIdGreaterThanOrderByIdAsc(
++                eq("EXECUTED"), any(Instant.class), eq(0L), any(Pageable.class))).thenReturn(List.of());
++        when(planRepository.findByStatusAndCreatedAtAfterAndIdGreaterThanOrderByIdAsc(
++                eq("APPROVED"), any(Instant.class), eq(0L), any(Pageable.class))).thenReturn(List.of(plan));
++        when(orderRepository.findByPublicIdIn(any()))
++                .thenReturn(List.of(order(orderPublicId, "CANCELLED", "关闭交易撤销")));
++
++        reconciler.reconcileOrders();
++
++        assertThat(plan.getStatus()).isEqualTo(PositionPlan.Status.REJECTED.name());
++        assertThat(plan.getExecutionNote())
++                .isEqualTo("订单已撤销：关闭交易撤销；计划不再执行，不会补单");
++        verify(planRepository).saveAll(List.of(plan));
++
++        // 再次对账：REJECTED 不再命中，状态与说明保持不变
++        when(planRepository.findByStatusAndCreatedAtAfterAndIdGreaterThanOrderByIdAsc(
++                eq("APPROVED"), any(Instant.class), eq(0L), any(Pageable.class))).thenReturn(List.of());
++        reconciler.reconcileOrders();
++        assertThat(plan.getStatus()).isEqualTo(PositionPlan.Status.REJECTED.name());
++        assertThat(plan.getExecutionNote())
++                .isEqualTo("订单已撤销：关闭交易撤销；计划不再执行，不会补单");
++    }
++
++    @Test
++    void noteImmediatelyWritesExecutionNoteWithoutChangingStatus() {
++        PositionPlan plan = plan(PositionPlan.Status.APPROVED, Instant.now().plusSeconds(3600));
++        plan.setId(105L);
++        when(planRepository.findById(105L)).thenReturn(Optional.of(plan));
++
++        reconciler.noteImmediately(105L, "交易已关闭，未执行计划");
++
++        assertThat(plan.getStatus()).isEqualTo(PositionPlan.Status.APPROVED.name());
++        assertThat(plan.getExecutionNote()).isEqualTo("交易已关闭，未执行计划");
++        verify(planRepository).save(plan);
++    }
++
++    @Test
++    void rejectImmediatelyWritesTerminalRejectedStateWithNote() {
++        PositionPlan plan = plan(PositionPlan.Status.APPROVED, Instant.now().plusSeconds(3600));
++        plan.setId(106L);
++        when(planRepository.findById(106L)).thenReturn(Optional.of(plan));
++
++        reconciler.rejectImmediately(106L, "原订单已撤销，未重复下单；计划不再执行");
++
++        assertThat(plan.getStatus()).isEqualTo(PositionPlan.Status.REJECTED.name());
++        assertThat(plan.getExecutionNote()).isEqualTo("原订单已撤销，未重复下单；计划不再执行");
++        verify(planRepository).save(plan);
+     }
+ 
+     @Test
+diff --git a/tradepulse-bootstrap/src/test/java/com/tradepulse/position/service/PositionPlanServiceTest.java b/tradepulse-bootstrap/src/test/java/com/tradepulse/position/service/PositionPlanServiceTest.java
+index d0abc4b..0a60bfd 100644
+--- a/tradepulse-bootstrap/src/test/java/com/tradepulse/position/service/PositionPlanServiceTest.java
++++ b/tradepulse-bootstrap/src/test/java/com/tradepulse/position/service/PositionPlanServiceTest.java
+@@ -79,6 +79,7 @@ class PositionPlanServiceTest {
+             new com.tradepulse.permission.service.PermissionGate();
+     private final com.tradepulse.marketdata.repo.InstrumentTradingFilterRepository tradingFilterRepository =
+             mock(com.tradepulse.marketdata.repo.InstrumentTradingFilterRepository.class);
++    private final TradePlanOpeningGuard openingGuard = mock(TradePlanOpeningGuard.class);
+     private final PositionPlanService service = new PositionPlanService(
+             planRepository,
+             mock(com.tradepulse.position.repo.StrategyAllocationRepository.class),
+@@ -100,7 +101,8 @@ class PositionPlanServiceTest {
+             signalRepository,
+             permissionStateService,
+             permissionGate,
+-            tradingFilterRepository);
++            tradingFilterRepository,
++            openingGuard);
+ 
+     private static AuthUserPrincipal principal() {
+         return new AuthUserPrincipal(UUID.randomUUID(), USER_ID, UserRole.USER, 0);
+diff --git a/tradepulse-bootstrap/src/test/java/com/tradepulse/position/service/SignalPlanPollerTest.java b/tradepulse-bootstrap/src/test/java/com/tradepulse/position/service/SignalPlanPollerTest.java
+index c3d23bb..31d87d4 100644
+--- a/tradepulse-bootstrap/src/test/java/com/tradepulse/position/service/SignalPlanPollerTest.java
++++ b/tradepulse-bootstrap/src/test/java/com/tradepulse/position/service/SignalPlanPollerTest.java
+@@ -287,6 +287,15 @@ class SignalPlanPollerTest {
+         StrategySubscription subscription = newSubscription(
+                 strategy, userId, instrumentId, "1m", paperExecution(account));
+         Instant base = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.DAYS);
++        // 夹具修正（R2-1）：新鲜度改为按 bar 收盘时点判，bar 必须刚收盘（收盘 ≈ now）才能通过；
++        // 每天 00:00 起 4 根 1m bar 的收盘都在 04:00 前，会整体陈旧。改为「当前分钟往前 3 分钟」的
++        // 连续 4 根，既保持同一自然日的「日上限」语义，又让 4 根 bar 的收盘都落在 now 附近。
++        Instant lastMinute = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
++        base = lastMinute.minusSeconds(180);
++        if (base.isBefore(Instant.now().truncatedTo(java.time.temporal.ChronoUnit.DAYS))) {
++            // 跨日边界（UTC 00:00–00:04 运行）：退回当日 00:00，保证 4 根 bar 仍属同一自然日
++            base = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.DAYS);
++        }
+         freshCursorAtHead();
+         List<Signal> signals = new java.util.ArrayList<>();
+         for (int i = 0; i < 4; i++) {
+@@ -469,7 +478,7 @@ class SignalPlanPollerTest {
+         assertThat(shadows.get(0).getEntryPrice().compareTo(bar.getClose())).isZero();
+     }
+ 
+-    // —— 场景 6：信号早于 max-age → 跳过 ——
++    // —— 场景 6：信号 bar 收盘早于 max-age（补写时间不重置有效期）→ 跳过 ——
+ 
+     @Test
+     void staleSignalIsSkipped() {
+@@ -478,13 +487,15 @@ class SignalPlanPollerTest {
+         String instrumentId = ensureCryptoInstrument("SPS");
+         Strategy strategy = newStrategy(userId, instrumentId, "1d");
+         newSubscription(strategy, userId, instrumentId, "1d", paperExecution(account));
+-        Candle bar = seedBar(instrumentId, "1d", 100);
++        // 夹具修正（R2-1）：新鲜度改按 bar 收盘时点判。补写信号写库时间仍是 now，
++        // 但该 1d bar 的收盘时点（open + 1d）已是 10 分钟前 → 按新口径应判陈旧。
++        Instant barTime = Instant.now().minusSeconds(86400 + 600)
++                .truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
++        Candle bar = seedBarAt(instrumentId, "1d", 100, barTime);
+         // 游标先行置于当前最大信号 id：模拟已部署系统，避免本测试首轮触发游标初始化而跳过新信号
+         freshCursorAtHead();
+         Signal signal = newSignal(strategy.getId(), null, instrumentId, "1d",
+                 "BUY", bar.getOpenTime(), Map.of("stop", "90", "target", "130"));
+-        signal.setCreatedAt(Instant.now().minusSeconds(600));
+-        signalRepository.save(signal);
+ 
+         poller.pollOnce();
+ 
+diff --git a/tradepulse-bootstrap/src/test/java/com/tradepulse/trade/service/TradeTaskDiagnosisServiceTest.java b/tradepulse-bootstrap/src/test/java/com/tradepulse/trade/service/TradeTaskDiagnosisServiceTest.java
+index 76bfcb4..0846118 100644
+--- a/tradepulse-bootstrap/src/test/java/com/tradepulse/trade/service/TradeTaskDiagnosisServiceTest.java
++++ b/tradepulse-bootstrap/src/test/java/com/tradepulse/trade/service/TradeTaskDiagnosisServiceTest.java
+@@ -116,6 +116,109 @@ class TradeTaskDiagnosisServiceTest {
+         assertThat(check(response, "LAST_REJECTION").message()).contains("单笔名义超过上限");
+     }
+ 
++    /** F-09：账户冻结导致 AUTO 计划未自动执行（MANUAL 影子带原因明细）→ WARN 冻结文案 + 解冻后恢复提示。 */
++    @Test
++    void frozenAccountManualShadowExplainsFreezeAndResume() {
++        TradeTask task = task(true);
++        task.setSuspendedReason(TradeTask.REASON_ACCOUNT_FROZEN);
++        stubCommon(task);
++        Account account = mock(Account.class);
++        when(account.getStatus()).thenReturn(Account.STATUS_FROZEN);
++        when(account.getMode()).thenReturn("PAPER");
++        when(accountRepository.findById(1L)).thenReturn(Optional.of(account));
++        StrategyAllocation allocation = mock(StrategyAllocation.class);
++        when(allocation.getStatus()).thenReturn(StrategyAllocation.STATUS_ACTIVE);
++        when(allocation.getAllocatedAmount()).thenReturn(new BigDecimal("1000"));
++        when(allocationRepository.findById(1L)).thenReturn(Optional.of(allocation));
++
++        ShadowOrder shadow = mock(ShadowOrder.class);
++        when(shadow.getReason()).thenReturn(ShadowOrder.Reason.MANUAL.name());
++        when(shadow.getReasonDetail()).thenReturn("账户已冻结，未自动执行");
++        when(shadow.getOpenedAt()).thenReturn(Instant.now());
++        when(shadowOrderRepository.findByTradeTaskId(9L)).thenReturn(List.of(shadow));
++
++        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
++
++        TradeTaskDiagnosisResponse.Check check = check(response, "LAST_REJECTION");
++        assertThat(check.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_WARN);
++        assertThat(check.message()).isEqualTo("账户冻结，信号计划未自动执行：账户已冻结，未自动执行");
++        assertThat(check.hint()).isEqualTo("解冻账户后点「恢复」；冻结期间的信号不会补单");
++    }
++
++    /** F-09：账户已解冻但交易仍因冻结暂停 → WARN 文案提示需显式恢复。 */
++    @Test
++    void unfrozenButPausedManualShadowAdvisesExplicitResume() {
++        TradeTask task = task(true);
++        task.setSuspendedReason(TradeTask.REASON_ACCOUNT_FROZEN);
++        stubCommon(task);
++        StrategyAllocation allocation = mock(StrategyAllocation.class);
++        when(allocation.getStatus()).thenReturn(StrategyAllocation.STATUS_ACTIVE);
++        when(allocation.getAllocatedAmount()).thenReturn(new BigDecimal("1000"));
++        when(allocationRepository.findById(1L)).thenReturn(Optional.of(allocation));
++
++        ShadowOrder shadow = mock(ShadowOrder.class);
++        when(shadow.getReason()).thenReturn(ShadowOrder.Reason.MANUAL.name());
++        when(shadow.getReasonDetail()).thenReturn("账户已冻结，未自动执行");
++        when(shadow.getOpenedAt()).thenReturn(Instant.now());
++        when(shadowOrderRepository.findByTradeTaskId(9L)).thenReturn(List.of(shadow));
++
++        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
++
++        TradeTaskDiagnosisResponse.Check check = check(response, "LAST_REJECTION");
++        assertThat(check.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_WARN);
++        assertThat(check.message()).isEqualTo("账户冻结，信号计划未自动执行：账户已冻结，未自动执行");
++        assertThat(check.hint()).isEqualTo("账户已解冻，点「恢复」后交易继续运行；冻结期间的信号不会补单");
++    }
++
++    /** F-09：真实 MANUAL 执行模式（无原因明细）保留原 INFO 文案。 */
++    @Test
++    void trueManualShadowKeepsOldInfoWording() {
++        TradeTask task = task(true);
++        stubCommon(task);
++        StrategyAllocation allocation = mock(StrategyAllocation.class);
++        when(allocation.getStatus()).thenReturn(StrategyAllocation.STATUS_ACTIVE);
++        when(allocation.getAllocatedAmount()).thenReturn(new BigDecimal("1000"));
++        when(allocationRepository.findById(1L)).thenReturn(Optional.of(allocation));
++
++        ShadowOrder shadow = mock(ShadowOrder.class);
++        when(shadow.getReason()).thenReturn(ShadowOrder.Reason.MANUAL.name());
++        when(shadow.getReasonDetail()).thenReturn(null);
++        when(shadow.getOpenedAt()).thenReturn(Instant.now());
++        when(shadowOrderRepository.findByTradeTaskId(9L)).thenReturn(List.of(shadow));
++
++        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
++
++        TradeTaskDiagnosisResponse.Check check = check(response, "LAST_REJECTION");
++        assertThat(check.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_INFO);
++        assertThat(check.message()).isEqualTo("执行方式为人工确认，信号生成计划后等待人工执行");
++        assertThat(check.hint()).isNull();
++    }
++
++    /** F-09：交易未开启 / 已暂停导致未自动执行 → WARN 文案与不补单提示。 */
++    @Test
++    void disabledTradeManualShadowWarnsNoBackfill() {
++        TradeTask task = task(false);
++        stubCommon(task);
++        StrategyAllocation allocation = mock(StrategyAllocation.class);
++        when(allocation.getStatus()).thenReturn(StrategyAllocation.STATUS_ACTIVE);
++        when(allocation.getAllocatedAmount()).thenReturn(new BigDecimal("1000"));
++        when(allocationRepository.findById(1L)).thenReturn(Optional.of(allocation));
++
++        ShadowOrder shadow = mock(ShadowOrder.class);
++        when(shadow.getReason()).thenReturn(ShadowOrder.Reason.MANUAL.name());
++        when(shadow.getReasonDetail()).thenReturn("交易未开启或已暂停，未自动执行");
++        when(shadow.getOpenedAt()).thenReturn(Instant.now());
++        when(shadowOrderRepository.findByTradeTaskId(9L)).thenReturn(List.of(shadow));
++
++        TradeTaskDiagnosisResponse response = service.diagnose(7L, "tid");
++
++        TradeTaskDiagnosisResponse.Check check = check(response, "LAST_REJECTION");
++        assertThat(check.level()).isEqualTo(TradeTaskDiagnosisResponse.LEVEL_WARN);
++        assertThat(check.message())
++                .isEqualTo("交易未开启或已暂停，信号计划未自动执行：交易未开启或已暂停，未自动执行");
++        assertThat(check.hint()).isEqualTo("开启或恢复交易后只处理之后的信号；之前的计划不会补单");
++    }
++
+     private TradeTask task(boolean enabled) {
+         TradeTask task = TradeTask.of(
+                 UUID.randomUUID(), 7L, "诊断交易", 1L, 42L, 2L,

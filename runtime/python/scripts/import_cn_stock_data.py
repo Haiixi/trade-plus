@@ -350,7 +350,6 @@ def import_database(
                 "ALTER TABLE candles DROP CONSTRAINT "
                 "candles_instrument_id_venue_interval_open_time_key"
             )
-            cursor.execute("DROP INDEX idx_candles_lookup")
 
             copy_sql = (
                 "COPY candles "
@@ -393,10 +392,6 @@ def import_database(
                 "ALTER TABLE candles ADD CONSTRAINT "
                 "candles_instrument_id_venue_interval_open_time_key "
                 "UNIQUE (instrument_id, venue, interval, open_time)"
-            )
-            cursor.execute(
-                "CREATE INDEX idx_candles_lookup "
-                "ON candles (instrument_id, venue, interval, open_time DESC)"
             )
 
     with psycopg.connect(database_url, autocommit=True) as connection:

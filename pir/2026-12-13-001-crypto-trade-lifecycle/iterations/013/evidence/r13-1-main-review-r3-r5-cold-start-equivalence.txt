@@ -1,0 +1,39 @@
+== 主会话：第 3、5 轮评审脚本与本轮 runner 冷启动口径的等效对照 ==
+生成时间（本地）: 2026-12-17 21:21:47 CST
+HEAD: e0d5e0dca4e0a096ea669d0227f6309c6ee54904（工作区含本轮未提交改动）
+背景：本轮 runner 冷启动默认不再评估收盘超过 RUNNER_COLD_START_MAX_AGE_SEC（默认 300 秒）的 K 线（停机时未收到的通知不回溯旧信号）。
+      第 3、5 轮脚本用固定的历史时间戳（2026-12-14）直接构造 RunnerApp 验证冷启动回放 / 补扫时序，未设置该变量，因此默认配置下冷启动的 K 线被跳过。
+      原脚本逐字节未改；对照运行只是加环境变量 RUNNER_COLD_START_MAX_AGE_SEC=0（关闭冷启动跳过，即原回放行为）。
+
+--- iterations/003/evidence/review-sweep.py [default] ---
+cmd: (cd 仓库根) runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/003/evidence/review-sweep.py
+  File "/root/workspace/projects/trade-pulse/pir/2026-12-13-001-crypto-trade-lifecycle/iterations/003/evidence/review-sweep.py", line 80, in <module>
+    assert results == [[(4, "SELL")]] * len(cases), "expected one SELL on bar 4"
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: expected one SELL on bar 4
+exit: 1
+
+--- iterations/003/evidence/review-sweep.py [gate-off] ---
+cmd: (cd 仓库根) env RUNNER_COLD_START_MAX_AGE_SEC=0 runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/003/evidence/review-sweep.py
+sweep-first sweeps (after, returned) [(1, [2, 3, 4, 5]), (2, [3, 4, 5]), (3, [4, 5]), (3, [4, 5]), (5, []), (5, [])] rows [(4, 'SELL')]
+notify-first sweeps (after, returned) [(1, [2, 3, 4, 5]), (2, [3, 4, 5]), (3, [4, 5]), (3, [4, 5]), (5, []), (5, [])] rows [(4, 'SELL')]
+skipped sweeps (after, returned) [(1, [2, 3, 4, 5]), (2, [3, 4, 5]), (3, [4, 5]), (5, []), (5, [])] rows [(4, 'SELL')]
+exit: 0
+
+--- iterations/005/evidence/r5-1-sweep-cases.py [default] ---
+cmd: (cd 仓库根) runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/005/evidence/r5-1-sweep-cases.py
+CASE count-warmup-cursor: FAIL expected=5 actual=None
+CASE count-warmup-attempts: PASS expected={} actual={}
+
+RESULT: FAIL ['row1-incremental', 'row1-incremental-cursor', 'row2-sweep-first', 'row2-sweep-first-cursor', 'row3-notify-first', 'row3-notify-first-cursor', 'row4-late', 'row4-late-cursor', 'two-strategies-cold-start', 'two-strategies-cursor', 'two-strategies-late', 'two-strategies-late-cursor', 'repeated-failure', 'repeated-failure-cursor', 'interleave-cold-start', 'interleave-cold-start-cursor',
+exit: 1
+
+--- iterations/005/evidence/r5-1-sweep-cases.py [gate-off] ---
+cmd: (cd 仓库根) env RUNNER_COLD_START_MAX_AGE_SEC=0 runtime/python/.venv/bin/python -B pir/2026-12-13-001-crypto-trade-lifecycle/iterations/005/evidence/r5-1-sweep-cases.py
+CASE count-warmup-cursor: PASS expected=5 actual=5
+CASE count-warmup-attempts: PASS expected={} actual={}
+
+RESULT: PASS all 6 cases
+exit: 0
+
+sha256（原脚本）: c9d1d94cd3dbbdb1  pir/2026-12-13-001-crypto-trade-lifecycle/iterations/003/evidence/review-sweep.py 08b24ece669174d2  pir/2026-12-13-001-crypto-trade-lifecycle/iterations/005/evidence/r5-1-sweep-cases.py 

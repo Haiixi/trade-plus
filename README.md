@@ -127,7 +127,7 @@ Health：
 
 **Compose 一键（本地）：** `docker compose --profile workers up -d`（见根目录 `docker-compose.yml`）。
 
-**现网 systemd 模板：** `deploy/tradepulse-strategy-runner.service`、`tradepulse-backtest.service`、`tradepulse-execution-engine.service`、`tradepulse-fusion-engine.service`（需 `PG_DSN` 等写入 `/etc/tradepulse/tradepulse.env`）。
+**现网 systemd 模板：** `deploy/tradepulse-strategy-runner.service`、`tradepulse-backtest.service`、`tradepulse-execution-engine.service`、`tradepulse-fusion-engine.service`（需 `PG_DSN` 等写入 `/etc/tradepulse/tradepulse.env`；execution engine 需 `TRADEPULSE_INTERNAL_TOKEN`，与后端同值）。环境变量示例文件（后端与 Python 服务，含阶梯评估周期等可选项，只放占位符）：[deploy/tradepulse.env.example](deploy/tradepulse.env.example)。
 
 **DSN 角色：** `runtime_sandbox`（runner）、`runtime_backtest`（回测）、`runtime_executor`（模拟盘 engine）。角色 SQL 见 `tradepulse-bootstrap/scripts/create_runtime_*_role.sql`；**未建角色时**可用 app DSN（`tradepulse:tradepulse@…`）冒烟，隔离权限断言会 SKIPPED。
 
@@ -181,6 +181,24 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 环境变量：`BASE_URL`、`SMOKE_EMAIL`、`SMOKE_PASSWORD`、可选 `SMOKE_REGISTER=1`。文档：[设计](docs/superpowers/specs/2026-08-15-ops-smoke-api-design.md) · [API](docs/superpowers/api/2026-08-15-ops-smoke-api-api.md)
 
 **CORS：** 已允许 `http://localhost:5173`（及 `127.0.0.1:5173`），供 `apps/web` 本地联调。
+
+### 统一检查脚本（`scripts/ci.sh`）
+
+一次跑齐后端、前端、Python 三段检查（也可只跑一段）；每段在子 shell 内切到自己的目录执行，不改变调用者当前目录，任一段失败立即非零退出。
+
+```bash
+./scripts/ci.sh            # 等同 all：按 backend → frontend → python 顺序跑
+./scripts/ci.sh backend    # 只跑后端
+./scripts/ci.sh frontend   # 只跑前端
+./scripts/ci.sh python     # 只跑 Python
+./scripts/ci.sh --help     # 用法
+```
+
+| 段 | 执行内容 | 前置条件 |
+| --- | --- | --- |
+| `backend` | `mvn -pl tradepulse-bootstrap test`（仓库根） | Docker（Testcontainers 起 PostgreSQL）、足够内存；测试上下文缓存上限已在 `tradepulse-bootstrap/src/test/resources/spring.properties` 固化为 8，无需再传 `-DargLine`。引擎契约测试 `PaperMarginEngineContractTest` 另需装好依赖的 Python 解释器：默认取仓库内 `runtime/python/.venv`，可用环境变量 `PAPER_ENGINE_PYTHON` 指定；缺解释器时该测试跳过，不算失败 |
+| `frontend` | `npm run lint`、`npm run build`、`node --experimental-strip-types --test tests/*.test.ts`（`apps/web`） | Node 22；已 `npm install` |
+| `python` | `python -m pytest -q`（`runtime/python`） | Python 3.12 与 pytest；脚本优先使用仓库内的 `runtime/python/.venv`（存在时），否则用 PATH 上的 `python`，也可用环境变量 `CI_PYTHON` 指定 |
 
 ### 行情（P1）
 
@@ -283,8 +301,10 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 
 - 文档：[设计](docs/superpowers/specs/2026-08-10-p3-paper-signal-design.md) · [API](docs/superpowers/api/2026-08-10-p3-paper-signal-api.md) · [计划](docs/superpowers/plans/2026-08-10-p3-paper-signal.md)
 - Flyway **V11** `execution_json`（策略行遗留）；**V22** 起执行配置写在 `strategy_subscriptions.execution_json`。execution_engine **短轮询 sweep** 未消费信号写单（本刀 MVP 不用 LISTEN；runner 仍 `NOTIFY signal_created` 供后续）
+- **风控前置（2026-12-05）**：信号下单前经后端内部风控评估（`POST /internal/v1/risk/evaluate`），不通过或评估不可用都不下单；需要 `TRADEPULSE_INTERNAL_TOKEN`（后端与执行引擎同值，未配置时执行引擎报错并暂停信号下单），可选 `TRADEPULSE_RISK_API_BASE_URL`（默认 `http://127.0.0.1:8080`）；信号订单受限额矩阵约束（缺省口径：无止损价、归卫星层；日亏损 / 最大回撤 / 连亏超限自动熔断与冷静期），评估请求带 `clientOrderId` / `strategyId` / `mode` / `interval`，被拦信号发告警事件（60 分钟节流）；实盘（LIVE）信号单按策略额度阶梯校验（L0–L3 / HALTED，超限拦截并附限额建议），新策略默认 L0 禁止实盘，需在策略页确认风险后进入 L1；账户触发熔断时，自动执行模式会被强制改为 MANUAL（恢复后需重新开启）
+- **信号计划链路（2026-12-05）**：信号下单默认改走后端「信号 → 仓位计算 → 计划 → 执行」链路（`TRADEPULSE_SIGNAL_EXECUTION_ROUTE` 默认 `plan`，引擎不再按订阅固定数量直接建单）；旧固定数量链路需设 `TRADEPULSE_SIGNAL_EXECUTION_ROUTE=legacy`（仅用于回滚，两条链路并存会对同一信号重复下单）；**Python 与后端必须一同升级**。后端侧行为与配置见 [策略提醒与仓位风控 API §1.3](docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md)
 - **Ops：** 升级后重跑 [`create_runtime_executor_role.sql`](tradepulse-bootstrap/scripts/create_runtime_executor_role.sql)（见 Runtime §DSN）
-- 冒烟（Java `:8080` + candles）：
+- 冒烟（Java `:8080` + candles；验证旧 `legacy` 链路时先 `export TRADEPULSE_SIGNAL_EXECUTION_ROUTE=legacy`）：
 
   ```bash
   cd runtime/python
@@ -389,6 +409,14 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - 默认 `wss://ws.okx.com:8443/ws/v5/private`，可用 `TRADEPULSE_OKX_WS_URL` 覆盖。DEMO 用同一 URL + demo 账户密钥（REST 的 `x-simulated-trading` 不用于该 WS）。60s REST reconcile **仍运行**
 - MAINNET 仅 `venue=OKX`（非 DEMO）受 `TRADEPULSE_ALLOW_MAINNET=1`
 
+### 2026-12-05 第十轮：清理与自动下单收尾
+
+生产站体验问题清理 + 信号计划自动执行（PAPER）落地：删除级联与孤儿巡检补齐、界面双语化（报错 `messageZh`）、企微提醒渠道下线、影子订单记录假设盈亏。详见 [需求 §15](docs/references/requirements/2026-11-29-strategy-alert-position-risk-requirements.md) 与 [策略提醒与仓位风控 API](docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md)；新增迁移 V42（停用存量企微渠道）/ V43（信号计划与影子订单表）/ V44（深币误标连接回退待校验）。本轮新增运维脚本（`tradepulse-bootstrap/scripts/`）：
+
+- [`cleanup_test_data.sh`](tradepulse-bootstrap/scripts/cleanup_test_data.sh)（配 [`cleanup_test_data.sql`](tradepulse-bootstrap/scripts/cleanup_test_data.sql)）：按名称前缀识别并清理 E2E / 冒烟等测试数据，默认 dry-run、`--apply` 需确认，`TEST_DATA_PREFIXES` 可覆盖前缀；
+- [`check_orphans.sql`](tradepulse-bootstrap/scripts/check_orphans.sql)：删除类接口的 11 项软引用孤儿只读巡检，供定期任务或人工执行；
+- [`retire_wecom_alert_channels.sh`](tradepulse-bootstrap/scripts/retire_wecom_alert_channels.sh)：存量企微提醒渠道先导出 CSV 再单事务物理删除，可重复执行。
+
 ---
 
 ## 7. 规格与实现计划（Superpowers）
@@ -434,10 +462,18 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - [P4 OKX 私有 WS 设计](docs/superpowers/specs/2026-08-15-p4-okx-private-ws-design.md)（已确认）
 - [本地 API 冒烟设计](docs/superpowers/specs/2026-08-15-ops-smoke-api-design.md)（已确认）
 - [指标输出契约扩展与多周期取数设计](docs/superpowers/specs/2026-11-22-indicator-output-contract-mtf-design.md)（草案 / Pine 路线决策）
+- [指标与信号策略上图设计](docs/superpowers/specs/2026-11-27-indicator-strategy-chart-design.md)（定稿）
+- [策略提醒与仓位风控设计](docs/superpowers/specs/2026-11-29-strategy-alert-position-risk-design.md)（2026-12-04 评审修订）
+- [行情后端区域与区域面板设计](docs/superpowers/specs/2026-12-11-market-zones-chart-design.md)（第 1 轮实施稿）
+- [行情信号上图设计](docs/superpowers/specs/2026-12-11-market-signals-chart-design.md)（已实现）
+- [账户手续费率设计](docs/superpowers/specs/2026-12-11-account-fee-rate-design.md)（已实现）
+- [加密现货下单量元数据设计](docs/superpowers/specs/2026-12-11-instrument-trading-filters-design.md)（已实现）
+- [模拟盘保证金、做空与杠杆设计](docs/superpowers/specs/2026-12-11-paper-margin-short-leverage-design.md)（已实现；四项产品口径待用户确认，当前按规划假设）
 
 **API（`docs/superpowers/api/`，`{slug}-api.md`）**
 
 - [P0 API](docs/superpowers/api/2026-08-01-p0-engineering-skeleton-api.md)
+- [策略提醒与仓位风控 API](docs/superpowers/api/2026-11-29-strategy-alert-position-risk-api.md)（2026-12-04 评审修订）
 - [Auth API](docs/superpowers/api/2026-08-01-user-auth-api.md)
 - [Web Shell API](docs/superpowers/api/2026-08-01-web-shell-api.md)
 - [Web 手机壳层适配 API](docs/superpowers/api/2026-08-15-web-mobile-shell-api.md)
@@ -474,6 +510,12 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - [P4 OKX 私有 WS API](docs/superpowers/api/2026-08-15-p4-okx-private-ws-api.md)
 - [本地 API 冒烟 API](docs/superpowers/api/2026-08-15-ops-smoke-api-api.md)
 - [指标输出契约扩展与多周期取数 API](docs/superpowers/api/2026-11-22-indicator-output-contract-mtf-api.md)
+- [指标与信号策略图表 API 草案](docs/superpowers/api/2026-11-27-indicator-strategy-chart-api.md)
+- [行情后端区域与区域面板 API](docs/superpowers/api/2026-12-11-market-zones-chart-api.md)
+- [行情信号上图 API](docs/superpowers/api/2026-12-11-market-signals-chart-api.md)（已实现）
+- [账户手续费率 API](docs/superpowers/api/2026-12-11-account-fee-rate-api.md)（已实现）
+- [加密现货下单量元数据 API](docs/superpowers/api/2026-12-11-instrument-trading-filters-api.md)（已实现）
+- [模拟盘保证金、做空与杠杆 API](docs/superpowers/api/2026-12-11-paper-margin-short-leverage-api.md)（已实现）
 
 **计划（plans，中文优先）**
 
@@ -497,6 +539,14 @@ BASE_URL=http://localhost:8080 SMOKE_EMAIL='you@example.com' SMOKE_PASSWORD='sec
 - [P4 Agent 只读 tool-calling](docs/superpowers/plans/2026-08-15-p4-agent-tool-calling.md)
 - [P4 MCP Server](docs/superpowers/plans/2026-08-19-p4-mcp-server.md)
 - [指标输出契约扩展与多周期取数（中文）](docs/superpowers/plans/2026-11-22-indicator-output-contract-mtf.md)
+- [指标与信号策略主图实施计划](docs/superpowers/plans/2026-11-27-indicator-strategy-chart.md)
+- [指标策略后续完整实施计划](docs/superpowers/plans/2026-11-28-indicator-strategy-chart.md) · [接手说明](docs/handoff/indicator-strategy-chart/handoff.md)
+- [策略提醒与仓位风控实施计划](docs/superpowers/plans/2026-11-29-strategy-alert-position-risk.md)
+- [行情后端区域与区域面板实施计划](docs/superpowers/plans/2026-12-11-market-zones-chart.md)
+- [行情信号上图实施计划](docs/superpowers/plans/2026-12-11-market-signals-chart.md)（已实现）
+- [账户手续费率实施计划](docs/superpowers/plans/2026-12-11-account-fee-rate.md)（已实现）
+- [加密现货下单量元数据实施计划](docs/superpowers/plans/2026-12-11-instrument-trading-filters.md)（已实现）
+- [模拟盘保证金、做空与杠杆实施计划](docs/superpowers/plans/2026-12-11-paper-margin-short-leverage.md)（已实施）
 
 **顺序：P0 → P0.5 Auth → Web Shell → P1 → …**。前一计划验收完成前不要开始下一计划。
 
