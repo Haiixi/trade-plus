@@ -1,0 +1,160 @@
+# R38-1 F-106 14 项修正对照（指南修改后行号 ↔ 代码依据文件:行号 ↔ 新表述摘录）
+# 指南: docs/superpowers/specs/2026-12-25-macd-paper-trading-guide.md
+# 基线源码: 7d5e84f82a76acb3fe506b9787ce12afba4f12a7（本轮仅改指南，源码未变）
+# S_new: 1a2aba7d3fba6e8255899d289f795911d42a32d5
+
+F-106.1 PAPER 开启无确认框/风险声明；422 失败列表对 PAPER/LIVE 都显示
+- 指南行号: :120-121（另 :127, :266）
+- 代码依据:
+  - apps/web/src/features/trades/pages/TradesPage.tsx:356-370（仅 accountMode==='LIVE' 才 setEnableConfirmTask；PAPER 直接 runEnable(task,false)）
+  - apps/web/src/features/trades/pages/TradesPage.tsx:342-344, 1013-1024（validation 失败 → TradeEnableDialog failures 视图，PAPER/LIVE 都走）
+  - apps/web/src/features/trades/components/TradeEnableDialog.tsx:108-135, 143-217（确认视图风险声明勾选；失败列表 messageZh/hintZh + 修复入口）
+  - tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java:678-683（仅 live && AUTO && !acknowledgedRisk 报 RISK_ACK_REQUIRED）
+- 新表述摘录:
+  "PAPER 账户会直接调用启用，不弹确认框、不要求勾选风险声明；若校验未通过，会弹出「开启校验未通过」列表逐条列出原因……只有实盘（LIVE）账户点「开启」才会弹出确认框，需要勾选「我已了解自动交易风险，同意开启」……后端仅对 live && AUTO && !acknowledgedRisk 返回 RISK_ACK_REQUIRED。"
+
+F-106.2 /position 执行模式卡片当前只读；我的计划审批/拒绝/执行仍可用（执行前 precheck 令牌）
+- 指南行号: :152（另 :260, :262, :263）
+- 代码依据:
+  - apps/web/src/features/position/pages/PositionPage.tsx:179-194（loadTradeOptions 探测 tradeBackend ready/legacy）
+  - apps/web/src/features/position/pages/PositionPage.tsx:749-766（ready 只读卡片 + trades_position_readonly_note + 跳转 /trades）
+  - apps/web/src/features/position/pages/PositionPage.tsx:767-818（可编辑控件/风险声明勾选框仅 legacy 分支）
+  - apps/web/src/features/position/pages/PositionPage.tsx:988-1132（我的计划；DRAFT 审批/拒绝/删除，APPROVED 执行）
+  - apps/web/src/features/position/pages/PositionPage.tsx:496-532（执行前 POST /api/v1/risk/precheck 取 orderToken，再 POST /api/v1/position-plans/{publicId}/execute）
+  - apps/web/src/shared/i18n.tsx:2059-2062（只读提示文案）
+- 新表述摘录:
+  "DRAFT 可「审批」或「拒绝」（也可「删除」）；审批后状态变为 APPROVED，再点「执行」（前端先调用 POST /api/v1/risk/precheck 取得 orderToken，再调用 POST /api/v1/position-plans/{publicId}/execute）。当前后端就绪时该页的「自动执行方式」卡片是只读展示……没有执行模式编辑控件或风险声明勾选框；可编辑控件仅在旧后端降级（legacy）分支出现。"
+
+F-106.3 交易开启中 AUTO/MANUAL 可改并同步执行模式行；锁定的是身份字段与执行通道/连接
+- 指南行号: :258（另 :257）
+- 代码依据:
+  - apps/web/src/features/trades/components/TradeCreateModal.tsx:115, 408, 693-704（lockedCore 仅身份/通道等；executionMode 下拉无 disabled，patch executionMode）
+  - tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java:279-285（仅锁账户/策略/标的/周期）
+  - tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java:333-357（仅锁执行通道/连接）
+  - tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java:426-428, 470-472, 1809-1831（接受 executionMode；开启中 syncExecutionModeWhileEnabled）
+  - apps/web/src/shared/i18n.tsx:1899-1902（trades_locked_fields_note 的执行方式指执行通道）
+- 新表述摘录:
+  "开启中可以修改：名称、备注、金额、riskPct、maxNotionalPerOrder、maxAutoOrdersPerDay、自动执行方式（AUTO/MANUAL）等；开启中需要先关闭再改：账户、策略、标的、周期、执行通道（影子/真实）与执行连接……锁定说明里的「执行方式」指执行通道（真实/影子），不是 AUTO/MANUAL。"
+
+F-106.4 执行模式解析顺序 5 步
+- 指南行号: :261（另 :211）
+- 代码依据:
+  - tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/ExecutionModeService.java:39-63（账户×策略×标的 → 账户×策略 → 账户×标的 → 账户默认 → 默认行）
+  - tradepulse-bootstrap/src/main/java/com/tradepulse/position/domain/ExecutionMode.java:59-69（of: mode=MANUAL, maxAutoOrdersPerDay=3）
+- 新表述摘录:
+  "解析顺序（ExecutionModeService.resolve，由高到低）：账户×策略×标的精确行 → 账户×策略（instrumentId=null）→ 账户×标的（strategyId=null）→ 账户默认（策略/标的均为 null）→ 未命中时新建默认行（mode=MANUAL、maxAutoOrdersPerDay=3）"
+
+F-106.5 maxNotionalPerOrder 清空语义与风险声明入口
+- 指南行号: :262-264, :266（另 :121, :127）
+- 代码依据:
+  - tradepulse-bootstrap/src/main/java/com/tradepulse/position/api/ExecutionModeController.java:71-84（containsKey 且 null/blank 才 clear=true）
+  - tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/ExecutionModeService.java:96-134（114-116 AUTO/AUTO_LIMITED 需 acknowledgedRisk；125-134 区分保持/清空）
+  - apps/web/src/features/position/pages/PositionPage.tsx:402-416（411 发 undefined）
+  - apps/web/src/features/position/api.ts:129-133（JSON.stringify 省略 undefined 键）
+  - apps/web/src/features/trades/components/TradeCreateModal.tsx:426-429（留空发 null）
+  - tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskService.java:440-443, 470-472, 774-785, 1809-1831（置空并在开启/编辑时清共享行）
+  - apps/web/src/features/trades/components/TradeEnableDialog.tsx:108-135; apps/web/src/features/trades/executionFormat.ts:133-143（LIVE 确认框风险声明）
+  - apps/web/src/features/trades/components/TradeBatchEnableDialog.tsx:30, 43-61, 69-70（仅 liveCount>0 要求勾选）
+  - apps/web/src/features/position/pages/PositionPage.tsx:807-816（legacy 勾选框文案）
+- 新表述摘录:
+  "PUT /api/v1/execution-modes 的 maxNotionalPerOrder 区分「请求体缺该 key / 未提供」（保持旧值）与「显式 null 或空串」（清空旧值）。当前 /position 页面只读，且 legacy 编辑分支清空字段会发送 undefined（JSON.stringify 省略该键），后端视为未提供并保留旧值；真正清空路径是交易编辑把 maxNotionalPerOrder 留空并保存（发送 null，开启中会同步以显式清空共享行），或调用 API 显式传 null / 空串"
+  "风险声明：PAPER 单笔开启不弹确认框、不要求勾选……LIVE 单笔开启确认框需勾选……账户页批量开启弹窗仅在包含实盘交易（liveCount > 0）时才显示风险声明勾选框并要求勾选。通过 API 切 AUTO / AUTO_LIMITED 必须传 acknowledgedRisk: true。"
+
+F-106.6 AUTO_REJECTED 与 MANUAL / SIGNAL_STALE / SIGNAL_BEFORE_TASK_ENABLED 区分
+- 指南行号: :244, :249-250, :251, :134（另 :115, :183）
+- 代码依据:
+  - tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java:1351-1356（AUTO_REJECTED 仅 catch RuntimeException）
+  - SignalPlanPoller.java:1330-1335（交易未开启/暂停 → MANUAL 影子）
+  - SignalPlanPoller.java:1320-1323（账户冻结 → MANUAL）
+  - SignalPlanPoller.java:1339-1340（执行模式 MANUAL → MANUAL）
+  - SignalPlanPoller.java:263-269（SIGNAL_STALE 跳过不建计划/影子）
+  - SignalPlanPoller.java:279-285（SIGNAL_BEFORE_TASK_ENABLED 跳过）
+  - tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskDiagnosisService.java:405-420（诊断 STALE_SIGNAL）
+- 新表述摘录:
+  "AUTO_REJECTED | AUTO / AUTO_LIMITED 下已建计划并调用自动执行 autoExecute 时抛出异常（如风控/额度/预检等被拒）……交易暂停/关闭、账户冻结、执行模式 MANUAL 不走 AUTO_REJECTED"
+  "MANUAL 影子记录 / 原因「交易未开启或已暂停，未自动执行」……「账户已冻结，未自动执行」"
+  "日志 SIGNAL_STALE / SIGNAL_BEFORE_TASK_ENABLED；诊断提示 STALE_SIGNAL……直接跳过（不建计划、不记影子）"
+
+F-106.7 连续 5 次报错策略状态置 ERROR（非暂停）；恢复/保存新版本语义
+- 指南行号: :236
+- 代码依据:
+  - runtime/python/tradepulse_runtime/strategy_runner/db.py:15, 550-577（_ERROR_THRESHOLD=5；bump_error 置 status='ERROR'）
+  - tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskStatusResolver.java:85-92（非 ACTIVE 推导交易 PAUSED + STRATEGY_ERROR/STRATEGY_PAUSED）
+  - tradepulse-bootstrap/src/main/java/com/tradepulse/strategy/service/StrategyService.java:321-343（resume 接受 PAUSED/ERROR，转译 OK → ACTIVE）
+  - StrategyService.java:355-367（addVersion 仅 ERROR + 转译 OK → ACTIVE）
+  - apps/web/src/features/strategies/pages/StrategiesPage.tsx:953-956（PAUSED/ERROR 可点恢复）
+- 新表述摘录:
+  "连续 5 次报错会把策略状态置为 ERROR（不是自动暂停）；交易侧会把非 ACTIVE 策略推导为交易暂停（ERROR → 暂停原因「策略出错」，PAUSED → 「策略已暂停」）。修复后在策略页点「恢复」（PAUSED / ERROR 且最新版本转译 OK 时可恢复为 ACTIVE），或保存新版本（仅当当前为 ERROR 且新版本转译 OK 时自动置 ACTIVE；PAUSED 状态下保存新版本不会自动恢复，仍需点「恢复」）。"
+
+F-106.8 PAPER 无「影子订单」页签；看运行日志 + 运行诊断
+- 指南行号: :148-150, :162, :240, :265, :270（另 :191, :212）
+- 代码依据:
+  - apps/web/src/features/trades/components/TradeDetail.tsx:91（shadow-orders liveOnly: true）
+  - TradeDetail.tsx:283-286（TABS.filter(!liveOnly || accountMode==='LIVE')）
+  - tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskQueryService.java:711-745（运行日志合并影子记录）
+  - tradepulse-bootstrap/src/main/java/com/tradepulse/trade/service/TradeTaskDiagnosisService.java:426, 475-517（最近拦截 / 最近一次执行链路）
+  - apps/web/src/features/trades/components/TradeDetail.tsx:646-671（最近拦截渲染）
+- 新表述摘录:
+  "PAPER 交易明细不显示「影子订单」页签（该页签仅 LIVE 账户可见）；拦截/影子记录看「运行日志」……与「运行诊断」（最近拦截、最近一次执行链路）。"
+  "「影子订单」页签仅实盘（LIVE）账户显示（liveOnly），PAPER 明细不显示该页签"
+
+F-106.9 PAPER 成交手续费恒 0；账户费率只用于计划/统计估算
+- 指南行号: :161, :273, :308
+- 代码依据:
+  - runtime/python/tradepulse_runtime/execution_engine/db.py:1236-1239（保证金路径 fills.fee=0）
+  - runtime/python/tradepulse_runtime/execution_engine/db.py:1059-1062（legacy 路径 fills.fee=0）
+  - runtime/python/tradepulse_runtime/execution_engine/matching.py:182-313（apply_open/apply_close 现金只按保证金与盈亏变动）
+  - tradepulse-bootstrap/src/main/java/com/tradepulse/position/domain/SizingInput.java:36-40（DEFAULT_FEE_RATE=0.0005）
+  - tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/PositionPlanService.java:1119-1124, 1191-1192（计划费率解析/回显）
+  - tradepulse-bootstrap/src/main/java/com/tradepulse/position/domain/PositionSizer.java:68-82（计划估算 fees）
+  - tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/StrategyAllocationService.java:317-335, 449-462（资金桶统计估算费率）
+- 新表述摘录:
+  "PAPER 成交手续费写入恒为 0，现金不扣手续费、无滑点……账户费率/默认 0.0005 仅用于计划估算的 computed.fees 与资金桶统计估算，不等于实际现金扣除"
+  "PAPER 成交手续费写入恒为 0……账户费率/默认 0.0005 仅用于计划 computed.fees 与资金桶统计估算"
+
+F-106.10 warmup=250 是指标 META 建议，不是运行器硬门槛；MACD 首点 34 根、模板需 35 根
+- 指南行号: :133, :252
+- 代码依据:
+  - tradepulse-bootstrap/src/main/java/com/tradepulse/indicator/support/BuiltinIndicatorTemplates.java:172-179（META warmup=250）
+  - BuiltinIndicatorTemplates.java:209-219（DIF 从 slow-1 起，DEA 再需 signal 根 → bar 下标 33 / 第 34 根）
+  - runtime/python/tradepulse_runtime/indicator_compute.py:7, 158-161（META warmup 校验/默认值）
+  - runtime/python/tradepulse_runtime/strategy_runner/engine.py:286, 295, 313（BARS_WINDOW 默认 300；取数并本地截断）
+- 新表述摘录:
+  "内置 MACD 模板的 META.warmup = 250 只是指标/图表窗口的稳定性建议，不是运行器的硬门槛；运行器默认按 BARS_WINDOW=300 根取到事件 K 线并在事件处本地截断……MACD 第一个 dif/dea 点需要 34 根 K 线（slow=26 + signal=9），模板取最近两点，故至少需要 35 根已收盘 K 线才能产生信号"
+
+F-106.11 BOTH_REDUCED 为允许且 sizeMultiplier=0.5；拒绝类示例
+- 指南行号: :193（另 :210 保留半仓 0.5 说明）
+- 代码依据:
+  - runtime/python/tradepulse_runtime/analysis/permission_core.py:304-309（BOTH_REDUCED: allowLong=true, allowShort=true, sizeMultiplier=0.5）
+  - tradepulse-bootstrap/src/main/java/com/tradepulse/permission/service/PermissionGate.java:46-72（放行并返回 0.5；拒绝为 DIRECTION_VETOED/MTF_PERMISSION）
+- 新表述摘录:
+  "权限不满足（如 VETO_LONG / VETO_SHORT / DIRECTION_VETOED、OBSERVE、仓位乘数为 0 / MTF_PERMISSION 等）……注意 BOTH_REDUCED（多空半仓）是允许状态（sizeMultiplier = 0.5，见 §3.5），不属于拒绝"
+
+F-106.12 AUTO 下立即尝试 autoExecute，不能靠忽略草稿避免开空；要避开须用 MANUAL
+- 指南行号: :183（另 :115, :305）
+- 代码依据:
+  - tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/SignalPlanPoller.java:1341-1356（AUTO/AUTO_LIMITED 立即 autoExecute，被拒才留 DRAFT）
+  - SignalPlanPoller.java:1339-1340（MANUAL 仅记 MANUAL 影子、停 DRAFT）
+- 新表述摘录:
+  "AUTO / AUTO_LIMITED 下在 dispatch 阶段会立即尝试 autoExecute，只有被拒才会保留 DRAFT（并记 AUTO_REJECTED 影子记录），所以不能靠「在 AUTO 下忽略草稿」来避免自动开空；要避免空仓死叉自动开空，必须用 MANUAL（或修改策略逻辑使其不在空仓发出死叉 SELL）。"
+
+F-106.13 交叉引用
+- 指南行号:
+  - :42 改为「见 §4.1」；:175 改为「（§4.1）」；:162 改为「（§4.2……）」
+  - :150/:191/:212 等新增引用 §4.2；:211 引用 §4.3
+- 代码/目标核对: §4.1 标题见指南 :223（策略报错：指标引用不可用）；§4.2 标题见指南 :238（自动执行被拒 / 拦截记录 / 运行日志与运行诊断）
+- 新表述摘录:
+  ":42 否则策略收盘处理会报错（见 §4.1）。"
+  ":175 ……否则策略报错（§4.1）。"
+  ":162 ……结合「运行日志」与「运行诊断」中的原因码定位（§4.2；PAPER 明细不显示「影子订单」页签）。"
+
+F-106.14 信号表展示 createdAt；手工计划 DRAFT 审批/拒绝 → APPROVED 执行（precheck 令牌）
+- 指南行号: :143（信号表）；:152, :190, :259（手工流程）
+- 代码依据:
+  - apps/web/src/features/trades/components/TradeDetail.tsx:901（信号表时间列渲染 item.createdAt）
+  - apps/web/src/features/position/pages/PositionPage.tsx:988-1132（DRAFT 审批/拒绝；APPROVED 执行）
+  - apps/web/src/features/position/pages/PositionPage.tsx:496-532（precheck 取 orderToken 后 execute）
+  - tradepulse-bootstrap/src/main/java/com/tradepulse/position/service/PositionPlanService.java:232-275（execute 校验状态、消费令牌）
+- 新表述摘录:
+  "记录时间（createdAt，即信号写入时间；接口虽有 barTime 字段，当前表格只显示 createdAt，不是 K 线时间）"
+  "DRAFT 可「审批」或「拒绝」（也可「删除」）；审批后状态变为 APPROVED，再点「执行」（前端先调用 POST /api/v1/risk/precheck 取得 orderToken，再调用 POST /api/v1/position-plans/{publicId}/execute）"

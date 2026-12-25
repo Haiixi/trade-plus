@@ -1,0 +1,21 @@
+# r38 final clean-tree evidence: worktree proof at S_new
+# started 2026-12-25T09:17:22+08:00
+# git rev-parse HEAD: 1a2aba7d3fba6e8255899d289f795911d42a32d5
+# expected source commit S_new: 1a2aba7d3fba6e8255899d289f795911d42a32d5
+# worktree: /tmp/r38-clean
+# git status --porcelain (before): []
+# cmd: git rev-parse HEAD; git status --porcelain; git log -1; toolchain links
+# commit: 1a2aba7d3fba6e8255899d289f795911d42a32d5 2026-12-25T09:16:40+08:00 docs(r38): correct MACD paper trading guide to match current UI and backend (PIR 2026-12-13-001)
+# parent: 8d263fd905ab57458724c4f98f23f6e9d053bb8e
+# merge-base is-ancestor S_new HEAD: yes
+# apps/web node_modules -> /root/workspace/projects/trade-pulse/apps/web/node_modules
+# ignored node_modules: yes
+# runtime/python/.venv entries: bin include lib lib64 pyvenv.cfg 
+# ignored runtime/python/.venv: yes
+# python version: Python 3.12.3
+# node version: v22.23.2
+# guide sha256: 6f3675b8e915d0295a99763b1d9e294b412197b5654637889dbc741ba16988bd
+# porcelain after toolchain links: []
+# EXIT=0
+# git status --porcelain (after): 
+# finished 2026-12-25T09:17:22+08:00
